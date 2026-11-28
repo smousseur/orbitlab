@@ -387,9 +387,10 @@ final class TrackedObjectView {
    * <p>The {@code seat} is <em>not</em> added to the anchor's position — that is left on the
    * propagated point, which is what the floating origin cancels, so the anchor keeps full precision
    * far from Earth. It is applied instead as a small near-frame offset on the model itself ({@link
-   * BodyView#setModelOffset}) and on the ribbon tip: each piece is authored base-at-origin, so
-   * without a seat every piece and every shrunk silhouette would pile on the one propagated point.
-   * Render-only — the sample's stored position is untouched, keeping the gated trajectory clean.
+   * com.smousseur.orbitlab.engine.scene.body.BodyView#setModelOffset}) and on the ribbon tip: each
+   * piece is authored base-at-origin, so without a seat every piece and every shrunk silhouette
+   * would pile on the one propagated point. Render-only — the sample's stored position is
+   * untouched, keeping the gated trajectory clean.
    *
    * @param point the interpolated sample to draw
    * @param noseAxis the direction the nose points, in the arc's frame: {@link DrawnFlightAxis} for

@@ -50,6 +50,12 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
    */
   private static final String ITEM_SHOW_DEBRIS = "showDebris";
 
+  /**
+   * Toggles whether mission trajectory ribbons are drawn at all — every mission, the followed
+   * object included. Global, on by default.
+   */
+  private static final String ITEM_SHOW_TRAJECTORIES = "showTrajectories";
+
   /** Opens the mission creation wizard. */
   private static final String ITEM_NEW_MISSION = "newMission";
 
@@ -69,6 +75,9 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
               ITEM_MANAGE_MISSIONS, "Mission management", "missions/icon-action-manage"),
           // Icon is a placeholder (reuses the "view" eye) until a debris icon is authored.
           AppMenuItem.toggle(ITEM_SHOW_DEBRIS, "Show debris", "missions/icon-action-view"),
+          // Same placeholder eye as Show debris, until a trajectory icon is authored.
+          AppMenuItem.toggle(
+              ITEM_SHOW_TRAJECTORIES, "Show trajectories", "missions/icon-action-view"),
           AppMenuItem.action(ITEM_NEW_MISSION, "New mission...", "wizard/icon-plus")
               .withSeparatorBefore(),
           AppMenuItem.action(ITEM_OPEN_SCENARIO, "Open scenario...", "scenario/icon-open")
@@ -208,6 +217,7 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
       case ITEM_MISSION_PANEL -> togglePanel();
       case ITEM_MANAGE_MISSIONS -> publishToggleManagement();
       case ITEM_SHOW_DEBRIS -> toggleDebris();
+      case ITEM_SHOW_TRAJECTORIES -> toggleTrajectories();
       case ITEM_NEW_MISSION -> publishOpenWizard();
       case ITEM_OPEN_SCENARIO -> publishOpenScenarioBrowser(ScenarioBrowserMode.OPEN);
       case ITEM_SAVE_SCENARIO -> publishOpenScenarioBrowser(ScenarioBrowserMode.SAVE);
@@ -232,6 +242,7 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
     menuModel.setChecked(
         ITEM_MANAGE_MISSIONS, context.hudSurfaces().isOpen(HudSurface.MISSION_MANAGEMENT));
     menuModel.setChecked(ITEM_SHOW_DEBRIS, context.displaySettings().isDebrisVisible());
+    menuModel.setChecked(ITEM_SHOW_TRAJECTORIES, context.displaySettings().isTrajectoriesVisible());
     menu.setOpen(menuModel.isOpen());
     for (AppMenuItem item : menuModel.items()) {
       menu.setEnabled(item.id(), menuModel.isEnabled(item.id()));
@@ -254,6 +265,12 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
   private void toggleDebris() {
     DisplaySettings settings = context.displaySettings();
     settings.setDebrisVisible(!settings.isDebrisVisible());
+  }
+
+  /** Flips the global "show trajectories" preference; the renderers read it each frame. */
+  private void toggleTrajectories() {
+    DisplaySettings settings = context.displaySettings();
+    settings.setTrajectoriesVisible(!settings.isTrajectoriesVisible());
   }
 
   /**
