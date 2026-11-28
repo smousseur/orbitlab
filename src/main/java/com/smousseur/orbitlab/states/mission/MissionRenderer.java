@@ -850,7 +850,8 @@ public final class MissionRenderer {
   /**
    * How an object's trajectory ribbon is drawn this frame.
    *
-   * @param visible whether the ribbon is drawn at all
+   * @param visible whether the ribbon may be drawn at all — {@link TrackedObjectView} still hides
+   *     it while its object is shown in 3D, a decision only its LOD view takes, later in the frame
    * @param opacity the ribbon's alpha multiplier
    * @param tipFrozen whether the ribbon stops on its last sample instead of reaching the object
    */

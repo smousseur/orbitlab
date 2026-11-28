@@ -64,9 +64,12 @@ final class TrackedObjectView {
   private boolean secondaryDisplay = true;
 
   /**
-   * Whether this object draws its inertial trajectory ribbon, decided per frame by {@link
+   * Whether this object may draw its inertial trajectory ribbon, decided per frame by {@link
    * MissionRenderer}: on while the object flies or orbits, faded out after a touchdown, and for a
-   * debris also off when it is hidden.
+   * debris also off when it is hidden. The ribbon is drawn only while the object is not shown in 3D
+   * as well: up close the mesh, its plumes and its plasma carry the motion, and a ribbon that only
+   * traces the past is noise there. Being a function of the LOD, it also comes back by itself as
+   * soon as the object turns back into its icon.
    */
   private boolean inertialTrail = true;
 
@@ -459,7 +462,8 @@ final class TrackedObjectView {
     if (plume != null) {
       plume.update(plumeDrive, model.getModelBucket(), model.isVisible(), cam.getLocation());
     }
-    if (inertialTrail) {
+    // Read after updateScreen above, so this is this frame's LOD decision and not the last one's.
+    if (inertialTrail && !this.view.isShowing3d()) {
       trajectoryRenderer.setVisible(true);
       // Expressed about the same reference as the mesh — the primary for a debris hung under it —
       // so
@@ -495,10 +499,11 @@ final class TrackedObjectView {
   }
 
   /**
-   * Sets whether this object draws its inertial trajectory ribbon — on in flight, off once it has
-   * landed and faded, and for a debris off when it is hidden.
+   * Sets whether this object may draw its inertial trajectory ribbon — on in flight, off once it
+   * has landed and faded, and for a debris off when it is hidden. The ribbon is still hidden while
+   * the object is shown in 3D.
    *
-   * @param on whether the inertial ribbon is drawn
+   * @param on whether the inertial ribbon may be drawn
    */
   void setInertialTrail(boolean on) {
     this.inertialTrail = on;

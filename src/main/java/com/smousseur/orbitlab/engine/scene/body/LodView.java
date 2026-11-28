@@ -172,6 +172,17 @@ public final class LodView implements BodyView {
   }
 
   /**
+   * Whether the last {@link #updateScreen} chose the 3D model over the icon — the decision itself,
+   * hysteresis included, rather than the model's visibility, which {@link #setVisible} also drives.
+   * Read in the same frame, after {@code updateScreen}, it is that frame's decision.
+   *
+   * @return {@code true} when the 3D model was chosen, {@code false} before the first update
+   */
+  public boolean isShowing3d() {
+    return lastShow3d;
+  }
+
+  /**
    * Whether this view falls back to its 2D icon when it is too small to draw in 3D. Default {@code
    * true} (planets and the mission primary always keep an icon); a decluttered debris sets it
    * {@code false} so it shows nothing beyond its close-range 3D mesh (PHY-5 / L7).
