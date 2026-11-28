@@ -4,9 +4,15 @@ import static com.smousseur.orbitlab.simulation.Physics.sq;
 import static org.orekit.utils.Constants.WGS84_EARTH_EQUATORIAL_RADIUS;
 
 import com.smousseur.orbitlab.simulation.mission.detector.MinAltitudeTracker;
+import com.smousseur.orbitlab.simulation.mission.detector.ReentryGuard;
 import com.smousseur.orbitlab.simulation.mission.maneuver.GravityTurnManeuver;
 import com.smousseur.orbitlab.simulation.mission.optimizer.TrajectoryProblem;
+import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentJettison;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentPropagation;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.Set;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.hipparchus.util.FastMath;
 import org.orekit.orbits.KeplerianOrbit;
@@ -25,8 +31,8 @@ import org.orekit.utils.PVCoordinates;
  * </ul>
  *
  * <p>The cost function penalizes deviations from the target apogee window, excessive flight path
- * angle, insufficient tangential velocity, unsafe altitudes, hyperbolic orbits, and propellant
- * consumption.
+ * angle, insufficient tangential velocity, unsafe altitudes, hyperbolic orbits, a booster or core
+ * dropped on an orbit that does not reach the ground, and propellant consumption.
  */
 public class GravityTurnProblem implements TrajectoryProblem {
   private static final double W_P = 9.e-5;
@@ -158,6 +164,58 @@ public class GravityTurnProblem implements TrajectoryProblem {
 
   /** Weight of an apogee short of the target window, which the transfer must make up in ΔV. */
   private static final double W_APOGEE_SHORTFALL = 8.0;
+
+  /**
+   * Weight of a dropped stage that is not an orbital stage left on an orbit whose perigee clears
+   * {@link ReentryGuard#SUBSURFACE_FLOOR}, per {@link #DROPPED_STAGE_PERIGEE_SCALE} of perigee
+   * above it, squared.
+   *
+   * <p><b>Why the cost has to look at the dropped stages at all.</b> Every other term grades the
+   * hand-off state, and the hand-off terms were written for an upper stage making it: the apogee
+   * window of §2 and the tangential velocity of §4, at 95 to 99 % of the Hohmann velocity, ask for
+   * a nearly orbital hand-off. Since the core cutoff was wired onto {@code transitionTime}, a MECO
+   * before staging completion cuts the core and leaves the second burn at zero, so the core itself
+   * makes the hand-off — and those terms pull it into orbit whenever it can get there. Measured on
+   * the Ariane 64 LEO-400 profile from Kourou, drag-on, with the measured sizing bringing the upper
+   * stage down to 221 kg: the core was dropped at 202 km on a 202 × 386 km orbit and was still
+   * aloft at the horizon with 6.9 t of propellant aboard, while the very same payload orbit flown
+   * with an 18 t upper stage let the core fall back. Nothing in the hand-off state tells the two
+   * apart, so the dropped stage has to be graded on its own.
+   *
+   * <p><b>Which stages.</b> {@link #NON_ORBITAL_ROLES}: a booster or a core. The upper stage is the
+   * catalog's orbital stage and a kick motor rides with the payload, so neither is ever charged; a
+   * role added to the catalog later is not charged until it is listed here.
+   *
+   * <p><b>Why the floor is {@link ReentryGuard#SUBSURFACE_FLOOR}.</b> A perigee 50 km under the
+   * equatorial radius intersects the ground at every latitude despite the 21.4 km flattening, so
+   * the stage falls within half a revolution whether or not the mission flies an atmosphere. An
+   * atmospheric floor was rejected: a perigee aimed at 100 km was measured to take from 12 hours to
+   * more than 3 days to re-enter, and it would not bring anything down in vacuum.
+   *
+   * <p><b>Why this shape.</b> Quadratic over a 200 km scale like the guard rails of §5 and §6, and
+   * a cost term rather than a bound, for the reason every term of this class gives. It is exactly
+   * zero while every dropped stage clears the floor downwards, so a mission whose boosters and core
+   * already fall back is graded to the bit as before.
+   *
+   * <p><b>100 is enough, measured 2026-11-28</b> through the production computation from Kourou,
+   * drag-on. On the Ariane 64 LEO-400 profile the retained core now leaves at 275.7 km on a −57.7 ×
+   * 355 km orbit, just under the floor, and reaches the ground 44 minutes later; the measured
+   * sizing grows the upper stage from 221 to 985 kg for the same payload orbit, 399.3 × 419.8 km.
+   * The Falcon Heavy LEO-400 profile and both GEO profiles, whose dropped stages already fell back
+   * from 1 384 km below the surface or deeper, flew to the bit as before.
+   */
+  private static final double W_DROPPED_STAGE_ORBIT = 100.0;
+
+  /**
+   * Perigee scale of {@link #W_DROPPED_STAGE_ORBIT} (m), the scale of the periapsis guard of §6.
+   */
+  private static final double DROPPED_STAGE_PERIGEE_SCALE = 200_000.0;
+
+  /**
+   * Roles of the dropped stages {@link #W_DROPPED_STAGE_ORBIT} charges: those not meant to orbit.
+   */
+  private static final Set<StageRole> NON_ORBITAL_ROLES =
+      Collections.unmodifiableSet(EnumSet.of(StageRole.BOOSTER, StageRole.CORE));
 
   /**
    * Weight of the altitude already lost below the achieved apogee at hand-over. Same weight as the
@@ -443,8 +501,42 @@ public class GravityTurnProblem implements TrajectoryProblem {
       }
     }
 
+    // 7. Dropped stages that are not meant to orbit: see W_DROPPED_STAGE_ORBIT.
+    cost += droppedStagePenalty();
+
     cost += W_P * (initialState.getMass() - state.getMass()) / initialState.getMass();
 
     return cost;
+  }
+
+  /**
+   * The {@link #W_DROPPED_STAGE_ORBIT} charge of the candidate just flown on this thread: one term
+   * per booster or core dropped on an orbit whose perigee clears the floor, zero otherwise.
+   */
+  private double droppedStagePenalty() {
+    double penalty = 0.0;
+    for (AscentJettison jettison : propagation.lastJettisons()) {
+      if (!NON_ORBITAL_ROLES.contains(jettison.role())) {
+        continue;
+      }
+      double perigee = perigeeAltitude(jettison.preJettisonState());
+      if (perigee > ReentryGuard.SUBSURFACE_FLOOR) {
+        penalty +=
+            W_DROPPED_STAGE_ORBIT
+                * sq((perigee - ReentryGuard.SUBSURFACE_FLOOR) / DROPPED_STAGE_PERIGEE_SCALE);
+      }
+    }
+    return penalty;
+  }
+
+  /**
+   * Osculating perigee of {@code state} above the WGS84 equatorial radius (m), on the same
+   * Earth-fixed µ as the hand-off grading. Finite on a hyperbola as well, where {@code a < 0}.
+   */
+  private static double perigeeAltitude(SpacecraftState state) {
+    KeplerianOrbit orbit =
+        new KeplerianOrbit(
+            state.getPVCoordinates(), state.getFrame(), state.getDate(), Constants.WGS84_EARTH_MU);
+    return orbit.getA() * (1.0 - orbit.getE()) - WGS84_EARTH_EQUATORIAL_RADIUS;
   }
 }

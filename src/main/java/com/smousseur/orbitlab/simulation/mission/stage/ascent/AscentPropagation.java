@@ -1,6 +1,7 @@
 package com.smousseur.orbitlab.simulation.mission.stage.ascent;
 
 import com.smousseur.orbitlab.simulation.mission.detector.MinAltitudeTracker;
+import java.util.List;
 import org.orekit.propagation.SpacecraftState;
 
 /**
@@ -21,7 +22,8 @@ import org.orekit.propagation.SpacecraftState;
  * no single step changed both the structure and the trajectory.
  *
  * <p><b>Concurrency.</b> CMA-ES explores in parallel, so implementations must tolerate concurrent
- * {@link #propagate} calls and must report {@link #lastAltitudeTracker()} per thread.
+ * {@link #propagate} calls and must report {@link #lastAltitudeTracker()} and {@link
+ * #lastJettisons()} per thread.
  */
 public interface AscentPropagation {
 
@@ -43,4 +45,19 @@ public interface AscentPropagation {
    * @return the tracker, or {@code null}
    */
   MinAltitudeTracker lastAltitudeTracker();
+
+  /**
+   * Returns the stages dropped by the most recent {@link #propagate} on the calling thread, in the
+   * order they were dropped. The cost function reads them to grade where each dropped stage is
+   * left.
+   *
+   * <p>Empty by default: an implementation that does not observe its jettisons reports none, and
+   * the cost function then charges nothing for them. The pre-split single propagator is such an
+   * implementation.
+   *
+   * @return the jettisons, empty if this thread has flown nothing yet or none was recorded
+   */
+  default List<AscentJettison> lastJettisons() {
+    return List.of();
+  }
 }

@@ -105,6 +105,12 @@ public final class MeasuredLoadPlanner implements MissionPlanner {
    * residual, just past the band. A fourth probe would fly 292.0 kg and, on the consumption
    * measured at 346 kg, should land inside the band — for about 54 kg and one more flight. Raise
    * this to 4 to take it; the number here is the one that has been flown.
+   *
+   * <p><b>Neither LEO-400 profile of the catalog opens a bracket any more.</b> The figures above
+   * are those of the code flown on 2026-09-12. Measured 2026-11-28 from Kourou, drag-on, the Ariane
+   * 64 profile converges inside the band on its third ΔV-driven pass, at 985 kg and 5.4 % residual,
+   * and the Falcon Heavy on its second, at 5 949 kg and 5.9 %. The budget stays for a profile that
+   * does run its stage dry.
    */
   public static final int MAX_BRACKET_PASSES = 3;
 
@@ -251,7 +257,7 @@ public final class MeasuredLoadPlanner implements MissionPlanner {
     // the right one and nothing here fires — or because the pass budget ran out. In that second
     // case it used to return the last flight whatever its residual, including one below the floor,
     // i.e. a stage that ran dry and left the trim burn nothing to fire. Measured 2026-09-12 on the
-    // Ariane 64 LEO-400 profile, where the loop diverges instead of converging:
+    // Ariane 64 LEO-400 profile, where the loop then diverged instead of converging:
     //
     //   pass 1: 18 048 kg loaded, residual 66.5 %  ->  mean orbit 409 666 x 409 923 m, e = 1.9e-5
     //   pass 2:  3 804 kg loaded, residual 92.8 %  ->  mean orbit 409 672 x 409 919 m, e = 1.8e-5

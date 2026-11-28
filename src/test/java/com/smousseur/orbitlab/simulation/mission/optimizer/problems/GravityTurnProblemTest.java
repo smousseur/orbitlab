@@ -6,10 +6,15 @@ import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
 import com.smousseur.orbitlab.simulation.flight.DragContext;
 import com.smousseur.orbitlab.simulation.flight.FlightContext;
+import com.smousseur.orbitlab.simulation.mission.detector.MinAltitudeTracker;
 import com.smousseur.orbitlab.simulation.mission.maneuver.GravityTurnManeuver;
+import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentJettison;
+import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentPropagation;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchVehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AerodynamicProperties;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
+import java.util.List;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Assumptions;
@@ -420,5 +425,117 @@ class GravityTurnProblemTest {
     double cost = problem.computeCost(hyperbolicState);
 
     assertTrue(cost > 10.0, "Hyperbolic orbit should incur a large penalty cost");
+  }
+
+  // ── Dropped stages that are not meant to orbit ─────────────────────────────
+  //
+  // These grade the SAME hand-off state with different jettisons reported by a propagation stub, so
+  // the asserted delta is the dropped-stage charge alone, whatever the rest of the cost is.
+
+  private static final double DROPPED_STAGE_FLOOR = -50_000.0;
+
+  /** A propagation that flies nothing and reports the jettisons it was given. */
+  private record RecordedJettisons(List<AscentJettison> jettisons) implements AscentPropagation {
+    @Override
+    public SpacecraftState propagate(SpacecraftState entryState, double[] variables) {
+      return entryState;
+    }
+
+    @Override
+    public MinAltitudeTracker lastAltitudeTracker() {
+      return null;
+    }
+
+    @Override
+    public List<AscentJettison> lastJettisons() {
+      return jettisons;
+    }
+  }
+
+  private static GravityTurnProblem problemDropping(AscentJettison... jettisons) {
+    return new GravityTurnProblem(
+        maneuver,
+        circularStateAfter(150_000, 0.0),
+        GravityTurnConstraints.forTarget(400_000),
+        new RecordedJettisons(List.of(jettisons)));
+  }
+
+  /** A stage dropped at the apogee of a {@code perigeeAltitude} x 386 km orbit. */
+  private static AscentJettison dropped(StageRole role, double perigeeAltitude) {
+    double perigeeRadius = Constants.WGS84_EARTH_EQUATORIAL_RADIUS + perigeeAltitude;
+    double apogeeRadius = Constants.WGS84_EARTH_EQUATORIAL_RADIUS + 386_000.0;
+    double semiMajorAxis = 0.5 * (perigeeRadius + apogeeRadius);
+    double apogeeSpeed =
+        Math.sqrt(Constants.WGS84_EARTH_MU * (2.0 / apogeeRadius - 1.0 / semiMajorAxis));
+    SpacecraftState state =
+        new SpacecraftState(
+                new CartesianOrbit(
+                    new PVCoordinates(
+                        new Vector3D(apogeeRadius, 0, 0), new Vector3D(0, apogeeSpeed, 0)),
+                    OrekitService.get().gcrf(),
+                    AbsoluteDate.J2000_EPOCH.shiftedBy(150.0),
+                    Constants.WGS84_EARTH_MU))
+            .withMass(20_000);
+    return new AscentJettison(role, state);
+  }
+
+  private static double chargeFor(double perigeeAltitude) {
+    return 100.0 * Math.pow((perigeeAltitude - DROPPED_STAGE_FLOOR) / 200_000.0, 2);
+  }
+
+  @Test
+  void computeCost_stagesDroppedOnGroundIntersectingOrbits_areChargedNothingAtAll() {
+    SpacecraftState handOff = circularStateAfter(325_000, 200.0);
+    double baseline = problemDropping().computeCost(handOff);
+
+    // Perigees as deep as the Ariane 64 LEO-400 profile drops its boosters and its core on when the
+    // core does fall back. The delta is zero to the bit, not merely small: that is what leaves such
+    // missions graded exactly as before.
+    double graded =
+        problemDropping(
+                dropped(StageRole.BOOSTER, -5_760_000.0), dropped(StageRole.CORE, -1_905_000.0))
+            .computeCost(handOff);
+
+    assertEquals(baseline, graded, 0.0);
+  }
+
+  @Test
+  void computeCost_coreDroppedInOrbit_isChargedOnItsPerigeeAboveTheFloor() {
+    SpacecraftState handOff = circularStateAfter(325_000, 200.0);
+    double baseline = problemDropping().computeCost(handOff);
+
+    // The orbit the core is left on once the measured sizing has brought the upper stage to 221 kg.
+    double graded = problemDropping(dropped(StageRole.CORE, 202_000.0)).computeCost(handOff);
+
+    assertEquals(chargeFor(202_000.0), graded - baseline, 1e-6);
+  }
+
+  @Test
+  void computeCost_chargesEveryBoosterAndCoreLeftAboveTheFloor() {
+    SpacecraftState handOff = circularStateAfter(325_000, 200.0);
+    double baseline = problemDropping().computeCost(handOff);
+
+    double graded =
+        problemDropping(dropped(StageRole.BOOSTER, -20_000.0), dropped(StageRole.CORE, 202_000.0))
+            .computeCost(handOff);
+
+    assertEquals(chargeFor(-20_000.0) + chargeFor(202_000.0), graded - baseline, 1e-6);
+  }
+
+  @Test
+  void computeCost_neverChargesAStageMeantToOrbit() {
+    SpacecraftState handOff = circularStateAfter(325_000, 200.0);
+    double baseline = problemDropping().computeCost(handOff);
+
+    double graded =
+        problemDropping(dropped(StageRole.UPPER, 202_000.0), dropped(StageRole.KICK, 202_000.0))
+            .computeCost(handOff);
+
+    assertEquals(baseline, graded, 0.0);
+  }
+
+  @Test
+  void singlePropagatorPath_reportsNoJettison() {
+    assertTrue(maneuver.asPropagation().lastJettisons().isEmpty());
   }
 }

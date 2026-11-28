@@ -4,6 +4,11 @@ import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.detector.MinAltitudeTracker;
 import com.smousseur.orbitlab.simulation.mission.maneuver.GravityTurnManeuver;
 import com.smousseur.orbitlab.simulation.mission.runtime.StageChainRunner;
+import com.smousseur.orbitlab.simulation.mission.stage.StageSeparationStage;
+import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import org.orekit.propagation.SpacecraftState;
 
@@ -17,9 +22,10 @@ import org.orekit.propagation.SpacecraftState;
  * §3.9. One traversal, used by both, cannot drift.
  *
  * <p><b>Nothing is shared between evaluations.</b> CMA-ES explores in parallel, so each {@link
- * #propagate} builds its own plan reference, its own three phases and its own altitude tracker, and
- * only reads immutable state from the mission (its vehicle). The tracker is handed back per thread,
- * the same contract the single-propagator path used.
+ * #propagate} builds its own plan reference, its own three phases, its own altitude tracker and its
+ * own jettison recorder, and only reads immutable state from the mission (its vehicle). The tracker
+ * and the jettisons are handed back per thread, the same contract the single-propagator path used
+ * for the tracker.
  */
 public final class AscentChainPropagation implements AscentPropagation {
 
@@ -30,6 +36,7 @@ public final class AscentChainPropagation implements AscentPropagation {
   // Read by GravityTurnProblem#computeCost on the thread that just propagated, exactly as
   // GravityTurnManeuver#lastAltitudeTracker is on the single-propagator path.
   private final ThreadLocal<MinAltitudeTracker> lastAltitudeTracker = new ThreadLocal<>();
+  private final ThreadLocal<JettisonRecorder> lastJettisons = new ThreadLocal<>();
 
   /**
    * Creates the chain-based propagation of one gravity-turn problem.
@@ -49,13 +56,15 @@ public final class AscentChainPropagation implements AscentPropagation {
   public SpacecraftState propagate(SpacecraftState entryState, double[] variables) {
     MinAltitudeTracker tracker = new MinAltitudeTracker(0.0, Double.POSITIVE_INFINITY);
     lastAltitudeTracker.set(tracker);
+    JettisonRecorder recorder = new JettisonRecorder(mission.getVehicle());
+    lastJettisons.set(recorder);
 
     AscentPlanRef planRef = new AscentPlanRef();
     // The plan is derived from the pre-kick entry state: the pitch kick preserves the date, so the
     // phase applying it later lands on exactly these dates.
     planRef.set(maneuver.plan(entryState, variables));
 
-    return StageChainRunner.plain()
+    return StageChainRunner.plain(recorder)
         .run(
             firstBurn.optimizationChain(mission.getVehicle(), planRef, tracker),
             entryState,
@@ -65,5 +74,54 @@ public final class AscentChainPropagation implements AscentPropagation {
   @Override
   public MinAltitudeTracker lastAltitudeTracker() {
     return lastAltitudeTracker.get();
+  }
+
+  @Override
+  public List<AscentJettison> lastJettisons() {
+    JettisonRecorder recorder = lastJettisons.get();
+    return recorder == null ? List.of() : recorder.jettisons();
+  }
+
+  /**
+   * Records the stages one candidate drops, by the rule the ephemeris pass draws its debris with
+   * ({@code MissionEphemerisGenerator}): at each separation, the stack's state at the end of the
+   * preceding phase is the dropped stage's initial state, and the stack resolves the role the
+   * dropped stage held at that mass. A separation that sheds no mass, or whose stage the stack
+   * cannot name, records nothing — the same separations the ephemeris pass draws no debris for.
+   */
+  static final class JettisonRecorder implements StageChainRunner.StageListener {
+    private final Vehicle vehicle;
+    private final List<AscentJettison> jettisons = new ArrayList<>();
+    private SpacecraftState previousStageFinalState;
+
+    /**
+     * @param vehicle the stack the candidate flies, which resolves the role of a dropped stage
+     */
+    JettisonRecorder(Vehicle vehicle) {
+      this.vehicle = Objects.requireNonNull(vehicle, "vehicle");
+    }
+
+    @Override
+    public void onStageEnd(StageChainRunner.StageRun run) {
+      if (previousStageFinalState != null && run.stage() instanceof StageSeparationStage) {
+        record(previousStageFinalState, run.entryState());
+      }
+      previousStageFinalState = run.finalState();
+    }
+
+    private void record(SpacecraftState preJettison, SpacecraftState postJettison) {
+      if (!(preJettison.getMass() - postJettison.getMass() > 0.0)) {
+        return;
+      }
+      StageRole role = vehicle.resolveActiveStage(preJettison.getMass()).role();
+      if (role != null) {
+        jettisons.add(new AscentJettison(role, preJettison));
+      }
+    }
+
+    /** The jettisons recorded so far, in the order they happened. */
+    List<AscentJettison> jettisons() {
+      return List.copyOf(jettisons);
+    }
   }
 }

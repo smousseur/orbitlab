@@ -134,7 +134,22 @@ public final class StageChainRunner {
    * @return the runner
    */
   public static StageChainRunner plain() {
-    return new StageChainRunner(null, 0.0, null, true);
+    return plain(null);
+  }
+
+  /**
+   * The {@link #plain()} runner, reporting each stage it flies to {@code listener}.
+   *
+   * <p>Everything that makes {@link #plain()} the optimize-pass runner holds: no sampling, every
+   * stage bounded by its own cutoff, and a failing stage aborts the chain and returns the entry
+   * state — in which case the listener does not hear of the failing stage. The listener only
+   * observes; it is what lets a cost function read more of a candidate flight than its final state.
+   *
+   * @param listener observes each stage flown, or {@code null}
+   * @return the runner
+   */
+  public static StageChainRunner plain(StageListener listener) {
+    return new StageChainRunner(null, 0.0, listener, true);
   }
 
   /**
