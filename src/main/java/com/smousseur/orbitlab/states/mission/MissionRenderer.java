@@ -475,7 +475,8 @@ public final class MissionRenderer {
     boolean landed = hasLanded(ephemeris, now);
     Vector3D rollReference =
         landed ? landedAttitudeAt(point, now).map(LandedAttitude::up).orElse(null) : null;
-    TrailDisplay trailDisplay = trailDisplay(landed, true, now, ephemeris.endDate());
+    boolean trajectoriesVisible = context.displaySettings().isTrajectoriesVisible();
+    TrailDisplay trailDisplay = trailDisplay(landed, trajectoriesVisible, now, ephemeris.endDate());
     primary.setInertialTrail(trailDisplay.visible());
     primary.setTrailOpacity(trailDisplay.opacity());
     primary.setTrailTipFrozen(trailDisplay.tipFrozen());
@@ -500,7 +501,7 @@ public final class MissionRenderer {
         now);
     pushEclipseOccluder(point, focus);
     updatePrimarySilhouette(now);
-    updateDebris(drawnPrimary, now, cam, tpf, focus);
+    updateDebris(drawnPrimary, now, cam, tpf, focus, trajectoriesVisible);
   }
 
   /**
@@ -640,7 +641,8 @@ public final class MissionRenderer {
       AbsoluteDate now,
       Camera cam,
       float tpf,
-      FocusView focus) {
+      FocusView focus,
+      boolean trajectoriesVisible) {
     syncDebrisViews();
     boolean debrisVisible = context.displaySettings().isDebrisVisible();
     double clockRate = clockRate();
@@ -690,10 +692,12 @@ public final class MissionRenderer {
       // relative to it.
       debrisView.reparent(
           followed ? context.sceneGraph().nearBodiesNode() : (Node) primary.view().spatial());
-      // Gated by the "show debris" toggle, except that a debris the view is following shows its
-      // path regardless, as the focused object.
       TrailDisplay trailDisplay =
-          trailDisplay(landed, debrisVisible || followed, now, ephemeris.endDate());
+          trailDisplay(
+              landed,
+              debrisTrailShown(trajectoriesVisible, debrisVisible, followed),
+              now,
+              ephemeris.endDate());
       debrisView.setInertialTrail(trailDisplay.visible());
       debrisView.setTrailOpacity(trailDisplay.opacity());
       debrisView.setTrailTipFrozen(trailDisplay.tipFrozen());
@@ -850,7 +854,8 @@ public final class MissionRenderer {
   /**
    * How an object's trajectory ribbon is drawn this frame.
    *
-   * @param visible whether the ribbon is drawn at all
+   * @param visible whether the ribbon may be drawn at all — {@link TrackedObjectView} still hides
+   *     it while its object is shown in 3D, a decision only its LOD view takes, later in the frame
    * @param opacity the ribbon's alpha multiplier
    * @param tipFrozen whether the ribbon stops on its last sample instead of reaching the object
    */
@@ -864,8 +869,8 @@ public final class MissionRenderer {
    * the globe carries a ground point in the fade window, some ten kilometres near the equator.
    *
    * @param landed whether the object lies on the ground, from {@link #hasLanded}
-   * @param shown whether the object shows its ribbon at all — always for the primary; for a debris,
-   *     the "show debris" toggle or the fact that it is the followed object
+   * @param shown whether the object shows its ribbon at all — for the primary, the "show
+   *     trajectories" toggle; for a debris, {@link #debrisTrailShown}
    * @param now the current simulation date
    * @param touchdown the date the object reached the ground, its ephemeris' end
    * @return the ribbon's display this frame
@@ -874,6 +879,22 @@ public final class MissionRenderer {
       boolean landed, boolean shown, AbsoluteDate now, AbsoluteDate touchdown) {
     float opacity = landed ? touchdownFade(now, touchdown) : 1f;
     return new TrailDisplay(shown && opacity > 0f, opacity, landed);
+  }
+
+  /**
+   * Whether a debris shows its ribbon at all this frame — the {@code shown} of its {@link
+   * #trailDisplay}. The global "show trajectories" toggle wins over everything, the followed object
+   * included: off, no mission ribbon is drawn, and the menu's check mark says why. On, a debris
+   * shows its ribbon when the "show debris" toggle is on or when it is the followed object.
+   *
+   * @param trajectoriesVisible the global "show trajectories" toggle
+   * @param debrisVisible the global "show debris" toggle
+   * @param followed whether this debris is the object the view follows
+   * @return whether the debris' ribbon may be drawn
+   */
+  static boolean debrisTrailShown(
+      boolean trajectoriesVisible, boolean debrisVisible, boolean followed) {
+    return trajectoriesVisible && (debrisVisible || followed);
   }
 
   /**
