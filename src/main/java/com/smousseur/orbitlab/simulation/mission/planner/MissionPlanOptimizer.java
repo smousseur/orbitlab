@@ -118,6 +118,13 @@ public class MissionPlanOptimizer {
    * incomplete. Everything else in the result is kept as is; in particular the performance report,
    * built by the optimize pass, does not account for the propellant the tail burns.
    *
+   * <p><b>The fall leaves from where the drawn tail ends</b>, not from the planned sequence's final
+   * state. The two are the same stages flown from the same states and agree to the bit as long as
+   * nothing the JVM shares between flights moves in between; in a shared test JVM they were once
+   * measured 1.5e-10 s apart, which opened the fall a hair away from the last drawn sample — after
+   * it that time, before it just as well. Leaving from the flown state makes the seam a single
+   * instant by construction.
+   *
    * <p>The mission's current state is put back on the horizon afterwards: planning and flying the
    * tail move it, and the tail is meant to leave no trace on the mission beyond its trajectory.
    *
@@ -142,16 +149,19 @@ public class MissionPlanOptimizer {
     MissionEphemeris flown = computation.ephemeris();
     List<MissionEphemerisPoint> points = new ArrayList<>(flown.allPoints());
     boolean complete = flown.isComplete();
+    SpacecraftState fallStart = sequence.finalState();
     if (!sequence.stages().isEmpty()) {
       MissionEphemeris tail =
           new MissionEphemerisGenerator().generateChain(mission, sequence.stages(), horizon);
       points.addAll(tail.allPoints());
       complete &= tail.isComplete();
+      // The chain runner leaves the mission on the state its last stage ended on.
+      fallStart = mission.getCurrentState();
     }
     mission.setCurrentState(horizon);
     int fallPoints = 0;
     if (falls) {
-      MissionEphemeris fall = fallOf(sequence.finalState(), mission);
+      MissionEphemeris fall = fallOf(fallStart, mission);
       points.addAll(fall.allPoints());
       complete &= fall.isComplete();
       fallPoints = fall.size();
