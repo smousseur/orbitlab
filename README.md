@@ -45,6 +45,9 @@ Create, configure, and visualize complete space missions — from launch vehicle
 - **Earth's atmosphere** is simulated: the vehicle feels aerodynamic drag
 - **Stage jettisoning**: spent stages separate from the vehicle and fall back as debris
 - **Controlled deorbiting**: an optional deorbit burn at the end of the mission brings the payload back through atmospheric reentry
+- **Exhaust plumes**: every firing engine cluster, on the launcher's stages as on the payload, trails its exhaust plume, and the vehicle turns around for its retrograde burns
+- **Reentry plasma**: falling stages and a deorbited payload glow in a plasma sheath as they plunge into the atmosphere, brighter as their heating rises, up close as well as at icon scale
+- **Trajectory ribbons**: an object drawn as an icon traces its trajectory behind it, and the ribbon steps aside once the object is drawn in 3D; **Show trajectories**, in the application menu, hides them all
 
 Under the hood, OrbitLab uses **CMA-ES trajectory optimization** to find the optimal flight profile for your target orbit, and a **high-fidelity physics model** (including Earth's gravitational oblateness) to make the resulting trajectory realistic. Once optimized, missions are deterministic and can be replayed and analyzed in 3D.
 

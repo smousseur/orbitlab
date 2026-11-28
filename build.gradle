@@ -7,7 +7,7 @@ plugins {
 }
 
 group = 'com.smousseur'
-version = (findProperty('appVersion') ?: '2.1.2-SNAPSHOT')
+version = (findProperty('appVersion') ?: '2.2.1-SNAPSHOT')
 ext.jmonkeyengineVersion = '3.9.0-beta1'
 
 java {
@@ -60,7 +60,7 @@ jacoco {
 
 test {
     useJUnitPlatform()
-    jvmArgs '-XX:MaxDirectMemorySize=2g'
+    jvmArgs '-XX:MaxDirectMemorySize=4g'
     systemProperty 'orbitlab.slowTests', System.getProperty('orbitlab.slowTests', 'false')
     systemProperty 'orbitlab.probe', System.getProperty('orbitlab.probe', 'false')
     systemProperty 'orbitlab.recordBaseline', System.getProperty('orbitlab.recordBaseline', 'false')
