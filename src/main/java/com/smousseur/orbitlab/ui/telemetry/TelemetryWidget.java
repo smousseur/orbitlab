@@ -2,7 +2,6 @@ package com.smousseur.orbitlab.ui.telemetry;
 
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
-import com.jme3.scene.Spatial;
 import com.simsilica.lemur.Axis;
 import com.simsilica.lemur.Button;
 import com.simsilica.lemur.Container;
@@ -17,14 +16,16 @@ import com.simsilica.lemur.component.IconComponent;
 import com.simsilica.lemur.component.InsetsComponent;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.smousseur.orbitlab.app.ApplicationContext;
+import com.smousseur.orbitlab.app.HudWindow;
+import com.smousseur.orbitlab.app.ScreenRect;
 import com.smousseur.orbitlab.simulation.mission.FollowedObject;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.ui.AppStyles;
+import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiKit;
-import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import java.util.Locale;
 import java.util.Objects;
@@ -53,7 +54,9 @@ public class TelemetryWidget implements AutoCloseable {
 
   private static final float DOT_LABEL_GAP = 5f;
 
+  private final Node telemetryNode;
   private final Container root;
+  private boolean attached;
 
   /**
    * The identity / return row's content container (SEL-1 / L2). Rebuilt only when the followed
@@ -84,14 +87,16 @@ public class TelemetryWidget implements AutoCloseable {
   public TelemetryWidget(ApplicationContext context, Consumer<MissionId> onReturnToPrimary) {
     Objects.requireNonNull(context, "context");
     this.onReturnToPrimary = Objects.requireNonNull(onReturnToPrimary, "onReturnToPrimary");
-    Node telemetryNode = context.guiGraph().getTelemetryNode();
+    this.telemetryNode = context.guiGraph().getTelemetryNode();
 
     this.root = new Container(new BoxLayout(Axis.Y, FillMode.None), FormStyles.STYLE);
     this.root.setBackground(FormStyles.shellBg());
     this.root.setPreferredSize(new Vector3f(WIDTH, HEIGHT, 0));
     this.root.setInsetsComponent(new InsetsComponent(new Insets3f(PAD_Y, PAD_X, PAD_Y, PAD_X)));
     UiKit.shield(root);
+    HudWindowRoot.mark(root, HudWindow.TELEMETRY, HEIGHT);
     telemetryNode.attachChild(root);
+    this.attached = true;
 
     // Identity / return row: who this telemetry is for, and — for a debris — a click back to the
     // mission's primary. Fixed height, so the widget never resizes with the followed object.
@@ -313,9 +318,24 @@ public class TelemetryWidget implements AutoCloseable {
     unit.setText(u);
   }
 
+  /**
+   * Shows or hides the widget by attaching its root to the telemetry node or detaching it. A
+   * detached root is out of the picking, which a cull hint is not: Lemur picks culled geometry, so
+   * a hidden widget would keep acting on clicks. The root keeps its position, its depth and its
+   * contents while it is away. Called every frame, it does nothing when the state does not change.
+   *
+   * @param visible whether the widget is on screen
+   */
   public void setVisible(boolean visible) {
-    root.setCullHint(visible ? Spatial.CullHint.Inherit : Spatial.CullHint.Always);
-    UiKit.setShieldEnabled(root, visible);
+    if (visible == attached) {
+      return;
+    }
+    if (visible) {
+      telemetryNode.attachChild(root);
+    } else {
+      root.removeFromParent();
+    }
+    attached = visible;
   }
 
   public void layoutTopRight(int screenWidth, int screenHeight) {
@@ -324,12 +344,36 @@ public class TelemetryWidget implements AutoCloseable {
     // The breadcrumb band owns the top of the screen across its full width, so the top-right corner
     // anchors under it exactly as the application menu does on the other side.
     float y = screenHeight - AppStyles.HUD_TOP_OFFSET_PX;
-    root.setLocalTranslation(x, y, UiLayers.HUD);
+    root.setLocalTranslation(x, y, root.getLocalTranslation().z);
+  }
+
+  /**
+   * Draws the widget at the depth the window list assigned to it.
+   *
+   * @param z the depth
+   */
+  public void setDepth(float z) {
+    HudWindowRoot.setDepth(root, z);
+  }
+
+  /**
+   * @return the rectangle the widget draws on, as it is now; empty while it is hidden
+   */
+  public ScreenRect drawnArea() {
+    return isVisible() ? HudWindowRoot.drawnArea(root) : ScreenRect.EMPTY;
+  }
+
+  /**
+   * @return {@code true} while the widget's root is attached to the telemetry node
+   */
+  public boolean isVisible() {
+    return attached;
   }
 
   @Override
   public void close() {
     root.removeFromParent();
+    attached = false;
   }
 
   private static String formatMet(double totalSeconds) {

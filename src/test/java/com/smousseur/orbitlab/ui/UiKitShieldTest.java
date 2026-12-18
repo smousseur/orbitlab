@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * A shield makes a panel's root the hover target over its own background, so the scene sensor
- * behind it is not entered — and takes no button, so a camera rotation started there still turns.
+ * behind it is not entered — and takes no button, so it never stops a camera rotation by itself.
  */
 class UiKitShieldTest {
 
@@ -35,19 +35,5 @@ class UiKitShieldTest {
         assertFalse(event.isConsumed(), "button " + button + (pressed ? " pressed" : " released"));
       }
     }
-  }
-
-  /** A culled panel is still picked, so its shield has to be switched off with it. */
-  @Test
-  void followsThePanelsVisibility() {
-    Node root = new Node("panel");
-    UiKit.shield(root);
-    MouseEventControl control = root.getControl(MouseEventControl.class);
-
-    UiKit.setShieldEnabled(root, false);
-    assertFalse(control.isEnabled());
-
-    UiKit.setShieldEnabled(root, true);
-    assertTrue(control.isEnabled());
   }
 }

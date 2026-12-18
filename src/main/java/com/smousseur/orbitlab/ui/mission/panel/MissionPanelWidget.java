@@ -16,12 +16,15 @@ import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HudSurface;
 import com.smousseur.orbitlab.app.HudSurfaces;
+import com.smousseur.orbitlab.app.HudWindow;
+import com.smousseur.orbitlab.app.ScreenRect;
 import com.smousseur.orbitlab.engine.events.EventBus;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionContext;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
+import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.form.ConfirmDialog;
 import com.smousseur.orbitlab.ui.form.FormStyles;
@@ -36,8 +39,8 @@ import org.orekit.time.AbsoluteDate;
 
 /**
  * Non-modal mission management window: orchestrates a {@link PanelHeader}, a {@link
- * MissionListView} and a {@link PanelFooter} on the {@link UiLayers#WINDOW} layer. Per-row actions
- * (Edit / Compute / Visualize / Delete) are routed to {@link MissionContext} and the {@link
+ * MissionListView} and a {@link PanelFooter}, at the depth {@code HudWindows} gives it. Per-row
+ * actions (Edit / Compute / Visualize / Delete) are routed to {@link MissionContext} and the {@link
  * EventBus}.
  *
  * <p>It carries no backdrop: the scene below stays live and only the window's own bounds swallow
@@ -114,6 +117,7 @@ public class MissionPanelWidget implements AutoCloseable {
     root.getInsetsComponent().setInsets(new Insets3f(0, 0, 0, 0));
     root.setBorder(null);
     FormStyles.clearMargin(root.getBackground());
+    HudWindowRoot.mark(root, HudWindow.MISSION_MANAGEMENT, PanelHeader.HEIGHT);
 
     PanelHeader header = new PanelHeader(WINDOW_WIDTH);
     header.setOnClose(() -> onClose.run());
@@ -409,10 +413,26 @@ public class MissionPanelWidget implements AutoCloseable {
   }
 
   /**
-   * Places the window on its first frame, then leaves it alone — {@link WindowDragHandler} owns its
-   * translation from that point on. A resize is the one event that moves it again, and it only
-   * clamps: the window is pulled back inside the new bounds without cancelling where the user put
-   * it.
+   * Draws the window at the depth the window list assigned to it.
+   *
+   * @param z the depth
+   */
+  public void setDepth(float z) {
+    HudWindowRoot.setDepth(root, z);
+  }
+
+  /**
+   * @return the rectangle the window draws on, as it is now
+   */
+  public ScreenRect drawnArea() {
+    return HudWindowRoot.drawnArea(root);
+  }
+
+  /**
+   * Places the window on its first frame, then leaves it alone: after that the user moves it, with
+   * {@link WindowDragHandler} on the header or with the ALT drag of {@code HudInputRelay}, and the
+   * window list sets its depth. A resize moves it again, and it only clamps: the window is pulled
+   * back inside the new bounds without cancelling where the user put it.
    *
    * <p>Both first-placement branches are clamped. A remembered position was recorded against
    * whatever surface the window was last closed on, and resizing while the window is closed changes
@@ -428,15 +448,16 @@ public class MissionPanelWidget implements AutoCloseable {
       placed = true;
       lastWidth = screenWidth;
       lastHeight = screenHeight;
+      float z = root.getLocalTranslation().z;
       if (initialPosition != null) {
-        // z comes from the layer, never from the remembered position: a position captured before
-        // the window was ever placed would carry z = 0 and reopen behind the display panel.
-        root.setLocalTranslation(initialPosition.x, initialPosition.y, UiLayers.WINDOW);
+        // Only x and y come from the remembered position: z is the depth the window list gave the
+        // root, and a remembered z would be the one of the last opening.
+        root.setLocalTranslation(initialPosition.x, initialPosition.y, z);
       } else {
         root.setLocalTranslation(
             Math.round((screenWidth - WINDOW_WIDTH) / 2f),
             Math.round((screenHeight + WINDOW_HEIGHT) / 2f),
-            UiLayers.WINDOW);
+            z);
       }
       WindowDragHandler.clamp(root, screenWidth, screenHeight, PanelHeader.HEIGHT);
       return;

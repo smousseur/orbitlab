@@ -4,10 +4,10 @@ import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
 import com.jme3.math.Vector3f;
 import com.smousseur.orbitlab.app.ApplicationContext;
-import com.smousseur.orbitlab.app.HudSurface;
 import com.smousseur.orbitlab.app.HudSurfaces;
+import com.smousseur.orbitlab.app.HudWindow;
+import com.smousseur.orbitlab.app.ScreenRect;
 import com.smousseur.orbitlab.engine.events.EventBus;
-import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.mission.panel.MissionPanelWidget;
 import java.util.Objects;
 import org.apache.logging.log4j.LogManager;
@@ -15,8 +15,13 @@ import org.apache.logging.log4j.Logger;
 
 /**
  * Owner of the non-modal mission management window. {@link
- * EventBus.UiNavigationEvent.OpenMissionManagement} <b>toggles</b> it — that is what the menu's
- * checked entry means, and the display panel's <i>Manage</i> button publishes the same event.
+ * EventBus.UiNavigationEvent.OpenMissionManagement} opens it, or brings it to the front when it is
+ * already open; it never closes it. The menu entry and the display panel's <i>Manage</i> button
+ * publish that event.
+ *
+ * <p>The window closes from its own close button, from {@code ESC} when it is the one in front, and
+ * from the menu entry when nothing covers it; the last two reach {@link #closePanel()} through the
+ * window list.
  *
  * <p>The window is built and destroyed on each opening, so its position is remembered here rather
  * than by the widget: centred the first time, then reopened where the user left it, and back to the
@@ -28,7 +33,7 @@ public final class MissionPanelWidgetAppState extends BaseAppState {
 
   private final ApplicationContext context;
   private MissionPanelWidget panel;
-  private AutoCloseable surfaceHandle;
+  private AutoCloseable windowHandle;
 
   /** Where the window was when it was last closed; null until it has been opened once. */
   private Vector3f lastPosition;
@@ -39,14 +44,19 @@ public final class MissionPanelWidgetAppState extends BaseAppState {
 
   @Override
   protected void initialize(Application app) {
-    surfaceHandle =
+    windowHandle =
         context
-            .hudSurfaces()
+            .hudWindows()
             .register(
-                new HudSurface(
-                    HudSurface.MISSION_MANAGEMENT,
-                    UiLayers.WINDOW,
+                new HudWindow(
+                    HudWindow.MISSION_MANAGEMENT,
                     () -> panel != null,
+                    () -> panel == null ? ScreenRect.EMPTY : panel.drawnArea(),
+                    z -> {
+                      if (panel != null) {
+                        panel.setDepth(z);
+                      }
+                    },
                     this::closePanel));
   }
 
@@ -54,8 +64,7 @@ public final class MissionPanelWidgetAppState extends BaseAppState {
   public void update(float tpf) {
     if (context.eventBus().pollOpenManagement() != null) {
       openPanel();
-    } else if (context.eventBus().pollToggleManagement() != null) {
-      togglePanel();
+      context.hudWindows().bringToFront(HudWindow.MISSION_MANAGEMENT);
     }
     if (panel != null) {
       panel.update(tpf, getApplication().getCamera());
@@ -65,8 +74,8 @@ public final class MissionPanelWidgetAppState extends BaseAppState {
   @Override
   protected void cleanup(Application app) {
     closePanel();
-    HudSurfaces.closeQuietly(surfaceHandle, logger);
-    surfaceHandle = null;
+    HudSurfaces.closeQuietly(windowHandle, logger);
+    windowHandle = null;
   }
 
   @Override
@@ -74,14 +83,6 @@ public final class MissionPanelWidgetAppState extends BaseAppState {
 
   @Override
   protected void onDisable() {}
-
-  private void togglePanel() {
-    if (panel != null) {
-      closePanel();
-    } else {
-      openPanel();
-    }
-  }
 
   private void openPanel() {
     if (panel != null) return;
@@ -101,6 +102,7 @@ public final class MissionPanelWidgetAppState extends BaseAppState {
       lastPosition = panel.getPosition();
       panel.close();
       panel = null;
+      context.hudWindows().sendToBack(HudWindow.MISSION_MANAGEMENT);
     }
   }
 }

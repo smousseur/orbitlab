@@ -45,6 +45,7 @@ public class ApplicationContext {
   private final MissionContext missionContext;
   private final DisplaySettings displaySettings = new DisplaySettings();
   private final HudSurfaces hudSurfaces = new HudSurfaces();
+  private final HudWindows hudWindows = new HudWindows(hudSurfaces);
   private final HoverState hoverState = new HoverState();
   private final FocusController focusController;
   private Camera nearCamera;
@@ -283,6 +284,16 @@ public class ApplicationContext {
    */
   public HudSurfaces hudSurfaces() {
     return hudSurfaces;
+  }
+
+  /**
+   * Returns the stacking order of the free HUD windows. Each window's owner registers it, and
+   * brings it to the front or sends it to the back as the user works.
+   *
+   * @return the HUD window list
+   */
+  public HudWindows hudWindows() {
+    return hudWindows;
   }
 
   /**

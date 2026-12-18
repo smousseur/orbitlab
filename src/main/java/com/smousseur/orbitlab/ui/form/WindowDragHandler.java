@@ -93,7 +93,7 @@ public final class WindowDragHandler extends DragHandler {
 
     // Top bound: the ordinary HUD margin, nothing more. An earlier version reserved the whole
     // anchoring chain — margin, menu height and stack gap — so the header could never slide under
-    // the application menu's title button, which is thirty depth units in front. That protected a
+    // the application menu's title button, which is in front of every window. That protected a
     // 176-pixel button by taxing the full screen width, and it cost 78 px of a budget that is only
     // (screenHeight - windowHeight) wide: on the 1280x720 the application asks for, a 640-pixel
     // window was left with two pixels of vertical travel and read as horizontally draggable only.

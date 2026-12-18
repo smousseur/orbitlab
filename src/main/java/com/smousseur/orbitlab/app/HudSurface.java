@@ -2,6 +2,7 @@ package com.smousseur.orbitlab.app;
 
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
+import java.util.function.DoubleSupplier;
 
 /**
  * One surface that {@code ESC} can send away: an open dropdown, a window, a modal, a dialog.
@@ -10,16 +11,26 @@ import java.util.function.BooleanSupplier;
  * component that owns it, so the registry can never disagree with what the user sees.
  *
  * @param name identifier used in logs and tests
- * @param layer depth of the surface, taken from {@code UiLayers} — it is also its dismissal
- *     priority, so the surface sent away is the one drawn in front
+ * @param layerSource depth of the surface — it is also its dismissal priority, so the surface sent
+ *     away is the one drawn in front. Read at each call, because a free window's depth changes as
+ *     the user brings it to the front
  * @param openCheck tells whether the surface is currently on screen
  * @param dismissAction sends the surface away; run only when {@code openCheck} holds
  */
 public record HudSurface(
-    String name, float layer, BooleanSupplier openCheck, Runnable dismissAction) {
+    String name, DoubleSupplier layerSource, BooleanSupplier openCheck, Runnable dismissAction) {
 
-  /** Name of the mission management window's surface, read by the menu to draw its check mark. */
-  public static final String MISSION_MANAGEMENT = "missionManagement";
+  /**
+   * Creates a surface at a fixed depth, one of the constants of {@code UiLayers}.
+   *
+   * @param name identifier used in logs and tests
+   * @param layer the fixed depth of the surface
+   * @param openCheck tells whether the surface is currently on screen
+   * @param dismissAction sends the surface away; run only when {@code openCheck} holds
+   */
+  public HudSurface(String name, float layer, BooleanSupplier openCheck, Runnable dismissAction) {
+    this(name, () -> layer, openCheck, dismissAction);
+  }
 
   /** Name of the application menu's dropdown. Registered and read by its own app state only. */
   public static final String APP_MENU = "appMenu";
@@ -59,8 +70,16 @@ public record HudSurface(
 
   public HudSurface {
     Objects.requireNonNull(name, "name");
+    Objects.requireNonNull(layerSource, "layerSource");
     Objects.requireNonNull(openCheck, "openCheck");
     Objects.requireNonNull(dismissAction, "dismissAction");
+  }
+
+  /**
+   * @return the depth of the surface right now
+   */
+  public float layer() {
+    return (float) layerSource.getAsDouble();
   }
 
   public boolean isOpen() {

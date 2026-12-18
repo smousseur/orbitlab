@@ -20,4 +20,18 @@ class DisplaySettingsTest {
     settings.setDebrisVisible(false);
     assertFalse(settings.isDebrisVisible());
   }
+
+  @Test
+  void telemetryIsShownByDefault() {
+    assertTrue(new DisplaySettings().isTelemetryVisible());
+  }
+
+  @Test
+  void telemetryVisibilityToggles() {
+    DisplaySettings settings = new DisplaySettings();
+    settings.setTelemetryVisible(false);
+    assertFalse(settings.isTelemetryVisible());
+    settings.setTelemetryVisible(true);
+    assertTrue(settings.isTelemetryVisible());
+  }
 }

@@ -46,8 +46,8 @@ public final class IconTooltip {
 
   /**
    * Local z. The GUI bucket sorts by world z, and the contents of a window are stacked within a few
-   * units: 10 is enough to bring it in front of its neighbors without ever conflicting with {@link
-   * UiLayers}, whose levels are spaced by 10 precisely.
+   * units: 10 is enough to bring it in front of its neighbors, and stays below the {@link
+   * UiLayers#WINDOW_STEP} that separates two windows, so a tooltip never reaches the one in front.
    */
   private static final float Z = 10f;
 

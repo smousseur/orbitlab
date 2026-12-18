@@ -22,6 +22,12 @@ public final class DisplaySettings {
   private boolean trajectoriesVisible = true;
 
   /**
+   * Whether the telemetry window is shown. On by default: it is the readout of the followed
+   * mission, and the user closes it, rather than opens it, when it is in the way.
+   */
+  private boolean telemetryVisible = true;
+
+  /**
    * @return whether the debris' secondary display (far-range icon and ground track) is on
    */
   public boolean isDebrisVisible() {
@@ -47,5 +53,19 @@ public final class DisplaySettings {
    */
   public void setTrajectoriesVisible(boolean trajectoriesVisible) {
     this.trajectoriesVisible = trajectoriesVisible;
+  }
+
+  /**
+   * @return whether the telemetry window is shown
+   */
+  public boolean isTelemetryVisible() {
+    return telemetryVisible;
+  }
+
+  /**
+   * @param telemetryVisible whether to show the telemetry window
+   */
+  public void setTelemetryVisible(boolean telemetryVisible) {
+    this.telemetryVisible = telemetryVisible;
   }
 }

@@ -1,7 +1,10 @@
 package com.smousseur.orbitlab.ui;
 
+import com.smousseur.orbitlab.app.HudWindows;
+
 /**
- * Depth scale of the GUI bucket, and the single place that holds it.
+ * Depth scale of the GUI bucket. The base and the step of the free windows are defined by {@code
+ * HudWindows} and mirrored here; every other layer is held here.
  *
  * <p>Every GUI surface shares one depth space. {@code GuiGraph} attaches its nodes to one frame and
  * translates none of them, so a node's position in the graph decides nothing: the bucket sorts on
@@ -20,44 +23,44 @@ public final class UiLayers {
   public static final float SCENE = -10f;
 
   /**
-   * Permanent HUD: breadcrumb band, timeline, telemetry, planet billboards. The time capsule stacks
-   * its own components up to a local {@code z} of 5; the mission timeline posed above it goes to 10
-   * (its hover tooltip), so that tooltip ties with {@link #PANEL} in world {@code z}.
-   *
-   * <p>The tie is never observable: the mission display panel is anchored top-left under the
-   * application menu, while the mission timeline is a 600 px band at bottom-centre, so the two
-   * surfaces do not overlap. Should a future HUD surface reach into that band, it is this scale —
-   * not the widget's internal stack — that has to be revisited.
+   * Permanent HUD: breadcrumb band, timeline, planet billboards. The time capsule stacks its own
+   * components up to a local {@code z} of 5; the mission timeline posed above it goes to 10 (its
+   * hover tooltip). Both stay under the first free window, which starts at {@link #WINDOW}.
    */
   public static final float HUD = 0f;
 
-  /** Anchored, toggleable panel: the mission display panel. */
-  public static final float PANEL = 10f;
+  /**
+   * Depth of the free window at the back; the others follow every {@link #WINDOW_STEP}. The free
+   * windows (mission management, mission panel, telemetry) are not fixed here: {@code HudWindows}
+   * ranks them by focus and hands each one its depth. Their step is defined there, and only
+   * mirrored here, because {@code app/} does not depend on {@code ui/}.
+   */
+  public static final float WINDOW = HudWindows.BASE_DEPTH;
 
-  /** Non-modal draggable window: the mission management window. */
-  public static final float WINDOW = 20f;
+  /** Depth between two consecutive ranks of the free windows. */
+  public static final float WINDOW_STEP = HudWindows.DEPTH_STEP;
 
   /**
    * Full-screen click catcher of the open application menu. Deliberately below the title button, so
    * clicking the title while the menu is open toggles it instead of being swallowed.
    */
-  public static final float MENU_CATCHER = 40f;
+  public static final float MENU_CATCHER = 120f;
 
   /** The menu's title button, permanently on screen. */
-  public static final float MENU_TITLE = 50f;
+  public static final float MENU_TITLE = 130f;
 
   /** The menu's dropdown. */
-  public static final float MENU_DROPDOWN = 60f;
+  public static final float MENU_DROPDOWN = 140f;
 
   /** Backdrop of a modal surface, and the surface itself one unit in front. */
-  public static final float MODAL_BACKDROP = 100f;
+  public static final float MODAL_BACKDROP = 200f;
 
-  public static final float MODAL = 101f;
+  public static final float MODAL = 201f;
 
   /** A blocking dialog shields whatever modal opened it, hence a second pair above. */
-  public static final float DIALOG_BACKDROP = 200f;
+  public static final float DIALOG_BACKDROP = 400f;
 
-  public static final float DIALOG = 201f;
+  public static final float DIALOG = 401f;
 
   private UiLayers() {}
 }

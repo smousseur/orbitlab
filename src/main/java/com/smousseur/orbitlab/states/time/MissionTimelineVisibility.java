@@ -10,10 +10,11 @@ import java.util.Optional;
  * they can be tested without a JME lifecycle.
  *
  * <p>Conditions 2 to 5 — a telemetry focus, {@code READY}, visible, and carrying an ephemeris — are
- * word for word the test in {@code TelemetryWidgetAppState.update}. That is deliberate and is what
- * removes the need for a disabled state on the toggle: <b>the track is openable exactly when the
- * telemetry widget is on screen</b>, so the button is present or absent, never greyed. Two HUD
- * widgets talking about two different missions would be a reading trap.
+ * the mission tests of {@code TelemetryWidgetAppState.update}, so the track and the telemetry
+ * widget talk about the same mission. The track follows the focus, not the telemetry window: the
+ * user can turn that window off, and the track stays openable all the same. The difference is
+ * intended. It is what removes the need for a disabled state on the toggle, which is present or
+ * absent, never greyed.
  *
  * <p>The ephemeris is checked explicitly rather than being assumed from {@code READY}: the status
  * is a fact about the mission, the missing ephemeris is a fact about the entry, and it is the

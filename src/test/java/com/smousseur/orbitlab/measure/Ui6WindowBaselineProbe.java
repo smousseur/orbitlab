@@ -27,6 +27,7 @@ import com.simsilica.lemur.event.KeyAction;
 import com.simsilica.lemur.event.MouseEventControl;
 import com.simsilica.lemur.style.BaseStyles;
 import com.smousseur.orbitlab.app.ApplicationContext;
+import com.smousseur.orbitlab.app.HudWindow;
 import com.smousseur.orbitlab.app.converters.TimeConverter;
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.engine.AssetFactory;
@@ -56,6 +57,7 @@ import com.smousseur.orbitlab.states.mission.TelemetryWidgetAppState;
 import com.smousseur.orbitlab.states.time.MissionTimelineAppState;
 import com.smousseur.orbitlab.states.time.TimelineWidgetAppState;
 import com.smousseur.orbitlab.ui.AppStyles;
+import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.form.WindowDragHandler;
 import com.smousseur.orbitlab.ui.mission.scenario.ScenarioBrowserWidget;
@@ -74,6 +76,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -352,7 +355,7 @@ class Ui6WindowBaselineProbe {
 
     private void scriptManagementWindow() {
       then(
-          () -> publish(new EventBus.UiNavigationEvent.ToggleMissionManagement()),
+          () -> publish(new EventBus.UiNavigationEvent.OpenMissionManagement()),
           () -> {
             measure("management", "full page", Band.FREE_WINDOW, management());
             capture("1a-management-centred");
@@ -378,7 +381,7 @@ class Ui6WindowBaselineProbe {
             click(management(), "DETAILS >");
           },
           () -> measure("management", "details", Band.FREE_WINDOW, management()));
-      then(() -> publish(new EventBus.UiNavigationEvent.ToggleMissionManagement()));
+      then(() -> context.hudSurfaces().dismissTopmost());
     }
 
     private void scriptScenarios() {
@@ -441,11 +444,11 @@ class Ui6WindowBaselineProbe {
     // -------------------------------------------------------------------------------------------
 
     private Spatial displayPanel() {
-      return childAt(context.guiGraph().getMissionPanelNode(), UiLayers.PANEL);
+      return windowRoot(context.guiGraph().getMissionPanelNode(), HudWindow.MISSION_PANEL);
     }
 
     private Spatial management() {
-      return childAt(context.guiGraph().getMissionPanelNode(), UiLayers.WINDOW);
+      return windowRoot(context.guiGraph().getMissionPanelNode(), HudWindow.MISSION_MANAGEMENT);
     }
 
     private Spatial modal() {
@@ -457,7 +460,17 @@ class Ui6WindowBaselineProbe {
     }
 
     private Spatial telemetry() {
-      return childAt(context.guiGraph().getTelemetryNode(), UiLayers.HUD);
+      return windowRoot(context.guiGraph().getTelemetryNode(), HudWindow.TELEMETRY);
+    }
+
+    private static Spatial windowRoot(Node parent, String windowName) {
+      for (Spatial child : parent.getChildren()) {
+        Optional<Spatial> marked = HudWindowRoot.containing(child);
+        if (marked.isPresent() && windowName.equals(HudWindowRoot.nameOf(marked.get()))) {
+          return child;
+        }
+      }
+      throw new IllegalStateException("no window " + windowName + " under " + parent.getName());
     }
 
     private Spatial capsule() {

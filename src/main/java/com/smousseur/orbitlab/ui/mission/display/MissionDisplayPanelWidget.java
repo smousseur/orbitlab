@@ -10,13 +10,15 @@ import com.simsilica.lemur.Insets3f;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.InsetsComponent;
 import com.smousseur.orbitlab.app.ApplicationContext;
+import com.smousseur.orbitlab.app.HudWindow;
+import com.smousseur.orbitlab.app.ScreenRect;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.context.MissionContext;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.ui.AppStyles;
+import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiKit;
-import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import java.util.ArrayList;
 import java.util.List;
@@ -72,6 +74,7 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
     root.setBackground(FormStyles.shellBg());
     root.setInsetsComponent(new InsetsComponent(new Insets3f(5, 0, 5, 0)));
     UiKit.shield(root);
+    HudWindowRoot.mark(root, HudWindow.MISSION_PANEL, DisplayPanelHeader.HEIGHT);
 
     DisplayPanelHeader header = new DisplayPanelHeader(WINDOW_WIDTH, () -> onManageClicked.run());
     root.addChild(header.getNode());
@@ -181,7 +184,23 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
    */
   public void layoutTopLeft(int screenHeight, float topOffset) {
     float y = screenHeight - topOffset - AppStyles.HUD_MENU_HEIGHT_PX - AppStyles.HUD_STACK_GAP_PX;
-    root.setLocalTranslation(AppStyles.HUD_MARGIN_PX, y, UiLayers.PANEL);
+    root.setLocalTranslation(AppStyles.HUD_MARGIN_PX, y, root.getLocalTranslation().z);
+  }
+
+  /**
+   * Draws the panel at the depth the window list assigned to it.
+   *
+   * @param z the depth
+   */
+  public void setDepth(float z) {
+    HudWindowRoot.setDepth(root, z);
+  }
+
+  /**
+   * @return the rectangle the panel draws on, as it is now; empty while it is not on screen
+   */
+  public ScreenRect drawnArea() {
+    return attached ? HudWindowRoot.drawnArea(root) : ScreenRect.EMPTY;
   }
 
   /** Called every frame; rebuilds the body only when the snapshot key changes. */
