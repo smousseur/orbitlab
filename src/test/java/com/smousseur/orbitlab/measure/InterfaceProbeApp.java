@@ -20,6 +20,7 @@ import com.simsilica.lemur.Label;
 import com.simsilica.lemur.TextField;
 import com.simsilica.lemur.core.GuiControl;
 import com.simsilica.lemur.event.MouseEventControl;
+import com.simsilica.lemur.focus.FocusNavigationFunctions;
 import com.simsilica.lemur.style.BaseStyles;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HudWindow;
@@ -165,8 +166,9 @@ abstract class InterfaceProbeApp extends SimpleApplication {
     try {
       report = result.get(300, TimeUnit.SECONDS);
     } finally {
-      // A window opened while another one closes crashes the whole JVM inside GLFW.
-      stop(true);
+      // A window opened while another one closes crashes the whole JVM inside GLFW. A script that
+      // threw took the render thread with it, and waiting for that one would never end.
+      stop(!result.isCompletedExceptionally());
     }
     Files.writeString(out.resolve("report.txt"), report, StandardCharsets.UTF_8);
     System.out.print(report);
@@ -178,6 +180,10 @@ abstract class InterfaceProbeApp extends SimpleApplication {
     setDisplayStatView(false);
     flyCam.setEnabled(false);
     GuiGlobals.initialize(this);
+    GuiGlobals.getInstance()
+        .getInputMapper()
+        .map(
+            FocusNavigationFunctions.F_ACTIVATE, com.simsilica.lemur.input.Button.JOYSTICK_BUTTON3);
     OrekitService.get().initialize();
     BaseStyles.loadGlassStyle();
     GuiGlobals.getInstance().getStyles().setDefaultStyle("base");

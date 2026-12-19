@@ -23,6 +23,7 @@ import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.states.time.MissionTimelineVisibility;
 import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.UiLayers;
+import com.smousseur.orbitlab.ui.component.ActionButton.Look;
 import com.smousseur.orbitlab.ui.form.ConfirmDialog;
 import com.smousseur.orbitlab.ui.menu.AppMenu;
 import com.smousseur.orbitlab.ui.menu.AppMenuItem;
@@ -90,7 +91,7 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
 
   private static final List<AppMenuItem> MENU_ITEMS =
       List.of(
-          AppMenuItem.toggle(ITEM_MISSION_PANEL, "Mission panel", "missions/icon-action-view"),
+          AppMenuItem.toggle(ITEM_MISSION_PANEL, "Missions", "missions/icon-action-view"),
           AppMenuItem.toggle(
               ITEM_MANAGE_MISSIONS, "Mission management", "missions/icon-action-manage"),
           AppMenuItem.toggle(ITEM_TELEMETRY, "Telemetry", "missions/icon-action-telemetry"),
@@ -380,7 +381,7 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
   private void confirmQuit() {
     if (quitDialog != null) return;
 
-    quitDialog = new ConfirmDialog("Quit OrbitLab?");
+    quitDialog = new ConfirmDialog("Quit OrbitLab?", "Quit", Look.PRIMARY);
     quitDialog.setOnCancel(this::closeQuitDialog);
     quitDialog.setOnConfirm(
         () -> {

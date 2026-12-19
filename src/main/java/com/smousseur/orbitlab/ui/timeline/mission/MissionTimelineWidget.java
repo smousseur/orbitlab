@@ -509,6 +509,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
     button.setFont(TimelineStyles.mono(12));
     button.setFontSize(12f);
     button.setColor(FormStyles.CYAN);
+    button.setFocusColor(FormStyles.CYAN);
     button.setTextHAlignment(HAlignment.Center);
     button.setTextVAlignment(VAlignment.Center);
     button.setPreferredSize(new Vector3f(START_BUTTON_WIDTH, START_BUTTON_HEIGHT, 0f));

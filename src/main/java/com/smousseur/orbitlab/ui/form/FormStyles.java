@@ -73,15 +73,47 @@ public final class FormStyles {
   /** danger (#ef4444). */
   public static final ColorRGBA DANGER = new ColorRGBA(0.937f, 0.267f, 0.267f, 1.0f);
 
+  // Buttons. Unlike the colours above, whose components are handed to the renderer as they are and
+  // come out lighter than their hexadecimal value, these are drawn exactly as written: they were
+  // chosen on the contrast measured on screen.
+
+  /** Inside of a button carrying a window's main action. */
+  public static final ColorRGBA ACTION = srgb(0x0369a1);
+
+  public static final ColorRGBA ACTION_HOVER = srgb(0x0374b2);
+
+  /** Inside of a button that loses something. */
+  public static final ColorRGBA DESTRUCTIVE = srgb(0xb91c1c);
+
+  public static final ColorRGBA DESTRUCTIVE_HOVER = srgb(0xcf2222);
+
+  /** Edge of a button carrying a secondary action, which has no inside until it is hovered. */
+  public static final ColorRGBA EDGE = srgb(0x2b5680);
+
+  public static final ColorRGBA EDGE_HOVER = srgb(0x3f76ab);
+  public static final ColorRGBA EDGE_FILL_HOVER = srgb(0x153259);
+
+  public static final ColorRGBA DISABLED_FILL = srgb(0x14263f);
+  public static final ColorRGBA DISABLED_EDGE = srgb(0x203955);
+  public static final ColorRGBA DISABLED_TEXT = srgb(0x7390ab);
+
   /** Modal backdrop tint (black @ 60% alpha). */
   public static final ColorRGBA BACKDROP = new ColorRGBA(0f, 0f, 0f, 0.60f);
 
   private static final String BACKGROUND_ATTR = "background";
   private static final String INSETS_ATTR = "insets";
   private static final String COLOR_ATTR = "color";
+  private static final String HIGHLIGHT_ATTR = "highlightColor";
+  private static final String FOCUS_ATTR = "focusColor";
   private static final String FONT_ATTR = "font";
 
   private FormStyles() {}
+
+  /** An opaque colour that reads on screen as its hexadecimal value. */
+  private static ColorRGBA srgb(int hex) {
+    return new ColorRGBA()
+        .setAsSrgb((hex >> 16 & 0xff) / 255f, (hex >> 8 & 0xff) / 255f, (hex & 0xff) / 255f, 1f);
+  }
 
   /**
    * A colour of the palette with another opacity.
@@ -153,6 +185,9 @@ public final class FormStyles {
     Attributes b = styles.getSelector("button", STYLE);
     b.set(BACKGROUND_ATTR, UiKit.wizardBg9("btn-ghost", 8));
     b.set(COLOR_ATTR, TEXT_PRIMARY);
+    // Left out, Lemur draws a hovered button in yellow and the last one clicked in green.
+    b.set(HIGHLIGHT_ATTR, TEXT_PRIMARY);
+    b.set(FOCUS_ATTR, TEXT_PRIMARY);
     b.set(FONT_ATTR, UiKit.sora(13));
     b.set(
         INSETS_ATTR, new Insets3f(BUTTON_INSET_Y, BUTTON_INSET_X, BUTTON_INSET_Y, BUTTON_INSET_X));
@@ -169,7 +204,7 @@ public final class FormStyles {
     // that comes and goes.
     Attributes menuTitle = styles.getSelector("menu.title.button", STYLE);
     menuTitle.set(BACKGROUND_ATTR, UiKit.wizardBg9("btn-ghost-hover", 8));
-    menuTitle.set("highlightColor", ACCENT_BRIGHT);
+    menuTitle.set(HIGHLIGHT_ATTR, ACCENT_BRIGHT);
 
     Attributes menu = styles.getSelector("menu", STYLE);
     // The shell's 9-slice carries a 16-pixel margin of its own, which would push the entries that

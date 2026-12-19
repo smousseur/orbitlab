@@ -61,8 +61,6 @@ public class MissionPanelWidget implements AutoCloseable {
   private static final float CONTENT_HEIGHT =
       WINDOW_HEIGHT - WindowHeader.HEIGHT - PanelFooter.HEIGHT;
 
-  private static final String DELETE_CONFIRM_MESSAGE = "Are you sure ?";
-
   private final MissionContext missionContext;
   private final EventBus eventBus;
   private final HudSurfaces hudSurfaces;
@@ -233,16 +231,17 @@ public class MissionPanelWidget implements AutoCloseable {
   }
 
   /**
-   * Opens the confirmation dialog for a deletion. Nothing is removed until the user clicks OK; the
-   * dialog's own backdrop shields this window meanwhile, so no second confirmation can stack.
+   * Opens the confirmation dialog for a deletion. Nothing is removed until the user clicks Delete;
+   * the dialog's own backdrop shields this window meanwhile, so no second confirmation can stack.
    *
    * <p>The dialog registers itself as a surface, so ESC cancels it the same way the Cancel button
    * does — and, being the higher layer, it is sent away before the window underneath it.
    */
   private void confirmDelete(MissionId missionId) {
-    if (confirmDialog != null) return;
+    MissionEntry entry = missionContext.findMission(missionId).orElse(null);
+    if (entry == null || confirmDialog != null) return;
 
-    confirmDialog = new ConfirmDialog(DELETE_CONFIRM_MESSAGE);
+    confirmDialog = ConfirmDialog.forLossOf("Delete", entry.mission().getName());
     confirmDialog.setOnCancel(this::closeConfirmDialog);
     confirmDialog.setOnConfirm(
         () -> {

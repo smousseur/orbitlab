@@ -180,7 +180,7 @@ class Ui6WindowBaselineProbe {
       then(
           () -> {
             hover(management(), false);
-            click(management(), "DETAILS >");
+            click(management(), "Details >");
           },
           () -> measure("management", "details", Band.FREE_WINDOW, management()));
       then(() -> context.hudSurfaces().dismissTopmost());

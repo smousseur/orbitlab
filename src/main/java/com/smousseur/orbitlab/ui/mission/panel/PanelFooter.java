@@ -19,6 +19,8 @@ import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
 import com.smousseur.orbitlab.simulation.mission.runtime.AchievedOrbit;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.component.ActionButton;
+import com.smousseur.orbitlab.ui.component.ActionButton.Look;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.MissionProgressText;
 import com.smousseur.orbitlab.ui.mission.MissionResultText;
@@ -59,12 +61,12 @@ public class PanelFooter {
   private static final float KEY_VALUE_GAP = 6f;
 
   /**
-   * Characters the result line may occupy before the {@code DETAILS} button. IBM Plex Mono at 11 px
+   * Characters the result line may occupy before the {@code Details} button. IBM Plex Mono at 11 px
    * measures ~6.6 px per glyph over the 656 px of inner width, less the button's own box.
    */
   private static final int RESULT_MAX_CHARS = 72;
 
-  private static final float DETAILS_BTN_W = 110f;
+  private static final float DETAILS_BTN_W = 70f;
   private static final float DETAILS_BTN_H = 20f;
 
   private static final String SEPARATOR = "|";
@@ -72,7 +74,7 @@ public class PanelFooter {
   private static final String UNSCHEDULED = "unscheduled";
   private static final String NO_RESULT = "No result yet - run Compute";
   private static final String COMPUTING_TEXT = "Computing...";
-  private static final String DETAILS_LABEL = "DETAILS >";
+  private static final String DETAILS_LABEL = "Details >";
 
   /**
    * Width the result line is pinned to while a computation runs. {@code centerOnButtonHeight}
@@ -289,18 +291,8 @@ public class PanelFooter {
         || entry.getLastError().isPresent();
   }
 
-  /**
-   * Text button rather than an icon: row actions are backed by {@code icon-action-*.png} textures
-   * and none exists for this gesture. Swap it for an icon the day one is produced.
-   */
   private Button detailsButton(MissionEntry entry) {
-    Button btn = new Button(DETAILS_LABEL, FormStyles.STYLE);
-    btn.setFont(UiKit.ibmPlexMono(11));
-    btn.setColor(FormStyles.ACCENT_BRIGHT);
-    btn.setBackground(null);
-    btn.setInsetsComponent(new InsetsComponent(new Insets3f(0, 0, 0, 0)));
-    btn.setTextVAlignment(VAlignment.Center);
-    btn.setPreferredSize(new Vector3f(DETAILS_BTN_W, DETAILS_BTN_H, 0));
+    Button btn = new ActionButton(DETAILS_LABEL, Look.TEXT, DETAILS_BTN_W, DETAILS_BTN_H);
     btn.addClickCommands(src -> onShowDetails.accept(entry));
     return btn;
   }

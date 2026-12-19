@@ -1,20 +1,15 @@
 package com.smousseur.orbitlab.ui.mission.display;
 
-import com.jme3.input.event.MouseButtonEvent;
 import com.jme3.math.Vector3f;
-import com.jme3.scene.Spatial;
 import com.simsilica.lemur.Axis;
 import com.simsilica.lemur.Container;
 import com.simsilica.lemur.FillMode;
-import com.simsilica.lemur.HAlignment;
 import com.simsilica.lemur.Insets3f;
-import com.simsilica.lemur.Label;
-import com.simsilica.lemur.VAlignment;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.InsetsComponent;
-import com.simsilica.lemur.event.DefaultMouseListener;
-import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.component.ActionButton;
+import com.smousseur.orbitlab.ui.component.ActionButton.Look;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.component.PaginationBar;
 
@@ -22,13 +17,13 @@ final class DisplayPanelFooter {
 
   static final float HEIGHT = 30f;
   private static final float PAGINATION_WIDTH = 147f;
-  private static final float HIDE_ALL_WIDTH = 75f;
+  private static final float HIDE_ALL_WIDTH = 60f;
   private static final float SIDE_INSET = 5f;
 
   private final Container root;
   private final Container paginationSlot;
   private final PaginationBar pagination;
-  private final Label hideAllLabel;
+  private final ActionButton hideAll;
   private Runnable onHideAll = () -> {};
 
   DisplayPanelFooter(float totalWidth) {
@@ -47,26 +42,11 @@ final class DisplayPanelFooter {
     float spacerWidth = totalWidth - 2 * SIDE_INSET - PAGINATION_WIDTH - HIDE_ALL_WIDTH;
     root.addChild(UiKit.hSpacer(Math.max(0, spacerWidth - 20)));
 
-    Container hideAllButton = new Container(new BoxLayout(Axis.X, FillMode.None), FormStyles.STYLE);
-    hideAllButton.setBackground(null);
-    hideAllButton.setPreferredSize(new Vector3f(HIDE_ALL_WIDTH, HEIGHT, 0));
-    hideAllLabel = hideAllButton.addChild(new Label("Hide all", FormStyles.STYLE));
-    hideAllLabel.setFont(UiKit.sora(12));
-    hideAllLabel.setColor(FormStyles.TEXT_SECONDARY);
-    hideAllLabel.setTextHAlignment(HAlignment.Right);
-    hideAllLabel.setTextVAlignment(VAlignment.Center);
-    hideAllLabel.setPreferredSize(new Vector3f(HIDE_ALL_WIDTH - 10, HEIGHT, 0));
-
-    MouseEventControl.addListenersToSpatial(
-        hideAllButton,
-        new DefaultMouseListener() {
-          @Override
-          public void click(MouseButtonEvent event, Spatial target, Spatial capture) {
-            onHideAll.run();
-            event.setConsumed();
-          }
-        });
-    root.addChild(hideAllButton);
+    hideAll = new ActionButton("Hide all", Look.TEXT, HIDE_ALL_WIDTH, HEIGHT);
+    hideAll.addClickCommands(src -> onHideAll.run());
+    // The panel refreshes its footer when its list changes, and an empty list never does.
+    hideAll.setEnabled(false);
+    root.addChild(hideAll);
   }
 
   void setOnHideAll(Runnable r) {
@@ -82,7 +62,7 @@ final class DisplayPanelFooter {
   }
 
   void refresh(int visibleCount, int pageIndex, int pageCount) {
-    hideAllLabel.setColor(visibleCount > 0 ? FormStyles.TEXT_PRIMARY : FormStyles.TEXT_LO);
+    hideAll.setEnabled(visibleCount > 0);
 
     boolean showPagination = pageCount > 1;
     boolean attached = pagination.getNode().getParent() != null;

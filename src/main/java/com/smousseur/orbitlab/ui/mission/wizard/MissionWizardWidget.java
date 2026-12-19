@@ -92,7 +92,7 @@ public class MissionWizardWidget implements AutoCloseable {
 
     WindowHeader header =
         new WindowHeader(
-            editMode ? "EDIT MISSION" : "MISSION WIZARD", WINDOW_WIDTH, () -> onClose.run());
+            editMode ? "EDIT MISSION" : "NEW MISSION", WINDOW_WIDTH, () -> onClose.run());
     root.addChild(header.getNode());
 
     Container stepBand = root.addChild(new Container(new BoxLayout(Axis.Y, FillMode.None)));
@@ -112,7 +112,6 @@ public class MissionWizardWidget implements AutoCloseable {
 
     // Footer strip
     footer = new WizardFooter(WINDOW_WIDTH);
-    footer.getNode().setBackground(FormStyles.footerBg());
     root.addChild(footer.getNode());
 
     MissionContext missionContext = context.missionContext();

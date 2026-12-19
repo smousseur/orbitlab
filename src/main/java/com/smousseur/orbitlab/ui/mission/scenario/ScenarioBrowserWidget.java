@@ -25,6 +25,8 @@ import com.simsilica.lemur.event.DefaultMouseListener;
 import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.engine.events.ScenarioBrowserMode;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.component.ActionButton;
+import com.smousseur.orbitlab.ui.component.ActionButton.Look;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.form.ModalBackdrop;
 import com.smousseur.orbitlab.ui.form.ModalPlacement;
@@ -53,12 +55,15 @@ public class ScenarioBrowserWidget implements AutoCloseable {
   private static final float WIDTH = 620f;
   private static final float HEIGHT = 464f;
   private static final float PAD_X = 28f;
-  private static final float FOOTER_PAD_Y = 17f;
+  private static final float FOOTER_PAD_Y = 10f;
   private static final float FOOTER_HEIGHT = 76f;
+
+  /** Air between the edge of the footer strip and what stands on it, which centres the buttons. */
+  private static final float STRIP_PAD =
+      (FOOTER_HEIGHT - 2 * FOOTER_PAD_Y - ActionButton.HEIGHT) / 2f;
+
   private static final float ROW_HEIGHT = 34f;
   private static final float FIELD_HEIGHT = 38f;
-  private static final float BUTTON_WIDTH = 150f;
-  private static final float BUTTON_HEIGHT = 42f;
   private static final float BUTTON_GAP = 12f;
   private static final float PAGINATION_WIDTH = 150f;
 
@@ -102,7 +107,6 @@ public class ScenarioBrowserWidget implements AutoCloseable {
 
   private List<Row> rows = List.of();
   private String selectedName;
-  private boolean confirmEnabled;
 
   /** What the field held when it was last read, so a change is a change the user made. */
   private String lastReadName = "";
@@ -179,7 +183,9 @@ public class ScenarioBrowserWidget implements AutoCloseable {
     }
 
     Container footer = root.addChild(new Container(new BoxLayout(Axis.X, FillMode.None)));
-    footer.setBackground(FormStyles.footerBg());
+    QuadBackgroundComponent strip = FormStyles.footerBg();
+    strip.setMargin(STRIP_PAD, STRIP_PAD);
+    footer.setBackground(strip);
     footer.setPreferredSize(new Vector3f(WIDTH, FOOTER_HEIGHT, 0));
     footer.setInsetsComponent(
         new InsetsComponent(new Insets3f(FOOTER_PAD_Y, PAD_X, FOOTER_PAD_Y, PAD_X)));
@@ -189,10 +195,10 @@ public class ScenarioBrowserWidget implements AutoCloseable {
     // window has no second control to put beside it.
     paginationSlot = new Container(new BoxLayout(Axis.X, FillMode.None));
     paginationSlot.setBackground(null);
-    paginationSlot.setPreferredSize(new Vector3f(PAGINATION_WIDTH, BUTTON_HEIGHT, 0));
+    paginationSlot.setPreferredSize(new Vector3f(PAGINATION_WIDTH, ActionButton.HEIGHT, 0));
     footer.addChild(paginationSlot);
 
-    pagination = new PaginationBar(PAGINATION_WIDTH, BUTTON_HEIGHT);
+    pagination = new PaginationBar(PAGINATION_WIDTH, ActionButton.HEIGHT);
     pagination.setOnPrev(
         () -> {
           if (pageIndex > 0) {
@@ -206,27 +212,19 @@ public class ScenarioBrowserWidget implements AutoCloseable {
           rebuildList();
         });
 
-    float clusterWidth = 2 * BUTTON_WIDTH + BUTTON_GAP;
-    footer.addChild(UiKit.hSpacer(Math.max(0f, innerWidth - PAGINATION_WIDTH - clusterWidth)));
-    Button cancelButton =
-        footer.addChild(newButton("Cancel", FormStyles.TEXT_SECONDARY, "btn-ghost"));
+    float clusterWidth = 2 * ActionButton.WIDTH + BUTTON_GAP;
+    footer.addChild(
+        UiKit.hSpacer(Math.max(0f, innerWidth - 2 * STRIP_PAD - PAGINATION_WIDTH - clusterWidth)));
+    Button cancelButton = footer.addChild(new ActionButton("Cancel", Look.OUTLINE));
     cancelButton.addClickCommands(src -> onCancel.run());
     footer.addChild(UiKit.hSpacer(BUTTON_GAP));
     confirmButton =
         footer.addChild(
-            newButton(
-                mode == ScenarioBrowserMode.OPEN ? "Open" : "Save",
-                FormStyles.TEXT_PRIMARY,
-                "btn-primary"));
-    confirmButton.addClickCommands(
-        src -> {
-          if (confirmEnabled) {
-            onConfirm.run();
-          }
-        });
+            new ActionButton(mode == ScenarioBrowserMode.OPEN ? "Open" : "Save", Look.PRIMARY));
+    confirmButton.addClickCommands(src -> onConfirm.run());
+    confirmButton.setEnabled(false);
 
     rebuildList();
-    syncConfirmButton();
   }
 
   /**
@@ -307,8 +305,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
    * @param enabled whether confirming would do anything
    */
   public void setConfirmEnabled(boolean enabled) {
-    this.confirmEnabled = enabled;
-    syncConfirmButton();
+    confirmButton.setEnabled(enabled);
   }
 
   /**
@@ -432,10 +429,6 @@ public class ScenarioBrowserWidget implements AutoCloseable {
     return row;
   }
 
-  private void syncConfirmButton() {
-    confirmButton.setColor(confirmEnabled ? FormStyles.TEXT_PRIMARY : FormStyles.TEXT_LO);
-  }
-
   private Container columnHeader() {
     Container header = new Container(new BoxLayout(Axis.X, FillMode.None));
     header.setBackground(null);
@@ -472,35 +465,5 @@ public class ScenarioBrowserWidget implements AutoCloseable {
     line.setPreferredSize(new Vector3f(innerWidth, 1f, 0));
     line.setBackground(new QuadBackgroundComponent(FormStyles.BORDER));
     return line;
-  }
-
-  private static Button newButton(String text, ColorRGBA color, String skin) {
-    Button button = new Button(text, FormStyles.STYLE);
-    button.setFont(UiKit.sora(13));
-    button.setColor(color);
-    button.setTextHAlignment(HAlignment.Center);
-    button.setTextVAlignment(VAlignment.Center);
-    button.setPreferredSize(new Vector3f(BUTTON_WIDTH, BUTTON_HEIGHT, 0));
-    TbtQuadBackgroundComponent bg = UiKit.wizardBg9(skin, 8);
-    bg.setMargin(0f, 0f);
-    button.setBackground(bg);
-    MouseEventControl.addListenersToSpatial(
-        button,
-        new DefaultMouseListener() {
-          @Override
-          public void mouseEntered(MouseMotionEvent evt, Spatial t, Spatial c) {
-            TbtQuadBackgroundComponent hover = UiKit.wizardBg9(skin + "-hover", 8);
-            hover.setMargin(0f, 0f);
-            button.setBackground(hover);
-          }
-
-          @Override
-          public void mouseExited(MouseMotionEvent evt, Spatial t, Spatial c) {
-            TbtQuadBackgroundComponent idle = UiKit.wizardBg9(skin, 8);
-            idle.setMargin(0f, 0f);
-            button.setBackground(idle);
-          }
-        });
-    return button;
   }
 }

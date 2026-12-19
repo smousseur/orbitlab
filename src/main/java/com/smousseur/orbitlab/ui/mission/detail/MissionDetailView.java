@@ -6,6 +6,7 @@ import com.simsilica.lemur.Axis;
 import com.simsilica.lemur.Button;
 import com.simsilica.lemur.Container;
 import com.simsilica.lemur.FillMode;
+import com.simsilica.lemur.HAlignment;
 import com.simsilica.lemur.Insets3f;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.VAlignment;
@@ -17,6 +18,8 @@ import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.runtime.AchievedOrbit;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionPerformanceReport;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.component.ActionButton;
+import com.smousseur.orbitlab.ui.component.ActionButton.Look;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.MissionResultText;
 import com.smousseur.orbitlab.ui.mission.MissionStatusColor;
@@ -39,7 +42,7 @@ public final class MissionDetailView {
 
   private static final float PAD_X = 32f;
   private static final float PAD_Y = 20f;
-  private static final float BACK_BTN_W = 90f;
+  private static final float BACK_BTN_W = 60f;
   private static final float BACK_BTN_H = 22f;
   private static final float ITEM_GAP = 12f;
   private static final float BLOCK_GAP = 14f;
@@ -102,13 +105,8 @@ public final class MissionDetailView {
   private void addHeader(MissionEntry entry) {
     Container row = root.addChild(newRow());
 
-    Button back = new Button("< BACK", FormStyles.STYLE);
-    back.setFont(UiKit.ibmPlexMono(11));
-    back.setColor(FormStyles.ACCENT_BRIGHT);
-    back.setBackground(null);
-    back.setInsetsComponent(new InsetsComponent(new Insets3f(0, 0, 0, 0)));
-    back.setTextVAlignment(VAlignment.Center);
-    back.setPreferredSize(new Vector3f(BACK_BTN_W, BACK_BTN_H, 0));
+    Button back = new ActionButton("< Back", Look.TEXT, BACK_BTN_W, BACK_BTN_H);
+    back.setTextHAlignment(HAlignment.Left);
     back.addClickCommands(src -> onBack.run());
     row.addChild(back);
 

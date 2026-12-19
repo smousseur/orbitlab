@@ -1,8 +1,7 @@
 package com.smousseur.orbitlab.ui.form;
 
+import com.jme3.font.BitmapFont;
 import com.jme3.input.event.MouseButtonEvent;
-import com.jme3.input.event.MouseMotionEvent;
-import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
@@ -12,21 +11,24 @@ import com.simsilica.lemur.Button;
 import com.simsilica.lemur.Container;
 import com.simsilica.lemur.FillMode;
 import com.simsilica.lemur.HAlignment;
-import com.simsilica.lemur.Insets3f;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.VAlignment;
 import com.simsilica.lemur.component.BoxLayout;
-import com.simsilica.lemur.component.InsetsComponent;
+import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
 import com.simsilica.lemur.event.DefaultMouseListener;
 import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.UiLayers;
+import com.smousseur.orbitlab.ui.component.ActionButton;
+import com.smousseur.orbitlab.ui.component.ActionButton.Look;
+import com.smousseur.orbitlab.ui.mission.MissionResultText;
 import java.util.Objects;
+import java.util.function.ToDoubleFunction;
 
 /**
- * Minimal confirmation modal: a single message line and a Cancel / OK button pair. It has no close
- * button — the ways out are the two buttons and ESC, which is the keyboard equivalent of Cancel, so
- * the caller always learns the outcome.
+ * Minimal confirmation modal: a single question, a Cancel button and a button that says what it
+ * does. It has no close button — the ways out are the two buttons and ESC, which is the keyboard
+ * equivalent of Cancel, so the caller always learns the outcome.
  *
  * <p>Its own {@link ModalBackdrop} sits above whatever modal opened it (see {@link
  * UiLayers#DIALOG_BACKDROP}) and swallows every mouse event, which is what makes the dialog modal
@@ -40,12 +42,11 @@ import java.util.Objects;
 public class ConfirmDialog implements AutoCloseable {
 
   private static final float WIDTH = 380f;
-  private static final float HEIGHT = 150f;
+  private static final float HEIGHT = 120f;
   private static final float PAD_X = 24f;
-  private static final float PAD_Y = 24f;
-  private static final float MESSAGE_HEIGHT = 40f;
-  private static final float BUTTON_WIDTH = 130f;
-  private static final float BUTTON_HEIGHT = 38f;
+  private static final float PAD_Y = 22f;
+  private static final float INNER_WIDTH = WIDTH - 2 * PAD_X;
+  private static final float QUESTION_HEIGHT = 24f;
   private static final float BUTTON_GAP = 12f;
 
   private final ModalBackdrop backdrop;
@@ -56,47 +57,49 @@ public class ConfirmDialog implements AutoCloseable {
   private boolean visible = false;
 
   /**
-   * @param message the single line shown above the buttons
+   * @param question the single line shown above the buttons, short enough to fit on it
+   * @param verb what the confirming button does, written on it
+   * @param look {@link Look#DANGER} when confirming loses something, {@link Look#PRIMARY} otherwise
    */
-  public ConfirmDialog(String message) {
-    Objects.requireNonNull(message, "message");
+  public ConfirmDialog(String question, String verb, Look look) {
+    Objects.requireNonNull(question, "question");
+    Objects.requireNonNull(verb, "verb");
 
     // No click callback: the backdrop only shields, it never dismisses.
     backdrop = new ModalBackdrop(UiLayers.DIALOG_BACKDROP);
 
     root = new Container(new BoxLayout(Axis.Y, FillMode.None), FormStyles.STYLE);
     root.setPreferredSize(new Vector3f(WIDTH, HEIGHT, 0));
-    root.setBackground(FormStyles.shellBg());
+    // The padding is the 9-slice's margin: the skin is drawn over the whole box and the children
+    // inside the margin, whereas insets would shrink the skin itself.
+    TbtQuadBackgroundComponent shell = FormStyles.shellBg();
+    shell.setMargin(PAD_X, PAD_Y);
+    root.setBackground(shell);
     root.setBorder(null);
-    root.setInsetsComponent(new InsetsComponent(new Insets3f(PAD_Y, PAD_X, PAD_Y, PAD_X)));
-    FormStyles.clearMargin(root.getBackground());
 
-    float innerWidth = WIDTH - 2 * PAD_X;
+    Label questionLabel = root.addChild(new Label(question, FormStyles.STYLE));
+    questionLabel.setPreferredSize(new Vector3f(INNER_WIDTH, QUESTION_HEIGHT, 0));
+    questionLabel.setFont(questionFont());
+    questionLabel.setColor(FormStyles.TEXT_PRIMARY);
+    questionLabel.setTextHAlignment(HAlignment.Center);
+    questionLabel.setTextVAlignment(VAlignment.Center);
 
-    Label messageLabel = root.addChild(new Label(message, FormStyles.STYLE));
-    messageLabel.setPreferredSize(new Vector3f(innerWidth, MESSAGE_HEIGHT, 0));
-    messageLabel.setFont(UiKit.sora(13));
-    messageLabel.setColor(FormStyles.TEXT_PRIMARY);
-    messageLabel.setTextHAlignment(HAlignment.Center);
-    messageLabel.setTextVAlignment(VAlignment.Center);
+    root.addChild(UiKit.vSpacer(HEIGHT - 2 * PAD_Y - QUESTION_HEIGHT - ActionButton.HEIGHT));
 
     Container buttons = root.addChild(new Container(new BoxLayout(Axis.X, FillMode.None)));
     buttons.setBackground(null);
-    buttons.setPreferredSize(new Vector3f(innerWidth, BUTTON_HEIGHT, 0));
+    buttons.setPreferredSize(new Vector3f(INNER_WIDTH, ActionButton.HEIGHT, 0));
 
-    float clusterWidth = 2 * BUTTON_WIDTH + BUTTON_GAP;
-    buttons.addChild(UiKit.hSpacer(Math.max(0f, (innerWidth - clusterWidth) / 2f)));
+    float clusterWidth = 2 * ActionButton.WIDTH + BUTTON_GAP;
+    buttons.addChild(UiKit.hSpacer((INNER_WIDTH - clusterWidth) / 2f));
 
-    Button cancelButton = buttons.addChild(newButton("Cancel", FormStyles.TEXT_SECONDARY));
-    attachHoverSkin(cancelButton, "btn-delete", "btn-delete-hover");
+    Button cancelButton = buttons.addChild(new ActionButton("Cancel", Look.OUTLINE));
     cancelButton.addClickCommands(src -> onCancel.run());
 
     buttons.addChild(UiKit.hSpacer(BUTTON_GAP));
 
-    // The confirming button carries the destructive skin: OK is the irreversible half of the pair.
-    Button okButton = buttons.addChild(newButton("OK", FormStyles.TEXT_PRIMARY));
-    attachHoverSkin(okButton, "btn-ghost", "btn-ghost-hover");
-    okButton.addClickCommands(src -> onConfirm.run());
+    Button confirmButton = buttons.addChild(new ActionButton(verb, look));
+    confirmButton.addClickCommands(src -> onConfirm.run());
 
     // Mouse on the dialog shell must not leak through to the backdrop.
     MouseEventControl.addListenersToSpatial(
@@ -107,6 +110,32 @@ public class ConfirmDialog implements AutoCloseable {
             event.setConsumed();
           }
         });
+  }
+
+  /**
+   * Asks before something that has a name of its own is lost. A name too long for the dialog is
+   * cut, never the question: nothing limits how long a user's name can be.
+   *
+   * @param verb what confirming does to it, as in {@code Delete}
+   * @param name the name of what is lost
+   */
+  public static ConfirmDialog forLossOf(String verb, String name) {
+    String question = question(verb, name, INNER_WIDTH, questionFont()::getLineWidth);
+    return new ConfirmDialog(question, verb, Look.DANGER);
+  }
+
+  static String question(String verb, String name, float room, ToDoubleFunction<String> width) {
+    String shown =
+        MissionResultText.fit(name, room, cut -> width.applyAsDouble(question(verb, cut)));
+    return question(verb, shown);
+  }
+
+  private static String question(String verb, String name) {
+    return verb + " \"" + name + "\"?";
+  }
+
+  private static BitmapFont questionFont() {
+    return UiKit.sora(13);
   }
 
   public void attachTo(Node modalNode) {
@@ -132,7 +161,10 @@ public class ConfirmDialog implements AutoCloseable {
     centerOnScreen(cam.getWidth(), cam.getHeight());
   }
 
-  /** Action run when the user clicks OK. The caller is responsible for closing the dialog. */
+  /**
+   * Action run when the user clicks the confirming button. The caller is responsible for closing
+   * the dialog.
+   */
   public void setOnConfirm(Runnable action) {
     this.onConfirm = action != null ? action : () -> {};
   }
@@ -146,34 +178,5 @@ public class ConfirmDialog implements AutoCloseable {
     float x = Math.round((screenWidth - WIDTH) / 2f);
     float y = Math.round((screenHeight + HEIGHT) / 2f);
     root.setLocalTranslation(x, y, UiLayers.DIALOG);
-  }
-
-  private static Button newButton(String text, ColorRGBA color) {
-    Button button = new Button(text, FormStyles.STYLE);
-    button.setInsetsComponent(new InsetsComponent(new Insets3f(8, 0, 0, 0)));
-
-    button.setPreferredSize(new Vector3f(BUTTON_WIDTH, BUTTON_HEIGHT, 0));
-    button.setFont(UiKit.sora(13));
-    button.setColor(color);
-    button.setTextHAlignment(HAlignment.Center);
-    button.setTextVAlignment(VAlignment.Center);
-    return button;
-  }
-
-  private static void attachHoverSkin(Button button, String baseTexture, String hoverTexture) {
-    button.setBackground(UiKit.wizardBg9(baseTexture, 8));
-    MouseEventControl.addListenersToSpatial(
-        button,
-        new DefaultMouseListener() {
-          @Override
-          public void mouseEntered(MouseMotionEvent event, Spatial target, Spatial capture) {
-            button.setBackground(UiKit.wizardBg9(hoverTexture, 8));
-          }
-
-          @Override
-          public void mouseExited(MouseMotionEvent event, Spatial target, Spatial capture) {
-            button.setBackground(UiKit.wizardBg9(baseTexture, 8));
-          }
-        });
   }
 }

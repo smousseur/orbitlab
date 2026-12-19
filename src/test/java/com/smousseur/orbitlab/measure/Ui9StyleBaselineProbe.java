@@ -100,6 +100,7 @@ class Ui9StyleBaselineProbe {
     private final List<Reading> texts = new ArrayList<>();
     private final List<Reading> symbols = new ArrayList<>();
     private final List<Reading> named = new ArrayList<>();
+    private final List<Reading> pointed = new ArrayList<>();
     private final List<String> heights = new ArrayList<>();
     private final List<String> gaps = new ArrayList<>();
     private final Map<String, Set<String>> fonts = new TreeMap<>();
@@ -159,7 +160,11 @@ class Ui9StyleBaselineProbe {
 
     private void scriptMenu() {
       screen("menu", this::openMenu, () -> List.of(menu()), () -> {});
-      screen("dialog-quit", () -> click(menu(), "Quit"), this::dialogOnly, this::dialogHeights);
+      screen(
+          "dialog-quit",
+          () -> click(menu(), "Quit"),
+          this::dialogOnly,
+          () -> dialogHeights("Quit"));
       then(() -> context.hudSurfaces().dismissTopmost());
     }
 
@@ -193,7 +198,7 @@ class Ui9StyleBaselineProbe {
       then(() -> context.hudSurfaces().dismissTopmost());
       screen(
           "management-details",
-          () -> click(management(), "DETAILS >"),
+          () -> click(management(), "Details >"),
           () -> List.of(management()),
           () -> {});
       then(() -> context.hudWindows().sendToBack(HudWindow.MISSION_MANAGEMENT));
@@ -214,7 +219,14 @@ class Ui9StyleBaselineProbe {
           () -> click(modal(), "scenario-2"),
           this::modalOnly,
           () -> text(modal(), "Open, enabled", "Open"));
-      screen("dialog-replace", () -> click(modal(), "Open"), this::dialogOnly, this::dialogHeights);
+      screen(
+          "dialog-replace",
+          () -> click(modal(), "Open"),
+          this::dialogOnly,
+          () -> {
+            dialogHeights("Replace");
+            text(dialog(), "label on a red button", "Replace");
+          });
       then(() -> context.hudSurfaces().dismissTopmost());
       then(() -> context.hudSurfaces().dismissTopmost());
       screen(
@@ -269,7 +281,7 @@ class Ui9StyleBaselineProbe {
           () -> click(modal(), "LAUNCHER"),
           this::modalOnly,
           () -> {
-            text(modal(), "label on a green button", "Create");
+            text(modal(), "label on the last button", "Create");
             height(modal(), "Create");
             gap(modal(), "kg");
           });
@@ -280,7 +292,7 @@ class Ui9StyleBaselineProbe {
           () -> context.hudSurfaces().dismissTopmost(),
           this::dialogOnly,
           () -> {});
-      then(() -> click(dialog(), "OK"));
+      then(() -> click(dialog(), "Discard"));
     }
 
     private void scriptMenuWithNothingFollowed() {
@@ -352,7 +364,10 @@ class Ui9StyleBaselineProbe {
           });
       then(
           () -> surfaces.get().forEach(surface -> hover(surface, true)),
-          () -> capture("hovered/" + name));
+          () -> {
+            image = capture("hovered/" + name);
+            surfaces.get().forEach(this::readButtons);
+          });
       then(() -> surfaces.get().forEach(surface -> hover(surface, false)));
     }
 
@@ -420,6 +435,16 @@ class Ui9StyleBaselineProbe {
       }
     }
 
+    private void readButtons(Spatial surface) {
+      for (Button button : all(surface, Button.class)) {
+        for (BitmapText text : all(button, BitmapText.class)) {
+          if (!text.getText().isBlank()) {
+            pointed.add(new Reading(screen, text.getText().strip(), contrast(text)));
+          }
+        }
+      }
+    }
+
     private void text(Spatial surface, String label, String text) {
       named.add(new Reading(screen, label, contrast(written(surface, text))));
     }
@@ -439,9 +464,9 @@ class Ui9StyleBaselineProbe {
       return PixelReading.contrast(image, area).ratio();
     }
 
-    private void dialogHeights() {
+    private void dialogHeights(String verb) {
       height(dialog(), "Cancel");
-      height(dialog(), "OK");
+      height(dialog(), verb);
     }
 
     /** The height of a button's skin: what the layout reserves for it is another matter. */
@@ -452,7 +477,7 @@ class Ui9StyleBaselineProbe {
       }
       Rect skin =
           all(button, Geometry.class).stream()
-              .filter(geometry -> textureOf(geometry).startsWith("btn-"))
+              .filter(geometry -> "button-fill".equals(textureOf(geometry)))
               .map(Rect::drawn)
               .findFirst()
               .orElseThrow();
@@ -570,17 +595,25 @@ class Ui9StyleBaselineProbe {
       SourceCounts.read().appendTo(text);
       below(text, "texts", texts, TEXT_TARGET);
       below(text, "symbols", symbols, SYMBOL_TARGET);
+      text.append(String.format(Locale.ROOT, "%nbuttons under the pointer%n"));
+      distinct(pointed).forEach(reading -> text.append(line(reading)));
       return text.toString();
     }
 
-    private static void below(
-        StringBuilder text, String kind, List<Reading> readings, double target) {
+    /** The readings that differ by their name or their figure, the lowest first. */
+    private static List<Reading> distinct(List<Reading> readings) {
       Map<String, Reading> distinct = new TreeMap<>();
       for (Reading reading : readings) {
         distinct.putIfAbsent(
             String.format(Locale.ROOT, "%05.2f %s", reading.ratio(), reading.name()), reading);
       }
-      List<Reading> low = distinct.values().stream().filter(r -> r.ratio() < target).toList();
+      return List.copyOf(distinct.values());
+    }
+
+    private static void below(
+        StringBuilder text, String kind, List<Reading> readings, double target) {
+      List<Reading> distinct = distinct(readings);
+      List<Reading> low = distinct.stream().filter(r -> r.ratio() < target).toList();
       text.append(
           String.format(
               Locale.ROOT,

@@ -46,11 +46,6 @@ final class DisplayRowIcons {
     return toggleIcon(idleTex, hoverTex, "view", onClick);
   }
 
-  /** Manage button icon (gear). */
-  static Container manageIconButton(Runnable onClick) {
-    return toggleIcon("icon-action-manage", "icon-action-manage-hover", "manage", onClick);
-  }
-
   private static Container toggleIcon(
       String idleTex, String hoverTex, String tooltipText, Runnable onClick) {
     Container icon = new Container();

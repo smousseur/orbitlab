@@ -150,6 +150,10 @@ public final class UiKit {
     return icon;
   }
 
+  /**
+   * Loads a texture (bilinear, no mipmaps), caching it for reuse. Returns {@code null} on a missing
+   * asset. The cache goes by the name alone: two directories never hold the same one.
+   */
   private static Texture2D loadTexture(String directory, String name) {
     Texture2D cached = textureCache.get(name);
     if (cached != null) return cached;
@@ -163,14 +167,6 @@ public final class UiKit {
       logger.warn("Texture not found: {}", name);
       return null;
     }
-  }
-
-  /**
-   * Loads a wizard v2 texture (bilinear, no mipmaps) from {@code interface/wizard/v2/<name>.png},
-   * caching it for reuse. Returns {@code null} on a missing asset.
-   */
-  private static Texture2D loadWizardTexture(String name) {
-    return loadTexture(WIZARD_DIR, name);
   }
 
   public static TbtQuadBackgroundComponent textureBg(String name, int inset) {
@@ -188,7 +184,16 @@ public final class UiKit {
    * @return a 9-slice background, or a flat gradient fallback when the texture is missing
    */
   public static TbtQuadBackgroundComponent wizardBg9(String name, int border) {
-    Texture2D tex = loadWizardTexture(name);
+    return bg9(WIZARD_DIR, name, border);
+  }
+
+  /** Same as {@link #wizardBg9} for a texture that several windows share. */
+  public static TbtQuadBackgroundComponent commonBg9(String name, int border) {
+    return bg9(COMMON_DIR, name, border);
+  }
+
+  private static TbtQuadBackgroundComponent bg9(String directory, String name, int border) {
+    Texture2D tex = loadTexture(directory, name);
     if (tex == null) return gradientBackground(ColorRGBA.DarkGray);
     int w = tex.getImage().getWidth();
     int h = tex.getImage().getHeight();
@@ -307,8 +312,8 @@ public final class UiKit {
 
   /**
    * Loads {@code sora-medium}, the font of the titles, names and buttons, at the given pixel size.
-   * Bundled variants: <b>1, 10, 12, 13</b> — the 1 px one is the invisible slider-thumb label, not
-   * a mistake. See {@link #mono(int)} for what an unbundled size costs.
+   * Bundled variants: <b>1, 12, 13</b> — the 1 px one is the invisible slider-thumb label, not a
+   * mistake. See {@link #mono(int)} for what an unbundled size costs.
    *
    * @param size pixel size (must match a bundled variant)
    * @return the bitmap font, never {@code null}

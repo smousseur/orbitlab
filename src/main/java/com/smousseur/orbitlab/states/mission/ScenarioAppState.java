@@ -14,6 +14,7 @@ import com.smousseur.orbitlab.simulation.mission.scenario.ScenarioSession;
 import com.smousseur.orbitlab.simulation.mission.scenario.ScenarioStore;
 import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioFile;
 import com.smousseur.orbitlab.ui.UiLayers;
+import com.smousseur.orbitlab.ui.component.ActionButton.Look;
 import com.smousseur.orbitlab.ui.form.ConfirmDialog;
 import com.smousseur.orbitlab.ui.mission.scenario.ScenarioBrowserWidget;
 import com.smousseur.orbitlab.ui.mission.wizard.WizardPrefill;
@@ -199,7 +200,7 @@ public final class ScenarioAppState extends BaseAppState {
 
     if (model.mode() == ScenarioBrowserMode.SAVE) {
       if (model.wouldOverwrite()) {
-        askThen("Overwrite scenario '" + name + "'?", () -> saveScenario(name));
+        askThen(ConfirmDialog.forLossOf("Overwrite", name), () -> saveScenario(name));
       } else {
         saveScenario(name);
       }
@@ -208,14 +209,16 @@ public final class ScenarioAppState extends BaseAppState {
     if (context.missionContext().getMissions().isEmpty()) {
       openScenario(name);
     } else {
-      askThen("Replace the current missions?", () -> openScenario(name));
+      askThen(
+          new ConfirmDialog("Replace the current missions?", "Replace", Look.DANGER),
+          () -> openScenario(name));
     }
   }
 
-  private void askThen(String question, Runnable action) {
+  private void askThen(ConfirmDialog dialog, Runnable action) {
     if (confirmDialog != null) return;
 
-    confirmDialog = new ConfirmDialog(question);
+    confirmDialog = dialog;
     confirmDialog.setOnCancel(this::closeConfirmDialog);
     confirmDialog.setOnConfirm(
         () -> {
