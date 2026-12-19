@@ -4,6 +4,7 @@ import com.jme3.app.SimpleApplication;
 import com.jme3.input.InputManager;
 import com.jme3.input.dummy.DummyKeyInput;
 import com.jme3.input.dummy.DummyMouseInput;
+import com.jme3.scene.threadwarden.SceneGraphThreadWarden;
 import com.jme3.system.JmeContext;
 import com.jme3.texture.Texture;
 import com.simsilica.lemur.GuiGlobals;
@@ -13,6 +14,8 @@ import com.simsilica.lemur.input.InputMapper;
 import java.lang.reflect.Field;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 /**
  * Lemur and the styles of the interface without a window, for the tests that build a widget and
@@ -23,6 +26,8 @@ import java.util.concurrent.TimeUnit;
  * the focus over from its own thread, and nothing takes it back meanwhile.
  */
 public final class HeadlessInterface extends SimpleApplication {
+
+  private static final Logger logger = LogManager.getLogger(HeadlessInterface.class);
 
   private final CompletableFuture<Void> mounted = new CompletableFuture<>();
 
@@ -44,6 +49,10 @@ public final class HeadlessInterface extends SimpleApplication {
 
   @Override
   public void simpleInitApp() {
+    // jME forgets its main thread while its loop still runs, when another thread stops it: the loop
+    // may then take itself for an intruder in its own scene and die, and stop() waits for ever.
+    // Stopping turns the checks back on, with nothing left for them to watch.
+    SceneGraphThreadWarden.disableChecks();
     GuiGlobals.initialize(this);
     give("focusState", new FocusManagerState());
     give("keyInterceptor", new KeyInterceptState(this));
@@ -66,6 +75,8 @@ public final class HeadlessInterface extends SimpleApplication {
 
   @Override
   public void handleError(String message, Throwable error) {
-    mounted.completeExceptionally(error);
+    if (!mounted.completeExceptionally(error)) {
+      logger.error(message, error);
+    }
   }
 }
