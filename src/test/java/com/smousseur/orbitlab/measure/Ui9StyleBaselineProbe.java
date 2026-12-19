@@ -1,11 +1,8 @@
 package com.smousseur.orbitlab.measure;
 
 import com.jme3.font.BitmapText;
-import com.jme3.material.MatParam;
-import com.jme3.material.Material;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Spatial;
-import com.jme3.texture.Texture;
 import com.simsilica.lemur.Button;
 import com.simsilica.lemur.TextField;
 import com.smousseur.orbitlab.app.HudWindow;
@@ -31,7 +28,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -95,6 +91,9 @@ class Ui9StyleBaselineProbe {
     /** The mission of the selected row. */
     private static final String SELECTED = "Geostationary relay";
 
+    /** A mission that neither the telemetry nor the scene shows. */
+    private static final String NOT_SHOWN = "Ocean altimeter";
+
     private final Path scenarioFolder;
 
     private final List<Reading> texts = new ArrayList<>();
@@ -152,10 +151,19 @@ class Ui9StyleBaselineProbe {
                   capsule(),
                   missionTimeline()),
           () -> {
+            symbol(displayPanel(), "close cross", "icon-close", "MISSIONS");
+            symbol(displayPanel(), "telemetry, off", "icon-action-telemetry-white", NOT_SHOWN);
+            symbol(displayPanel(), "visibility, off", "icon-action-view-white", NOT_SHOWN);
             gap(telemetry(), "km");
             gap(telemetry(), "m/s");
             gap(telemetry(), "kg");
           });
+      screen(
+          "hud-before-the-mission",
+          () -> context.clock().seek(followed.mission().getInitialDate().shiftedBy(-3600.0)),
+          () -> List.of(missionTimeline()),
+          () -> symbol(missionTimeline(), "chevron", "glyph-before", "|< START"));
+      then(() -> context.clock().seek(followed.mission().getInitialDate().shiftedBy(600.0)));
     }
 
     private void scriptMenu() {
@@ -188,7 +196,7 @@ class Ui9StyleBaselineProbe {
             symbol(window, "mode, chosen", "mode-fast-active", "Coastal imager");
             symbol(window, "mode, offered", "mode-precise-default", "Coastal imager");
             symbol(window, "mode, disabled", "mode-fast-disabled", "Polar survey");
-            symbol(window, "close cross", "icon-close-lo", "MISSION MANAGEMENT");
+            symbol(window, "close cross", "icon-close", "MISSION MANAGEMENT");
           });
       screen(
           "dialog-delete",
@@ -247,6 +255,8 @@ class Ui9StyleBaselineProbe {
           this::modalOnly,
           () -> {
             text(modal(), "label on a blue button", "Next");
+            text(modal(), "badge of the chosen card", "AVAILABLE");
+            symbol(modal(), "its tick", "icon-check-white", "Low Earth Orbit");
             height(modal(), "Next");
             height(modal(), "Cancel");
           });
@@ -377,10 +387,6 @@ class Ui9StyleBaselineProbe {
 
     private void openMenu() {
       click(context.guiGraph().getMissionPanelNode(), "ORBITLAB");
-    }
-
-    private Spatial menu() {
-      return childAt(context.guiGraph().getMissionPanelNode(), UiLayers.MENU_DROPDOWN);
     }
 
     private List<Spatial> modalOnly() {
@@ -517,38 +523,6 @@ class Ui9StyleBaselineProbe {
       }
     }
 
-    private static BitmapText written(Spatial surface, String text) {
-      return all(surface, BitmapText.class).stream()
-          .filter(candidate -> text.equals(candidate.getText().strip()))
-          .findFirst()
-          .orElseThrow(() -> new IllegalStateException("nothing reads \"" + text + '"'));
-    }
-
-    /** The element drawn with this texture that is nearest to a text. */
-    private static Geometry wearing(Spatial surface, String texture, String beside) {
-      return all(surface, Geometry.class).stream()
-          .filter(geometry -> texture.equals(textureOf(geometry)))
-          .min(nearestTo(written(surface, beside)))
-          .orElseThrow(() -> new IllegalStateException("nothing wears " + texture));
-    }
-
-    private static Comparator<Spatial> nearestTo(Spatial target) {
-      return Comparator.comparingDouble(
-          other -> other.getWorldBound().getCenter().distance(target.getWorldBound().getCenter()));
-    }
-
-    private static Rectangle pixels(Rect rect) {
-      int left = (int) Math.floor(rect.left());
-      int top = (int) Math.floor(HEIGHT - rect.top());
-      int right = (int) Math.ceil(rect.right());
-      int bottom = (int) Math.ceil(HEIGHT - rect.bottom());
-      return new Rectangle(left, top, right - left, bottom - top);
-    }
-
-    private static String textureOf(Geometry geometry) {
-      return textureOf(geometry.getMaterial());
-    }
-
     /**
      * Whether an image is a symbol, rather than a skin or the picture of a launcher or a planet.
      */
@@ -560,17 +534,6 @@ class Ui9StyleBaselineProbe {
     private static String family(BitmapText text) {
       String page = textureOf(text.getFont().getPage(0));
       return page.replaceAll("-[0-9].*", "");
-    }
-
-    /** The name of the image a material draws, or an empty text when it draws none. */
-    private static String textureOf(Material material) {
-      for (MatParam param : material.getParams()) {
-        if (param.getValue() instanceof Texture texture && texture.getKey() != null) {
-          String path = texture.getKey().getName();
-          return path.substring(path.lastIndexOf('/') + 1).replace(".png", "");
-        }
-      }
-      return "";
     }
 
     // -------------------------------------------------------------------------------------------

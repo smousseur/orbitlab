@@ -2,6 +2,7 @@ package com.smousseur.orbitlab.ui;
 
 import com.jme3.app.SimpleApplication;
 import com.jme3.system.JmeContext;
+import com.jme3.texture.Texture;
 import com.simsilica.lemur.GuiGlobals;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -25,6 +26,12 @@ public final class HeadlessInterface extends SimpleApplication {
     app.start(JmeContext.Type.Headless);
     app.mounted.get(60, TimeUnit.SECONDS);
     return app;
+  }
+
+  /** The name of the image a texture was loaded from, without its directory nor its extension. */
+  public static String drawing(Texture texture) {
+    String path = texture.getKey().getName();
+    return path.substring(path.lastIndexOf('/') + 1).replace(".png", "");
   }
 
   @Override

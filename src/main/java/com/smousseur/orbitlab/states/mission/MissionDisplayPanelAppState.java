@@ -107,7 +107,7 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
           AppMenuItem.action(ITEM_OPEN_SCENARIO, "Open scenario...", "scenario/icon-open")
               .withSeparatorBefore(),
           AppMenuItem.action(ITEM_SAVE_SCENARIO, "Save scenario...", "scenario/icon-save"),
-          AppMenuItem.action(ITEM_QUIT, "Quit", "wizard/icon-close-red").withSeparatorBefore());
+          AppMenuItem.action(ITEM_QUIT, "Quit", "common/icon-close").withSeparatorBefore());
 
   private static final String ACTION_DISMISS = "hud.dismiss";
 

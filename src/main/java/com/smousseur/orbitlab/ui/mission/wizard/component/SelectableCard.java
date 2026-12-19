@@ -1,21 +1,16 @@
 package com.smousseur.orbitlab.ui.mission.wizard.component;
 
-import com.jme3.input.event.MouseButtonEvent;
-import com.jme3.input.event.MouseMotionEvent;
 import com.jme3.math.Vector3f;
-import com.jme3.scene.Spatial;
 import com.simsilica.lemur.*;
 import com.simsilica.lemur.component.BoxLayout;
-import com.simsilica.lemur.event.DefaultMouseListener;
-import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.component.Hover;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 
 public class SelectableCard {
 
   public enum State {
     IDLE,
-    HOVER,
     SELECTED,
     DISABLED
   }
@@ -32,6 +27,7 @@ public class SelectableCard {
 
   private final Container root;
   private final Variant variant;
+  private final Hover hover;
   private State state;
 
   public SelectableCard(
@@ -102,28 +98,10 @@ public class SelectableCard {
     root.addChild(content);
     root.addChild(UiKit.vSpacer(vPad));
 
-    applyState(initial);
-
-    if (initial != State.DISABLED) {
-      MouseEventControl.addListenersToSpatial(
-          root,
-          new DefaultMouseListener() {
-            @Override
-            public void mouseEntered(MouseMotionEvent event, Spatial target, Spatial capture) {
-              if (state != State.SELECTED) applyState(State.HOVER);
-            }
-
-            @Override
-            public void mouseExited(MouseMotionEvent event, Spatial target, Spatial capture) {
-              if (state != State.SELECTED) applyState(State.IDLE);
-            }
-
-            @Override
-            public void click(MouseButtonEvent event, Spatial target, Spatial capture) {
-              applyState(State.SELECTED);
-            }
-          });
-    }
+    hover =
+        initial == State.DISABLED
+            ? Hover.inert(this::paint)
+            : Hover.on(root, this::paint, () -> applyState(State.SELECTED));
   }
 
   public Container getNode() {
@@ -143,16 +121,17 @@ public class SelectableCard {
 
   public final void applyState(State newState) {
     this.state = newState;
+    hover.repaint();
+  }
+
+  private void paint(Hover.State pointer) {
     String base = variant == Variant.MISSION ? "card-mission" : "card-launcher";
-    int border = variant == Variant.MISSION ? 12 : 10;
-    switch (newState) {
-      case IDLE -> root.setBackground(UiKit.wizardBg9(base, border));
-      case HOVER -> root.setBackground(UiKit.wizardBg9(base + "-hover", border));
-      case SELECTED -> root.setBackground(UiKit.wizardBg9(base + "-selected", border));
-      case DISABLED -> {
-        String disabledTex = variant == Variant.MISSION ? "card-mission-disabled" : "card-launcher";
-        root.setBackground(UiKit.wizardBg9(disabledTex, border));
-      }
-    }
+    String skin =
+        switch (state) {
+          case IDLE -> pointer == Hover.State.HOVERED ? base + "-hover" : base;
+          case SELECTED -> base + "-selected";
+          case DISABLED -> variant == Variant.MISSION ? base + "-disabled" : base;
+        };
+    root.setBackground(UiKit.wizardBg9(skin, variant == Variant.MISSION ? 12 : 10));
   }
 }

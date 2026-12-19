@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.jme3.collision.CollisionResults;
 import com.jme3.font.BitmapText;
-import com.jme3.input.InputManager;
 import com.jme3.input.KeyInput;
 import com.jme3.input.event.KeyInputEvent;
 import com.jme3.math.ColorRGBA;
@@ -23,7 +22,6 @@ import com.smousseur.orbitlab.states.mission.ScenarioAppState;
 import com.smousseur.orbitlab.states.time.SimulationClockAppState;
 import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.form.ConfirmDialog;
-import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -256,21 +254,9 @@ class Ui9ButtonInputProbe {
       then(() -> key(code, character, false));
     }
 
-    /**
-     * Hands a key to the input manager as the window would. It refuses events outside the moment it
-     * polls its devices, and an off-screen surface has no keyboard to poll.
-     */
-    @SuppressWarnings("PMD.AvoidAccessibilityAlteration")
     private void key(int code, char character, boolean pressed) {
-      try {
-        Field permitted = InputManager.class.getDeclaredField("eventsPermitted");
-        permitted.setAccessible(true);
-        permitted.setBoolean(inputManager, true);
-        inputManager.onKeyEvent(new KeyInputEvent(code, character, pressed, false));
-        permitted.setBoolean(inputManager, false);
-      } catch (ReflectiveOperationException e) {
-        throw new IllegalStateException(e);
-      }
+      asTheWindowWould(
+          () -> inputManager.onKeyEvent(new KeyInputEvent(code, character, pressed, false)));
     }
 
     private static Button button(Spatial surface, String text) {

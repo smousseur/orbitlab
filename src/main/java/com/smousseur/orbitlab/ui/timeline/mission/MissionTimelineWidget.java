@@ -36,6 +36,7 @@ import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.form.CloseCross;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.MissionResultText;
+import com.smousseur.orbitlab.ui.timeline.TimelineButton;
 import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
 import java.util.ArrayList;
 import java.util.List;
@@ -316,8 +317,8 @@ public final class MissionTimelineWidget implements AutoCloseable {
     badgeFill = new Panel(38f, BADGE_HEIGHT - 2f, TimelineStyles.STYLE);
     badgeFill.setBackground(new QuadBackgroundComponent(BADGE_BACKGROUND));
     badgeFill.setSize(badgeFill.getPreferredSize());
-    chevronBefore = chevron("glyph-step-bw.png");
-    chevronAfter = chevron("glyph-step-fw.png");
+    chevronBefore = chevron("glyph-before.png");
+    chevronAfter = chevron("glyph-after.png");
     badgeGlyph = new Label("", TimelineStyles.STYLE);
     badgeGlyph.setBackground(null);
     badgeLabel = new Label("", TimelineStyles.STYLE);
@@ -505,19 +506,9 @@ public final class MissionTimelineWidget implements AutoCloseable {
    * displaying the previous speed.
    */
   private Button buildStartButton() {
-    Button button = new Button("|< START", TimelineStyles.STYLE);
-    button.setFont(TimelineStyles.mono(12));
-    button.setFontSize(12f);
-    button.setColor(FormStyles.CYAN);
-    button.setFocusColor(FormStyles.CYAN);
-    button.setTextHAlignment(HAlignment.Center);
-    button.setTextVAlignment(VAlignment.Center);
-    button.setPreferredSize(new Vector3f(START_BUTTON_WIDTH, START_BUTTON_HEIGHT, 0f));
-    TbtQuadBackgroundComponent skin = TimelineStyles.buttonBackground("btn-hover.png");
-    if (skin != null) {
-      button.setBackground(skin);
-    }
-    button.setSize(button.getPreferredSize());
+    Button button =
+        new TimelineButton(
+            "|< START", 12, START_BUTTON_WIDTH, START_BUTTON_HEIGHT, FormStyles.CYAN);
     button.setLocalTranslation(
         START_X, -(HEADER_TOP + (HEADER_HEIGHT - START_BUTTON_HEIGHT) / 2f), Z_SEGMENT);
     button.addClickCommands(

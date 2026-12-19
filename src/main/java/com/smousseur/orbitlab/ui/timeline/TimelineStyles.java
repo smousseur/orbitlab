@@ -138,8 +138,6 @@ public final class TimelineStyles {
 
     Attributes button = styles.getSelector("button", STYLE);
     button.set(COLOR_ATTR, FormStyles.TEXT_SECONDARY);
-    button.set("highlightColor", FormStyles.TEXT_PRIMARY);
-    button.set("focusColor", FormStyles.TEXT_SECONDARY);
     button.set(FONT_ATTR, font);
     button.set(FONT_SIZE_ATTR, 12f);
     button.set(INSETS_ATTR, new Insets3f(0, 0, 0, 0));

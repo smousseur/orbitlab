@@ -1,13 +1,10 @@
 package com.smousseur.orbitlab.ui.mission.scenario;
 
 import com.jme3.font.BitmapFont;
-import com.jme3.input.event.MouseButtonEvent;
-import com.jme3.input.event.MouseMotionEvent;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
-import com.jme3.scene.Spatial;
 import com.simsilica.lemur.Axis;
 import com.simsilica.lemur.Button;
 import com.simsilica.lemur.Container;
@@ -21,12 +18,11 @@ import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.InsetsComponent;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
-import com.simsilica.lemur.event.DefaultMouseListener;
-import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.engine.events.ScenarioBrowserMode;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.ActionButton;
 import com.smousseur.orbitlab.ui.component.ActionButton.Look;
+import com.smousseur.orbitlab.ui.component.Hover;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.form.ModalBackdrop;
 import com.smousseur.orbitlab.ui.form.ModalPlacement;
@@ -82,10 +78,6 @@ public class ScenarioBrowserWidget implements AutoCloseable {
 
   private static final float COL_SAVED = 170f;
   private static final float COL_MISSIONS = 90f;
-
-  private static final ColorRGBA ROW_IDLE_TINT = new ColorRGBA(1f, 1f, 1f, 0f);
-  private static final ColorRGBA ROW_HOVER_TINT = new ColorRGBA(1f, 1f, 1f, 0.18f);
-  private static final ColorRGBA ROW_SELECT_TINT = new ColorRGBA(1f, 1f, 1f, 0.45f);
 
   private final ModalBackdrop backdrop;
   private final Container root;
@@ -385,9 +377,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
     row.setPreferredSize(new Vector3f(innerWidth, ROW_HEIGHT, 0));
     row.setInsetsComponent(new InsetsComponent(new Insets3f(4, 12, 4, 12)));
 
-    TbtQuadBackgroundComponent rowBg = UiKit.textureBg("row-hover", 8);
-    rowBg.setMargin(0f, 0f);
-    rowBg.setColor(selected ? ROW_SELECT_TINT : ROW_IDLE_TINT);
+    TbtQuadBackgroundComponent rowBg = UiKit.rowBg();
     row.setBackground(rowBg);
 
     float nameWidth = innerWidth - COL_SAVED - COL_MISSIONS - 24f;
@@ -405,27 +395,10 @@ public class ScenarioBrowserWidget implements AutoCloseable {
             UiKit.ibmPlexMono(11),
             FormStyles.TEXT_SECONDARY));
 
-    MouseEventControl.addListenersToSpatial(
+    Hover.on(
         row,
-        new DefaultMouseListener() {
-          @Override
-          public void mouseEntered(MouseMotionEvent evt, Spatial t, Spatial c) {
-            if (!selected) {
-              rowBg.setColor(ROW_HOVER_TINT);
-            }
-          }
-
-          @Override
-          public void mouseExited(MouseMotionEvent evt, Spatial t, Spatial c) {
-            rowBg.setColor(selected ? ROW_SELECT_TINT : ROW_IDLE_TINT);
-          }
-
-          @Override
-          public void click(MouseButtonEvent event, Spatial target, Spatial capture) {
-            onRowClicked.accept(entry.name());
-            event.setConsumed();
-          }
-        });
+        state -> rowBg.setColor(FormStyles.rowFill(state, selected)),
+        () -> onRowClicked.accept(entry.name()));
     return row;
   }
 

@@ -1,6 +1,5 @@
 package com.smousseur.orbitlab.ui.mission.display;
 
-import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.simsilica.lemur.Axis;
 import com.simsilica.lemur.Container;
@@ -14,6 +13,7 @@ import com.simsilica.lemur.component.InsetsComponent;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.component.Hover;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 
 final class DisplayRow {
@@ -25,9 +25,6 @@ final class DisplayRow {
   private static final float RIGHT_PAD = 10f;
   private static final float INNER_GAP = 8f;
 
-  private static final ColorRGBA ROW_IDLE_TINT = new ColorRGBA(1f, 1f, 1f, 0f);
-  private static final ColorRGBA ROW_SELECT_TINT = new ColorRGBA(1f, 1f, 1f, 0.45f);
-
   private final Container root;
 
   DisplayRow(
@@ -38,10 +35,9 @@ final class DisplayRow {
     root.setPreferredSize(new Vector3f(totalWidth, HEIGHT, 0));
     root.setInsetsComponent(new InsetsComponent(new Insets3f(0, LEFT_PAD, 0, RIGHT_PAD)));
 
-    TbtQuadBackgroundComponent rowBg = UiKit.textureBg("row-hover", 8);
-    rowBg.setMargin(0f, 0);
+    TbtQuadBackgroundComponent rowBg = UiKit.rowBg();
+    rowBg.setColor(FormStyles.rowFill(Hover.State.REST, s.telemetered()));
     root.setBackground(rowBg);
-    rowBg.setColor(s.telemetered() ? ROW_SELECT_TINT : ROW_IDLE_TINT);
     // Color swatch
     Container swatch = new Container();
     swatch.setPreferredSize(new Vector3f(SWATCH_SIZE, SWATCH_SIZE, 0));

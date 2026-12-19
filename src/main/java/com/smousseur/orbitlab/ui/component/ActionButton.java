@@ -64,7 +64,7 @@ public final class ActionButton extends Button {
     /** Everything else that stands beside one of the first two. */
     OUTLINE(
         new Paint(NONE, FormStyles.EDGE, FormStyles.TEXT_SECONDARY),
-        new Paint(FormStyles.EDGE_FILL_HOVER, FormStyles.EDGE_HOVER, FormStyles.TEXT_PRIMARY)),
+        new Paint(FormStyles.HOVER_FILL, FormStyles.EDGE_HOVER, FormStyles.TEXT_PRIMARY)),
 
     /** A secondary action inside a screen: a word, without a box. */
     TEXT(

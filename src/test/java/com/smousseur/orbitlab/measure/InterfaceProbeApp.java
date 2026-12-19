@@ -2,17 +2,23 @@ package com.smousseur.orbitlab.measure;
 
 import com.jme3.app.SimpleApplication;
 import com.jme3.bounding.BoundingBox;
+import com.jme3.font.BitmapText;
+import com.jme3.input.InputManager;
 import com.jme3.input.MouseInput;
 import com.jme3.input.event.MouseButtonEvent;
 import com.jme3.input.event.MouseMotionEvent;
+import com.jme3.material.MatParam;
+import com.jme3.material.Material;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
+import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.jme3.system.AppSettings;
 import com.jme3.system.JmeContext;
 import com.jme3.texture.FrameBuffer;
 import com.jme3.texture.Image;
+import com.jme3.texture.Texture;
 import com.jme3.util.BufferUtils;
 import com.simsilica.lemur.Button;
 import com.simsilica.lemur.GuiGlobals;
@@ -41,14 +47,17 @@ import com.smousseur.orbitlab.states.time.TimelineWidgetAppState;
 import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiLayers;
+import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -75,6 +84,15 @@ abstract class InterfaceProbeApp extends SimpleApplication {
 
   /** Frames left to Lemur between an action and its reading: layouts settle over several. */
   private static final int SETTLE_FRAMES = 6;
+
+  /**
+   * Time left as well, since nothing holds these frames back: Lemur looks for what is under the
+   * pointer every 16.7 ms at most, and six of them can go by in less.
+   */
+  private static final long SETTLE_NANOS = 50_000_000L;
+
+  /** Four channels of one float each: how the frame is read back. */
+  private static final int PIXEL_BYTES = 4 * Float.BYTES;
 
   /** A screen rectangle in pixels, origin bottom-left as the GUI bucket counts. */
   record Rect(float left, float bottom, float right, float top) {
@@ -140,6 +158,7 @@ abstract class InterfaceProbeApp extends SimpleApplication {
   private FrameBuffer frameBuffer;
   private int step;
   private int frame;
+  private long actedAt;
 
   /**
    * @param out the directory the images and the report are written to
@@ -194,10 +213,11 @@ abstract class InterfaceProbeApp extends SimpleApplication {
     }
     AppStyles.init(assetManager);
 
-    // One sample: a multisampled buffer reads back black without any error.
+    // One sample: a multisampled buffer reads back black without any error. Sixteen bits a channel:
+    // the buffer holds linear light, and eight would leave a dark skin some fifteen levels.
     frameBuffer = new FrameBuffer(WIDTH, HEIGHT, 1);
     frameBuffer.setDepthTarget(FrameBuffer.FrameBufferTarget.newTarget(Image.Format.Depth));
-    frameBuffer.addColorTarget(FrameBuffer.FrameBufferTarget.newTarget(Image.Format.RGBA8));
+    frameBuffer.addColorTarget(FrameBuffer.FrameBufferTarget.newTarget(Image.Format.RGBA16F));
     viewPort.setBackgroundColor(new ColorRGBA(0.01f, 0.012f, 0.02f, 1f));
     viewPort.setOutputFrameBuffer(frameBuffer);
     guiViewPort.setOutputFrameBuffer(frameBuffer);
@@ -224,8 +244,9 @@ abstract class InterfaceProbeApp extends SimpleApplication {
     Step current = script.get(step);
     if (frame == 0) {
       current.action().run();
+      actedAt = System.nanoTime();
     }
-    if (frame < SETTLE_FRAMES) {
+    if (frame < SETTLE_FRAMES || System.nanoTime() - actedAt < SETTLE_NANOS) {
       frame++;
       return;
     }
@@ -261,6 +282,10 @@ abstract class InterfaceProbeApp extends SimpleApplication {
 
   Spatial management() {
     return windowRoot(context.guiGraph().getMissionPanelNode(), HudWindow.MISSION_MANAGEMENT);
+  }
+
+  Spatial menu() {
+    return childAt(context.guiGraph().getMissionPanelNode(), UiLayers.MENU_DROPDOWN);
   }
 
   Spatial modal() {
@@ -393,21 +418,88 @@ abstract class InterfaceProbeApp extends SimpleApplication {
     return found;
   }
 
+  /**
+   * Hands an event to the input manager as the window would. It refuses events outside the moment
+   * it polls its devices, and an off-screen surface has none to poll.
+   */
+  @SuppressWarnings("PMD.AvoidAccessibilityAlteration")
+  final void asTheWindowWould(Runnable event) {
+    try {
+      Field permitted = InputManager.class.getDeclaredField("eventsPermitted");
+      permitted.setAccessible(true);
+      permitted.setBoolean(inputManager, true);
+      event.run();
+      permitted.setBoolean(inputManager, false);
+    } catch (ReflectiveOperationException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Elements
+  // ---------------------------------------------------------------------------------------------
+
+  static BitmapText written(Spatial surface, String text) {
+    return all(surface, BitmapText.class).stream()
+        .filter(candidate -> text.equals(candidate.getText().strip()))
+        .findFirst()
+        .orElseThrow(() -> new IllegalStateException("nothing reads \"" + text + '"'));
+  }
+
+  /** The element drawn with this texture that is nearest to a text. */
+  static Geometry wearing(Spatial surface, String texture, String beside) {
+    return all(surface, Geometry.class).stream()
+        .filter(geometry -> texture.equals(textureOf(geometry)))
+        .min(nearestTo(written(surface, beside)))
+        .orElseThrow(() -> new IllegalStateException("nothing wears " + texture));
+  }
+
+  static Comparator<Spatial> nearestTo(Spatial target) {
+    return Comparator.comparingDouble(
+        other -> other.getWorldBound().getCenter().distance(target.getWorldBound().getCenter()));
+  }
+
+  static String textureOf(Geometry geometry) {
+    return textureOf(geometry.getMaterial());
+  }
+
+  /** The name of the image a material draws, or an empty text when it draws none. */
+  static String textureOf(Material material) {
+    for (MatParam param : material.getParams()) {
+      if (param.getValue() instanceof Texture texture && texture.getKey() != null) {
+        String path = texture.getKey().getName();
+        return path.substring(path.lastIndexOf('/') + 1).replace(".png", "");
+      }
+    }
+    return "";
+  }
+
   // ---------------------------------------------------------------------------------------------
   // Images
   // ---------------------------------------------------------------------------------------------
 
+  /** The pixels an area of the screen covers, as an image counts them: from its top. */
+  static Rectangle pixels(Rect rect) {
+    int left = (int) Math.floor(rect.left());
+    int top = (int) Math.floor(HEIGHT - rect.top());
+    int right = (int) Math.ceil(rect.right());
+    int bottom = (int) Math.ceil(HEIGHT - rect.bottom());
+    return new Rectangle(left, top, right - left, bottom - top);
+  }
+
   /** Writes the last rendered frame, as a screen would show it, and returns it. */
   final BufferedImage capture(String name) {
-    ByteBuffer pixels = BufferUtils.createByteBuffer(WIDTH * HEIGHT * 4);
-    renderer.readFrameBufferWithFormat(frameBuffer, pixels, Image.Format.RGBA8);
+    ByteBuffer pixels = BufferUtils.createByteBuffer(WIDTH * HEIGHT * PIXEL_BYTES);
+    renderer.readFrameBufferWithFormat(frameBuffer, pixels, Image.Format.RGBA32F);
     BufferedImage image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
     boolean uniform = true;
     for (int y = 0; y < HEIGHT; y++) {
       for (int x = 0; x < WIDTH; x++) {
-        int i = (y * WIDTH + x) * 4;
+        int i = (y * WIDTH + x) * PIXEL_BYTES;
         int rgb =
-            srgb(pixels.get(i)) << 16 | srgb(pixels.get(i + 1)) << 8 | srgb(pixels.get(i + 2));
+            srgb(pixels.getFloat(i)) << 16
+                | srgb(pixels.getFloat(i + Float.BYTES)) << 8
+                | srgb(pixels.getFloat(i + 2 * Float.BYTES));
         image.setRGB(x, HEIGHT - 1 - y, rgb);
         uniform &= image.getRGB(x, HEIGHT - 1 - y) == image.getRGB(0, HEIGHT - 1);
       }
@@ -426,8 +518,8 @@ abstract class InterfaceProbeApp extends SimpleApplication {
   }
 
   /** The buffer holds linear light, which the window's own surface would have encoded. */
-  private static int srgb(byte linear) {
-    double v = (linear & 0xff) / 255.0;
+  private static int srgb(float linear) {
+    double v = Math.clamp(linear, 0f, 1f);
     double encoded = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
     return (int) Math.round(encoded * 255);
   }

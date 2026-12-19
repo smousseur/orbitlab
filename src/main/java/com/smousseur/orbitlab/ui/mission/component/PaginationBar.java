@@ -1,9 +1,6 @@
 package com.smousseur.orbitlab.ui.mission.component;
 
-import com.jme3.input.event.MouseButtonEvent;
-import com.jme3.input.event.MouseMotionEvent;
 import com.jme3.math.Vector3f;
-import com.jme3.scene.Spatial;
 import com.simsilica.lemur.Axis;
 import com.simsilica.lemur.Container;
 import com.simsilica.lemur.FillMode;
@@ -14,9 +11,8 @@ import com.simsilica.lemur.VAlignment;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.InsetsComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
-import com.simsilica.lemur.event.DefaultMouseListener;
-import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.component.Hover;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 
 /**
@@ -29,15 +25,13 @@ public final class PaginationBar {
   private static final float LABEL_GAP = 4f;
 
   private final Container root;
-  private final Container prevChevron;
-  private final Container nextChevron;
+  private final Hover prev;
+  private final Hover next;
   private final Label currentLabel;
   private final Label totalLabel;
 
   private Runnable onPrev = () -> {};
   private Runnable onNext = () -> {};
-  private boolean prevEnabled = false;
-  private boolean nextEnabled = false;
 
   public PaginationBar(float width, float height) {
     root = new Container(new BoxLayout(Axis.X, FillMode.None), FormStyles.STYLE);
@@ -47,8 +41,7 @@ public final class PaginationBar {
     root.setBackground(bg);
     root.setInsetsComponent(new InsetsComponent(new Insets3f(0, SIDE_PAD, 0, SIDE_PAD)));
 
-    prevChevron = buildChevron(height, true);
-    root.addChild(prevChevron);
+    prev = addChevron(height, "icon-pager-prev", () -> onPrev.run());
 
     root.addChild(UiKit.hSpacer(LABEL_GAP));
 
@@ -78,8 +71,7 @@ public final class PaginationBar {
 
     root.addChild(UiKit.hSpacer(LABEL_GAP));
 
-    nextChevron = buildChevron(height - 5, false);
-    root.addChild(nextChevron);
+    next = addChevron(height - 5, "icon-pager-next", () -> onNext.run());
     root.addChild(UiKit.hSpacer(SIDE_PAD));
   }
 
@@ -101,61 +93,24 @@ public final class PaginationBar {
     int display = Math.min(Math.max(0, currentPage), total - 1) + 1;
     currentLabel.setText(String.valueOf(display));
     totalLabel.setText("/" + total);
-    prevEnabled = currentPage > 0;
-    nextEnabled = currentPage < total - 1;
-    String texPrev = prevEnabled ? "icon-pager-prev" : "icon-pager-prev-disabled";
-    String texNext = nextEnabled ? "icon-pager-next" : "icon-pager-next-disabled";
-    prevChevron.setBackground(UiKit.flat(texPrev));
-    nextChevron.setBackground(UiKit.flat(texNext));
-    // prevLabel.setColor(prevEnabled ? FormStyles.TEXT_PRIMARY : FormStyles.TEXT_LO);
-    // nextLabel.setColor(nextEnabled ? FormStyles.TEXT_PRIMARY : FormStyles.TEXT_LO);
+    prev.setEnabled(currentPage > 0);
+    next.setEnabled(currentPage < total - 1);
   }
 
-  private Container buildChevron(float size, boolean isPrev) {
+  private Hover addChevron(float size, String glyph, Runnable onClick) {
     Container chevron = new Container(new BoxLayout(Axis.X, FillMode.None), FormStyles.STYLE);
     chevron.setPreferredSize(new Vector3f(size, size, 0));
-    String glyph = isPrev ? "icon-pager-prev" : "icon-pager-next";
-    chevron.setBackground(UiKit.flat(glyph));
-    /*
-       Label label = new Label(glyph, FormStyles.STYLE);
-       label.setFont(UiKit.sora(13));
-       label.setColor(FormStyles.TEXT_LO);
-       label.setTextHAlignment(HAlignment.Center);
-       label.setTextVAlignment(VAlignment.Center);
-       label.setPreferredSize(new Vector3f(CHEVRON_WIDTH, size, 0));
-    */
-    // chevron.addChild(label);
-
-    MouseEventControl.addListenersToSpatial(
+    root.addChild(chevron);
+    return Hover.on(
         chevron,
-        new DefaultMouseListener() {
-          @Override
-          public void mouseEntered(MouseMotionEvent evt, Spatial t, Spatial c) {
-            boolean enabled = isPrev ? prevEnabled : nextEnabled;
-            if (enabled) {
-              chevron.setBackground(UiKit.flat(glyph + "-hover"));
-            }
-            // if (enabled) label.setColor(FormStyles.ACCENT_BRIGHT);
-          }
-
-          @Override
-          public void mouseExited(MouseMotionEvent evt, Spatial t, Spatial c) {
-            boolean enabled = isPrev ? prevEnabled : nextEnabled;
-            String tex = enabled ? glyph : glyph + "-disabled";
-            chevron.setBackground(UiKit.flat(tex));
-            // label.setColor(enabled ? FormStyles.TEXT_PRIMARY : FormStyles.TEXT_LO);
-          }
-
-          @Override
-          public void click(MouseButtonEvent event, Spatial target, Spatial capture) {
-            boolean enabled = isPrev ? prevEnabled : nextEnabled;
-            if (enabled) {
-              if (isPrev) onPrev.run();
-              else onNext.run();
-            }
-            event.setConsumed();
-          }
-        });
-    return chevron;
+        state ->
+            chevron.setBackground(
+                UiKit.flat(
+                    switch (state) {
+                      case REST -> glyph;
+                      case HOVERED -> glyph + "-hover";
+                      case DISABLED -> glyph + "-disabled";
+                    })),
+        onClick);
   }
 }

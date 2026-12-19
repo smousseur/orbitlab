@@ -8,9 +8,8 @@ import com.simsilica.lemur.HAlignment;
 import com.simsilica.lemur.Insets3f;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.VAlignment;
-import com.simsilica.lemur.component.QuadBackgroundComponent;
-import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
 import com.smousseur.orbitlab.ui.form.FormStyles;
+import com.smousseur.orbitlab.ui.timeline.TimelineButton;
 import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
 import com.smousseur.orbitlab.ui.timeline.TimelineWidget;
 import java.util.function.IntConsumer;
@@ -144,22 +143,9 @@ public class SpeedStepper {
   }
 
   private static Button makeButton(String text) {
-    Button btn = new Button(text, TimelineStyles.STYLE);
-    btn.setPreferredSize(new Vector3f(BTN_SIZE, BTN_SIZE, 0f));
-    btn.setFont(TimelineStyles.mono(14));
-    btn.setFontSize(14f);
-    btn.setInsets(new Insets3f(0, 0, 0, 0));
-    btn.setTextHAlignment(HAlignment.Center);
-    btn.setTextVAlignment(VAlignment.Center);
-    btn.setColor(FormStyles.TEXT_SECONDARY);
-    TbtQuadBackgroundComponent bg = TimelineStyles.buttonBackground("btn-hover.png");
-    if (bg == null) {
-      btn.setBackground(new QuadBackgroundComponent(FormStyles.withAlpha(FormStyles.CYAN, 0.12f)));
-    } else {
-      btn.setBackground(bg);
-    }
-    btn.setSize(btn.getPreferredSize());
-    return btn;
+    Button button = new TimelineButton(text, 14, BTN_SIZE, BTN_SIZE, FormStyles.TEXT_SECONDARY);
+    button.setInsets(new Insets3f(0, 0, 0, 0));
+    return button;
   }
 
   private static void place(

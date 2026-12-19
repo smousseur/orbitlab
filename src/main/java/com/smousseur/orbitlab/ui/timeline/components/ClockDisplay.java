@@ -3,7 +3,6 @@ package com.smousseur.orbitlab.ui.timeline.components;
 import com.jme3.input.KeyInput;
 import com.jme3.input.MouseInput;
 import com.jme3.input.event.MouseButtonEvent;
-import com.jme3.input.event.MouseMotionEvent;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Spatial;
@@ -24,6 +23,7 @@ import com.simsilica.lemur.focus.FocusChangeListener;
 import com.smousseur.orbitlab.app.SimulationClock;
 import com.smousseur.orbitlab.app.converters.TimeConverter;
 import com.smousseur.orbitlab.ui.EphemerisWindow;
+import com.smousseur.orbitlab.ui.component.Hover;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
 import java.util.Optional;
@@ -73,6 +73,7 @@ public class ClockDisplay {
   private final TextField dateField;
   private final Panel box;
   private final Panel hitTarget;
+  private final Hover hover;
   private final Panel hintBorder;
   private final Panel hintFill;
   private final Label hintTitle;
@@ -157,20 +158,9 @@ public class ClockDisplay {
     hitTarget.setBackground(new QuadBackgroundComponent(new ColorRGBA(0f, 0f, 0f, 0f)));
     hitTarget.setSize(hitTarget.getPreferredSize());
     place(hitTarget, root, boxX, BOX_HEIGHT, capsuleHeight, 3f);
+    hover = Hover.on(hitTarget, this::paint);
     hitTarget.addMouseListener(
         new DefaultMouseListener() {
-          @Override
-          public void mouseEntered(MouseMotionEvent event, Spatial target, Spatial capture) {
-            setBoxBackground("btn-hover.png", 0.10f);
-            dateLabel.setColor(FormStyles.TEXT_PRIMARY);
-          }
-
-          @Override
-          public void mouseExited(MouseMotionEvent event, Spatial target, Spatial capture) {
-            setBoxBackground(null, 0f);
-            dateLabel.setColor(FormStyles.CYAN);
-          }
-
           @Override
           public void mouseButtonEvent(MouseButtonEvent event, Spatial target, Spatial capture) {
             if (event.isPressed() && event.getButtonIndex() == MouseInput.BUTTON_LEFT) {
@@ -229,7 +219,7 @@ public class ClockDisplay {
     editing = true;
     hitTarget.removeFromParent();
     dateLabel.removeFromParent();
-    setBoxBackground("btn-active.png", 0.18f);
+    hover.repaint();
     dateField.setColor(FormStyles.CYAN);
     dateField.setText(TimeConverter.formatDate(clock.now()));
     dateField.getDocumentModel().end(false);
@@ -245,8 +235,7 @@ public class ClockDisplay {
     editing = false;
     clearRejection();
     dateField.removeFromParent();
-    setBoxBackground(null, 0f);
-    dateLabel.setColor(FormStyles.CYAN);
+    hover.repaint();
     dateLabel.setText(TimeConverter.formatDate(clock.now()));
     root.attachChild(dateLabel);
     root.attachChild(hitTarget);
@@ -311,6 +300,20 @@ public class ClockDisplay {
     label.setPreferredSize(new Vector3f(HINT_WIDTH - 2f * HINT_PAD, MONO_12_LINE_HEIGHT, 0f));
     label.setSize(label.getPreferredSize());
     return label;
+  }
+
+  /**
+   * Draws the box and the date. The edition comes before the pointer: the click that opens the
+   * field takes {@link #hitTarget} away, and the pointer is told to have left it.
+   */
+  private void paint(Hover.State state) {
+    boolean hovered = state == Hover.State.HOVERED;
+    if (editing) {
+      setBoxBackground("btn-active.png", 0.18f);
+    } else {
+      setBoxBackground(hovered ? "btn-hover.png" : null, 0.10f);
+    }
+    dateLabel.setColor(hovered ? FormStyles.TEXT_PRIMARY : FormStyles.CYAN);
   }
 
   /**

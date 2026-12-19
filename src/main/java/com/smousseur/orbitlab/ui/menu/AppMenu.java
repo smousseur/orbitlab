@@ -1,21 +1,18 @@
 package com.smousseur.orbitlab.ui.menu;
 
-import com.jme3.input.event.MouseMotionEvent;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
-import com.jme3.scene.Spatial;
 import com.simsilica.lemur.*;
 import com.simsilica.lemur.component.*;
 import com.simsilica.lemur.core.GuiControl;
-import com.simsilica.lemur.event.DefaultMouseListener;
-import com.simsilica.lemur.event.MouseEventControl;
 import com.simsilica.lemur.style.ElementId;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.UiLayers;
+import com.smousseur.orbitlab.ui.component.Hover;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.form.ModalBackdrop;
 import java.util.LinkedHashMap;
@@ -78,9 +75,6 @@ public final class AppMenu implements AutoCloseable {
 
   /** Extra component layer, holding the trailing glyph: the title's caret, an entry's check. */
   private static final String LAYER_TRAILING = "trailing";
-
-  private static final ColorRGBA HOVER_TINT = new ColorRGBA(1f, 1f, 1f, 0.18f);
-  private static final ColorRGBA IDLE_TINT = new ColorRGBA(1f, 1f, 1f, 0f);
 
   private final Node parent;
   private final Button title;
@@ -283,11 +277,9 @@ public final class AppMenu implements AutoCloseable {
     private final AppMenuItem item;
     private final Button button;
     private final IconComponent icon;
-    private final TbtQuadBackgroundComponent hoverBg;
+    private final Hover hover;
 
     private boolean checked;
-    private boolean enabled = true;
-    private boolean hovered;
 
     private ItemView(AppMenuItem item) {
       this.item = item;
@@ -305,49 +297,30 @@ public final class AppMenu implements AutoCloseable {
       orderMenuLayers(
           button, Label.LAYER_ICON, LAYER_TRAILING, Label.LAYER_SHADOW_TEXT, Label.LAYER_TEXT);
 
-      // The row skin comes from the style, transparent, and never leaves the entry: Lemur clones a
-      // styled component per element, so tinting this one only lights up this row.
-      hoverBg = button.getBackground() instanceof TbtQuadBackgroundComponent bg ? bg : null;
-
       button.addClickCommands(src -> onItemClicked.accept(item.id()));
-      MouseEventControl.addListenersToSpatial(
-          button,
-          new DefaultMouseListener() {
-            @Override
-            public void mouseEntered(MouseMotionEvent event, Spatial target, Spatial capture) {
-              hovered = true;
-              refresh();
-            }
-
-            @Override
-            public void mouseExited(MouseMotionEvent event, Spatial target, Spatial capture) {
-              hovered = false;
-              refresh();
-            }
-          });
+      hover = Hover.on(button, this::paint);
     }
 
     private void setChecked(boolean value) {
       if (!item.isToggle() || value == checked) return;
       checked = value;
       button.getControl(GuiControl.class).setComponent(LAYER_TRAILING, value ? checkIcon() : null);
-      refresh();
+      hover.repaint();
     }
 
     private void setEnabled(boolean value) {
-      if (value == enabled) return;
-      enabled = value;
-      refresh();
+      hover.setEnabled(value);
     }
 
-    private void refresh() {
-      if (hoverBg != null) {
-        hoverBg.setColor(hovered && enabled ? HOVER_TINT : IDLE_TINT);
+    private void paint(Hover.State state) {
+      // The skin comes from the style, and is this entry's own: Lemur clones it for each element.
+      if (button.getBackground() instanceof TbtQuadBackgroundComponent skin) {
+        skin.setColor(FormStyles.rowFill(state, false));
       }
 
       ColorRGBA text;
       ColorRGBA glyph;
-      if (!enabled) {
+      if (state == Hover.State.DISABLED) {
         text = FormStyles.TEXT_LO;
         glyph = FormStyles.TEXT_LO;
       } else if (checked) {

@@ -169,10 +169,15 @@ public final class UiKit {
     }
   }
 
-  public static TbtQuadBackgroundComponent textureBg(String name, int inset) {
-    Texture2D tex = loadTexture(MISSIONS_DIR, name);
-    if (tex == null) return gradientBackground(ColorRGBA.DarkGray);
-    return TbtQuadBackgroundComponent.create(tex, 1f, inset, inset, inset, inset, 0.01f, false);
+  /**
+   * The skin of a row in a list: white, hidden until {@link FormStyles#rowFill} tints it. It is
+   * laid at rest too, since a row without a skin can only be picked on the letters of its texts.
+   */
+  public static TbtQuadBackgroundComponent rowBg() {
+    TbtQuadBackgroundComponent bg = commonBg9("button-fill", 8);
+    bg.setMargin(0f, 0f);
+    bg.setColor(FormStyles.NO_FILL);
+    return bg;
   }
 
   /**

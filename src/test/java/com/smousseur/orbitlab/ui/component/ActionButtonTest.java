@@ -61,8 +61,7 @@ class ActionButtonTest {
     point(true);
 
     assertEquals(
-        new Shown(FormStyles.TEXT_PRIMARY, FormStyles.EDGE_FILL_HOVER, FormStyles.EDGE_HOVER),
-        shown());
+        new Shown(FormStyles.TEXT_PRIMARY, FormStyles.HOVER_FILL, FormStyles.EDGE_HOVER), shown());
 
     point(false);
 

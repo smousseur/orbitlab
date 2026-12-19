@@ -10,6 +10,7 @@ import com.simsilica.lemur.core.GuiComponent;
 import com.simsilica.lemur.style.Attributes;
 import com.simsilica.lemur.style.Styles;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.component.Hover;
 
 /**
  * The colour palette of the whole interface, with the shared Lemur styles and background factories
@@ -91,7 +92,18 @@ public final class FormStyles {
   public static final ColorRGBA EDGE = srgb(0x2b5680);
 
   public static final ColorRGBA EDGE_HOVER = srgb(0x3f76ab);
-  public static final ColorRGBA EDGE_FILL_HOVER = srgb(0x153259);
+
+  /** Inside of what the pointer is on: a secondary button, or the row of a list. */
+  public static final ColorRGBA HOVER_FILL = srgb(0x153259);
+
+  /**
+   * Inside of the chosen row of a list. A little darker than a chosen card, on whose blue the icons
+   * that edit and compute a mission would fall under a contrast of 3.
+   */
+  public static final ColorRGBA CHOSEN_FILL = srgb(0x0e3a5c);
+
+  /** Hides the white skin it tints. */
+  public static final ColorRGBA NO_FILL = new ColorRGBA(1f, 1f, 1f, 0f);
 
   public static final ColorRGBA DISABLED_FILL = srgb(0x14263f);
   public static final ColorRGBA DISABLED_EDGE = srgb(0x203955);
@@ -124,6 +136,20 @@ public final class FormStyles {
    */
   public static ColorRGBA withAlpha(ColorRGBA color, float alpha) {
     return new ColorRGBA(color.r, color.g, color.b, alpha);
+  }
+
+  /**
+   * The colour a row of a list gives its skin, {@link UiKit#rowBg()}: the only place that decides
+   * it, for the menu, the lists and the two mission windows.
+   *
+   * @param state how the row stands to the pointer
+   * @param chosen whether it is the chosen row of its list, which the pointer does not change
+   */
+  public static ColorRGBA rowFill(Hover.State state, boolean chosen) {
+    if (chosen) {
+      return CHOSEN_FILL;
+    }
+    return state == Hover.State.HOVERED ? HOVER_FILL : NO_FILL;
   }
 
   // =================================================================
@@ -216,13 +242,7 @@ public final class FormStyles {
     menu.set(INSETS_ATTR, new Insets3f(8, 6, 8, 6));
 
     Attributes menuItem = styles.getSelector("menu.item", STYLE);
-    // The hover skin is laid at rest too, fully transparent. An entry with no background has no
-    // geometry, and a row with no geometry cannot be picked: the mouse would only find the letters
-    // of its label, so the highlight would come and go over the text and nowhere else.
-    TbtQuadBackgroundComponent menuItemBg = UiKit.textureBg("row-hover", 8);
-    menuItemBg.setMargin(0f, 0f);
-    menuItemBg.setColor(new ColorRGBA(1f, 1f, 1f, 0f));
-    menuItem.set(BACKGROUND_ATTR, menuItemBg);
+    menuItem.set(BACKGROUND_ATTR, UiKit.rowBg());
     menuItem.set(COLOR_ATTR, TEXT_SECONDARY);
     menuItem.set(FONT_ATTR, UiKit.sora(12));
     menuItem.set(INSETS_ATTR, new Insets3f(7, 12, 7, 12));

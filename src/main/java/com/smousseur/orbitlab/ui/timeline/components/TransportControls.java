@@ -1,7 +1,6 @@
 package com.smousseur.orbitlab.ui.timeline.components;
 
 import com.jme3.math.Vector2f;
-import com.jme3.math.Vector3f;
 import com.jme3.scene.Spatial;
 import com.jme3.texture.Texture2D;
 import com.simsilica.lemur.Button;
@@ -9,10 +8,9 @@ import com.simsilica.lemur.Container;
 import com.simsilica.lemur.HAlignment;
 import com.simsilica.lemur.VAlignment;
 import com.simsilica.lemur.component.IconComponent;
-import com.simsilica.lemur.component.QuadBackgroundComponent;
-import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
 import com.smousseur.orbitlab.app.SimulationClock;
 import com.smousseur.orbitlab.ui.form.FormStyles;
+import com.smousseur.orbitlab.ui.timeline.TimelineButton;
 import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
 
 /**
@@ -72,25 +70,12 @@ public class TransportControls {
   private static Button makeButton(String iconName, String fallbackText) {
     IconComponent icon = makeIcon(iconName);
     String text = (icon == null) ? fallbackText : "";
-    Button btn = new Button(text, TimelineStyles.STYLE);
-    btn.setPreferredSize(new Vector3f(BUTTON_SIZE, BUTTON_SIZE, 0f));
-    btn.setFont(TimelineStyles.mono(12));
-    btn.setFontSize(12f);
-    btn.setColor(FormStyles.TEXT_PRIMARY);
-    btn.setTextHAlignment(HAlignment.Center);
-    btn.setTextVAlignment(VAlignment.Center);
-    TbtQuadBackgroundComponent bg = TimelineStyles.buttonBackground("btn-hover.png");
-    if (bg != null) {
-      btn.setBackground(bg);
-    } else {
-      btn.setBackground(new QuadBackgroundComponent(FormStyles.withAlpha(FormStyles.CYAN, 0.22f)));
-    }
+    TimelineButton button =
+        new TimelineButton(text, 12, BUTTON_SIZE, BUTTON_SIZE, FormStyles.TEXT_PRIMARY);
     if (icon != null) {
-      icon.setColor(FormStyles.TEXT_SECONDARY);
-      btn.setIcon(icon);
+      button.setGlyph(icon);
     }
-    btn.setSize(btn.getPreferredSize());
-    return btn;
+    return button;
   }
 
   private static IconComponent makeIcon(String textureName) {

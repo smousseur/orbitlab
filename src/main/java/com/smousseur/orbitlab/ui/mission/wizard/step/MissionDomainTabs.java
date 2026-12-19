@@ -1,19 +1,15 @@
 package com.smousseur.orbitlab.ui.mission.wizard.step;
 
-import com.jme3.input.event.MouseButtonEvent;
-import com.jme3.input.event.MouseMotionEvent;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
-import com.jme3.scene.Spatial;
 import com.simsilica.lemur.Axis;
 import com.simsilica.lemur.Container;
 import com.simsilica.lemur.FillMode;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
-import com.simsilica.lemur.event.DefaultMouseListener;
-import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.component.Hover;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.wizard.MissionDomain;
 import java.util.EnumMap;
@@ -67,7 +63,7 @@ final class MissionDomainTabs {
   private final Container root;
   private final Set<MissionDomain> enabled;
   private final Map<MissionDomain, Container> boxes = new EnumMap<>(MissionDomain.class);
-  private final Map<MissionDomain, Label> labels = new EnumMap<>(MissionDomain.class);
+  private final Map<MissionDomain, Hover> hovers = new EnumMap<>(MissionDomain.class);
   private MissionDomain active;
   private Consumer<MissionDomain> onSelected = domain -> {};
 
@@ -111,36 +107,17 @@ final class MissionDomainTabs {
     Label label = new Label(domain.label(), FormStyles.STYLE);
     label.setFont(UiKit.sora(13));
     box.addChild(label);
-    labels.put(domain, label);
     // Sized here rather than left to the layout: the width is arithmetic — the label plus its
     // padding — and reading it back off the box answered the bare label until the background, which
     // carries that padding as its margin, had been installed.
     box.setPreferredSize(new Vector3f(label.getPreferredSize().x + 2 * TAB_PAD_X, TAB_HEIGHT, 0));
 
-    if (enabled.contains(domain)) {
-      MouseEventControl.addListenersToSpatial(
-          box,
-          new DefaultMouseListener() {
-            @Override
-            public void mouseEntered(MouseMotionEvent event, Spatial target, Spatial capture) {
-              if (domain != active) {
-                label.setColor(FormStyles.TEXT_PRIMARY);
-              }
-            }
-
-            @Override
-            public void mouseExited(MouseMotionEvent event, Spatial target, Spatial capture) {
-              if (domain != active) {
-                label.setColor(FormStyles.TEXT_SECONDARY);
-              }
-            }
-
-            @Override
-            public void click(MouseButtonEvent event, Spatial target, Spatial capture) {
-              onSelected.accept(domain);
-            }
-          });
-    }
+    Consumer<Hover.State> painter = state -> label.setColor(colorOf(domain, state));
+    hovers.put(
+        domain,
+        enabled.contains(domain)
+            ? Hover.on(box, painter, () -> onSelected.accept(domain))
+            : Hover.inert(painter));
     return box;
   }
 
@@ -193,26 +170,29 @@ final class MissionDomainTabs {
 
   private void applyStates() {
     for (MissionDomain domain : MissionDomain.values()) {
-      boolean open = domain == active;
       // The 9-slice's margin is the tab's padding: Lemur draws the skin at the box's full size and
       // lays the label inside the margin, so an InsetsComponent on top would pad it twice.
       TbtQuadBackgroundComponent skin =
-          UiKit.wizardBg9(open ? "tab-active" : "tab-idle", TAB_BORDER);
+          UiKit.wizardBg9(domain == active ? "tab-active" : "tab-idle", TAB_BORDER);
       skin.setMargin(TAB_PAD_X, TAB_PAD_Y);
       boxes.get(domain).setBackground(skin);
-      labels.get(domain).setColor(colorOf(domain, open));
+      hovers.get(domain).repaint();
     }
   }
 
   /**
-   * Three states rather than two: the open tab, a closed one that can be opened, and one that
-   * cannot because every card behind it is inert. The last is what edit mode produces, and saying
-   * so in the label spares the click that would otherwise have discovered it.
+   * The open tab, a closed one that can be opened, and one that cannot because every card behind it
+   * is inert. The last is what edit mode produces, and saying so in the label spares the click that
+   * would otherwise have discovered it.
    */
-  private ColorRGBA colorOf(MissionDomain domain, boolean open) {
-    if (open) {
+  private ColorRGBA colorOf(MissionDomain domain, Hover.State state) {
+    if (domain == active) {
       return FormStyles.TEXT_PRIMARY;
     }
-    return enabled.contains(domain) ? FormStyles.TEXT_SECONDARY : FormStyles.TEXT_LO;
+    return switch (state) {
+      case REST -> FormStyles.TEXT_SECONDARY;
+      case HOVERED -> FormStyles.TEXT_PRIMARY;
+      case DISABLED -> FormStyles.TEXT_LO;
+    };
   }
 }
