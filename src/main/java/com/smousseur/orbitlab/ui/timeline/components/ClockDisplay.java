@@ -3,7 +3,6 @@ package com.smousseur.orbitlab.ui.timeline.components;
 import com.jme3.input.KeyInput;
 import com.jme3.input.MouseInput;
 import com.jme3.input.event.MouseButtonEvent;
-import com.jme3.input.event.MouseMotionEvent;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Spatial;
@@ -23,8 +22,9 @@ import com.simsilica.lemur.focus.FocusChangeEvent;
 import com.simsilica.lemur.focus.FocusChangeListener;
 import com.smousseur.orbitlab.app.SimulationClock;
 import com.smousseur.orbitlab.app.converters.TimeConverter;
-import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.EphemerisWindow;
+import com.smousseur.orbitlab.ui.component.Hover;
+import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
 import java.util.Optional;
 import org.orekit.time.AbsoluteDate;
@@ -58,11 +58,12 @@ public class ClockDisplay {
   private static final float UTC_LABEL_HEIGHT = 14f;
   private static final float DATE_UTC_GAP = 4f;
 
-  private static final float HINT_WIDTH = 254f;
-  private static final float HINT_HEIGHT = 34f;
+  /** Holds the widest of the messages, the range of the accepted dates. */
+  private static final float HINT_WIDTH = 270f;
+
   private static final float HINT_GAP = 8f;
   private static final float HINT_PAD = 8f;
-  private static final float HINT_LINE_HEIGHT = 12f;
+  private static final float HINT_HEIGHT = 2f * MONO_12_LINE_HEIGHT + 2f * HINT_PAD;
 
   private static final String FORMAT_HINT = "yyyy-MM-dd HH:mm:ss";
 
@@ -72,6 +73,7 @@ public class ClockDisplay {
   private final TextField dateField;
   private final Panel box;
   private final Panel hitTarget;
+  private final Hover hover;
   private final Panel hintBorder;
   private final Panel hintFill;
   private final Label hintTitle;
@@ -96,9 +98,9 @@ public class ClockDisplay {
     float textY = -(capsuleHeight - MONO_12_LINE_HEIGHT) * 0.5f;
 
     Label utcLabel = new Label("UTC", TimelineStyles.STYLE);
-    utcLabel.setFont(TimelineStyles.mono(10));
-    utcLabel.setFontSize(10f);
-    utcLabel.setColor(AppStyles.TL_TEXT_MUTED);
+    utcLabel.setFont(TimelineStyles.mono(12));
+    utcLabel.setFontSize(12f);
+    utcLabel.setColor(FormStyles.TEXT_LO);
     utcLabel.setBackground(null);
     utcLabel.setTextVAlignment(VAlignment.Center);
     utcLabel.setPreferredSize(new Vector3f(UTC_LABEL_WIDTH, UTC_LABEL_HEIGHT, 0f));
@@ -113,7 +115,7 @@ public class ClockDisplay {
     dateLabel = new Label(TimeConverter.formatDate(clock.now()), TimelineStyles.STYLE);
     dateLabel.setFont(TimelineStyles.mono(12));
     dateLabel.setFontSize(12f);
-    dateLabel.setColor(AppStyles.TL_CYAN);
+    dateLabel.setColor(FormStyles.CYAN);
     dateLabel.setBackground(null);
     dateLabel.setTextHAlignment(HAlignment.Left);
     dateLabel.setTextVAlignment(VAlignment.Top);
@@ -125,7 +127,7 @@ public class ClockDisplay {
     dateField = new TextField("", TimelineStyles.STYLE);
     dateField.setFont(TimelineStyles.mono(12));
     dateField.setFontSize(12f);
-    dateField.setColor(AppStyles.TL_CYAN);
+    dateField.setColor(FormStyles.CYAN);
     dateField.setBackground(null);
     dateField.setPreferredSize(new Vector3f(DATE_TEXT_WIDTH, TEXT_BOX_HEIGHT, 0f));
     dateField.setSize(dateField.getPreferredSize());
@@ -156,20 +158,9 @@ public class ClockDisplay {
     hitTarget.setBackground(new QuadBackgroundComponent(new ColorRGBA(0f, 0f, 0f, 0f)));
     hitTarget.setSize(hitTarget.getPreferredSize());
     place(hitTarget, root, boxX, BOX_HEIGHT, capsuleHeight, 3f);
+    hover = Hover.on(hitTarget, this::paint);
     hitTarget.addMouseListener(
         new DefaultMouseListener() {
-          @Override
-          public void mouseEntered(MouseMotionEvent event, Spatial target, Spatial capture) {
-            setBoxBackground("btn-hover.png", 0.10f);
-            dateLabel.setColor(AppStyles.TL_TEXT_MAIN);
-          }
-
-          @Override
-          public void mouseExited(MouseMotionEvent event, Spatial target, Spatial capture) {
-            setBoxBackground(null, 0f);
-            dateLabel.setColor(AppStyles.TL_CYAN);
-          }
-
           @Override
           public void mouseButtonEvent(MouseButtonEvent event, Spatial target, Spatial capture) {
             if (event.isPressed() && event.getButtonIndex() == MouseInput.BUTTON_LEFT) {
@@ -183,7 +174,8 @@ public class ClockDisplay {
     float hintX = boxX + BOX_WIDTH - (HINT_WIDTH + DATE_TEXT_WIDTH) / 2;
     float hintTopY = HINT_GAP + HINT_HEIGHT;
     hintBorder = new Panel(HINT_WIDTH, HINT_HEIGHT, TimelineStyles.STYLE);
-    hintBorder.setBackground(new QuadBackgroundComponent(withAlpha(AppStyles.TL_ROSE, 0.55f)));
+    hintBorder.setBackground(
+        new QuadBackgroundComponent(FormStyles.withAlpha(FormStyles.DANGER, 0.55f)));
     hintBorder.setSize(hintBorder.getPreferredSize());
     hintBorder.setLocalTranslation(hintX, hintTopY, 4f);
 
@@ -192,11 +184,11 @@ public class ClockDisplay {
     hintFill.setSize(hintFill.getPreferredSize());
     hintFill.setLocalTranslation(hintX + 1f, hintTopY - 1f, 4.5f);
 
-    hintTitle = hintLabel(AppStyles.TL_ROSE);
+    hintTitle = hintLabel(FormStyles.DANGER);
     hintTitle.setLocalTranslation(hintX + HINT_PAD, hintTopY - HINT_PAD, 5f);
 
-    hintDetail = hintLabel(AppStyles.TL_TEXT_DIM);
-    hintDetail.setLocalTranslation(hintX + HINT_PAD, hintTopY - HINT_PAD - HINT_LINE_HEIGHT, 5f);
+    hintDetail = hintLabel(FormStyles.TEXT_SECONDARY);
+    hintDetail.setLocalTranslation(hintX + HINT_PAD, hintTopY - HINT_PAD - MONO_12_LINE_HEIGHT, 5f);
   }
 
   /**
@@ -227,8 +219,8 @@ public class ClockDisplay {
     editing = true;
     hitTarget.removeFromParent();
     dateLabel.removeFromParent();
-    setBoxBackground("btn-active.png", 0.18f);
-    dateField.setColor(AppStyles.TL_CYAN);
+    hover.repaint();
+    dateField.setColor(FormStyles.CYAN);
     dateField.setText(TimeConverter.formatDate(clock.now()));
     dateField.getDocumentModel().end(false);
     root.attachChild(dateField);
@@ -243,8 +235,7 @@ public class ClockDisplay {
     editing = false;
     clearRejection();
     dateField.removeFromParent();
-    setBoxBackground(null, 0f);
-    dateLabel.setColor(AppStyles.TL_CYAN);
+    hover.repaint();
     dateLabel.setText(TimeConverter.formatDate(clock.now()));
     root.attachChild(dateLabel);
     root.attachChild(hitTarget);
@@ -274,7 +265,7 @@ public class ClockDisplay {
   /** Keeps the field open on a bad entry so the user can fix it, and explains what is accepted. */
   private void reject(String title, String detail) {
     rejectedText = dateField.getText();
-    dateField.setColor(AppStyles.TL_ROSE);
+    dateField.setColor(FormStyles.DANGER);
     hintTitle.setText(title);
     hintDetail.setText(detail);
     if (!hintVisible) {
@@ -288,7 +279,7 @@ public class ClockDisplay {
 
   private void clearRejection() {
     rejectedText = null;
-    dateField.setColor(AppStyles.TL_CYAN);
+    dateField.setColor(FormStyles.CYAN);
     if (hintVisible) {
       hintVisible = false;
       hintBorder.removeFromParent();
@@ -300,15 +291,29 @@ public class ClockDisplay {
 
   private static Label hintLabel(ColorRGBA color) {
     Label label = new Label("", TimelineStyles.STYLE);
-    label.setFont(TimelineStyles.mono(10));
-    label.setFontSize(10f);
+    label.setFont(TimelineStyles.mono(12));
+    label.setFontSize(12f);
     label.setColor(color);
     label.setBackground(null);
     label.setTextHAlignment(HAlignment.Left);
     label.setTextVAlignment(VAlignment.Top);
-    label.setPreferredSize(new Vector3f(HINT_WIDTH - 2f * HINT_PAD, HINT_LINE_HEIGHT, 0f));
+    label.setPreferredSize(new Vector3f(HINT_WIDTH - 2f * HINT_PAD, MONO_12_LINE_HEIGHT, 0f));
     label.setSize(label.getPreferredSize());
     return label;
+  }
+
+  /**
+   * Draws the box and the date. The edition comes before the pointer: the click that opens the
+   * field takes {@link #hitTarget} away, and the pointer is told to have left it.
+   */
+  private void paint(Hover.State state) {
+    boolean hovered = state == Hover.State.HOVERED;
+    if (editing) {
+      setBoxBackground("btn-active.png", 0.18f);
+    } else {
+      setBoxBackground(hovered ? "btn-hover.png" : null, 0.10f);
+    }
+    dateLabel.setColor(hovered ? FormStyles.TEXT_PRIMARY : FormStyles.CYAN);
   }
 
   /**
@@ -326,7 +331,7 @@ public class ClockDisplay {
       box.setBackground(
           bg != null
               ? bg
-              : new QuadBackgroundComponent(withAlpha(AppStyles.TL_CYAN_SOFT, fallbackAlpha)));
+              : new QuadBackgroundComponent(FormStyles.withAlpha(FormStyles.CYAN, fallbackAlpha)));
     }
     box.setSize(box.getPreferredSize());
   }
@@ -336,9 +341,5 @@ public class ClockDisplay {
     float y = -(capsuleHeight - height) * 0.5f;
     s.setLocalTranslation(x, y, z);
     root.attachChild(s);
-  }
-
-  private static ColorRGBA withAlpha(ColorRGBA c, float alpha) {
-    return new ColorRGBA(c.r, c.g, c.b, alpha);
   }
 }

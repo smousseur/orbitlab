@@ -4,12 +4,11 @@ import com.simsilica.lemur.Axis;
 import com.simsilica.lemur.Container;
 import com.simsilica.lemur.FillMode;
 import com.simsilica.lemur.Slider;
-import com.simsilica.lemur.TextField;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.core.VersionedReference;
 import com.smousseur.orbitlab.simulation.mission.operation.LunarFlybyMission;
 import com.smousseur.orbitlab.simulation.mission.window.problem.LunarLaunchWindowRequest;
-import com.smousseur.orbitlab.ui.form.FormStyles;
+import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.mission.wizard.FormField;
 import com.smousseur.orbitlab.ui.mission.wizard.FormValues;
 import com.smousseur.orbitlab.ui.mission.wizard.MissionProfile;
@@ -30,9 +29,9 @@ public class LunarDynamicParameters extends DynamicParameters {
   /**
    * The derived mission duration, in days. <b>Written out rather than derived, and that is an
    * inherited constraint rather than a shortcut</b>: {@link DynamicParameters#revolutionDays}
-   * carries an Earth µ, and MIS-4 / L0 §7 pt 4 recorded that it stays off this path <em>only</em>
-   * while the lunar profile keeps a fixed-duration horizon. Seven days is what {@code
-   * MissionHorizon.defaultFor(LUNAR_FLYBY)} holds, and what the closure flight of L4 flew.
+   * carries an Earth µ, so it stays off this path <em>only</em> while the lunar profile keeps a
+   * fixed-duration horizon. Seven days is what {@code MissionHorizon.defaultFor(LUNAR_FLYBY)}
+   * holds.
    */
   private static final double HORIZON_DAYS = 7.0;
 
@@ -40,9 +39,9 @@ public class LunarDynamicParameters extends DynamicParameters {
   private final double altitudeMax;
 
   private final Slider periluneSlider;
-  private final TextField periluneField;
+  private final ValueField periluneField;
   private final VersionedReference<Double> periluneSliderRef;
-  private boolean periluneFieldWasFocused;
+  private boolean periluneFieldWasTyped;
 
   /**
    * Builds the panel on a profile's own band.
@@ -52,7 +51,7 @@ public class LunarDynamicParameters extends DynamicParameters {
   public LunarDynamicParameters(MissionProfile.AltitudeRange band) {
     this.altitudeMin = band.minKm();
     this.altitudeMax = band.maxKm();
-    periluneField = new TextField(Long.toString(Math.round(band.defaultKm())), FormStyles.STYLE);
+    periluneField = altitudeField(band.defaultKm());
     periluneSlider = buildSlider(altitudeMin, altitudeMax, band.defaultKm());
     periluneSliderRef = periluneSlider.getModel().createReference();
     this.container = createContainer();
@@ -69,12 +68,12 @@ public class LunarDynamicParameters extends DynamicParameters {
 
   @Override
   public void update(float tpf) {
-    periluneFieldWasFocused =
+    periluneFieldWasTyped =
         updateSlider(
             periluneSlider,
             periluneSliderRef,
             periluneField,
-            periluneFieldWasFocused,
+            periluneFieldWasTyped,
             altitudeMin,
             altitudeMax);
   }

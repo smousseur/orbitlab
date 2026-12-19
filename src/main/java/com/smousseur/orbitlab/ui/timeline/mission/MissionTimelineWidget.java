@@ -34,10 +34,14 @@ import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.form.CloseCross;
+import com.smousseur.orbitlab.ui.form.FormStyles;
+import com.smousseur.orbitlab.ui.mission.MissionResultText;
+import com.smousseur.orbitlab.ui.timeline.TimelineButton;
 import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.ToDoubleFunction;
 import org.orekit.time.AbsoluteDate;
 
 /**
@@ -96,13 +100,15 @@ public final class MissionTimelineWidget implements AutoCloseable {
   private static final float BAR_TOP = 28f;
   private static final float RAIL_TOP = 31f;
   private static final float MARKER_TOP = 40f;
+
+  /** Just under the {@code ×N} counts, so that no graduation is drawn through one. */
   private static final float TICK_TOP = 50f;
-  private static final float TICK_MAJOR_HEIGHT = 10f;
-  private static final float TICK_MINOR_TOP = 52f;
-  private static final float TICK_MINOR_HEIGHT = 6f;
-  private static final float TICK_LABEL_TOP = 61f;
-  private static final float TICK_LABEL_HEIGHT = 10f;
-  private static final float TICK_LABEL_WIDTH = 56f;
+
+  private static final float TICK_MAJOR_HEIGHT = 7f;
+  private static final float TICK_MINOR_TOP = 51f;
+  private static final float TICK_MINOR_HEIGHT = 4f;
+  private static final float TICK_LABEL_TOP = 56f;
+  private static final float TICK_LABEL_HEIGHT = 14f;
   private static final float PLAYHEAD_TOP = 25f;
   private static final float PLAYHEAD_WIDTH = 12f;
   private static final float PLAYHEAD_HEIGHT = 16f;
@@ -120,18 +126,29 @@ public final class MissionTimelineWidget implements AutoCloseable {
   /** What the closing cross takes at the end of the header: its icon and the gap before it. */
   private static final float CLOSE_ROOM = CloseCross.ICON_SIZE + 10f;
 
+  /** Left edge of the START button. */
+  static final float START_X = WIDTH - PAD_X - CLOSE_ROOM - START_BUTTON_WIDTH;
+
+  private static final float NAME_X = PAD_X + DOT_SIZE + 6f;
+
+  /** Gap between two texts of the header, and between the last one and the START button. */
+  private static final float HEADING_GAP = 12f;
+
   private static final float CHEVRON_WIDTH = 10f;
   private static final float CHEVRON_HEIGHT = 12f;
   private static final float BADGE_PAD_X = 5f;
   private static final float BADGE_GAP = 3f;
-  private static final float BADGE_CHAR_WIDTH = 5.4f;
 
   /** How close to the right bound a cursor must be to hit the truncated-flight terminator. */
   private static final float TERMINATOR_HIT_PX = 6f;
 
   private static final float TERMINATOR_WIDTH = 3f;
 
-  private static final ColorRGBA BADGE_BACKGROUND = new ColorRGBA(0.016f, 0.039f, 0.071f, 0.88f);
+  /**
+   * Opaque: the amber edge of the badge is a plain quad that lies under all of its inside, and
+   * would tint anything less, taking contrast from the text.
+   */
+  private static final ColorRGBA BADGE_BACKGROUND = new ColorRGBA(0.016f, 0.039f, 0.071f, 1f);
 
   private static final float Z_RAIL = 1f;
   private static final float Z_SEGMENT = 2f;
@@ -193,7 +210,10 @@ public final class MissionTimelineWidget implements AutoCloseable {
 
   private boolean pinnedPast;
 
-  /** The click-vs-drag decision for the capture panel's three intents ({@code NAV-3}). */
+  /**
+   * The click-vs-drag decision for the capture panel's three intents: a click on the rail, a click
+   * on a cluster of markers, and a drag.
+   */
   private final ScrubGesture gesture = new ScrubGesture();
 
   /**
@@ -213,6 +233,29 @@ public final class MissionTimelineWidget implements AutoCloseable {
    * per session, since dragging is the cheapest gesture on this widget.
    */
   private boolean resumePlaying;
+
+  /**
+   * The header line of a mission. The summary is always whole, so whatever does not fit before the
+   * START button is cut from the name.
+   *
+   * @param name the mission name, cut if it must be
+   * @param summaryX where the summary starts, in the widget's local space
+   */
+  record Heading(String name, float summaryX) {
+
+    /**
+     * @param missionName the full mission name
+     * @param summaryWidth the width of the text that follows it, in pixels
+     * @param width the width a name takes, in pixels
+     */
+    static Heading of(String missionName, float summaryWidth, ToDoubleFunction<String> width) {
+      float room = START_X - HEADING_GAP - summaryWidth - HEADING_GAP - NAME_X;
+      // A label as wide as its text wraps when that text ends with a space: the font measures it
+      // short of its last letter.
+      String name = MissionResultText.fit(missionName.strip(), room, width);
+      return new Heading(name, NAME_X + (float) width.applyAsDouble(name) + HEADING_GAP);
+    }
+  }
 
   /**
    * Builds the widget's shell and its content. Nothing is on screen until {@link #setVisible} is
@@ -240,18 +283,15 @@ public final class MissionTimelineWidget implements AutoCloseable {
     HudWindowRoot.mark(root, HudWindow.MISSION_TIMELINE, HEADER_BAND);
 
     missionDot = new Panel(DOT_SIZE, DOT_SIZE, TimelineStyles.STYLE);
-    missionDot.setBackground(new QuadBackgroundComponent(AppStyles.TL_CYAN));
+    missionDot.setBackground(new QuadBackgroundComponent(FormStyles.CYAN));
     missionDot.setSize(missionDot.getPreferredSize());
     missionDot.setLocalTranslation(
         PAD_X, -(HEADER_TOP + (HEADER_HEIGHT - DOT_SIZE) / 2f), Z_SEGMENT);
     root.attachChild(missionDot);
 
-    missionName = header(TimelineStyles.rajdhani(12), 12f, AppStyles.TL_TEXT_MAIN, 180f);
-    missionName.setLocalTranslation(PAD_X + DOT_SIZE + 6f, -(HEADER_TOP + 2f), Z_SEGMENT);
+    missionName = headerLabel(UiKit.sora(13), 13f, FormStyles.TEXT_PRIMARY);
+    missionSummary = headerLabel(TimelineStyles.mono(12), 12f, FormStyles.TEXT_LO);
     root.attachChild(missionName);
-
-    missionSummary = header(TimelineStyles.mono(10), 10f, AppStyles.TL_TEXT_MUTED, 220f);
-    missionSummary.setLocalTranslation(PAD_X + DOT_SIZE + 6f + 120f, -(HEADER_TOP + 4f), Z_SEGMENT);
     root.attachChild(missionSummary);
 
     // A local, not a field: nothing reads it back. Once attached, root owns it and close() takes
@@ -273,26 +313,24 @@ public final class MissionTimelineWidget implements AutoCloseable {
     halo.setLocalTranslation(PAD_X, -HALO_TOP, Z_HALO);
     root.attachChild(halo);
 
-    playhead = texturedPanel(PLAYHEAD_WIDTH, PLAYHEAD_HEIGHT, "playhead.png", AppStyles.TL_CYAN);
+    playhead = texturedPanel(PLAYHEAD_WIDTH, PLAYHEAD_HEIGHT, "playhead.png", FormStyles.CYAN);
     playhead.setLocalTranslation(PAD_X, -PLAYHEAD_TOP, Z_PLAYHEAD);
     root.attachChild(playhead);
 
     badgeFrame = new Panel(40f, BADGE_HEIGHT, TimelineStyles.STYLE);
-    badgeFrame.setBackground(new QuadBackgroundComponent(AppStyles.TL_AMBER));
+    badgeFrame.setBackground(new QuadBackgroundComponent(FormStyles.WARNING));
     badgeFrame.setSize(badgeFrame.getPreferredSize());
     badgeFill = new Panel(38f, BADGE_HEIGHT - 2f, TimelineStyles.STYLE);
     badgeFill.setBackground(new QuadBackgroundComponent(BADGE_BACKGROUND));
     badgeFill.setSize(badgeFill.getPreferredSize());
-    chevronBefore = chevron("glyph-step-bw.png");
-    chevronAfter = chevron("glyph-step-fw.png");
+    chevronBefore = chevron("glyph-before.png");
+    chevronAfter = chevron("glyph-after.png");
     badgeGlyph = new Label("", TimelineStyles.STYLE);
     badgeGlyph.setBackground(null);
-    badgeGlyph.setPreferredSize(new Vector3f(CHEVRON_WIDTH, CHEVRON_HEIGHT, 0f));
-    badgeGlyph.setSize(badgeGlyph.getPreferredSize());
     badgeLabel = new Label("", TimelineStyles.STYLE);
-    badgeLabel.setFont(TimelineStyles.mono(10));
-    badgeLabel.setFontSize(10f);
-    badgeLabel.setColor(AppStyles.TL_AMBER);
+    badgeLabel.setFont(TimelineStyles.mono(12));
+    badgeLabel.setFontSize(12f);
+    badgeLabel.setColor(FormStyles.WARNING);
     badgeLabel.setBackground(null);
     badgeLabel.setTextVAlignment(VAlignment.Center);
 
@@ -318,11 +356,17 @@ public final class MissionTimelineWidget implements AutoCloseable {
 
     // getColor() is nullable until the orchestrator assigns a palette entry; the chrome tint is
     // the only sensible stand-in, and it is what the shell already uses.
-    ColorRGBA color = entry.getColor() != null ? entry.getColor() : AppStyles.TL_CYAN;
+    ColorRGBA color = entry.getColor() != null ? entry.getColor() : FormStyles.CYAN;
     missionDot.setBackground(new QuadBackgroundComponent(color));
-    missionName.setText(entry.mission().getName());
-    missionSummary.setText(
-        TimeAxis.formatGap(axis.durationSeconds()) + "  ·  " + trail.runs().size() + " phases");
+    String summary =
+        TimeAxis.formatGap(axis.durationSeconds()) + "  ·  " + trail.runs().size() + " phases";
+    Heading heading =
+        Heading.of(
+            entry.mission().getName(),
+            missionSummary.getFont().getLineWidth(summary),
+            missionName.getFont()::getLineWidth);
+    showHeader(missionName, heading.name(), NAME_X);
+    showHeader(missionSummary, summary, heading.summaryX());
 
     phaseBar.rebuild(trail, axis, color);
     markers.rebuild(trail, axis, color);
@@ -429,16 +473,20 @@ public final class MissionTimelineWidget implements AutoCloseable {
   // Construction helpers
   // ---------------------------------------------------------------------------------------------
 
-  private Label header(BitmapFont font, float fontSize, ColorRGBA color, float width) {
+  private static Label headerLabel(BitmapFont font, float fontSize, ColorRGBA color) {
     Label label = new Label("", TimelineStyles.STYLE);
     label.setFont(font);
     label.setFontSize(fontSize);
     label.setColor(color);
     label.setBackground(null);
     label.setTextVAlignment(VAlignment.Center);
-    label.setPreferredSize(new Vector3f(width, HEADER_HEIGHT - 4f, 0f));
-    label.setSize(label.getPreferredSize());
     return label;
+  }
+
+  private static void showHeader(Label label, String text, float x) {
+    label.setText(text);
+    resize(label, label.getFont().getLineWidth(text), HEADER_HEIGHT);
+    moveTo(label, x, HEADER_TOP, Z_SEGMENT);
   }
 
   /**
@@ -456,7 +504,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
     icon.setIconSize(new Vector2f(CHEVRON_WIDTH, CHEVRON_HEIGHT));
     icon.setHAlignment(HAlignment.Center);
     icon.setVAlignment(VAlignment.Center);
-    icon.setColor(AppStyles.TL_AMBER);
+    icon.setColor(FormStyles.WARNING);
     return icon;
   }
 
@@ -467,22 +515,11 @@ public final class MissionTimelineWidget implements AutoCloseable {
    * displaying the previous speed.
    */
   private Button buildStartButton() {
-    Button button = new Button("|< START", TimelineStyles.STYLE);
-    button.setFont(TimelineStyles.mono(10));
-    button.setFontSize(10f);
-    button.setColor(AppStyles.TL_CYAN);
-    button.setTextHAlignment(HAlignment.Center);
-    button.setTextVAlignment(VAlignment.Center);
-    button.setPreferredSize(new Vector3f(START_BUTTON_WIDTH, START_BUTTON_HEIGHT, 0f));
-    TbtQuadBackgroundComponent skin = TimelineStyles.buttonBackground("btn-hover.png");
-    if (skin != null) {
-      button.setBackground(skin);
-    }
-    button.setSize(button.getPreferredSize());
+    Button button =
+        new TimelineButton(
+            "|< START", 12, START_BUTTON_WIDTH, START_BUTTON_HEIGHT, FormStyles.CYAN);
     button.setLocalTranslation(
-        WIDTH - PAD_X - CLOSE_ROOM - START_BUTTON_WIDTH,
-        -(HEADER_TOP + (HEADER_HEIGHT - START_BUTTON_HEIGHT) / 2f),
-        Z_SEGMENT);
+        START_X, -(HEADER_TOP + (HEADER_HEIGHT - START_BUTTON_HEIGHT) / 2f), Z_SEGMENT);
     button.addClickCommands(
         source -> {
           if (axis == null) {
@@ -517,31 +554,30 @@ public final class MissionTimelineWidget implements AutoCloseable {
     }
     ticks.clear();
 
+    ColorRGBA majorColor = FormStyles.withAlpha(FormStyles.CYAN, 0.85f);
     List<TimeAxis.Tick> major = axis.majorTicks();
     for (int i = 0; i < major.size(); i++) {
       TimeAxis.Tick tick = major.get(i);
-      attachTick(tick.x(), TICK_TOP, TICK_MAJOR_HEIGHT, "tick-major.png", AppStyles.TL_CYAN_SOFT);
-
-      Label label = new Label(tick.label(), TimelineStyles.STYLE);
-      // mono(10): share-tech-mono ships at 10/11/12/14 only. mono(9) would silently fall back
-      // to Lemur's default font, putting a different typeface on the graduations.
-      label.setFont(TimelineStyles.mono(10));
-      label.setFontSize(10f);
-      label.setColor(AppStyles.TL_TEXT_MUTED);
-      label.setBackground(null);
-      label.setTextHAlignment(HAlignment.Center);
-      label.setTextVAlignment(VAlignment.Center);
-      label.setPreferredSize(new Vector3f(TICK_LABEL_WIDTH, TICK_LABEL_HEIGHT, 0f));
-      label.setSize(label.getPreferredSize());
-      label.setLocalTranslation(tick.x() - TICK_LABEL_WIDTH / 2f, -TICK_LABEL_TOP, Z_TICK);
-      root.attachChild(label);
-      ticks.add(label);
-
+      attachTick(tick.x(), TICK_TOP, TICK_MAJOR_HEIGHT, "tick-major.png", majorColor);
       if (i + 1 < major.size()) {
         float midpoint = (tick.x() + major.get(i + 1).x()) / 2f;
         attachTick(
-            midpoint, TICK_MINOR_TOP, TICK_MINOR_HEIGHT, "tick-minor.png", AppStyles.TL_TEXT_MUTED);
+            midpoint, TICK_MINOR_TOP, TICK_MINOR_HEIGHT, "tick-minor.png", FormStyles.TEXT_LO);
       }
+    }
+
+    BitmapFont font = TimelineStyles.mono(12);
+    for (TimeAxis.Caption caption : axis.captions(font::getLineWidth)) {
+      Label label = new Label(caption.text(), TimelineStyles.STYLE);
+      label.setFont(font);
+      label.setFontSize(12f);
+      label.setColor(FormStyles.TEXT_LO);
+      label.setBackground(null);
+      label.setTextVAlignment(VAlignment.Center);
+      resize(label, caption.width(), TICK_LABEL_HEIGHT);
+      moveTo(label, caption.left(), TICK_LABEL_TOP, Z_TICK);
+      root.attachChild(label);
+      ticks.add(label);
     }
   }
 
@@ -566,7 +602,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
       return;
     }
     terminator = new Panel(TERMINATOR_WIDTH, 10f, TimelineStyles.STYLE);
-    terminator.setBackground(new QuadBackgroundComponent(AppStyles.ICE_WARNING));
+    terminator.setBackground(new QuadBackgroundComponent(FormStyles.WARNING));
     terminator.setSize(terminator.getPreferredSize());
     terminator.setLocalTranslation(PAD_X + TRACK_WIDTH - TERMINATOR_WIDTH, -BAR_TOP, Z_TICK);
     root.attachChild(terminator);
@@ -593,16 +629,18 @@ public final class MissionTimelineWidget implements AutoCloseable {
     playhead.removeFromParent();
     halo.removeFromParent();
 
-    // ASCII hyphen, not U+2212 MINUS SIGN: share-tech-mono-10.fnt carries 224 glyphs and 8722 is
-    // not among them (45 and 43 are), so the typographic minus the spec writes would render as a
-    // hole and the badge would read "T 4.2 s". Same class of trap as an unbundled font size.
+    // ASCII hyphen, not U+2212 MINUS SIGN: share-tech-mono carries no glyph for 8722 (45 and 43
+    // are there), so the typographic minus would render as a hole and the badge would read
+    // "T 4.2 s".
     String text = (past ? "T+" : "T-") + TimeAxis.formatGap(gapSeconds);
     badgeLabel.setText(text);
-    float textWidth = text.length() * BADGE_CHAR_WIDTH;
+    float textWidth = TimelineStyles.mono(12).getLineWidth(text);
     float badgeWidth = 2 * BADGE_PAD_X + CHEVRON_WIDTH + BADGE_GAP + textWidth;
 
     if (!pinned || pinnedPast != past) {
       badgeGlyph.setIcon(past ? chevronAfter : chevronBefore);
+      // Lemur places an icon when its label is sized: one set afterwards is never drawn.
+      resize(badgeGlyph, CHEVRON_WIDTH, CHEVRON_HEIGHT);
       pinnedPast = past;
     }
 
@@ -616,9 +654,9 @@ public final class MissionTimelineWidget implements AutoCloseable {
         left + BADGE_PAD_X,
         BADGE_TOP + (BADGE_HEIGHT - CHEVRON_HEIGHT) / 2f,
         Z_BADGE + 0.2f);
-    resize(badgeLabel, textWidth, BADGE_HEIGHT - 4f);
+    resize(badgeLabel, textWidth, BADGE_HEIGHT - 2f);
     moveTo(
-        badgeLabel, left + BADGE_PAD_X + CHEVRON_WIDTH + BADGE_GAP, BADGE_TOP + 2f, Z_BADGE + 0.2f);
+        badgeLabel, left + BADGE_PAD_X + CHEVRON_WIDTH + BADGE_GAP, BADGE_TOP + 1f, Z_BADGE + 0.2f);
 
     attachIfNeeded(badgeFrame);
     attachIfNeeded(badgeFill);
@@ -801,10 +839,10 @@ public final class MissionTimelineWidget implements AutoCloseable {
   }
 
   /**
-   * The discrete {@code NAV-2} click, unchanged by {@code NAV-3}: a cluster under the cursor seeks
-   * to its <em>first</em> transition rather than to the clicked pixel, because the point of
-   * clicking a group of markers is to land on the event, and the group's own x is an artefact of
-   * declustering. Elsewhere, the pixel is the date.
+   * The discrete click, a press that never became a drag: a cluster under the cursor seeks to its
+   * <em>first</em> transition rather than to the clicked pixel, because the point of clicking a
+   * group of markers is to land on the event, and the group's own x is an artefact of declustering.
+   * Elsewhere, the pixel is the date.
    *
    * @param trackX the released position in the widget's local track space
    */
@@ -843,7 +881,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
     }
   }
 
-  /** The window itself on screen, without what hangs out of it: tooltip, wrapped captions. */
+  /** The window itself on screen, without the tooltip, which hangs out of it. */
   private ScreenRect windowArea() {
     Vector3f topLeft = root.getWorldTranslation();
     return new ScreenRect(topLeft.x, topLeft.y - HEIGHT, topLeft.x + WIDTH, topLeft.y);
@@ -872,7 +910,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
                 + "  "
                 + TimeConverter.formatDate(date)
                 + "  "
-                + TimeAxis.formatTickLabel(date.durationFrom(axis.start())));
+                + TimeAxis.formatOffset(date.durationFrom(axis.start())));
       }
       return lines;
     }
@@ -881,7 +919,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
     PhaseRun run = trail.runs().get(trail.runOf(trail.indexUpTo(date)));
     lines.add(run.stageName());
     lines.add(TimeConverter.formatDate(date));
-    lines.add(TimeAxis.formatTickLabel(date.durationFrom(axis.start())));
+    lines.add(TimeAxis.formatOffset(date.durationFrom(axis.start())));
     if (truncated && trackX >= PAD_X + TRACK_WIDTH - TERMINATOR_HIT_PX) {
       lines.add("Flight truncated before the scheduled end");
     }

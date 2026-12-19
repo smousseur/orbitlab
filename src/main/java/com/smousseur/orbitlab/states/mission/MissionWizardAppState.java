@@ -14,6 +14,7 @@ import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
 import com.smousseur.orbitlab.simulation.mission.window.problem.MissionScheduler;
 import com.smousseur.orbitlab.ui.UiLayers;
+import com.smousseur.orbitlab.ui.component.ActionButton.Look;
 import com.smousseur.orbitlab.ui.form.ConfirmDialog;
 import com.smousseur.orbitlab.ui.mission.wizard.FormField;
 import com.smousseur.orbitlab.ui.mission.wizard.MissionWizardWidget;
@@ -121,7 +122,8 @@ public final class MissionWizardAppState extends BaseAppState {
   private void confirmDiscard() {
     if (widget == null || discardDialog != null) return;
 
-    discardDialog = new ConfirmDialog(editing ? "Discard changes?" : "Discard this mission?");
+    String question = editing ? "Discard changes?" : "Discard this mission?";
+    discardDialog = new ConfirmDialog(question, "Discard", Look.DANGER);
     discardDialog.setOnCancel(this::closeDiscardDialog);
     discardDialog.setOnConfirm(
         () -> {

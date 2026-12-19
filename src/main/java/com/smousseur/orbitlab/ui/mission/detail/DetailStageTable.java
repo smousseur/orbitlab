@@ -38,7 +38,6 @@ final class DetailStageTable {
   private static final float COL_DURATION = 70f;
   private static final float COL_DELTA_V = 90f;
   private static final float COL_PROPELLANT = 90f;
-  private static final float HEADER_ALPHA = 0.6f;
   private static final int NAME_MAX_CHARS = 26;
 
   private final Container root;
@@ -69,12 +68,10 @@ final class DetailStageTable {
   private static Container headerRow() {
     Container row = new Container(new BoxLayout(Axis.X, FillMode.None));
     row.setBackground(null);
-    ColorRGBA color = FormStyles.TEXT_LO.clone();
-    color.a = HEADER_ALPHA;
-    row.addChild(cell("STAGE", COL_NAME, color));
-    row.addChild(cell("DUR", COL_DURATION, color));
-    row.addChild(cell("DV", COL_DELTA_V, color));
-    row.addChild(cell("PROP", COL_PROPELLANT, color));
+    row.addChild(cell("STAGE", COL_NAME, FormStyles.TEXT_LO));
+    row.addChild(cell("DUR", COL_DURATION, FormStyles.TEXT_LO));
+    row.addChild(cell("DV", COL_DELTA_V, FormStyles.TEXT_LO));
+    row.addChild(cell("PROP", COL_PROPELLANT, FormStyles.TEXT_LO));
     return row;
   }
 

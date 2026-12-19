@@ -7,7 +7,6 @@ import com.jme3.math.Vector3f;
 import com.jme3.scene.Spatial;
 import com.simsilica.lemur.*;
 import com.simsilica.lemur.component.BoxLayout;
-import com.simsilica.lemur.component.InsetsComponent;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.simsilica.lemur.core.GuiControl;
 import com.simsilica.lemur.core.VersionedReference;
@@ -19,8 +18,10 @@ import com.smousseur.orbitlab.simulation.gravity.GravitationalContext;
 import com.smousseur.orbitlab.simulation.mission.MissionHorizon;
 import com.smousseur.orbitlab.simulation.mission.operation.LaunchPlane;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.wizard.SiteCoordinates;
+import com.smousseur.orbitlab.ui.mission.wizard.component.NumberRule;
 import com.smousseur.orbitlab.ui.mission.wizard.step.planning.PlanningInputs;
 import java.util.Map;
 import java.util.Optional;
@@ -29,10 +30,9 @@ public abstract class DynamicParameters {
   protected static final float FIELD_W = 752f;
   protected static final float SLIDER_TRACK_H = 2f;
   protected static final float THUMB_SIZE = 16f;
-  protected static final float VALUE_FIELD_W = 80f;
+  protected static final float VALUE_FIELD_W = 64f;
   protected static final float KM_LABEL_W = 22f;
   protected static final float SLIDER_TEXT_GAP = 8f;
-  private static final float SLIDER_ROW_H = 32f;
   protected static final float SLIDER_W =
       FIELD_W - VALUE_FIELD_W - KM_LABEL_W - 2 * SLIDER_TEXT_GAP;
 
@@ -73,9 +73,8 @@ public abstract class DynamicParameters {
   public abstract double defaultHorizonDays();
 
   /**
-   * Checks the target plane against the launch site, on the contract of {@code
-   * StepParameters.validateLaunchDate()}: it marks the offending field and returns the reason, so
-   * the wizard stays open on a parameter the application cannot use.
+   * Checks the target plane against the launch site: it marks the offending field and returns the
+   * reason, so the wizard stays open on a parameter the application cannot use.
    *
    * <p>Empty by default: a panel whose target has no inclination to choose — the geostationary belt
    * is equatorial by definition — has nothing to check.
@@ -164,7 +163,7 @@ public abstract class DynamicParameters {
   }
 
   protected final Container getSliderContainer(
-      String label, Slider slider, TextField field, double altitudeMin, double altitudeMax) {
+      String label, Slider slider, ValueField field, double altitudeMin, double altitudeMax) {
     Container sliderContainer = new Container();
     sliderContainer.addChild(
         UiKit.fieldLabelRow(label, "lbl-ruler", LABEL_ICON_SIZE, LABEL_FIELD_GAP));
@@ -179,11 +178,11 @@ public abstract class DynamicParameters {
   private Container rangeBoundsRow(double altitudeMin, double altitudeMax) {
     Container row = new Container(new BoxLayout(Axis.X, FillMode.None));
     row.setBackground(null);
-    Label min = row.addChild(new Label(altitudeMin + " km", FormStyles.STYLE));
+    Label min = row.addChild(new Label(Math.round(altitudeMin) + " km", FormStyles.STYLE));
     min.setFont(UiKit.ibmPlexMono(11));
     min.setColor(FormStyles.TEXT_LO);
 
-    Label max = new Label(altitudeMax + " km", FormStyles.STYLE);
+    Label max = new Label(Math.round(altitudeMax) + " km", FormStyles.STYLE);
     max.setFont(UiKit.ibmPlexMono(11));
     max.setColor(FormStyles.TEXT_LO);
 
@@ -194,35 +193,31 @@ public abstract class DynamicParameters {
     return row;
   }
 
-  private Container buildSliderRow(Slider slider, TextField sliderField) {
+  private Container buildSliderRow(Slider slider, ValueField field) {
     Container row = new Container(new BoxLayout(Axis.X, FillMode.None));
     row.setBackground(null);
-    row.setPreferredSize(new Vector3f(FIELD_W, SLIDER_ROW_H, 0));
+    row.setPreferredSize(new Vector3f(FIELD_W, ValueField.HEIGHT, 0));
 
-    float vPad = (SLIDER_ROW_H - SLIDER_TRACK_H) * 0.5f;
+    float vPad = (ValueField.HEIGHT - SLIDER_TRACK_H) * 0.5f;
     Container sliderWrap = new Container(new BoxLayout(Axis.Y, FillMode.None));
     sliderWrap.setBackground(null);
-    sliderWrap.setPreferredSize(new Vector3f(SLIDER_W, SLIDER_ROW_H, 0));
+    sliderWrap.setPreferredSize(new Vector3f(SLIDER_W, ValueField.HEIGHT, 0));
     sliderWrap.addChild(UiKit.vSpacer(vPad));
     sliderWrap.addChild(slider);
     sliderWrap.addChild(UiKit.vSpacer(vPad));
     row.addChild(sliderWrap);
 
     row.addChild(UiKit.hSpacer(SLIDER_TEXT_GAP));
-
-    sliderField.setFont(UiKit.ibmPlexMono(11));
-    sliderField.setPreferredSize(new Vector3f(VALUE_FIELD_W, SLIDER_ROW_H, 0));
-    sliderField.setInsets(new Insets3f(-7, 0, 10, 0));
-    sliderField.setInsetsComponent(new InsetsComponent(new Insets3f(3, 10, 0, 0)));
-    row.addChild(sliderField);
-
-    row.addChild(UiKit.hSpacer(SLIDER_TEXT_GAP));
-
-    Label km = row.addChild(new Label("km", FormStyles.STYLE));
-    km.setFont(UiKit.ibmPlexMono(11));
-    km.setColor(FormStyles.TEXT_LO);
+    row.addChild(field.getNode());
 
     return row;
+  }
+
+  /** The field that stands at the right of an altitude slider. */
+  protected static ValueField altitudeField(double km) {
+    ValueField field = new ValueField(VALUE_FIELD_W, "km", null);
+    field.setText(Long.toString(Math.round(km)));
+    return field;
   }
 
   protected final Slider buildSlider(double valueMin, double valueMax, double valueDefault) {
@@ -243,7 +238,8 @@ public abstract class DynamicParameters {
     Button thumb = slider.getThumbButton();
     thumb.setText("");
     thumb.setBackground(UiKit.wizardFlat("btn-primary"));
-    thumb.setInsets(new Insets3f(0, 0, 0, 0));
+    // In front of the track, which would otherwise take the pointer over the middle of the thumb.
+    thumb.setInsets(new Insets3f(new Vector3f(0f, 0f, 1f), new Vector3f()));
     Vector3f thumbSize = new Vector3f(THUMB_SIZE, THUMB_SIZE, 0);
     thumb.setPreferredSize(thumbSize);
     thumb.getControl(GuiControl.class).setSize(thumbSize);
@@ -307,8 +303,8 @@ public abstract class DynamicParameters {
   protected boolean updateSlider(
       Slider slider,
       VersionedReference<Double> sliderRef,
-      TextField field,
-      boolean isFieldFocused,
+      ValueField field,
+      boolean wasTyping,
       double valueMin,
       double valueMax) {
     if (slider == null || field == null) return false;
@@ -317,27 +313,24 @@ public abstract class DynamicParameters {
       field.setText(Long.toString(Math.round(slider.getModel().getValue())));
     }
 
-    Spatial focused = GuiGlobals.getInstance().getFocusManagerState().getFocus();
-    boolean isFocused = focused != null && focused.equals(field);
-    if (isFieldFocused && !isFocused) {
+    boolean typing = field.isTyping();
+    if (wasTyping && !typing && field.isEdited()) {
       commitAltitudeFieldToSlider(slider, sliderRef, field, valueMin, valueMax);
     }
 
-    return isFocused;
+    return typing;
   }
 
   protected void commitAltitudeFieldToSlider(
       Slider slider,
       VersionedReference<Double> sliderRef,
-      TextField field,
+      ValueField field,
       double valueMin,
       double valueMax) {
-    try {
-      setSliderValue(
-          slider, sliderRef, field, Double.parseDouble(field.getText().trim()), valueMin, valueMax);
-    } catch (NumberFormatException e) {
-      field.setText(Long.toString(Math.round(slider.getModel().getValue())));
-    }
+    NumberRule.number(field.getText())
+        .ifPresentOrElse(
+            value -> setSliderValue(slider, sliderRef, field, value, valueMin, valueMax),
+            () -> field.setText(Long.toString(Math.round(slider.getModel().getValue()))));
   }
 
   /**
@@ -348,7 +341,7 @@ public abstract class DynamicParameters {
   protected void setSliderValue(
       Slider slider,
       VersionedReference<Double> sliderRef,
-      TextField field,
+      ValueField field,
       double value,
       double valueMin,
       double valueMax) {

@@ -35,7 +35,7 @@ class AppMenuModelTest {
             AppMenuItem.action(OPEN_SCENARIO, "Open scenario...", "scenario/icon-open")
                 .withSeparatorBefore(),
             AppMenuItem.action(SAVE_SCENARIO, "Save scenario...", "scenario/icon-save"),
-            AppMenuItem.action(QUIT, "Quit", "wizard/icon-close-red").withSeparatorBefore()));
+            AppMenuItem.action(QUIT, "Quit", "common/icon-close").withSeparatorBefore()));
   }
 
   @Test

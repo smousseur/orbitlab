@@ -1,13 +1,10 @@
 package com.smousseur.orbitlab.ui.mission.scenario;
 
 import com.jme3.font.BitmapFont;
-import com.jme3.input.event.MouseButtonEvent;
-import com.jme3.input.event.MouseMotionEvent;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
-import com.jme3.scene.Spatial;
 import com.simsilica.lemur.Axis;
 import com.simsilica.lemur.Button;
 import com.simsilica.lemur.Container;
@@ -15,16 +12,17 @@ import com.simsilica.lemur.FillMode;
 import com.simsilica.lemur.HAlignment;
 import com.simsilica.lemur.Insets3f;
 import com.simsilica.lemur.Label;
-import com.simsilica.lemur.TextField;
 import com.simsilica.lemur.VAlignment;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.InsetsComponent;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
-import com.simsilica.lemur.event.DefaultMouseListener;
-import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.engine.events.ScenarioBrowserMode;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.component.ActionButton;
+import com.smousseur.orbitlab.ui.component.ActionButton.Look;
+import com.smousseur.orbitlab.ui.component.Hover;
+import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.form.ModalBackdrop;
 import com.smousseur.orbitlab.ui.form.ModalPlacement;
@@ -53,12 +51,14 @@ public class ScenarioBrowserWidget implements AutoCloseable {
   private static final float WIDTH = 620f;
   private static final float HEIGHT = 464f;
   private static final float PAD_X = 28f;
-  private static final float FOOTER_PAD_Y = 17f;
+  private static final float FOOTER_PAD_Y = 10f;
   private static final float FOOTER_HEIGHT = 76f;
+
+  /** Air between the edge of the footer strip and what stands on it, which centres the buttons. */
+  private static final float STRIP_PAD =
+      (FOOTER_HEIGHT - 2 * FOOTER_PAD_Y - ActionButton.HEIGHT) / 2f;
+
   private static final float ROW_HEIGHT = 34f;
-  private static final float FIELD_HEIGHT = 38f;
-  private static final float BUTTON_WIDTH = 150f;
-  private static final float BUTTON_HEIGHT = 42f;
   private static final float BUTTON_GAP = 12f;
   private static final float PAGINATION_WIDTH = 150f;
 
@@ -78,10 +78,6 @@ public class ScenarioBrowserWidget implements AutoCloseable {
   private static final float COL_SAVED = 170f;
   private static final float COL_MISSIONS = 90f;
 
-  private static final ColorRGBA ROW_IDLE_TINT = new ColorRGBA(1f, 1f, 1f, 0f);
-  private static final ColorRGBA ROW_HOVER_TINT = new ColorRGBA(1f, 1f, 1f, 0.18f);
-  private static final ColorRGBA ROW_SELECT_TINT = new ColorRGBA(1f, 1f, 1f, 0.45f);
-
   private final ModalBackdrop backdrop;
   private final Container root;
   private final ModalPlacement placement;
@@ -93,7 +89,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
   private final int pageSize;
 
   /** Null in {@link ScenarioBrowserMode#OPEN}, where there is no name to type. */
-  private final TextField nameField;
+  private final ValueField nameField;
 
   private Runnable onCancel = () -> {};
   private Runnable onConfirm = () -> {};
@@ -102,7 +98,6 @@ public class ScenarioBrowserWidget implements AutoCloseable {
 
   private List<Row> rows = List.of();
   private String selectedName;
-  private boolean confirmEnabled;
 
   /** What the field held when it was last read, so a change is a change the user made. */
   private String lastReadName = "";
@@ -172,14 +167,16 @@ public class ScenarioBrowserWidget implements AutoCloseable {
       body.addChild(UiKit.vSpacer(FIELD_BLOCK_GAP));
       body.addChild(UiKit.fieldLabelRow("SCENARIO NAME", "lbl-edit"));
       body.addChild(UiKit.vSpacer(GAP));
-      nameField = UiKit.newInputField("", innerWidth, FIELD_HEIGHT);
-      body.addChild(nameField);
+      nameField = new ValueField(innerWidth, null, null);
+      body.addChild(nameField.getNode());
     } else {
       nameField = null;
     }
 
     Container footer = root.addChild(new Container(new BoxLayout(Axis.X, FillMode.None)));
-    footer.setBackground(FormStyles.footerBg());
+    QuadBackgroundComponent strip = FormStyles.footerBg();
+    strip.setMargin(STRIP_PAD, STRIP_PAD);
+    footer.setBackground(strip);
     footer.setPreferredSize(new Vector3f(WIDTH, FOOTER_HEIGHT, 0));
     footer.setInsetsComponent(
         new InsetsComponent(new Insets3f(FOOTER_PAD_Y, PAD_X, FOOTER_PAD_Y, PAD_X)));
@@ -189,10 +186,10 @@ public class ScenarioBrowserWidget implements AutoCloseable {
     // window has no second control to put beside it.
     paginationSlot = new Container(new BoxLayout(Axis.X, FillMode.None));
     paginationSlot.setBackground(null);
-    paginationSlot.setPreferredSize(new Vector3f(PAGINATION_WIDTH, BUTTON_HEIGHT, 0));
+    paginationSlot.setPreferredSize(new Vector3f(PAGINATION_WIDTH, ActionButton.HEIGHT, 0));
     footer.addChild(paginationSlot);
 
-    pagination = new PaginationBar(PAGINATION_WIDTH, BUTTON_HEIGHT);
+    pagination = new PaginationBar(PAGINATION_WIDTH, ActionButton.HEIGHT);
     pagination.setOnPrev(
         () -> {
           if (pageIndex > 0) {
@@ -206,27 +203,19 @@ public class ScenarioBrowserWidget implements AutoCloseable {
           rebuildList();
         });
 
-    float clusterWidth = 2 * BUTTON_WIDTH + BUTTON_GAP;
-    footer.addChild(UiKit.hSpacer(Math.max(0f, innerWidth - PAGINATION_WIDTH - clusterWidth)));
-    Button cancelButton =
-        footer.addChild(newButton("Cancel", FormStyles.TEXT_SECONDARY, "btn-ghost"));
+    float clusterWidth = 2 * ActionButton.WIDTH + BUTTON_GAP;
+    footer.addChild(
+        UiKit.hSpacer(Math.max(0f, innerWidth - 2 * STRIP_PAD - PAGINATION_WIDTH - clusterWidth)));
+    Button cancelButton = footer.addChild(new ActionButton("Cancel", Look.OUTLINE));
     cancelButton.addClickCommands(src -> onCancel.run());
     footer.addChild(UiKit.hSpacer(BUTTON_GAP));
     confirmButton =
         footer.addChild(
-            newButton(
-                mode == ScenarioBrowserMode.OPEN ? "Open" : "Save",
-                FormStyles.TEXT_PRIMARY,
-                "btn-primary"));
-    confirmButton.addClickCommands(
-        src -> {
-          if (confirmEnabled) {
-            onConfirm.run();
-          }
-        });
+            new ActionButton(mode == ScenarioBrowserMode.OPEN ? "Open" : "Save", Look.PRIMARY));
+    confirmButton.addClickCommands(src -> onConfirm.run());
+    confirmButton.setEnabled(false);
 
     rebuildList();
-    syncConfirmButton();
   }
 
   /**
@@ -243,7 +232,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
     float aboveList = COLUMN_HEADER_HEIGHT + GAP + DIVIDER_HEIGHT + GAP;
     float belowList =
         mode == ScenarioBrowserMode.SAVE
-            ? FIELD_BLOCK_GAP + FIELD_LABEL_HEIGHT + GAP + FIELD_HEIGHT
+            ? FIELD_BLOCK_GAP + FIELD_LABEL_HEIGHT + GAP + ValueField.HEIGHT
             : 0f;
     return (int) ((bodyInner - aboveList - belowList) / ROW_HEIGHT);
   }
@@ -281,7 +270,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
     placement.update(cam.getWidth(), cam.getHeight());
 
     if (nameField != null) {
-      String typed = nameField.getText() == null ? "" : nameField.getText();
+      String typed = nameField.getText();
       if (!typed.equals(lastReadName)) {
         lastReadName = typed;
         onNameChanged.accept(typed);
@@ -307,8 +296,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
    * @param enabled whether confirming would do anything
    */
   public void setConfirmEnabled(boolean enabled) {
-    this.confirmEnabled = enabled;
-    syncConfirmButton();
+    confirmButton.setEnabled(enabled);
   }
 
   /**
@@ -388,9 +376,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
     row.setPreferredSize(new Vector3f(innerWidth, ROW_HEIGHT, 0));
     row.setInsetsComponent(new InsetsComponent(new Insets3f(4, 12, 4, 12)));
 
-    TbtQuadBackgroundComponent rowBg = UiKit.textureBg("row-hover", 8);
-    rowBg.setMargin(0f, 0f);
-    rowBg.setColor(selected ? ROW_SELECT_TINT : ROW_IDLE_TINT);
+    TbtQuadBackgroundComponent rowBg = UiKit.rowBg();
     row.setBackground(rowBg);
 
     float nameWidth = innerWidth - COL_SAVED - COL_MISSIONS - 24f;
@@ -408,32 +394,11 @@ public class ScenarioBrowserWidget implements AutoCloseable {
             UiKit.ibmPlexMono(11),
             FormStyles.TEXT_SECONDARY));
 
-    MouseEventControl.addListenersToSpatial(
+    Hover.on(
         row,
-        new DefaultMouseListener() {
-          @Override
-          public void mouseEntered(MouseMotionEvent evt, Spatial t, Spatial c) {
-            if (!selected) {
-              rowBg.setColor(ROW_HOVER_TINT);
-            }
-          }
-
-          @Override
-          public void mouseExited(MouseMotionEvent evt, Spatial t, Spatial c) {
-            rowBg.setColor(selected ? ROW_SELECT_TINT : ROW_IDLE_TINT);
-          }
-
-          @Override
-          public void click(MouseButtonEvent event, Spatial target, Spatial capture) {
-            onRowClicked.accept(entry.name());
-            event.setConsumed();
-          }
-        });
+        state -> rowBg.setColor(FormStyles.rowFill(state, selected)),
+        () -> onRowClicked.accept(entry.name()));
     return row;
-  }
-
-  private void syncConfirmButton() {
-    confirmButton.setColor(confirmEnabled ? FormStyles.TEXT_PRIMARY : FormStyles.TEXT_LO);
   }
 
   private Container columnHeader() {
@@ -450,10 +415,8 @@ public class ScenarioBrowserWidget implements AutoCloseable {
 
   private static Label columnLabel(String text, float width) {
     Label label = new Label(text, FormStyles.STYLE);
-    label.setFont(UiKit.mono(10));
-    ColorRGBA color = FormStyles.TEXT_LO.clone();
-    color.a = 0.6f;
-    label.setColor(color);
+    label.setFont(UiKit.ibmPlexMono(10));
+    label.setColor(FormStyles.TEXT_LO);
     label.setPreferredSize(new Vector3f(width, 12f, 0));
     label.setTextHAlignment(HAlignment.Left);
     return label;
@@ -474,35 +437,5 @@ public class ScenarioBrowserWidget implements AutoCloseable {
     line.setPreferredSize(new Vector3f(innerWidth, 1f, 0));
     line.setBackground(new QuadBackgroundComponent(FormStyles.BORDER));
     return line;
-  }
-
-  private static Button newButton(String text, ColorRGBA color, String skin) {
-    Button button = new Button(text, FormStyles.STYLE);
-    button.setFont(UiKit.sora(13));
-    button.setColor(color);
-    button.setTextHAlignment(HAlignment.Center);
-    button.setTextVAlignment(VAlignment.Center);
-    button.setPreferredSize(new Vector3f(BUTTON_WIDTH, BUTTON_HEIGHT, 0));
-    TbtQuadBackgroundComponent bg = UiKit.wizardBg9(skin, 8);
-    bg.setMargin(0f, 0f);
-    button.setBackground(bg);
-    MouseEventControl.addListenersToSpatial(
-        button,
-        new DefaultMouseListener() {
-          @Override
-          public void mouseEntered(MouseMotionEvent evt, Spatial t, Spatial c) {
-            TbtQuadBackgroundComponent hover = UiKit.wizardBg9(skin + "-hover", 8);
-            hover.setMargin(0f, 0f);
-            button.setBackground(hover);
-          }
-
-          @Override
-          public void mouseExited(MouseMotionEvent evt, Spatial t, Spatial c) {
-            TbtQuadBackgroundComponent idle = UiKit.wizardBg9(skin, 8);
-            idle.setMargin(0f, 0f);
-            button.setBackground(idle);
-          }
-        });
-    return button;
   }
 }

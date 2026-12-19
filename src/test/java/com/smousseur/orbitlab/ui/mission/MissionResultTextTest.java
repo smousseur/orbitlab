@@ -5,11 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.smousseur.orbitlab.simulation.OrbitElements;
+import java.util.function.ToDoubleFunction;
 import org.hipparchus.util.FastMath;
 import org.junit.jupiter.api.Test;
 
 /** ASCII formatting rules of the mission detail view. */
 class MissionResultTextTest {
+
+  /** A fixed-pitch font, as the one of the mission names cut to a width is. */
+  private static final ToDoubleFunction<String> SIX_PIXELS_A_CHAR = text -> 6.0 * text.length();
 
   private static OrbitElements elements(double perigee, double apogee, double inclinationDeg) {
     return new OrbitElements(
@@ -113,5 +117,24 @@ class MissionResultTextTest {
     assertEquals("short", MissionResultText.truncate("short", 10));
     assertEquals("0123456...", MissionResultText.truncate("0123456789abc", 10));
     assertEquals(10, MissionResultText.truncate("0123456789abc", 10).length());
+  }
+
+  @Test
+  void aTextThatFitsItsRoomIsLeftAlone() {
+    assertEquals(
+        "Geostationary relay",
+        MissionResultText.fit("Geostationary relay", 114f, SIX_PIXELS_A_CHAR));
+  }
+
+  @Test
+  void aTextOnePixelTooLongIsCutWithItsMarkInside() {
+    assertEquals(
+        "Geostationary r...",
+        MissionResultText.fit("Geostationary relay", 113f, SIX_PIXELS_A_CHAR));
+  }
+
+  @Test
+  void aRoomTooSmallForAnythingLeavesTheMarkAlone() {
+    assertEquals("...", MissionResultText.fit("Geostationary relay", 4f, SIX_PIXELS_A_CHAR));
   }
 }

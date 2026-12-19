@@ -1,9 +1,6 @@
 package com.smousseur.orbitlab.ui.mission.panel;
 
-import com.jme3.input.event.MouseMotionEvent;
-import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
-import com.jme3.scene.Spatial;
 import com.simsilica.lemur.Axis;
 import com.simsilica.lemur.Button;
 import com.simsilica.lemur.Container;
@@ -14,13 +11,12 @@ import com.simsilica.lemur.Label;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.InsetsComponent;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
-import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
-import com.simsilica.lemur.event.DefaultMouseListener;
-import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
 import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.component.ActionButton;
+import com.smousseur.orbitlab.ui.component.ActionButton.Look;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.component.PaginationBar;
 import java.util.ArrayList;
@@ -45,9 +41,10 @@ public class MissionListView {
   private static final float COL_NAME = 220f;
   private static final float COL_TYPE = 90f;
   private static final float COL_STATUS = 130f;
-  private static final float COL_HEADER_ALPHA = 0.6f;
-  private static final float NEW_MISSION_BTN_W = 160f;
-  private static final float ACTIONS_BAR_H = 32f;
+  private static final float ACTIONS_TITLE_W = 60f;
+  private static final float NEW_MISSION_BTN_W = 130f;
+  private static final float ACTIONS_BAR_H = ActionButton.COMPACT_HEIGHT;
+  private static final float ACTIONS_BAR_GAP = 16f;
   private static final float PAGINATION_WIDTH = 150f;
   private static final int PAGE_SIZE = 7;
 
@@ -70,10 +67,7 @@ public class MissionListView {
   private int pageIndex = 0;
   private List<MissionEntry> lastEntries = List.of();
 
-  /**
-   * The rows currently on screen, retained because they animate. Before UI-2 a row was built and
-   * only its node kept: nothing outside a rebuild ever touched a row again.
-   */
+  /** The rows currently on screen, retained because they animate. */
   private final List<MissionRow> rows = new ArrayList<>();
 
   private MissionId lastSelectedId;
@@ -113,16 +107,17 @@ public class MissionListView {
 
     actionsBar.addChild(UiKit.hSpacer(innerWidth - PAGINATION_WIDTH - NEW_MISSION_BTN_W));
     actionsBar.addChild(buildNewMissionButton());
-    root.addChild(UiKit.vSpacer(12));
+    root.addChild(UiKit.vSpacer(ACTIONS_BAR_GAP));
 
     Container columnHeader = root.addChild(new Container(new BoxLayout(Axis.X, FillMode.None)));
     columnHeader.setBackground(null);
     columnHeader.setPreferredSize(new Vector3f(innerWidth, 14f, 0));
-    columnHeader.setInsetsComponent(new InsetsComponent(new Insets3f(0, 8, 0, 8)));
-    columnHeader.addChild(columnHeaderLabel("NAME", COL_NAME));
+    columnHeader.addChild(UiKit.hSpacer(MissionRow.NAME_START));
+    columnHeader.addChild(columnHeaderLabel("NAME", MissionRow.nameWidth(columns)));
     columnHeader.addChild(columnHeaderLabel("TYPE", COL_TYPE));
     columnHeader.addChild(columnHeaderLabel("STATUS", COL_STATUS));
-    columnHeader.addChild(columnHeaderLabel("ACTIONS", actionsW));
+    columnHeader.addChild(UiKit.hSpacer(RowActionIcons.PENCIL_MARGIN));
+    columnHeader.addChild(columnHeaderLabel("ACTIONS", ACTIONS_TITLE_W));
 
     root.addChild(UiKit.vSpacer(6));
     root.addChild(divider());
@@ -202,41 +197,15 @@ public class MissionListView {
   }
 
   private Button buildNewMissionButton() {
-    Button btn = new Button("+ New mission", FormStyles.STYLE);
-    btn.setFont(UiKit.sora(13));
-    btn.setColor(FormStyles.TEXT_PRIMARY);
-    TbtQuadBackgroundComponent bg = UiKit.wizardBg9("btn-primary", 8);
-    bg.setMargin(0f, 0f);
-    btn.setBackground(bg);
-    btn.setInsetsComponent(new InsetsComponent(new Insets3f(6, 16, 6, 16)));
-    btn.setPreferredSize(new Vector3f(NEW_MISSION_BTN_W, ACTIONS_BAR_H, 0));
+    Button btn = new ActionButton("+ New mission", Look.PRIMARY, NEW_MISSION_BTN_W, ACTIONS_BAR_H);
     btn.addClickCommands(src -> onNewMission.run());
-    MouseEventControl.addListenersToSpatial(
-        btn,
-        new DefaultMouseListener() {
-          @Override
-          public void mouseEntered(MouseMotionEvent evt, Spatial t, Spatial c) {
-            TbtQuadBackgroundComponent h = UiKit.wizardBg9("btn-primary-hover", 8);
-            h.setMargin(0f, 0f);
-            btn.setBackground(h);
-          }
-
-          @Override
-          public void mouseExited(MouseMotionEvent evt, Spatial t, Spatial c) {
-            TbtQuadBackgroundComponent n = UiKit.wizardBg9("btn-primary", 8);
-            n.setMargin(0f, 0f);
-            btn.setBackground(n);
-          }
-        });
     return btn;
   }
 
   private Label columnHeaderLabel(String text, float width) {
     Label l = new Label(text, FormStyles.STYLE);
-    l.setFont(UiKit.mono(10));
-    ColorRGBA c = FormStyles.TEXT_LO.clone();
-    c.a = COL_HEADER_ALPHA;
-    l.setColor(c);
+    l.setFont(UiKit.ibmPlexMono(10));
+    l.setColor(FormStyles.TEXT_LO);
     l.setPreferredSize(new Vector3f(width, 12, 0));
     l.setTextHAlignment(HAlignment.Left);
     return l;

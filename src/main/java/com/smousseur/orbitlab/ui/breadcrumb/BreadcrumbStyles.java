@@ -85,6 +85,7 @@ public final class BreadcrumbStyles {
     segment.set("background", new QuadBackgroundComponent(SEGMENT_HIT_AREA));
     segment.set("color", FormStyles.TEXT_SECONDARY);
     segment.set("highlightColor", FormStyles.TEXT_PRIMARY);
+    segment.set("focusColor", FormStyles.TEXT_SECONDARY);
     segment.set("insets", new Insets3f(0, SEGMENT_PAD_X, 0, SEGMENT_PAD_X));
 
     Attributes current = styles.getSelector(CURRENT, FormStyles.STYLE);

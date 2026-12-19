@@ -1,29 +1,24 @@
 package com.smousseur.orbitlab.ui.boot;
 
 import com.jme3.font.BitmapFont;
-import com.jme3.input.event.MouseMotionEvent;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
-import com.jme3.scene.Spatial;
 import com.simsilica.lemur.Axis;
 import com.simsilica.lemur.Button;
 import com.simsilica.lemur.Container;
 import com.simsilica.lemur.FillMode;
 import com.simsilica.lemur.HAlignment;
-import com.simsilica.lemur.Insets3f;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.VAlignment;
 import com.simsilica.lemur.component.BoxLayout;
-import com.simsilica.lemur.component.InsetsComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
-import com.simsilica.lemur.event.DefaultMouseListener;
-import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.app.dataset.DatasetInstallOutcome;
 import com.smousseur.orbitlab.app.dataset.DatasetProgress.Snapshot;
-import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.UiLayers;
+import com.smousseur.orbitlab.ui.component.ActionButton;
+import com.smousseur.orbitlab.ui.component.ActionButton.Look;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.wizard.component.ProgressBar;
 
@@ -53,8 +48,6 @@ public final class DatasetBootScreen {
   private static final float BAR_HEIGHT = 8f;
   private static final float PERCENT_WIDTH = 60f;
   private static final float AMOUNT_WIDTH = 180f;
-  private static final float BUTTON_WIDTH = 120f;
-  private static final float BUTTON_HEIGHT = 34f;
   private static final float BUTTON_GAP = 12f;
 
   /**
@@ -103,7 +96,7 @@ public final class DatasetBootScreen {
     progressFace = column();
     progressFace.addChild(brandRow());
     progressFace.addChild(UiKit.vSpacer(12));
-    title = progressFace.addChild(label(UiKit.orbitron(16), FormStyles.TEXT_PRIMARY));
+    title = progressFace.addChild(label(UiKit.sora(13), FormStyles.TEXT_PRIMARY));
     title.setPreferredSize(new Vector3f(INNER_WIDTH, TITLE_HEIGHT, 0));
     progressFace.addChild(UiKit.vSpacer(14));
 
@@ -127,14 +120,14 @@ public final class DatasetBootScreen {
     speed.setTextHAlignment(HAlignment.Right);
     progressFace.addChild(UiKit.vSpacer(17));
 
-    cancelButton = button(CANCEL, FormStyles.DANGER, "btn-cancel", "btn-cancel-hover");
+    cancelButton = new ActionButton(CANCEL, Look.OUTLINE);
     cancelButton.addClickCommands(src -> onCancel.run());
     progressFace.addChild(buttonRow(cancelButton));
 
     failureFace = column();
     failureFace.addChild(brandRow());
     failureFace.addChild(UiKit.vSpacer(10));
-    failureTitle = failureFace.addChild(label(UiKit.orbitron(16), FormStyles.DANGER));
+    failureTitle = failureFace.addChild(label(UiKit.sora(13), FormStyles.DANGER));
     failureTitle.setPreferredSize(new Vector3f(INNER_WIDTH, TITLE_HEIGHT, 0));
     failureFace.addChild(UiKit.vSpacer(8));
     failureMessage = failureFace.addChild(label(UiKit.ibmPlexMono(13), FormStyles.TEXT_PRIMARY));
@@ -144,10 +137,9 @@ public final class DatasetBootScreen {
     failureDetail.setPreferredSize(new Vector3f(INNER_WIDTH, MAX_LINES * SMALL_LINE_HEIGHT, 0));
     failureFace.addChild(UiKit.vSpacer(9));
 
-    Button quitButton = button("Quit", FormStyles.TEXT_SECONDARY, "btn-ghost", "btn-ghost-hover");
+    Button quitButton = new ActionButton("Quit", Look.OUTLINE);
     quitButton.addClickCommands(src -> onQuit.run());
-    Button retryButton =
-        button("Retry", FormStyles.TEXT_PRIMARY, "btn-primary", "btn-primary-hover");
+    Button retryButton = new ActionButton("Retry", Look.PRIMARY);
     retryButton.addClickCommands(src -> onRetry.run());
     failureFace.addChild(buttonRow(quitButton, retryButton));
 
@@ -197,14 +189,13 @@ public final class DatasetBootScreen {
    * @param retryLine the line from {@link DatasetProgressText#retryLine}
    */
   public void showRetry(Snapshot snapshot, String retryLine) {
-    showSnapshot(snapshot, retryLine, AppStyles.TL_AMBER);
+    showSnapshot(snapshot, retryLine, FormStyles.WARNING);
   }
 
   /** Disables Cancel once it is clicked, until the installation stops. */
   public void showCancelling() {
     cancelButton.setEnabled(false);
     cancelButton.setText("Cancelling...");
-    cancelButton.setColor(FormStyles.TEXT_LO);
   }
 
   /**
@@ -259,7 +250,6 @@ public final class DatasetBootScreen {
     if (face(progressFace)) {
       cancelButton.setEnabled(true);
       cancelButton.setText(CANCEL);
-      cancelButton.setColor(FormStyles.DANGER);
     }
     setText(title, DatasetProgressText.title(snapshot));
     setText(fileLine, DatasetProgressText.fileLine(snapshot));
@@ -311,7 +301,7 @@ public final class DatasetBootScreen {
     Container brand = row(BRAND_HEIGHT);
     brand.addChild(UiKit.wizardIcon("icon-brand-globe", BRAND_HEIGHT, BRAND_HEIGHT));
     brand.addChild(UiKit.hSpacer(8));
-    brand.addChild(label("ORBITLAB", UiKit.orbitron(13), FormStyles.ACCENT_BRIGHT));
+    brand.addChild(label("ORBITLAB", UiKit.sora(13), FormStyles.ACCENT_BRIGHT));
     brand.addChild(label("  /  ", UiKit.ibmPlexMono(11), FormStyles.TEXT_LO));
     brand.addChild(label("DATA SETUP", UiKit.ibmPlexMono(11), FormStyles.TEXT_LO));
     return brand;
@@ -319,8 +309,8 @@ public final class DatasetBootScreen {
 
   /** Buttons aligned on the card's right edge, in the order given. */
   private static Container buttonRow(Button... buttons) {
-    Container buttonRow = row(BUTTON_HEIGHT);
-    float cluster = buttons.length * BUTTON_WIDTH + (buttons.length - 1) * BUTTON_GAP;
+    Container buttonRow = row(ActionButton.HEIGHT);
+    float cluster = buttons.length * ActionButton.WIDTH + (buttons.length - 1) * BUTTON_GAP;
     buttonRow.addChild(UiKit.hSpacer(INNER_WIDTH - cluster));
     for (int i = 0; i < buttons.length; i++) {
       if (i > 0) {
@@ -341,30 +331,5 @@ public final class DatasetBootScreen {
     label.setColor(color);
     label.setTextVAlignment(VAlignment.Top);
     return label;
-  }
-
-  private static Button button(String text, ColorRGBA color, String skin, String hoverSkin) {
-    Button button = new Button(text, FormStyles.STYLE);
-    button.setInsetsComponent(new InsetsComponent(new Insets3f(0, 0, 0, 0)));
-    button.setPreferredSize(new Vector3f(BUTTON_WIDTH, BUTTON_HEIGHT, 0));
-    button.setFont(UiKit.sora(13));
-    button.setColor(color);
-    button.setTextHAlignment(HAlignment.Center);
-    button.setTextVAlignment(VAlignment.Center);
-    button.setBackground(UiKit.wizardBg9(skin, 8));
-    MouseEventControl.addListenersToSpatial(
-        button,
-        new DefaultMouseListener() {
-          @Override
-          public void mouseEntered(MouseMotionEvent event, Spatial target, Spatial capture) {
-            button.setBackground(UiKit.wizardBg9(hoverSkin, 8));
-          }
-
-          @Override
-          public void mouseExited(MouseMotionEvent event, Spatial target, Spatial capture) {
-            button.setBackground(UiKit.wizardBg9(skin, 8));
-          }
-        });
-    return button;
   }
 }

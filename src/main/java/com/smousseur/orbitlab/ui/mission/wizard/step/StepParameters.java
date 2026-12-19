@@ -1,9 +1,7 @@
 package com.smousseur.orbitlab.ui.mission.wizard.step;
 
 import static com.smousseur.orbitlab.ui.UiKit.fieldLabelRow;
-import static com.smousseur.orbitlab.ui.UiKit.newInputField;
 
-import com.jme3.input.event.MouseMotionEvent;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Spatial;
@@ -18,14 +16,18 @@ import com.smousseur.orbitlab.simulation.mission.MissionHorizon;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionContext;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
-import com.smousseur.orbitlab.ui.EphemerisWindow;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.component.ActionButton;
+import com.smousseur.orbitlab.ui.component.ActionButton.Look;
+import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.wizard.FormField;
 import com.smousseur.orbitlab.ui.mission.wizard.FormValues;
 import com.smousseur.orbitlab.ui.mission.wizard.MissionProfile;
 import com.smousseur.orbitlab.ui.mission.wizard.SiteCoordinates;
 import com.smousseur.orbitlab.ui.mission.wizard.StepValues;
+import com.smousseur.orbitlab.ui.mission.wizard.component.AutoField;
+import com.smousseur.orbitlab.ui.mission.wizard.component.NumberRule;
 import com.smousseur.orbitlab.ui.mission.wizard.step.params.DynamicParameters;
 import com.smousseur.orbitlab.ui.mission.wizard.step.params.EarthOrbitDynamicParameters;
 import com.smousseur.orbitlab.ui.mission.wizard.step.params.GEODynamicParameters;
@@ -33,9 +35,12 @@ import com.smousseur.orbitlab.ui.mission.wizard.step.params.LunarDynamicParamete
 import com.smousseur.orbitlab.ui.mission.wizard.step.params.LunarOrbitDynamicParameters;
 import com.smousseur.orbitlab.ui.mission.wizard.step.planning.PlanningInputs;
 import com.smousseur.orbitlab.ui.mission.wizard.step.planning.PlanningPage;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -46,35 +51,31 @@ import org.orekit.time.AbsoluteDate;
 public class StepParameters implements StepValues {
 
   /**
-   * Width of a full-width field of this step, and thereby the width of the step's content column.
-   * Public because the planning page's timeline sets its track to it: the axis lines up with the
-   * fields of the main page, so widening the wizard cannot silently unalign the two.
+   * Width of a slider row, its field included. Public because the planning page's timeline sets its
+   * track to it: the axis lines up with the sliders of the main page, so widening the one cannot
+   * silently unalign the other.
    */
   public static final float FIELD_W = 752f;
 
-  public static final float FIELD_H = 36f;
   public static final float ROW_GAP = 16f;
   public static final float LABEL_FIELD_GAP = 6f;
   public static final float LABEL_ICON_SIZE = 14f;
 
-  private static final String LAUNCH_DATE_HELPER = "UTC - Orekit epoch";
-  private static final String LAUNCH_DATE_PLANNED_HELPER = "UTC - next opening of the target plane";
-  private static final String LAUNCH_DATE_FORMAT_HELPER =
-      "expected format : yyyy-MM-dd HH:mm:ss (UTC)";
+  private static final float HORIZON_FIELD_W = 80f;
 
-  private static final float HORIZON_FIELD_W = 120f;
+  /** Room for the 19 characters of {@code yyyy-MM-dd HH:mm:ss}, and air. */
+  private static final float DATE_FIELD_W = 160f;
 
-  /** Diameter of the auto/manual status dot. */
-  private static final float AUTO_DOT_SIZE = 8f;
+  /**
+   * Width of the launch-date column, wider than anything that stands in it. Left to its widest
+   * child, the duration beside it would move each time the line below the date changes.
+   */
+  private static final float DATE_COLUMN_W = 380f;
 
   /** Gap between the launch-date and mission-duration columns. */
   private static final float COLUMN_GAP = 24f;
 
-  /**
-   * Width of the launch-date field, now that it shares its row. Whatever the duration column does
-   * not take, less the gap — comfortably more than the {@code yyyy-MM-dd HH:mm:ss} it must show.
-   */
-  private static final float DATE_FIELD_W = 420f;
+  private static final float WINDOW_BTN_W = 140f;
 
   /** Shortest mission the horizon field accepts: one minute, expressed in days. */
   private static final double HORIZON_MIN_DAYS = 1.0 / 1440.0;
@@ -83,15 +84,12 @@ public class StepParameters implements StepValues {
   private static final double HORIZON_MAX_DAYS =
       MissionHorizon.MAX_COAST_SECONDS / MissionHorizon.SECONDS_PER_DAY;
 
-  private static final String HORIZON_FORMAT_HELPER =
-      "Expected duration: number of days between 1 minute and " + (long) HORIZON_MAX_DAYS + " d";
+  private static final NumberRule HORIZON_RULE =
+      new NumberRule(
+          days -> days >= HORIZON_MIN_DAYS && days <= HORIZON_MAX_DAYS,
+          "expected: 1 minute to " + (long) HORIZON_MAX_DAYS + " days");
 
-  /**
-   * Kept short on purpose: a column takes the width of its widest child, and the accepted range is
-   * already spelled out by {@link #HORIZON_FORMAT_HELPER} the moment an entry is refused — the same
-   * bargain the launch-date field makes.
-   */
-  private static final String HORIZON_MANUAL_HELPER = "total duration since takeoff";
+  private static final String HORIZON_MANUAL_HELP = "total duration since takeoff";
 
   /** Which of the step's two pages is mounted. */
   private enum Page {
@@ -110,73 +108,29 @@ public class StepParameters implements StepValues {
 
   private final Label titleLabel;
 
-  private final TextField missionNameField;
-  private final TextField launchDateField;
-  private final Label launchDateHelper;
+  private final ValueField missionNameField;
+  private final ValueField launchDateField;
 
-  /** The row holding the launch-date field and the indicator, so the latter can be detached. */
-  private final Container dateRow;
+  /** Holds {@link #windowButton} on the cards that have a launch window, and nothing on GEO. */
+  private final Container windowSlot;
 
-  /** The indicator's container, detached on GEO where no node can ever be set. */
-  private final Container planningIndicator;
+  private final ActionButton windowButton;
 
-  /** The gap before the indicator, detached with it so GEO leaves no phantom column width. */
-  private final Container planningGap;
-
-  /** Whether {@link #planningIndicator} is currently a child of {@link #dateRow}. */
-  private boolean planningIndicatorShown = true;
-
-  /** The word {@code planning}: a text-only control, and the click target that opens the page. */
-  private Button planningButton;
-
-  /** The lit/unlit dot beside it — lit exactly when a target node is set. */
-  private Panel planningDot;
-
-  private boolean planningHovered;
+  private final ValueField horizonField;
 
   /**
-   * Whether the indicator has ever been painted, so its first paint cannot be mistaken for a no-op
-   * by the guard in {@link #applyPlanningIndicator()}.
-   *
-   * <p>Nothing today reaches that case: the style paints a button {@code TEXT_PRIMARY}, and the
-   * first colour this indicator computes is never that one. It is kept as the defence it would have
-   * to be the day the style default and an indicator state coincide, which would otherwise leave
-   * the dot showing a plain style background for the life of the wizard.
+   * Whether the duration is the derived one. While it is, {@link #getValues()} omits the key
+   * entirely, which is what makes the wizard's auto mode survive a round-trip through the raw value
+   * map without a flag of its own.
    */
-  private boolean planningPainted;
-
-  private final TextField horizonField;
-  private final Label horizonHelper;
-
-  /** The word {@code auto}: a text-only control, and the click target that restores the default. */
-  private Button autoButton;
-
-  /** The lit/unlit dot beside it. It, and not the button's weight, is what shows the state. */
-  private Panel autoDot;
-
-  private boolean autoHovered;
+  private final AutoField autoHorizon;
 
   /**
-   * Whether the duration field still shows the derived default. This is the whole of the "auto"
-   * state: while it holds, {@link #getValues()} omits the key entirely, which is what makes the
-   * wizard's auto mode survive a round-trip through the raw value map without a flag of its own
+   * What the window of the date on display was searched for, when that date is an opportunity the
+   * user picked, and {@code null} otherwise. Once the form asks for something else, the date is no
+   * longer the best instant of anything.
    */
-  private boolean horizonAuto = true;
-
-  /** The last text this step wrote into the duration field, to tell a prefill from a user edit. */
-  private String lastAutoHorizonText = "";
-
-  /** Whether the launch date currently shown was written by the planner rather than typed. */
-  private boolean plannedDate;
-
-  /** The last text the planner wrote into the field, to tell a re-write from a user edit. */
-  private String lastPlannedDateText = "";
-
-  /** Entry that was refused, kept so the error state clears as soon as it is edited. */
-  private String rejectedLaunchDate;
-
-  /** Same, for the duration field. */
-  private String rejectedHorizon;
+  private PlanningInputs chosenWindowInputs;
 
   private final PlanningPage planningPage = new PlanningPage();
 
@@ -224,7 +178,7 @@ public class StepParameters implements StepValues {
 
     titleLabel = new Label("PARAMETERS " + selectedProfile.title(), FormStyles.STYLE);
     Label title = root.addChild(titleLabel);
-    title.setFont(UiKit.orbitron(13));
+    title.setFont(UiKit.sora(13));
     title.setColor(FormStyles.TEXT_PRIMARY);
 
     root.addChild(UiKit.vSpacer(6));
@@ -239,8 +193,9 @@ public class StepParameters implements StepValues {
     root.addChild(fieldLabelRow("MISSION NAME", "lbl-edit", LABEL_ICON_SIZE, LABEL_FIELD_GAP));
     root.addChild(UiKit.vSpacer(LABEL_FIELD_GAP));
     generatedName = defaultMissionName(selectedProfile);
-    missionNameField = newInputField(generatedName, FIELD_W, FIELD_H);
-    root.addChild(missionNameField);
+    missionNameField = new ValueField(FormStyles.CONTENT_WIDTH, null, null);
+    missionNameField.setText(generatedName);
+    root.addChild(missionNameField.getNode());
 
     root.addChild(UiKit.vSpacer(ROW_GAP));
 
@@ -260,38 +215,32 @@ public class StepParameters implements StepValues {
     dynamicParametersContainer.setBackground(null);
     root.addChild(dynamicParametersContainer);
 
-    // --- Launch date and mission duration, side by side ---
-    // Two columns rather than two stacked blocks: the step has no vertical room to spare (the root
-    // is pinned to FormStyles.CONTENT_HEIGHT and nothing clips, so an overflow lands on the
-    // footer),
-    // and the two fields belong together anyway — when it starts, and how long it runs.
-    launchDateField = newInputField(OrekitTime.utcNowString(), DATE_FIELD_W, FIELD_H);
-    launchDateHelper = new Label(LAUNCH_DATE_HELPER, FormStyles.STYLE);
-    launchDateHelper.setFont(UiKit.ibmPlexMono(11));
-    launchDateHelper.setColor(FormStyles.TEXT_LO);
+    // Two columns rather than two stacked blocks: the root is pinned to FormStyles.CONTENT_HEIGHT
+    // and nothing clips, so what overflows lands on the footer.
+    launchDateField = new ValueField(DATE_FIELD_W, "UTC", "");
+    launchDateField.setText(TimeConverter.formatDate(OrekitTime.utcNow()));
 
-    horizonField = newInputField("", HORIZON_FIELD_W, FIELD_H);
-    // Under its own column, like every other field's helper: same slot, same role — provenance
-    // while
-    // the entry is good, the reason while it is refused. The auto/manual state is NOT written here;
-    // the button carries it, and saying it twice is what made this line read as noise.
-    horizonHelper = new Label("", FormStyles.STYLE);
-    horizonHelper.setFont(UiKit.ibmPlexMono(11));
-    horizonHelper.setColor(FormStyles.TEXT_LO);
+    windowButton =
+        new ActionButton(
+            "Launch window >", Look.OUTLINE, WINDOW_BTN_W, ActionButton.COMPACT_HEIGHT);
+    windowButton.setFont(UiKit.sora(12));
+    windowButton.addClickCommands(source -> showPage(Page.PLANNING));
+    windowSlot = new Container(new BoxLayout(Axis.X, FillMode.None));
+    windowSlot.setBackground(null);
+    windowSlot.addChild(windowButton);
+    launchDateField.addBeside(windowSlot);
+
+    horizonField = new ValueField(HORIZON_FIELD_W, "days", "");
+    autoHorizon =
+        new AutoField(horizonField, () -> formatDays(dynamicParameters.defaultHorizonDays()));
 
     Container columns = new Container(new BoxLayout(Axis.X, FillMode.None));
     columns.setBackground(null);
-    dateRow = new Container(new BoxLayout(Axis.X, FillMode.None));
-    dateRow.setBackground(null);
-    dateRow.addChild(launchDateField);
-    planningGap = UiKit.hSpacer(16f);
-    dateRow.addChild(planningGap);
-    planningIndicator = buildPlanningIndicator();
-    dateRow.addChild(planningIndicator);
-    columns.addChild(fieldColumn("LAUNCH DATE", "lbl-clock", dateRow, launchDateHelper));
+    Container dateColumn = fieldColumn("LAUNCH DATE", launchDateField);
+    dateColumn.setPreferredSize(new Vector3f(DATE_COLUMN_W, dateColumn.getPreferredSize().y, 0));
+    columns.addChild(dateColumn);
     columns.addChild(UiKit.hSpacer(COLUMN_GAP));
-    columns.addChild(
-        fieldColumn("MISSION DURATION", "lbl-clock", buildHorizonRow(), horizonHelper));
+    columns.addChild(fieldColumn("MISSION DURATION", horizonField));
     root.addChild(columns);
 
     for (DynamicParameters params : dynamicParametersMap.values()) {
@@ -320,247 +269,40 @@ public class StepParameters implements StepValues {
     planningPage.setOnDateChosen(this::applyPlannedDate);
 
     updateDynamicParameters(0);
-    refreshHorizonFromDerived();
+    updateHorizon();
+    updateLaunchDateHelp();
   }
 
-  /**
-   * One labelled column: the field's label above, the control, and its helper line below. Nothing
-   * here is given a preferred width — each column takes the width of its widest child, which is
-   * what keeps a helper longer than its field from being clipped.
-   *
-   * @param label the field label, in the form's uppercase convention
-   * @param iconName the wizard icon shown beside the label
-   * @param control the field, or a row of widgets acting as one
-   * @param helper the helper line, already styled
-   * @return the assembled column
-   */
-  private static Container fieldColumn(String label, String iconName, Panel control, Label helper) {
+  private static Container fieldColumn(String label, ValueField field) {
     Container column = new Container(new BoxLayout(Axis.Y, FillMode.None));
     column.setBackground(null);
-    column.addChild(fieldLabelRow(label, iconName, LABEL_ICON_SIZE, LABEL_FIELD_GAP));
+    column.addChild(fieldLabelRow(label, "lbl-clock", LABEL_ICON_SIZE, LABEL_FIELD_GAP));
     column.addChild(UiKit.vSpacer(LABEL_FIELD_GAP));
-    column.addChild(control);
-    column.addChild(UiKit.vSpacer(LABEL_FIELD_GAP));
-    column.addChild(helper);
+    column.addChild(field.getNode());
     return column;
   }
 
   /**
-   * Wraps a widget shorter than the field it sits beside so it lines up on the row's centre line
-   * rather than on its top edge. Padding, not alignment: a widget sizes itself to its content, so
-   * there is no box for an alignment to work inside — the same reason {@code
-   * DynamicParameters.buildSliderRow} centres its slider this way.
-   *
-   * @param child the widget to centre against a {@link #FIELD_H}-tall row
-   * @return the wrapper to add to the row
+   * Shows the way to the launch windows where there are any. A GEO mission has none to sit through
+   * — its date is free at every instant — so the button is absent there rather than greyed: nothing
+   * could ever enable it.
    */
-  private static Container centeredInRow(Panel child) {
-    Container wrap = new Container(new BoxLayout(Axis.Y, FillMode.None));
-    wrap.setBackground(null);
-    float pad = Math.max(0f, (FIELD_H - child.getPreferredSize().y) * 0.5f);
-    // Padded on both sides, not just the top: that makes the wrapper exactly FIELD_H tall, so
-    // wrapping something already centred is a no-op instead of shifting it down by half the
-    // leftover — which is precisely how the auto indicator ended up sitting low.
-    wrap.addChild(UiKit.vSpacer(pad));
-    wrap.addChild(child);
-    wrap.addChild(UiKit.vSpacer(pad));
-    return wrap;
-  }
-
-  /**
-   * The duration field, its unit and the AUTO button.
-   *
-   * <p>No custom insets on the button: they shrink the content box that {@code VAlignment.Center}
-   * then centres in, so a bottom inset visibly pushes the label up. Preferred size plus alignment
-   * is enough, and it matches the recipe {@code WizardFooter} already uses for its own buttons.
-   */
-  private Container buildHorizonRow() {
-    // No preferred size on the row: forcing one made the sum of the children exceed it — the unit
-    // label reports a width of its own whatever is asked of it — and Lemur then squeezed the last
-    // child, so the button rendered narrower than its text and wrapped to two lines.
-    Container row = new Container(new BoxLayout(Axis.X, FillMode.None));
-    row.setBackground(null);
-    row.addChild(horizonField);
-    row.addChild(UiKit.hSpacer(8f));
-
-    Label unit = new Label("days", FormStyles.STYLE);
-    unit.setFont(UiKit.ibmPlexMono(11));
-    unit.setColor(FormStyles.TEXT_LO);
-    row.addChild(centeredInRow(unit));
-
-    row.addChild(UiKit.hSpacer(16f));
-
-    // Not wrapped again: the indicator centres its own two parts against the row already.
-    row.addChild(buildAutoIndicator());
-
-    return row;
-  }
-
-  /**
-   * The auto/manual control: a status dot and the word {@code auto}, no button chrome.
-   *
-   * <p>A filled pill was tried first and read wrong — the strongest element of the whole form was
-   * the secondary control, heavier than the field it governs. The state now lives in the dot, which
-   * lets the control itself stay quiet.
-   */
-  private Container buildAutoIndicator() {
-    Container indicator = new Container(new BoxLayout(Axis.X, FillMode.None));
-    indicator.setBackground(null);
-
-    // Reuses the slider thumb's texture purely for its shape — it is the only round asset in the
-    // wizard atlas. The tint is what carries the state; the texture only makes the dot a disc
-    // instead of a square. Missing asset degrades to a plain coloured quad, which still reads.
-    autoDot = new Panel(AUTO_DOT_SIZE, AUTO_DOT_SIZE, FormStyles.STYLE);
-    indicator.addChild(centeredInRow(autoDot));
-    indicator.addChild(UiKit.hSpacer(7f));
-
-    // Still a Button, for its click and hover handling — but stripped of every visual: no
-    // background, and the style's (10, 22, 10, 22) insets cleared, or the word would sit in a
-    // 44-pixel-wide invisible box.
-    autoButton = new Button("auto", FormStyles.STYLE);
-    autoButton.setBackground(null);
-    autoButton.setInsets(new Insets3f(0, 0, 0, 0));
-    autoButton.setFont(UiKit.ibmPlexMono(11));
-    autoButton.addClickCommands(src -> resetHorizonToDerived());
-    MouseEventControl.addListenersToSpatial(
-        autoButton,
-        new DefaultMouseListener() {
-          @Override
-          public void mouseEntered(MouseMotionEvent event, Spatial target, Spatial capture) {
-            autoHovered = true;
-            applyAutoIndicator();
-          }
-
-          @Override
-          public void mouseExited(MouseMotionEvent event, Spatial target, Spatial capture) {
-            autoHovered = false;
-            applyAutoIndicator();
-          }
-        });
-    indicator.addChild(centeredInRow(autoButton));
-
-    applyAutoIndicator();
-    return indicator;
-  }
-
-  /**
-   * Paints the indicator from the state it reports. This is the only place the auto/manual
-   * distinction is shown, which is why the helper line below no longer repeats it: dot lit and word
-   * in the accent while the duration is derived, both dimmed once the user has typed their own.
-   */
-  private void applyAutoIndicator() {
-    ColorRGBA tint = horizonAuto ? FormStyles.ACCENT_BRIGHT : FormStyles.BORDER;
-    QuadBackgroundComponent dotBg = UiKit.wizardFlat("slider-thumb");
-    dotBg.setColor(tint);
-    autoDot.setBackground(dotBg);
-
-    ColorRGBA word;
-    if (horizonAuto) {
-      word = FormStyles.ACCENT_BRIGHT;
-    } else {
-      word = autoHovered ? FormStyles.TEXT_SECONDARY : FormStyles.TEXT_LO;
+  private void updateWindowButton() {
+    boolean shown = windowButton.getParent() != null;
+    if (hasLaunchWindow() && !shown) {
+      windowSlot.addChild(windowButton);
+    } else if (!hasLaunchWindow() && shown) {
+      windowSlot.clearChildren();
     }
-    autoButton.setColor(word);
-  }
-
-  /**
-   * The planning control: a status dot and the word {@code planning}, no button chrome — the same
-   * grammar as the duration's AUTO indicator, and for the same reason. It says the state as well as
-   * opening the page: the dot is lit exactly when a target node is set, which is exactly when the
-   * launch date is governed by a window rather than by what was typed.
-   */
-  private Container buildPlanningIndicator() {
-    Container indicator = new Container(new BoxLayout(Axis.X, FillMode.None));
-    indicator.setBackground(null);
-
-    planningDot = new Panel(AUTO_DOT_SIZE, AUTO_DOT_SIZE, FormStyles.STYLE);
-    indicator.addChild(centeredInRow(planningDot));
-    indicator.addChild(UiKit.hSpacer(7f));
-
-    planningButton = new Button("planning", FormStyles.STYLE);
-    planningButton.setBackground(null);
-    planningButton.setInsets(new Insets3f(0, 0, 0, 0));
-    planningButton.setFont(UiKit.ibmPlexMono(11));
-    planningButton.addClickCommands(source -> showPage(Page.PLANNING));
-    MouseEventControl.addListenersToSpatial(
-        planningButton,
-        new DefaultMouseListener() {
-          @Override
-          public void mouseEntered(MouseMotionEvent event, Spatial target, Spatial capture) {
-            planningHovered = true;
-            applyPlanningIndicator();
-          }
-
-          @Override
-          public void mouseExited(MouseMotionEvent event, Spatial target, Spatial capture) {
-            planningHovered = false;
-            applyPlanningIndicator();
-          }
-        });
-    indicator.addChild(centeredInRow(planningButton));
-
-    applyPlanningIndicator();
-    return indicator;
-  }
-
-  /**
-   * Paints the planning indicator from the node the page holds: dot lit and word in the accent
-   * while a plane is being waited for, both dimmed while none is.
-   *
-   * <p>Unlike {@link #applyAutoIndicator()}, which only ever runs on a change, this one is called
-   * from {@link #update(float)} — the node lives on the other page and can be edited without this
-   * step hearing about it. The entry is therefore parsed on every frame, which is cheap; what the
-   * guard skips is the repaint, which loads a background component, re-attaches it and invalidates
-   * the row's layout, the way {@link #setHorizonHelper} skips its own. The word's colour is enough
-   * to detect the no-op: the accent means, and only means, that a node is set.
-   */
-  private void applyPlanningIndicator() {
-    boolean planned = planningPage.parsedRaanDeg().isPresent();
-    ColorRGBA word;
-    if (planned) {
-      word = FormStyles.ACCENT_BRIGHT;
-    } else {
-      word = planningHovered ? FormStyles.TEXT_SECONDARY : FormStyles.TEXT_LO;
-    }
-    if (planningPainted && word.equals(planningButton.getColor())) {
-      return;
-    }
-    planningPainted = true;
-
-    QuadBackgroundComponent dotBg = UiKit.wizardFlat("slider-thumb");
-    dotBg.setColor(planned ? FormStyles.ACCENT_BRIGHT : FormStyles.BORDER);
-    planningDot.setBackground(dotBg);
-    planningButton.setColor(word);
-  }
-
-  /**
-   * Attaches or detaches the planning indicator to match the card on screen. A GEO mission has no
-   * window to sit through — its date is free at every instant — so the control is absent there
-   * rather than greyed: nothing could ever light it.
-   */
-  private void updatePlanningIndicator() {
-    boolean shown = hasLaunchWindow();
-    if (shown == planningIndicatorShown) {
-      return;
-    }
-    if (shown) {
-      dateRow.addChild(planningGap);
-      dateRow.addChild(planningIndicator);
-    } else {
-      dateRow.removeChild(planningGap);
-      dateRow.removeChild(planningIndicator);
-    }
-    planningIndicatorShown = shown;
   }
 
   /**
    * Whether the card on screen has a launch window at all — the one predicate {@link
-   * #updatePlanningIndicator()} and {@link #validateTargetNode()} must share, since one decides
-   * whether the entry point is shown and the other whether a refusal can be raised.
+   * #updateWindowButton()} and {@link #validateTargetNode()} must share, since one decides whether
+   * the entry point is shown and the other whether a refusal can be raised.
    *
-   * <p><b>The value is what it always was; the name is what became false</b>. A lunar mission has a
-   * window without having a node: what it waits for is a direction its parking plane must contain,
-   * not a plane whose ascending node it must meet.
+   * <p>A lunar mission has a window without having a node: what it waits for is a direction its
+   * parking plane must contain, not a plane whose ascending node it must meet.
    *
    * @return whether the selected profile has a window to plan
    */
@@ -578,78 +320,38 @@ public class StepParameters implements StepValues {
     return selectedProfile.missionType() == MissionType.LEO;
   }
 
-  /** Hands the duration back to the derived policy, clearing any refused entry. */
-  private void resetHorizonToDerived() {
-    horizonAuto = true;
-    clearHorizonRejection();
-    refreshHorizonFromDerived();
-    applyAutoIndicator();
+  /**
+   * Whether the mission leaves at a launch window rather than at its date. A lunar mission always
+   * does; an Earth orbit does once a target node has been given.
+   */
+  private boolean waitsForWindow() {
+    return hasLaunchWindow() && (!hasTargetNode() || planningPage.parsedRaanDeg().isPresent());
   }
 
-  /**
-   * Keeps the duration field in step with the target orbit while it is on auto, and notices the
-   * first keystroke that takes it off auto.
-   *
-   * <p>The auto state needs no widget of its own: the field's text either is what this step last
-   * wrote, or it is not.
-   */
+  /** Keeps the duration in step with the target orbit, and says below it where it comes from. */
   private void updateHorizon() {
-    if (horizonAuto && !horizonField.getText().equals(lastAutoHorizonText)) {
-      // The user typed over the prefill. From here the value is theirs until AUTO is pressed.
-      horizonAuto = false;
-      applyAutoIndicator();
-    }
-    if (horizonAuto) {
-      refreshHorizonFromDerived();
-      return;
-    }
-    if (rejectedHorizon != null) {
-      if (!rejectedHorizon.equals(horizonField.getText())) {
-        clearHorizonRejection();
-      }
-      return;
-    }
-    setHorizonHelper(HORIZON_MANUAL_HELPER, FormStyles.TEXT_LO);
-  }
-
-  /** Writes the derived duration into the field and says where the number comes from. */
-  private void refreshHorizonFromDerived() {
-    String text = formatDays(dynamicParameters.defaultHorizonDays());
-    if (!text.equals(horizonField.getText())) {
-      horizonField.setText(text);
-    }
-    lastAutoHorizonText = text;
-    setHorizonHelper(
-        derivedHelper(MissionHorizon.defaultFor(missionContext.getSelectedMissionType())),
-        FormStyles.TEXT_LO);
+    autoHorizon.update();
+    horizonField.setHelp(
+        autoHorizon.isAuto()
+            ? derivedHelp(MissionHorizon.defaultFor(missionContext.getSelectedMissionType()))
+            : HORIZON_MANUAL_HELP);
   }
 
   /**
-   * The provenance line for a derived horizon, in the wizard's language. Built here rather than
-   * from {@code MissionHorizon.describe()}: that one is English, because the code is, and the UI is
-   * not.
+   * Where a derived duration comes from, in the words of the interface rather than in those of
+   * {@code MissionHorizon.describe()}, which are the log's.
    */
-  private static String derivedHelper(MissionHorizon horizon) {
+  private static String derivedHelp(MissionHorizon horizon) {
     return switch (horizon) {
       case MissionHorizon.Revolutions r ->
           r.count() + (r.count() > 1 ? " revolutions" : " revolution") + " of the target orbit";
-      // Not produced by defaultFor today; the switch stays exhaustive so adding a case is a
-      // compile error here rather than a silently wrong line on screen.
-      case MissionHorizon.FixedDuration ignored -> HORIZON_MANUAL_HELPER;
-      case MissionHorizon.TrailingCoast ignored -> HORIZON_MANUAL_HELPER;
+      case MissionHorizon.FixedDuration ignored -> HORIZON_MANUAL_HELP;
+      case MissionHorizon.TrailingCoast ignored -> HORIZON_MANUAL_HELP;
     };
   }
 
-  /** Writes the helper line, skipping the no-op: this runs on every frame of the wizard. */
-  private void setHorizonHelper(String text, ColorRGBA color) {
-    if (!text.equals(horizonHelper.getText())) {
-      horizonHelper.setText(text);
-    }
-    horizonHelper.setColor(color);
-  }
-
   private static String formatDays(double days) {
-    return String.format(java.util.Locale.ROOT, "%.2f", days);
+    return String.format(Locale.ROOT, "%.2f", days);
   }
 
   public Container getNode() {
@@ -685,7 +387,7 @@ public class StepParameters implements StepValues {
     values.put(FormField.LAUNCH_DATE.key(), launchDateField.getText());
     // Published only when overridden: an absent key IS the auto state, which is what lets a mission
     // reopened in the wizard come back on auto without a second key to carry it.
-    if (!horizonAuto) {
+    if (!autoHorizon.isAuto()) {
       values.put(FormField.MISSION_HORIZON_DAYS.key(), horizonField.getText());
     }
     return values;
@@ -702,7 +404,8 @@ public class StepParameters implements StepValues {
     String launchDate = FormValues.string(values, FormField.LAUNCH_DATE);
     if (launchDate != null) {
       launchDateField.setText(launchDate);
-      clearLaunchDateRejection();
+      launchDateField.accept();
+      chosenWindowInputs = null;
     }
     // Applied to the parameters of the profile carried by the values, not to the ones currently on
     // screen: the panel is swapped by update(), which has not necessarily run yet.
@@ -721,14 +424,8 @@ public class StepParameters implements StepValues {
    */
   private void applyHorizon(Map<String, Object> values) {
     Object raw = values.get(FormField.MISSION_HORIZON_DAYS.key());
-    if (raw == null || raw.toString().isBlank()) {
-      resetHorizonToDerived();
-      return;
-    }
-    horizonAuto = false;
-    clearHorizonRejection();
-    horizonField.setText(raw.toString().trim());
-    applyAutoIndicator();
+    boolean derived = raw == null || raw.toString().isBlank();
+    autoHorizon.restore(derived ? null : raw.toString().trim());
   }
 
   /**
@@ -773,9 +470,9 @@ public class StepParameters implements StepValues {
   }
 
   /**
-   * Reads the profile out of the raw values, falling back on the one on screen. A value map written
-   * before P2 carries no profile at all, only a type; it then resolves to GEO or to the currently
-   * selected Earth-orbit card, which is the historical behaviour.
+   * Reads the profile out of the raw values, falling back on the one on screen. An old value map
+   * carries no profile at all, only a type; it then resolves to GEO or to the currently selected
+   * Earth-orbit card, which is the historical behaviour.
    */
   private MissionProfile profileOf(Map<String, Object> values) {
     String raw = FormValues.string(values, FormField.MISSION_PROFILE);
@@ -798,16 +495,11 @@ public class StepParameters implements StepValues {
 
   public void update(float tpf) {
     titleLabel.setText("PARAMETERS " + selectedProfile.title());
-    if (rejectedLaunchDate != null && !rejectedLaunchDate.equals(launchDateField.getText())) {
-      clearLaunchDateRejection();
-    }
-    applyLaunchDateProvenance();
     updateDynamicParameters(tpf);
-    updatePlanningIndicator();
+    updateWindowButton();
     // After the panel swap, so the derived duration is read off the parameters now on screen.
     updateHorizon();
-    applyPlanningIndicator();
-    planningPage.update(tpf);
+    updateLaunchDateHelp();
     // Only while the planning page is mounted. The request carries the target semi-major axis, so
     // dragging an altitude slider on the fields page changes it every frame and would force a full
     // solve — some 250 evaluations, each an ITRF to GCRF transform — on the render thread, for a
@@ -816,7 +508,8 @@ public class StepParameters implements StepValues {
     if (page == Page.PLANNING) {
       planningPage.refresh(
           currentWindowInputs(),
-          TimeConverter.parseUtcDate(launchDateField.getText()).orElse(null));
+          TimeConverter.parseUtcDate(launchDateField.getText()).orElse(null),
+          launchDateSentence());
     }
   }
 
@@ -848,42 +541,15 @@ public class StepParameters implements StepValues {
 
   /**
    * Checks the launch date and marks the field when it cannot be used, so a bad entry is caught
-   * while the wizard is still open rather than swallowed at mission creation.
-   *
-   * <p>Accepts the same entries as the timeline date field, including the ISO form this very field
-   * is prefilled with.
+   * while the wizard is still open rather than swallowed at mission creation. Accepts the same
+   * entries as the timeline date field.
    *
    * @return the reason the date was refused, or empty when it is usable
    */
-  public Optional<String> validateLaunchDate() {
-    String text = launchDateField.getText();
-    Optional<AbsoluteDate> parsed = TimeConverter.parseUtcDate(text);
-    if (parsed.isEmpty()) {
-      return Optional.of(rejectLaunchDate(text, LAUNCH_DATE_FORMAT_HELPER));
-    }
-    if (!EphemerisWindow.covers(parsed.get())) {
-      return Optional.of(
-          rejectLaunchDate(
-              text, "hors couverture ephemeride : " + EphemerisWindow.rangeLabel().orElse("")));
-    }
-    clearLaunchDateRejection();
-    return Optional.empty();
-  }
-
-  private String rejectLaunchDate(String text, String message) {
-    rejectedLaunchDate = text;
-    launchDateField.setColor(FormStyles.DANGER);
-    launchDateHelper.setText(message);
-    launchDateHelper.setColor(FormStyles.DANGER);
-    return message;
-  }
-
-  private void clearLaunchDateRejection() {
-    rejectedLaunchDate = null;
-    launchDateField.setColor(FormStyles.TEXT_PRIMARY);
-    // Not the default line unconditionally: the refusal was hiding a provenance, not replacing it,
-    // so a single clear would otherwise relabel a planned date as a typed one.
-    applyLaunchDateProvenance();
+  private Optional<String> validateLaunchDate() {
+    Optional<String> refusal = LaunchDateHelp.refusal(launchDateField.getText());
+    refusal.ifPresentOrElse(launchDateField::refuse, launchDateField::accept);
+    return refusal;
   }
 
   /**
@@ -899,44 +565,21 @@ public class StepParameters implements StepValues {
    * @param date the chosen opportunity's optimal instant
    */
   private void applyPlannedDate(AbsoluteDate date) {
-    String text = TimeConverter.formatDate(date);
-    launchDateField.setText(text);
-    lastPlannedDateText = text;
-    plannedDate = true;
-    clearLaunchDateRejection();
+    launchDateField.setText(TimeConverter.formatDate(date));
+    launchDateField.accept();
+    chosenWindowInputs = currentWindowInputs();
   }
 
-  /**
-   * Says under the field where its date comes from, and drops the planner's claim the moment the
-   * text stops being the one it wrote.
-   *
-   * <p>Runs on every frame, like the duration's own provenance line, hence the no-op guard in
-   * {@link #setLaunchDateHelper}. A standing refusal keeps its reason on the line: it hides the
-   * provenance rather than ending it, so clearing the refusal restores whichever line was due.
-   */
-  private void applyLaunchDateProvenance() {
-    LaunchDateProvenance.Source source =
-        LaunchDateProvenance.read(
-            plannedDate,
-            lastPlannedDateText,
-            launchDateField.getText(),
-            rejectedLaunchDate != null);
-    switch (source) {
-      case REFUSED -> {}
-      case PLANNED -> setLaunchDateHelper(LAUNCH_DATE_PLANNED_HELPER);
-      case TYPED -> {
-        plannedDate = false;
-        setLaunchDateHelper(LAUNCH_DATE_HELPER);
-      }
-    }
+  private void updateLaunchDateHelp() {
+    launchDateField.setHelp(launchDateSentence());
   }
 
-  /** Writes the launch date's provenance line, skipping the no-op: this runs on every frame. */
-  private void setLaunchDateHelper(String text) {
-    if (!text.equals(launchDateHelper.getText())) {
-      launchDateHelper.setText(text);
-    }
-    launchDateHelper.setColor(FormStyles.TEXT_LO);
+  private String launchDateSentence() {
+    boolean chosen =
+        chosenWindowInputs != null
+            && !launchDateField.isEdited()
+            && chosenWindowInputs.equals(currentWindowInputs());
+    return LaunchDateHelp.sentence(chosen, waitsForWindow());
   }
 
   /**
@@ -948,53 +591,22 @@ public class StepParameters implements StepValues {
    *
    * @return the reason the duration was refused, or empty when it is usable
    */
-  public Optional<String> validateHorizon() {
-    if (horizonAuto) {
-      clearHorizonRejection();
+  private Optional<String> validateHorizon() {
+    if (autoHorizon.isAuto()) {
+      horizonField.accept();
       return Optional.empty();
     }
-    String text = horizonField.getText().trim();
-    double days;
-    try {
-      days = Double.parseDouble(text);
-    } catch (NumberFormatException e) {
-      return Optional.of(rejectHorizon(text, HORIZON_FORMAT_HELPER));
-    }
-    if (!Double.isFinite(days) || days < HORIZON_MIN_DAYS || days > HORIZON_MAX_DAYS) {
-      return Optional.of(rejectHorizon(text, HORIZON_FORMAT_HELPER));
-    }
-    clearHorizonRejection();
-    return Optional.empty();
-  }
-
-  /**
-   * Checks the target inclination against the launch site, on the contract of {@link
-   * #validateLaunchDate()}. Delegated to the panel on screen, which is the only one that knows
-   * whether its profile has an inclination to check at all.
-   *
-   * <p>Covers the target node too, which lives on the planning page rather than on the panel: both
-   * describe the plane being aimed at, so one refusal serves them both.
-   *
-   * <p>Marking only: which page the marks are then shown on is {@link #revealRefusal()}'s, so that
-   * the choice weighs every refused field of the step and not just the two this method makes.
-   *
-   * @return the reason the inclination or the node was refused, or empty when both are usable
-   */
-  public Optional<String> validateTargetPlane() {
-    Optional<String> inclination = dynamicParameters.validateTargetPlane();
-    // Both run, neither short-circuits: a user with two bad fields should see both marked.
-    Optional<String> node = validateTargetNode();
-    return inclination.isPresent() ? inclination : node;
+    return HORIZON_RULE.check(horizonField);
   }
 
   /**
    * Checks the target node, where the card has one to check.
    *
-   * <p>GEO has none: {@code MissionSpec.Geo} carries no node component, which is why the planning
-   * indicator is detached there. Without this gate a node typed on another card would still be read
-   * and could refuse a GEO mission over a field whose entry point that card has just removed. The
-   * standing refusal is cleared rather than left, on the same reasoning: a mark must not outlive
-   * the field able to show it.
+   * <p>GEO has none: {@code MissionSpec.Geo} carries no node component, which is why the way to the
+   * planning page is detached there. Without this gate a node typed on another card would still be
+   * read and could refuse a GEO mission over a field whose entry point that card has just removed.
+   * The standing refusal is cleared rather than left, on the same reasoning: a mark must not
+   * outlive the field able to show it.
    *
    * @return the reason the node was refused, or empty when it is usable or has no meaning here
    */
@@ -1007,6 +619,16 @@ public class StepParameters implements StepValues {
     return planningPage.validateTargetNode();
   }
 
+  @Override
+  public List<String> validate() {
+    List<String> reasons = new ArrayList<>();
+    validateLaunchDate().ifPresent(reasons::add);
+    validateHorizon().ifPresent(reasons::add);
+    dynamicParameters.validateTargetPlane().ifPresent(reasons::add);
+    validateTargetNode().ifPresent(reasons::add);
+    return reasons;
+  }
+
   /**
    * Mounts the page holding whichever field was refused, reading the marks the validators left
    * rather than running them again.
@@ -1017,28 +639,14 @@ public class StepParameters implements StepValues {
    */
   public void revealRefusal() {
     switch (RefusedPage.choose(
-        rejectedLaunchDate != null,
-        rejectedHorizon != null,
+        launchDateField.isRefused(),
+        horizonField.isRefused(),
         dynamicParameters.hasRejection(),
         planningPage.hasRejection())) {
       case FIELDS -> showPage(Page.FIELDS);
       case PLANNING -> showPage(Page.PLANNING);
       case NONE -> {}
     }
-  }
-
-  private String rejectHorizon(String text, String message) {
-    rejectedHorizon = text;
-    horizonField.setColor(FormStyles.DANGER);
-    setHorizonHelper(message, FormStyles.DANGER);
-    return message;
-  }
-
-  private void clearHorizonRejection() {
-    rejectedHorizon = null;
-    horizonField.setColor(FormStyles.TEXT_PRIMARY);
-    // The neutral line; on auto, the next updateHorizon() replaces it with the derived description.
-    setHorizonHelper(HORIZON_MANUAL_HELPER, FormStyles.TEXT_LO);
   }
 
   private void updateDynamicParameters(float tpf) {
@@ -1053,8 +661,6 @@ public class StepParameters implements StepValues {
       dynamicParametersContainer.addChild(next.getContainer());
       dynamicParameters = next;
       shownProfile = selectedProfile;
-      // Here rather than beside updatePlanningIndicator(): both follow the card, and this is the
-      // one place that already knows the card has just changed.
       planningPage.setNodeShown(hasTargetNode());
     }
     dynamicParameters.update(tpf);

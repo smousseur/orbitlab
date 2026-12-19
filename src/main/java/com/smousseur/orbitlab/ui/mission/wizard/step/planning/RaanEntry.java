@@ -1,5 +1,6 @@
 package com.smousseur.orbitlab.ui.mission.wizard.step.planning;
 
+import com.smousseur.orbitlab.ui.mission.wizard.component.NumberRule;
 import java.util.Optional;
 
 /**
@@ -23,14 +24,7 @@ final class RaanEntry {
    * @return the node in degrees, or empty when the entry is blank or unreadable
    */
   static Optional<Double> parse(String text) {
-    if (text == null) {
-      return Optional.empty();
-    }
-    try {
-      return Optional.of(Double.parseDouble(text.trim()));
-    } catch (NumberFormatException e) {
-      return Optional.empty();
-    }
+    return text == null ? Optional.empty() : NumberRule.number(text);
   }
 
   /**

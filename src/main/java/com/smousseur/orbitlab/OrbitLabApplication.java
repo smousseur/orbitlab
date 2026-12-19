@@ -10,6 +10,8 @@ import com.jme3.scene.Spatial;
 import com.jme3.system.AppSettings;
 import com.simsilica.lemur.GuiGlobals;
 import com.simsilica.lemur.event.PickState;
+import com.simsilica.lemur.focus.FocusNavigationFunctions;
+import com.simsilica.lemur.input.Button;
 import com.simsilica.lemur.style.BaseStyles;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.dataset.DatasetChecker;
@@ -99,6 +101,12 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     // has to be registered first to see them.
     inputManager.addRawInputListener(hudInputRelay);
     GuiGlobals.initialize(this);
+    // A clicked button keeps the keyboard focus, so Space, which plays and pauses the clock, also
+    // clicked it again. Lemur puts Space and both Enter keys on this function only when nothing is
+    // mapped to it yet, which the gamepad button it also uses is enough to prevent.
+    GuiGlobals.getInstance()
+        .getInputMapper()
+        .map(FocusNavigationFunctions.F_ACTIVATE, Button.JOYSTICK_BUTTON3);
     OrekitService.get().initialize();
     startFrameWarmUp();
     BaseStyles.loadGlassStyle();

@@ -11,7 +11,6 @@ import com.simsilica.lemur.HAlignment;
 import com.simsilica.lemur.Insets3f;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.VAlignment;
-import com.simsilica.lemur.component.BorderLayout;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.IconComponent;
 import com.simsilica.lemur.component.InsetsComponent;
@@ -27,13 +26,12 @@ import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint
 import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiKit;
-import com.smousseur.orbitlab.ui.form.CloseCross;
 import com.smousseur.orbitlab.ui.form.FormStyles;
+import com.smousseur.orbitlab.ui.form.WindowHeader;
 import com.smousseur.orbitlab.ui.mission.MissionResultText;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
-import java.util.function.ToDoubleFunction;
 import org.orekit.time.AbsoluteDate;
 
 /**
@@ -44,34 +42,36 @@ public class TelemetryWidget implements AutoCloseable {
 
   private static final float MARGIN_PX = AppStyles.HUD_MARGIN_PX;
 
-  /** Height kept above the time capsule when the widget is moved: down to the identity line. */
-  public static final float HEADER_BAND = 48f;
+  /** Space between the widget's position and what it draws, on the sides then above and below. */
+  private static final float OUTER_X = 14f;
 
-  private static final float WIDTH = 268f;
-  private static final float HEIGHT = 231f;
-  private static final float PAD_X = 14f;
-  private static final float PAD_Y = 12f;
-  private static final float INNER_WIDTH = WIDTH - 2 * PAD_X;
+  private static final float OUTER_Y = 12f;
+
+  /**
+   * Height kept above the time capsule when the widget is moved: down to the foot of the header.
+   */
+  public static final float HEADER_BAND = OUTER_Y + WindowHeader.HEIGHT;
+
+  private static final float WIDTH = 240f;
+  private static final float HEIGHT = 239f;
+  private static final float PAD_Y = 10f;
+  private static final float INNER_WIDTH = WIDTH - 2 * WindowHeader.PAD_X;
   private static final float IDENTITY_HEIGHT = 14f;
-
-  /** Lemur's margin between the nine-slice shell and what it holds, on every side. */
-  private static final float SHELL_MARGIN = 16f;
-
-  /** The closing cross ends the identity line, flush with the right edge of the content. */
-  private static final float CLOSE_LEFT = WIDTH - PAD_X - SHELL_MARGIN - CloseCross.ICON_SIZE;
-
-  /** What the identity line has for its text, up to three pixels before the cross. */
-  private static final float IDENTITY_ROOM = CLOSE_LEFT - 3f - PAD_X - SHELL_MARGIN;
 
   private static final String RETURN_MARK = "< ";
   private static final float RETURN_GAP = 8f;
   private static final float SECTION_GAP = 8f;
   private static final float LABEL_VALUE_GAP = 2f;
 
+  /** What puts a unit on the line its value is written on, the two being of different sizes. */
+  private static final float UNIT_DROP = 2f;
+
   /** step-dot-active.png is 32x32; scale to ~6.4 px so the cyan dot stays a clean small circle. */
   private static final float DOT_ICON_SCALE = 0.4f;
 
   private static final float DOT_LABEL_GAP = 5f;
+
+  private static final float PHASE_HEIGHT = 14f;
 
   private final Node telemetryNode;
   private final Container root;
@@ -112,46 +112,50 @@ public class TelemetryWidget implements AutoCloseable {
 
     this.root = new Container(new BoxLayout(Axis.Y, FillMode.None), FormStyles.STYLE);
     this.root.setBackground(FormStyles.shellBg());
-    this.root.setPreferredSize(new Vector3f(WIDTH, HEIGHT, 0));
-    this.root.setInsetsComponent(new InsetsComponent(new Insets3f(PAD_Y, PAD_X, PAD_Y, PAD_X)));
+    FormStyles.clearMargin(root.getBackground());
+    this.root.setPreferredSize(new Vector3f(WIDTH + 2 * OUTER_X, HEIGHT + 2 * OUTER_Y, 0));
+    this.root.setInsetsComponent(
+        new InsetsComponent(new Insets3f(OUTER_Y, OUTER_X, OUTER_Y, OUTER_X)));
     UiKit.shield(root);
     HudWindowRoot.mark(root, HudWindow.TELEMETRY, HEADER_BAND);
-    CloseCross.attach(root, CLOSE_LEFT, -(PAD_Y + SHELL_MARGIN), 3f, onClose);
     telemetryNode.attachChild(root);
     this.attached = true;
+
+    root.addChild(new WindowHeader("TELEMETRY", WIDTH, onClose).getNode());
+    Container body =
+        root.addChild(new Container(new BoxLayout(Axis.Y, FillMode.None), FormStyles.STYLE));
+    body.setBackground(null);
+    body.setInsetsComponent(
+        new InsetsComponent(new Insets3f(PAD_Y, WindowHeader.PAD_X, PAD_Y, WindowHeader.PAD_X)));
 
     // Identity / return row: who this telemetry is for, and — for a debris — a click back to the
     // mission's primary. Fixed height, so the widget never resizes with the followed object.
     this.identityRow =
-        root.addChild(new Container(new BoxLayout(Axis.X, FillMode.None), FormStyles.STYLE));
+        body.addChild(new Container(new BoxLayout(Axis.X, FillMode.None), FormStyles.STYLE));
     this.identityRow.setPreferredSize(new Vector3f(INNER_WIDTH, IDENTITY_HEIGHT, 0));
-    root.addChild(UiKit.vSpacer(SECTION_GAP));
+    body.addChild(UiKit.vSpacer(SECTION_GAP));
 
-    // Header: dot + TELEMETRY (left)  /  dot + phase (right)
-    Container header = root.addChild(new Container(new BorderLayout(), FormStyles.STYLE));
-    header.setPreferredSize(new Vector3f(INNER_WIDTH, 14f, 0));
-    header.addChild(buildDotLabel("TELEMETRY"), BorderLayout.Position.West);
-    this.phaseLabel = buildDotLabel("—");
-    header.addChild(phaseLabel, BorderLayout.Position.East);
+    this.phaseLabel = body.addChild(buildDotLabel("—"));
+    this.phaseLabel.setPreferredSize(new Vector3f(INNER_WIDTH, PHASE_HEIGHT, 0));
 
-    root.addChild(UiKit.vSpacer(SECTION_GAP));
-    root.addChild(hDivider(INNER_WIDTH));
-    root.addChild(UiKit.vSpacer(SECTION_GAP));
+    body.addChild(UiKit.vSpacer(SECTION_GAP));
+    body.addChild(hDivider(INNER_WIDTH));
+    body.addChild(UiKit.vSpacer(SECTION_GAP));
 
     // MET section
-    root.addChild(smallLabel("MISSION ELAPSED TIME", INNER_WIDTH));
-    root.addChild(UiKit.vSpacer(LABEL_VALUE_GAP));
-    this.metValue = root.addChild(buildMetLabel("—"));
+    body.addChild(smallLabel("MISSION ELAPSED TIME", INNER_WIDTH));
+    body.addChild(UiKit.vSpacer(LABEL_VALUE_GAP));
+    this.metValue = body.addChild(buildMetLabel("—"));
     this.metValue.setPreferredSize(new Vector3f(INNER_WIDTH, 18f, 0));
 
-    root.addChild(UiKit.vSpacer(SECTION_GAP));
-    root.addChild(hDivider(INNER_WIDTH));
-    root.addChild(UiKit.vSpacer(SECTION_GAP));
+    body.addChild(UiKit.vSpacer(SECTION_GAP));
+    body.addChild(hDivider(INNER_WIDTH));
+    body.addChild(UiKit.vSpacer(SECTION_GAP));
 
     // ALT | VEL row
     float halfWidth = (INNER_WIDTH - 1f) / 2f;
     Container altVelRow =
-        root.addChild(new Container(new BoxLayout(Axis.X, FillMode.None), FormStyles.STYLE));
+        body.addChild(new Container(new BoxLayout(Axis.X, FillMode.None), FormStyles.STYLE));
     altVelRow.setPreferredSize(new Vector3f(INNER_WIDTH, 36f, 0));
 
     Container altCell = altVelRow.addChild(buildValueCell("ALT", halfWidth));
@@ -164,14 +168,14 @@ public class TelemetryWidget implements AutoCloseable {
     this.velValue = (Label) ((Container) velCell.getChild(2)).getChild(0);
     this.velUnit = (Label) ((Container) velCell.getChild(2)).getChild(2);
 
-    root.addChild(UiKit.vSpacer(SECTION_GAP));
-    root.addChild(hDivider(INNER_WIDTH));
-    root.addChild(UiKit.vSpacer(SECTION_GAP));
+    body.addChild(UiKit.vSpacer(SECTION_GAP));
+    body.addChild(hDivider(INNER_WIDTH));
+    body.addChild(UiKit.vSpacer(SECTION_GAP));
 
     // MASS section
-    root.addChild(smallLabel("MASS", INNER_WIDTH));
-    root.addChild(UiKit.vSpacer(LABEL_VALUE_GAP));
-    Container massRow = root.addChild(buildValueUnitRow(INNER_WIDTH));
+    body.addChild(smallLabel("MASS", INNER_WIDTH));
+    body.addChild(UiKit.vSpacer(LABEL_VALUE_GAP));
+    Container massRow = body.addChild(buildValueUnitRow(INNER_WIDTH));
     this.massValue = (Label) massRow.getChild(0);
     this.massUnit = (Label) massRow.getChild(2);
   }
@@ -180,7 +184,7 @@ public class TelemetryWidget implements AutoCloseable {
    * Rebuilds the identity / return row when the followed object or the mission name changes — not
    * every frame. Following the primary shows the mission name, plain; following a debris shows a
    * clickable {@code "< Mission"} that returns to the primary, then the piece label. Whatever does
-   * not fit before the closing cross is cut from the mission name, never from the piece.
+   * not fit in the row is cut from the mission name, never from the piece.
    */
   private void refreshIdentity(Mission mission, FollowedObject object) {
     String missionName = mission.getName();
@@ -190,17 +194,19 @@ public class TelemetryWidget implements AutoCloseable {
     lastIdentityObject = object;
     lastIdentityMission = missionName;
     identityRow.clearChildren();
-    BitmapFont font = UiKit.mono(10);
+    BitmapFont font = UiKit.mono(12);
     if (object instanceof FollowedObject.Debris debris) {
       Label piece = identityLabel(FollowedObject.debrisLabel(debris.role(), debris.exemplar()));
-      float room = IDENTITY_ROOM - piece.getPreferredSize().x - RETURN_GAP;
-      String name = fitName(missionName, room, text -> font.getLineWidth(RETURN_MARK + text));
+      float room = INNER_WIDTH - piece.getPreferredSize().x - RETURN_GAP;
+      String name =
+          MissionResultText.fit(missionName, room, text -> font.getLineWidth(RETURN_MARK + text));
       Button back = identityRow.addChild(identitySegment(RETURN_MARK + name));
       back.addClickCommands(source -> onReturnToPrimary.accept(debris.mission()));
       identityRow.addChild(UiKit.hSpacer(RETURN_GAP));
       identityRow.addChild(piece);
     } else {
-      identityRow.addChild(identityLabel(fitName(missionName, IDENTITY_ROOM, font::getLineWidth)));
+      identityRow.addChild(
+          identityLabel(MissionResultText.fit(missionName, INNER_WIDTH, font::getLineWidth)));
     }
   }
 
@@ -214,7 +220,7 @@ public class TelemetryWidget implements AutoCloseable {
     Button button = new Button(text, FormStyles.STYLE);
     button.setBackground(null);
     button.setInsetsComponent(new InsetsComponent(new Insets3f(0, 0, 0, 0)));
-    button.setFont(UiKit.mono(10));
+    button.setFont(UiKit.mono(12));
     button.setColor(FormStyles.CYAN);
     button.setTextVAlignment(VAlignment.Center);
     button.setPreferredSize(new Vector3f(button.getPreferredSize().x, IDENTITY_HEIGHT, 0));
@@ -223,34 +229,16 @@ public class TelemetryWidget implements AutoCloseable {
 
   private Label identityLabel(String text) {
     Label label = new Label(text, FormStyles.STYLE);
-    label.setFont(UiKit.mono(10));
+    label.setFont(UiKit.mono(12));
     label.setColor(FormStyles.TEXT_PRIMARY);
     label.setTextVAlignment(VAlignment.Center);
     label.setPreferredSize(new Vector3f(label.getPreferredSize().x, IDENTITY_HEIGHT, 0));
     return label;
   }
 
-  /**
-   * Cuts a mission name until it fits its place.
-   *
-   * @param name the full name
-   * @param room the width available, in pixels
-   * @param width the width a candidate takes, in pixels
-   * @return the name, or its longest beginning that fits with the mark of a cut text
-   */
-  static String fitName(String name, float room, ToDoubleFunction<String> width) {
-    String fitted = name;
-    for (int length = name.length() - 1;
-        length >= 3 && width.applyAsDouble(fitted) > room;
-        length--) {
-      fitted = MissionResultText.truncate(name, length);
-    }
-    return fitted;
-  }
-
   private Label buildDotLabel(String text) {
     Label label = new Label(text, FormStyles.STYLE);
-    label.setFont(UiKit.mono(10));
+    label.setFont(UiKit.mono(12));
     label.setColor(FormStyles.TEXT_PRIMARY);
     IconComponent dot = UiKit.wizardIconComponent("step-dot-active");
     dot.setIconScale(DOT_ICON_SCALE);
@@ -263,7 +251,7 @@ public class TelemetryWidget implements AutoCloseable {
 
   private Label smallLabel(String text, float width) {
     Label l = new Label(text, FormStyles.STYLE);
-    l.setFont(UiKit.mono(10));
+    l.setFont(UiKit.mono(12));
     l.setColor(FormStyles.TEXT_LO);
     l.setPreferredSize(new Vector3f(width, 10f, 0));
     l.setTextHAlignment(HAlignment.Left);
@@ -297,8 +285,9 @@ public class TelemetryWidget implements AutoCloseable {
     value.setTextHAlignment(HAlignment.Left);
     row.addChild(UiKit.hSpacer(4f));
     Label unit = row.addChild(new Label("", FormStyles.STYLE));
-    unit.setFont(UiKit.mono(10));
+    unit.setFont(UiKit.mono(12));
     unit.setColor(FormStyles.TEXT_LO);
+    unit.setInsets(new Insets3f(UNIT_DROP, 0f, 0f, 0f));
     return row;
   }
 

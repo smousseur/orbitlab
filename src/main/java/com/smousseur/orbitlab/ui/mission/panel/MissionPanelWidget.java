@@ -45,8 +45,8 @@ import org.orekit.time.AbsoluteDate;
  * EventBus}.
  *
  * <p>It carries no backdrop: the scene below stays live and only the window's own bounds swallow
- * clicks. Its delete confirmation is another matter — a {@link ConfirmDialog} is blocking by nature
- * and keeps its own veil on the modal layer, above this window.
+ * clicks. Its confirmation is another matter — a {@link ConfirmDialog} is blocking by nature and
+ * keeps its own veil on the modal layer, above this window.
  */
 public class MissionPanelWidget implements AutoCloseable {
   private static final Logger logger = LogManager.getLogger(MissionPanelWidget.class);
@@ -61,8 +61,6 @@ public class MissionPanelWidget implements AutoCloseable {
   private static final float CONTENT_HEIGHT =
       WINDOW_HEIGHT - WindowHeader.HEIGHT - PanelFooter.HEIGHT;
 
-  private static final String DELETE_CONFIRM_MESSAGE = "Are you sure ?";
-
   private final MissionContext missionContext;
   private final EventBus eventBus;
   private final HudSurfaces hudSurfaces;
@@ -71,7 +69,7 @@ public class MissionPanelWidget implements AutoCloseable {
   private final MissionListView listView;
   private final PanelFooter footer;
 
-  /** Modal node the delete confirmation is attached to; resolved once, at construction. */
+  /** Modal node the confirmation is attached to; resolved once, at construction. */
   private final Node modalNode;
 
   private ConfirmDialog confirmDialog;
@@ -221,33 +219,56 @@ public class MissionPanelWidget implements AutoCloseable {
 
       @Override
       public void onSetMode(MissionId missionId, OptimizationType type) {
-        missionContext.findMission(missionId).ifPresent(e -> e.setOptimizationType(type));
-        refresh();
+        missionContext.findMission(missionId).ifPresent(entry -> chooseMode(entry, type));
       }
 
       @Override
       public void onDelete(MissionId missionId) {
-        confirmDelete(missionId);
+        missionContext
+            .findMission(missionId)
+            .ifPresent(
+                entry ->
+                    askThen(
+                        ConfirmDialog.forLossOf("Delete", entry.mission().getName()),
+                        () -> deleteMission(missionId)));
       }
     };
   }
 
   /**
-   * Opens the confirmation dialog for a deletion. Nothing is removed until the user clicks OK; the
-   * dialog's own backdrop shields this window meanwhile, so no second confirmation can stack.
+   * Puts a mission in another mode, which composes it again and loses its computed trajectory: a
+   * mission that has one is asked about first.
+   */
+  private void chooseMode(MissionEntry entry, OptimizationType type) {
+    Runnable change =
+        () -> {
+          entry.setOptimizationType(type);
+          refresh();
+        };
+    if (entry.getEphemeris().isEmpty()) {
+      change.run();
+      return;
+    }
+    askThen(
+        ConfirmDialog.forLossOf("Discard", "the trajectory of", entry.mission().getName()), change);
+  }
+
+  /**
+   * Opens a confirmation. Nothing is done until the user confirms; the dialog's own backdrop
+   * shields this window meanwhile, so no second confirmation can stack.
    *
    * <p>The dialog registers itself as a surface, so ESC cancels it the same way the Cancel button
    * does — and, being the higher layer, it is sent away before the window underneath it.
    */
-  private void confirmDelete(MissionId missionId) {
+  private void askThen(ConfirmDialog dialog, Runnable action) {
     if (confirmDialog != null) return;
 
-    confirmDialog = new ConfirmDialog(DELETE_CONFIRM_MESSAGE);
+    confirmDialog = dialog;
     confirmDialog.setOnCancel(this::closeConfirmDialog);
     confirmDialog.setOnConfirm(
         () -> {
           closeConfirmDialog();
-          deleteMission(missionId);
+          action.run();
         });
     confirmDialog.attachTo(modalNode);
     // Registered only now: before attachTo, isVisible() would report open with nothing yet on
@@ -255,7 +276,7 @@ public class MissionPanelWidget implements AutoCloseable {
     confirmDialogHandle =
         hudSurfaces.register(
             new HudSurface(
-                HudSurface.DELETE_DIALOG,
+                HudSurface.MISSION_DIALOG,
                 UiLayers.DIALOG,
                 confirmDialog::isVisible,
                 this::closeConfirmDialog));

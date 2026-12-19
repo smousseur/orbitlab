@@ -1,25 +1,26 @@
 package com.smousseur.orbitlab.ui.mission.panel;
 
-import com.jme3.input.event.MouseButtonEvent;
-import com.jme3.input.event.MouseMotionEvent;
+import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
-import com.jme3.scene.Spatial;
 import com.simsilica.lemur.Axis;
 import com.simsilica.lemur.Container;
 import com.simsilica.lemur.FillMode;
 import com.simsilica.lemur.Insets3f;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
-import com.simsilica.lemur.event.DefaultMouseListener;
-import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.component.Hover;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.component.IconTooltip;
+import java.util.function.Consumer;
 
 final class RowActionIcons {
 
   static final float ICON_SIZE = 20f;
   static final float ICON_GAP = 8f;
+
+  /** What the image of the pencil leaves empty on its left: 10 pixels of its 64. */
+  static final float PENCIL_MARGIN = ICON_SIZE * 10f / 64f;
 
   private RowActionIcons() {}
 
@@ -35,47 +36,37 @@ final class RowActionIcons {
     return wrap;
   }
 
-  static Container actionIconButton(
-      String iconKey, String tooltipText, boolean enabled, Runnable onClick) {
-    final String normalTex = "icon-action-" + iconKey;
-    final String hoverTex = "icon-action-" + iconKey + "-hover";
-    final String disabledTex = "icon-action-" + iconKey + "-disabled";
-
+  /**
+   * An icon that runs an action of the mission it stands beside.
+   *
+   * @param name the drawing's name after {@code icon-action-}, and the tooltip's text
+   * @param pointedTint the colour it takes under the pointer
+   * @param enabled whether it can be used; if not, the pointer is left to the row
+   * @param onClick run by a click
+   */
+  static Container actionIcon(
+      String name, ColorRGBA pointedTint, boolean enabled, Runnable onClick) {
+    QuadBackgroundComponent drawing = UiKit.rosterFlat("icon-action-" + name + "-white");
     Container icon = new Container();
     icon.setPreferredSize(new Vector3f(ICON_SIZE, ICON_SIZE, 0));
+    icon.setBackground(drawing);
 
-    if (!enabled) {
-      icon.setBackground(UiKit.rosterFlat(disabledTex));
-      return icon;
+    Consumer<Hover.State> painter = state -> drawing.setColor(tint(state, pointedTint));
+    if (enabled) {
+      IconTooltip.attach(icon, name);
+      Hover.on(icon, painter, onClick);
+    } else {
+      Hover.inert(painter);
     }
-
-    icon.setBackground(tintedFlat(normalTex));
-    IconTooltip.attach(icon, tooltipText);
-    MouseEventControl.addListenersToSpatial(
-        icon,
-        new DefaultMouseListener() {
-          @Override
-          public void mouseEntered(MouseMotionEvent evt, Spatial target, Spatial capture) {
-            icon.setBackground(UiKit.rosterFlat(hoverTex));
-          }
-
-          @Override
-          public void mouseExited(MouseMotionEvent evt, Spatial target, Spatial capture) {
-            icon.setBackground(tintedFlat(normalTex));
-          }
-
-          @Override
-          public void click(MouseButtonEvent event, Spatial target, Spatial capture) {
-            onClick.run();
-            event.setConsumed();
-          }
-        });
     return icon;
   }
 
-  private static QuadBackgroundComponent tintedFlat(String tex) {
-    QuadBackgroundComponent q = UiKit.rosterFlat(tex);
-    q.setColor(FormStyles.ACCENT_BRIGHT);
-    return q;
+  /** The colour of a white drawing of a row, for how it stands to the pointer. */
+  static ColorRGBA tint(Hover.State state, ColorRGBA pointedTint) {
+    return switch (state) {
+      case REST -> FormStyles.TEXT_SECONDARY;
+      case HOVERED -> pointedTint;
+      case DISABLED -> FormStyles.DISABLED_ICON;
+    };
   }
 }

@@ -49,11 +49,11 @@ public class StepMissionType implements StepValues {
   /**
    * Card height, and it cannot be reduced.
    *
-   * <p>A card stacks 163 px of content — a 10 px spacer, a 48 px icon, the title, the subtitle, the
+   * <p>A card stacks 162 px of content — a 10 px spacer, a 48 px icon, the title, the subtitle, the
    * value line and a 35 px badge with its gaps — inside a box whose usable height is {@code CARD_H
    * − 24}: its {@code card-mission} skin is a 9-slice with a 12 px corner inset, which Lemur turns
-   * into a margin on every side. The content therefore already overruns that inner area by 11 px at
-   * 176 and stops one pixel short of the card's outer edge. {@code SelectableCard.centerH}
+   * into a margin on every side. The content therefore already overruns that inner area by 10 px at
+   * 176 and stops two pixels short of the card's outer edge. {@code SelectableCard.centerH}
    * compensates the horizontal half of that margin by hand (its {@code − 24}); nothing compensates
    * the vertical half. Anything under 176 pushes the badge out of the card, which is what 164 did.
    */
@@ -120,7 +120,7 @@ public class StepMissionType implements StepValues {
     root.setPreferredSize(new Vector3f(FormStyles.CONTENT_WIDTH, FormStyles.CONTENT_HEIGHT, 0));
 
     Label title = root.addChild(new Label("MISSION TYPE", FormStyles.STYLE));
-    title.setFont(UiKit.orbitron(13));
+    title.setFont(UiKit.sora(13));
     title.setColor(FormStyles.TEXT_PRIMARY);
 
     root.addChild(UiKit.vSpacer(TITLE_GAP));

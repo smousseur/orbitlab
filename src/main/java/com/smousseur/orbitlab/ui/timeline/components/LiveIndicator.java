@@ -17,7 +17,7 @@ import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.simsilica.lemur.event.DefaultMouseListener;
 import com.smousseur.orbitlab.app.OrekitTime;
 import com.smousseur.orbitlab.app.SimulationClock;
-import com.smousseur.orbitlab.ui.AppStyles;
+import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
 import org.orekit.time.AbsoluteDate;
 
@@ -76,7 +76,7 @@ public class LiveIndicator {
       liveDotIcon.setIconSize(new Vector2f(DOT_SIZE, DOT_SIZE));
       liveDotIcon.setHAlignment(HAlignment.Center);
       liveDotIcon.setVAlignment(VAlignment.Center);
-      liveDotIcon.setColor(AppStyles.TL_CYAN);
+      liveDotIcon.setColor(FormStyles.CYAN);
       liveDotQuad = null;
       Label holder = new Label("", TimelineStyles.STYLE);
       holder.setIcon(liveDotIcon);
@@ -86,7 +86,7 @@ public class LiveIndicator {
       place(holder, root, startX, DOT_SIZE, capsuleHeight, 1f);
     } else {
       liveDotIcon = null;
-      liveDotQuad = new QuadBackgroundComponent(AppStyles.TL_CYAN);
+      liveDotQuad = new QuadBackgroundComponent(FormStyles.CYAN);
       Panel dot = new Panel(DOT_SIZE, DOT_SIZE, TimelineStyles.STYLE);
       dot.setBackground(liveDotQuad);
       dot.setSize(dot.getPreferredSize());
@@ -94,9 +94,9 @@ public class LiveIndicator {
     }
 
     liveLabel = new Label(LABEL_TEXT, TimelineStyles.STYLE);
-    liveLabel.setFont(TimelineStyles.mono(10));
-    liveLabel.setFontSize(10f);
-    liveLabel.setColor(AppStyles.TL_CYAN);
+    liveLabel.setFont(TimelineStyles.mono(12));
+    liveLabel.setFontSize(12f);
+    liveLabel.setColor(FormStyles.CYAN);
     liveLabel.setBackground(null);
     liveLabel.setTextVAlignment(VAlignment.Center);
     liveLabel.setPreferredSize(new Vector3f(LABEL_WIDTH, LABEL_HEIGHT, 0f));
@@ -154,7 +154,7 @@ public class LiveIndicator {
    * @param live whether the clock is showing real time now, as decided by {@link #isLive}
    */
   public void refresh(boolean live) {
-    ColorRGBA color = live ? AppStyles.TL_CYAN : AppStyles.TL_TEXT_MUTED;
+    ColorRGBA color = live ? FormStyles.CYAN : FormStyles.TEXT_LO;
     liveLabel.setColor(color);
     if (liveDotIcon != null) {
       liveDotIcon.setColor(color);

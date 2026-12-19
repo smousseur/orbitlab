@@ -3,6 +3,8 @@ package com.smousseur.orbitlab.ui;
 import com.smousseur.orbitlab.app.converters.TimeConverter;
 import com.smousseur.orbitlab.simulation.source.EphemerisSource;
 import com.smousseur.orbitlab.simulation.source.EphemerisSourceRegistry;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Optional;
 import org.orekit.time.AbsoluteDate;
 
@@ -15,6 +17,9 @@ import org.orekit.time.AbsoluteDate;
  * with the Keplerian fallback of {@link EphemerisSource#sampleIcrfSafe}.
  */
 public final class EphemerisWindow {
+
+  /** Stands for the side of the range that nothing bounds. */
+  private static final String UNBOUNDED = "...";
 
   private EphemerisWindow() {}
 
@@ -33,8 +38,12 @@ public final class EphemerisWindow {
   }
 
   /**
-   * Returns the admissible range for display, in UTC — the scale dates are typed in, while the
-   * bounds are held in TAI (≈ 37 s apart).
+   * Returns the admissible range for display: the first and the last day a user can type with any
+   * time in it.
+   *
+   * <p>The bounds are held in TAI and dates are typed in UTC, some 37 s apart, so a bound falls
+   * within a day more often than on its edge. A day covered in part is left out: announced, it
+   * would be refused at some of its hours.
    *
    * @return the range, or empty when nothing bounds the window
    */
@@ -46,8 +55,18 @@ public final class EphemerisWindow {
       return Optional.empty();
     }
     return Optional.of(
-        start.map(TimeConverter::formatDate).orElse("...")
-            + " -> "
-            + endExclusive.map(TimeConverter::formatDate).orElse("..."));
+        start.map(EphemerisWindow::firstWholeDay).orElse(UNBOUNDED)
+            + " to "
+            + endExclusive.map(EphemerisWindow::lastWholeDay).orElse(UNBOUNDED));
+  }
+
+  private static String firstWholeDay(AbsoluteDate start) {
+    LocalDateTime utc = TimeConverter.toUtcLocalDateTime(start);
+    LocalDate day = utc.toLocalDate();
+    return (utc.equals(day.atStartOfDay()) ? day : day.plusDays(1)).toString();
+  }
+
+  private static String lastWholeDay(AbsoluteDate endExclusive) {
+    return TimeConverter.toUtcLocalDateTime(endExclusive).toLocalDate().minusDays(1).toString();
   }
 }

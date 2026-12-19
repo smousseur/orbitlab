@@ -2,6 +2,7 @@ package com.smousseur.orbitlab.ui.mission;
 
 import com.smousseur.orbitlab.simulation.OrbitElements;
 import java.util.Locale;
+import java.util.function.ToDoubleFunction;
 import org.hipparchus.util.FastMath;
 
 /**
@@ -137,5 +138,23 @@ public final class MissionResultText {
       return text;
     }
     return text.substring(0, Math.max(0, maxChars - 3)) + "...";
+  }
+
+  /**
+   * Cuts a text until it fits its place on screen.
+   *
+   * @param text the full text
+   * @param room the width available, in pixels
+   * @param width the width a candidate takes, in pixels
+   * @return the text, or its longest beginning that fits with the mark of a cut text
+   */
+  public static String fit(String text, float room, ToDoubleFunction<String> width) {
+    String fitted = text;
+    for (int length = text.length() - 1;
+        length >= 3 && width.applyAsDouble(fitted) > room;
+        length--) {
+      fitted = truncate(text, length);
+    }
+    return fitted;
   }
 }

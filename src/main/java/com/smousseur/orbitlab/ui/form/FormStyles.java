@@ -10,10 +10,11 @@ import com.simsilica.lemur.core.GuiComponent;
 import com.simsilica.lemur.style.Attributes;
 import com.simsilica.lemur.style.Styles;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.component.Hover;
 
 /**
- * Shared Lemur styles, colour palette and background factories for form-style modal windows (used
- * by the mission wizard and the mission panel).
+ * The colour palette of the whole interface, with the shared Lemur styles and background factories
+ * of its form-style windows.
  */
 public final class FormStyles {
 
@@ -44,7 +45,7 @@ public final class FormStyles {
   public static final float BUTTON_INSET_Y = 10f;
 
   // =================================================================
-  //  FORM COLOUR PALETTE
+  //  COLOUR PALETTE
   // =================================================================
   /** blue-bright (#38bdf8). */
   public static final ColorRGBA ACCENT_BRIGHT = new ColorRGBA(0.220f, 0.741f, 0.973f, 1.0f);
@@ -73,15 +74,89 @@ public final class FormStyles {
   /** danger (#ef4444). */
   public static final ColorRGBA DANGER = new ColorRGBA(0.937f, 0.267f, 0.267f, 1.0f);
 
+  // Buttons. Unlike the colours above, whose components are handed to the renderer as they are and
+  // come out lighter than their hexadecimal value, these are drawn exactly as written: they were
+  // chosen on the contrast measured on screen.
+
+  /** Inside of a button carrying a window's main action. */
+  public static final ColorRGBA ACTION = srgb(0x0369a1);
+
+  public static final ColorRGBA ACTION_HOVER = srgb(0x0374b2);
+
+  /** Inside of a button that loses something. */
+  public static final ColorRGBA DESTRUCTIVE = srgb(0xb91c1c);
+
+  public static final ColorRGBA DESTRUCTIVE_HOVER = srgb(0xcf2222);
+
+  /** Edge of a button carrying a secondary action, which has no inside until it is hovered. */
+  public static final ColorRGBA EDGE = srgb(0x2b5680);
+
+  public static final ColorRGBA EDGE_HOVER = srgb(0x3f76ab);
+
+  /** Inside of what the pointer is on: a secondary button, or the row of a list. */
+  public static final ColorRGBA HOVER_FILL = srgb(0x153259);
+
+  /** Inside of the chosen row of a list, a little darker than a chosen card. */
+  public static final ColorRGBA CHOSEN_FILL = srgb(0x0e3a5c);
+
+  /** What lies on the bright blue of a switch that is on. */
+  public static final ColorRGBA ON_ACCENT = srgb(0x0d1d30);
+
+  /** Hides the white skin it tints. */
+  public static final ColorRGBA NO_FILL = new ColorRGBA(1f, 1f, 1f, 0f);
+
+  public static final ColorRGBA DISABLED_FILL = srgb(0x14263f);
+  public static final ColorRGBA DISABLED_EDGE = srgb(0x203955);
+  public static final ColorRGBA DISABLED_TEXT = srgb(0x7390ab);
+
+  /**
+   * An icon that cannot be used. Fainter than {@link #TEXT_LO}, the grey of a switch that is off,
+   * which a click turns on.
+   */
+  public static final ColorRGBA DISABLED_ICON = withAlpha(TEXT_LO, 0.6f);
+
   /** Modal backdrop tint (black @ 60% alpha). */
   public static final ColorRGBA BACKDROP = new ColorRGBA(0f, 0f, 0f, 0.60f);
 
   private static final String BACKGROUND_ATTR = "background";
   private static final String INSETS_ATTR = "insets";
   private static final String COLOR_ATTR = "color";
+  private static final String HIGHLIGHT_ATTR = "highlightColor";
+  private static final String FOCUS_ATTR = "focusColor";
   private static final String FONT_ATTR = "font";
 
   private FormStyles() {}
+
+  /** An opaque colour that reads on screen as its hexadecimal value. */
+  private static ColorRGBA srgb(int hex) {
+    return new ColorRGBA()
+        .setAsSrgb((hex >> 16 & 0xff) / 255f, (hex >> 8 & 0xff) / 255f, (hex & 0xff) / 255f, 1f);
+  }
+
+  /**
+   * A colour of the palette with another opacity.
+   *
+   * @param color the colour, left as it is
+   * @param alpha the opacity, from 0 to 1
+   * @return a new colour
+   */
+  public static ColorRGBA withAlpha(ColorRGBA color, float alpha) {
+    return new ColorRGBA(color.r, color.g, color.b, alpha);
+  }
+
+  /**
+   * The colour a row of a list gives its skin, {@link UiKit#rowBg()}: the only place that decides
+   * it, for the menu, the lists and the two mission windows.
+   *
+   * @param state how the row stands to the pointer
+   * @param chosen whether it is the chosen row of its list, which the pointer does not change
+   */
+  public static ColorRGBA rowFill(Hover.State state, boolean chosen) {
+    if (chosen) {
+      return CHOSEN_FILL;
+    }
+    return state == Hover.State.HOVERED ? HOVER_FILL : NO_FILL;
+  }
 
   // =================================================================
   //  BACKGROUND FACTORIES (wizard texture atlas)
@@ -90,6 +165,16 @@ public final class FormStyles {
   /** 9-slice shell background (34x34 texture, 16-pixel corners). */
   public static TbtQuadBackgroundComponent shellBg() {
     return UiKit.wizardBg9("wizard-shell", 16);
+  }
+
+  /**
+   * The header of a window: the 9-slice of {@link #shellBg()} as far as its two upper corners go,
+   * so the header follows the rounded edge of the window it covers, over a line at its foot.
+   */
+  public static TbtQuadBackgroundComponent windowHeaderBg() {
+    TbtQuadBackgroundComponent header = UiKit.wizardBg9("window-header", 16);
+    header.setMargin(0f, 0f);
+    return header;
   }
 
   /** Flat header strip. */
@@ -105,11 +190,6 @@ public final class FormStyles {
   /** 9-slice input / textfield background (18x18 texture, 8-pixel corners). */
   public static TbtQuadBackgroundComponent inputBg() {
     return UiKit.wizardBg9("input", 8);
-  }
-
-  /** 9-slice input background with accent focus ring. */
-  public static TbtQuadBackgroundComponent inputFocusBg() {
-    return UiKit.wizardBg9("input-focus", 8);
   }
 
   /**
@@ -142,6 +222,9 @@ public final class FormStyles {
     Attributes b = styles.getSelector("button", STYLE);
     b.set(BACKGROUND_ATTR, UiKit.wizardBg9("btn-ghost", 8));
     b.set(COLOR_ATTR, TEXT_PRIMARY);
+    // Left out, Lemur draws a hovered button in yellow and the last one clicked in green.
+    b.set(HIGHLIGHT_ATTR, TEXT_PRIMARY);
+    b.set(FOCUS_ATTR, TEXT_PRIMARY);
     b.set(FONT_ATTR, UiKit.sora(13));
     b.set(
         INSETS_ATTR, new Insets3f(BUTTON_INSET_Y, BUTTON_INSET_X, BUTTON_INSET_Y, BUTTON_INSET_X));
@@ -158,7 +241,7 @@ public final class FormStyles {
     // that comes and goes.
     Attributes menuTitle = styles.getSelector("menu.title.button", STYLE);
     menuTitle.set(BACKGROUND_ATTR, UiKit.wizardBg9("btn-ghost-hover", 8));
-    menuTitle.set("highlightColor", ACCENT_BRIGHT);
+    menuTitle.set(HIGHLIGHT_ATTR, ACCENT_BRIGHT);
 
     Attributes menu = styles.getSelector("menu", STYLE);
     // The shell's 9-slice carries a 16-pixel margin of its own, which would push the entries that
@@ -170,13 +253,7 @@ public final class FormStyles {
     menu.set(INSETS_ATTR, new Insets3f(8, 6, 8, 6));
 
     Attributes menuItem = styles.getSelector("menu.item", STYLE);
-    // The hover skin is laid at rest too, fully transparent. An entry with no background has no
-    // geometry, and a row with no geometry cannot be picked: the mouse would only find the letters
-    // of its label, so the highlight would come and go over the text and nowhere else.
-    TbtQuadBackgroundComponent menuItemBg = UiKit.textureBg("row-hover", 8);
-    menuItemBg.setMargin(0f, 0f);
-    menuItemBg.setColor(new ColorRGBA(1f, 1f, 1f, 0f));
-    menuItem.set(BACKGROUND_ATTR, menuItemBg);
+    menuItem.set(BACKGROUND_ATTR, UiKit.rowBg());
     menuItem.set(COLOR_ATTR, TEXT_SECONDARY);
     menuItem.set(FONT_ATTR, UiKit.sora(12));
     menuItem.set(INSETS_ATTR, new Insets3f(7, 12, 7, 12));

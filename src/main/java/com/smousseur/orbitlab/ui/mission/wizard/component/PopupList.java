@@ -1,61 +1,62 @@
 package com.smousseur.orbitlab.ui.mission.wizard.component;
 
-import com.jme3.input.event.MouseButtonEvent;
-import com.jme3.input.event.MouseMotionEvent;
-import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
-import com.jme3.scene.Spatial;
 import com.simsilica.lemur.*;
-import com.simsilica.lemur.component.BorderLayout; // <-- NOUVEL IMPORT
+import com.simsilica.lemur.component.BorderLayout;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.InsetsComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
-import com.simsilica.lemur.event.DefaultMouseListener;
-import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.component.Hover;
+import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import java.util.List;
 import java.util.function.Consumer;
 
+/**
+ * A box that shows the chosen value of a list, and the choices right under it once it is clicked.
+ *
+ * <p>It stands in the windows beside {@link ValueField}s and looks like one: same height, same
+ * inside, same edge under the pointer, and the edge of a field being typed in while its choices are
+ * shown.
+ */
 public class PopupList {
 
-  private static final float TRIGGER_HEIGHT = 36f;
+  private static final float TRIGGER_HEIGHT = ValueField.HEIGHT;
   private static final float OPTION_HEIGHT = 30f;
-  private static final float PAD_X = 12f;
+  private static final float PAD_X = 8f;
 
   private final Container root;
   private final Container trigger;
+  private final TbtQuadBackgroundComponent edge = UiKit.commonBg9("button-edge", 8);
   private final Label valueLabel;
   private final Container popup;
+  private final Hover hover;
   private final float width;
-  private final float popupDeltaWidth;
-  private final float popupDeltaPosX;
   private boolean open = false;
   private String selectedValue;
   private Consumer<String> onSelectListener;
 
-  public PopupList(
-      float width,
-      float popupDeltaWidth,
-      float popupDeltaPosX,
-      List<String> options,
-      String defaultValue) {
+  /**
+   * @param width the width of the box, and of the choices under it, in pixels
+   * @param options the choices, in display order
+   * @param defaultValue the choice the box opens on
+   */
+  public PopupList(float width, List<String> options, String defaultValue) {
     this.selectedValue = defaultValue;
     this.width = width;
-    this.popupDeltaWidth = popupDeltaWidth;
-    this.popupDeltaPosX = popupDeltaPosX;
-    // ROOT : purement structurel, on lui retire tout style
     root = new Container(new BoxLayout(Axis.Y, FillMode.None), (String) null);
     root.setBackground(null);
 
     trigger = root.addChild(new Container(FormStyles.STYLE));
     trigger.setLayout(new BorderLayout());
     trigger.setPreferredSize(new Vector3f(width, TRIGGER_HEIGHT, 0));
-
-    TbtQuadBackgroundComponent triggerBg = FormStyles.inputBg();
-    triggerBg.setMargin(0, 0);
-    trigger.setBackground(triggerBg);
-    trigger.setInsetsComponent(new InsetsComponent(new Insets3f(0, PAD_X, 0, PAD_X)));
+    // Lemur lays the background layer over the border layer: the edge is drawn over the inside.
+    TbtQuadBackgroundComponent inside = FormStyles.inputBg();
+    inside.setMargin(0f, 0f);
+    trigger.setBorder(inside);
+    edge.setMargin(0f, 0f);
+    trigger.setBackground(edge);
 
     valueLabel = new Label(defaultValue, FormStyles.STYLE);
     valueLabel.setInsets(new Insets3f(0, PAD_X, 0, 0));
@@ -91,31 +92,16 @@ public class PopupList {
 
     buildOptions(options);
 
-    MouseEventControl.addListenersToSpatial(
-        trigger,
-        new DefaultMouseListener() {
-          @Override
-          public void mouseEntered(MouseMotionEvent evt, Spatial t, Spatial c) {
-            TbtQuadBackgroundComponent focusBg = FormStyles.inputFocusBg();
-            focusBg.setMargin(0, 0);
-            trigger.setBackground(focusBg);
-          }
+    hover = Hover.on(trigger, this::paintTrigger, this::togglePopup);
+  }
 
-          @Override
-          public void mouseExited(MouseMotionEvent evt, Spatial t, Spatial c) {
-            if (!open) {
-              TbtQuadBackgroundComponent baseBg = FormStyles.inputBg();
-              baseBg.setMargin(0, 0);
-              trigger.setBackground(baseBg);
-            }
-          }
-
-          @Override
-          public void click(MouseButtonEvent evt, Spatial t, Spatial c) {
-            if (open) closePopup();
-            else openPopup();
-          }
-        });
+  /** Lit under the pointer, and bright as long as the choices are shown. */
+  private void paintTrigger(Hover.State state) {
+    if (open) {
+      edge.setColor(FormStyles.ACCENT_BRIGHT);
+    } else {
+      edge.setColor(state == Hover.State.HOVERED ? FormStyles.EDGE_HOVER : FormStyles.NO_FILL);
+    }
   }
 
   /**
@@ -151,9 +137,7 @@ public class PopupList {
       row.setPreferredSize(new Vector3f(width, OPTION_HEIGHT, 0));
       row.setInsetsComponent(new InsetsComponent(new Insets3f(0, 0, 0, 0)));
 
-      TbtQuadBackgroundComponent rowBg = UiKit.wizardBg9("btn-primary", 8);
-      rowBg.setMargin(0, 0);
-      rowBg.setColor(new ColorRGBA(1f, 1f, 1f, 0f));
+      TbtQuadBackgroundComponent rowBg = UiKit.rowBg();
       row.setBackground(rowBg);
       Label optLabel = new Label(option, FormStyles.STYLE);
       optLabel.setInsetsComponent(new InsetsComponent(new Insets3f(0, PAD_X, 0, PAD_X)));
@@ -163,32 +147,20 @@ public class PopupList {
       optLabel.setTextVAlignment(VAlignment.Center);
       row.addChild(optLabel, BorderLayout.Position.Center);
 
-      MouseEventControl.addListenersToSpatial(
-          row,
-          new DefaultMouseListener() {
-            @Override
-            public void mouseEntered(MouseMotionEvent evt, Spatial t, Spatial c) {
-              rowBg.setColor(new ColorRGBA(1f, 1f, 1f, 0.33f));
-            }
-
-            @Override
-            public void mouseExited(MouseMotionEvent evt, Spatial t, Spatial c) {
-              rowBg.setColor(new ColorRGBA(1f, 1f, 1f, 0f));
-            }
-
-            @Override
-            public void click(MouseButtonEvent evt, Spatial t, Spatial c) {
-              selectedValue = option;
-              valueLabel.setText(option);
-
-              if (onSelectListener != null) {
-                onSelectListener.accept(option);
-              }
-
-              closePopup();
-            }
-          });
+      Hover.on(
+          row, state -> rowBg.setColor(FormStyles.rowFill(state, false)), () -> choose(option));
     }
+  }
+
+  private void choose(String option) {
+    selectedValue = option;
+    valueLabel.setText(option);
+
+    if (onSelectListener != null) {
+      onSelectListener.accept(option);
+    }
+
+    closePopup();
   }
 
   public Container getNode() {
@@ -203,15 +175,19 @@ public class PopupList {
     this.onSelectListener = listener;
   }
 
+  private void togglePopup() {
+    if (open) closePopup();
+    else openPopup();
+  }
+
   private void openPopup() {
     if (!open) {
       root.attachChild(popup);
-      popup.setSize(popup.getPreferredSize().add(new Vector3f(popupDeltaWidth, 0, 0)));
+      popup.setSize(popup.getPreferredSize());
       popup.setLocalTranslation(
-          trigger.getLocalTranslation().x + popupDeltaPosX,
-          trigger.getLocalTranslation().y - TRIGGER_HEIGHT,
-          100f);
+          trigger.getLocalTranslation().x, trigger.getLocalTranslation().y - TRIGGER_HEIGHT, 100f);
       open = true;
+      hover.repaint();
     }
   }
 
@@ -219,6 +195,7 @@ public class PopupList {
     if (open) {
       popup.removeFromParent();
       open = false;
+      hover.repaint();
     }
   }
 }

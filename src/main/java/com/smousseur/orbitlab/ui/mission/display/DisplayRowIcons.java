@@ -1,17 +1,15 @@
 package com.smousseur.orbitlab.ui.mission.display;
 
-import com.jme3.input.event.MouseButtonEvent;
-import com.jme3.input.event.MouseMotionEvent;
 import com.jme3.math.Vector3f;
-import com.jme3.scene.Spatial;
 import com.simsilica.lemur.Axis;
 import com.simsilica.lemur.Container;
 import com.simsilica.lemur.FillMode;
 import com.simsilica.lemur.Insets3f;
 import com.simsilica.lemur.component.BoxLayout;
-import com.simsilica.lemur.event.DefaultMouseListener;
-import com.simsilica.lemur.event.MouseEventControl;
+import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.component.Hover;
+import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.component.IconTooltip;
 
 final class DisplayRowIcons {
@@ -32,51 +30,37 @@ final class DisplayRowIcons {
     return wrap;
   }
 
-  /** Telemetry toggle icon. {@code active} controls the idle texture (filled vs grayed). */
-  static Container telemetryIconButton(boolean active, Runnable onClick) {
-    String idleTex = active ? "icon-action-telemetry" : "icon-action-telemetry-disabled";
-    String hoverTex = "icon-action-telemetry-hover";
-    return toggleIcon(idleTex, hoverTex, "telemetry", onClick);
+  static Container telemetryIconButton(boolean on, Runnable onClick) {
+    return toggleIcon(on, "telemetry", onClick);
   }
 
-  /** Visibility toggle icon. {@code on} controls the idle texture (filled vs grayed). */
   static Container visibilityIconButton(boolean on, Runnable onClick) {
-    String idleTex = on ? "icon-action-view" : "icon-action-view-disabled";
-    String hoverTex = "icon-action-view-hover";
-    return toggleIcon(idleTex, hoverTex, "view", onClick);
+    return toggleIcon(on, "view", onClick);
   }
 
-  /** Manage button icon (gear). */
-  static Container manageIconButton(Runnable onClick) {
-    return toggleIcon("icon-action-manage", "icon-action-manage-hover", "manage", onClick);
-  }
-
-  private static Container toggleIcon(
-      String idleTex, String hoverTex, String tooltipText, Runnable onClick) {
+  /**
+   * A switch that shows whether it is on, under the pointer too: in colour when it is, from grey to
+   * white when it is not.
+   *
+   * @param name the drawing's name after {@code icon-action-}, and the tooltip's text
+   */
+  private static Container toggleIcon(boolean on, String name, Runnable onClick) {
     Container icon = new Container();
     icon.setPreferredSize(new Vector3f(ICON_SIZE, ICON_SIZE, 0));
-    icon.setBackground(UiKit.missionsFlat(idleTex));
 
-    IconTooltip.attach(icon, tooltipText);
-    MouseEventControl.addListenersToSpatial(
-        icon,
-        new DefaultMouseListener() {
-          @Override
-          public void mouseEntered(MouseMotionEvent evt, Spatial t, Spatial c) {
-            icon.setBackground(UiKit.missionsFlat(hoverTex));
-          }
-
-          @Override
-          public void mouseExited(MouseMotionEvent evt, Spatial t, Spatial c) {
-            icon.setBackground(UiKit.missionsFlat(idleTex));
-          }
-
-          @Override
-          public void click(MouseButtonEvent event, Spatial target, Spatial capture) {
-            onClick.run();
-            event.setConsumed();
-          }
-        });
+    IconTooltip.attach(icon, name);
+    Hover.on(icon, state -> icon.setBackground(drawing(on, name, state)), onClick);
     return icon;
+  }
+
+  private static QuadBackgroundComponent drawing(boolean on, String name, Hover.State state) {
+    String texture = "icon-action-" + name;
+    boolean hovered = state == Hover.State.HOVERED;
+    if (on) {
+      return UiKit.missionsFlat(hovered ? texture + "-hover" : texture);
+    }
+    QuadBackgroundComponent drawing = UiKit.missionsFlat(texture + "-white");
+    drawing.setColor(hovered ? FormStyles.TEXT_PRIMARY : FormStyles.TEXT_LO);
+    return drawing;
   }
 }

@@ -1,10 +1,7 @@
 package com.smousseur.orbitlab.ui.mission.panel;
 
-import com.jme3.input.event.MouseButtonEvent;
-import com.jme3.input.event.MouseMotionEvent;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
-import com.jme3.scene.Spatial;
 import com.simsilica.lemur.Axis;
 import com.simsilica.lemur.Container;
 import com.simsilica.lemur.FillMode;
@@ -16,13 +13,12 @@ import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.InsetsComponent;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
-import com.simsilica.lemur.event.DefaultMouseListener;
-import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.component.Hover;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.MissionProgressText;
 import com.smousseur.orbitlab.ui.mission.MissionStatusColor;
@@ -32,20 +28,22 @@ class MissionRow {
 
   static final float HEIGHT = 46f;
 
+  private static final float INSET_X = 12f;
   private static final float SWATCH_SIZE = 12f;
   private static final float BADGE_SIZE = 12f;
   private static final float ICON_GAP = 6f;
 
-  private static final float SPINNER_LIFT_PX = 5f;
+  /** What stands on the left of the swatch and of the badge, inside their own cells. */
+  private static final float CELL_PAD = 5f;
 
-  private static final ColorRGBA ROW_IDLE_TINT = new ColorRGBA(1f, 1f, 1f, 0f);
-  private static final ColorRGBA ROW_HOVER_TINT = new ColorRGBA(1f, 1f, 1f, 0.18f);
-  private static final ColorRGBA ROW_SELECT_TINT = new ColorRGBA(1f, 1f, 1f, 0.45f);
+  /** Where the name of the mission starts, from the left edge of the row. */
+  static final float NAME_START = INSET_X + SWATCH_SIZE + BADGE_SIZE + 2 * (CELL_PAD + ICON_GAP);
+
+  private static final float SPINNER_LIFT_PX = 5f;
 
   private static final float TEXT_REFRESH_SECONDS = 0.25f;
 
   private final Container root;
-  private final TbtQuadBackgroundComponent rowBg;
 
   /** Set only on a row whose mission is computing; null on every other row. */
   private final MissionEntry computingEntry;
@@ -66,11 +64,9 @@ class MissionRow {
 
     root = new Container(new BoxLayout(Axis.X, FillMode.None), FormStyles.STYLE);
     root.setPreferredSize(new Vector3f(cols.totalWidth(), HEIGHT, 0));
-    root.setInsetsComponent(new InsetsComponent(new Insets3f(6, 12, 6, 12)));
+    root.setInsetsComponent(new InsetsComponent(new Insets3f(6, INSET_X, 6, INSET_X)));
 
-    rowBg = UiKit.textureBg("row-hover", 8);
-    rowBg.setMargin(0f, 0);
-    rowBg.setColor(selected ? ROW_SELECT_TINT : ROW_IDLE_TINT);
+    TbtQuadBackgroundComponent rowBg = UiKit.rowBg();
     root.setBackground(rowBg);
 
     ColorRGBA swatchColor = entry.getColor() != null ? entry.getColor() : ColorRGBA.Cyan;
@@ -85,13 +81,12 @@ class MissionRow {
     root.addChild(centerVertically(badge, BADGE_SIZE));
     root.addChild(UiKit.hSpacer(ICON_GAP));
 
-    float nameLabelWidth = cols.name() - SWATCH_SIZE - BADGE_SIZE - 2 * ICON_GAP;
     Label nameLabel = root.addChild(new Label(name, FormStyles.STYLE));
     nameLabel.setFont(UiKit.sora(13));
     nameLabel.setColor(FormStyles.TEXT_PRIMARY);
     nameLabel.setTextHAlignment(HAlignment.Left);
     nameLabel.setTextVAlignment(VAlignment.Center);
-    nameLabel.setPreferredSize(new Vector3f(nameLabelWidth, HEIGHT, 0));
+    nameLabel.setPreferredSize(new Vector3f(nameWidth(cols), HEIGHT, 0));
 
     Label typeLabel = root.addChild(new Label(MissionTypes.label(entry), FormStyles.STYLE));
     typeLabel.setFont(UiKit.ibmPlexMono(11));
@@ -137,33 +132,20 @@ class MissionRow {
     actions.setPreferredSize(new Vector3f(cols.actions(), HEIGHT, 0));
     populateActions(actions, entry, missionId, status, listener);
 
-    // Hover + selection follow the PopupList pattern (white tint over btn-primary).
     // Action icons consume their own clicks so clicks on icons don't trigger row selection.
-    MouseEventControl.addListenersToSpatial(
+    Hover.on(
         root,
-        new DefaultMouseListener() {
-          @Override
-          public void mouseEntered(MouseMotionEvent evt, Spatial t, Spatial c) {
-            if (!selected) {
-              rowBg.setColor(ROW_HOVER_TINT);
-            }
-          }
-
-          @Override
-          public void mouseExited(MouseMotionEvent evt, Spatial t, Spatial c) {
-            rowBg.setColor(selected ? ROW_SELECT_TINT : ROW_IDLE_TINT);
-          }
-
-          @Override
-          public void click(MouseButtonEvent event, Spatial target, Spatial capture) {
-            listener.onSelect(missionId);
-            event.setConsumed();
-          }
-        });
+        state -> rowBg.setColor(FormStyles.rowFill(state, selected)),
+        () -> listener.onSelect(missionId));
   }
 
   Container getNode() {
     return root;
+  }
+
+  /** What the column of the name leaves to the name itself, after the swatch and the badge. */
+  static float nameWidth(MissionListView.ColumnLayout cols) {
+    return cols.name() - SWATCH_SIZE - BADGE_SIZE - 2 * ICON_GAP;
   }
 
   /**
@@ -219,26 +201,30 @@ class MissionRow {
 
     actions.addChild(
         RowActionIcons.vCenter(
-            RowActionIcons.actionIconButton(
-                "edit", "edit", editable, () -> listener.onEdit(missionId)),
+            RowActionIcons.actionIcon(
+                "edit", FormStyles.ACCENT_BRIGHT, editable, () -> listener.onEdit(missionId)),
+            HEIGHT));
+    actions.addChild(UiKit.hSpacer(RowActionIcons.ICON_GAP));
+    ModePicker mode =
+        new ModePicker(
+            entry.getOptimizationType(),
+            editableStatus,
+            type -> listener.onSetMode(missionId, type));
+    actions.addChild(RowActionIcons.vCenter(mode.getNode(), HEIGHT));
+    actions.addChild(UiKit.hSpacer(RowActionIcons.ICON_GAP));
+    actions.addChild(
+        RowActionIcons.vCenter(
+            RowActionIcons.actionIcon(
+                "compute",
+                FormStyles.ACCENT_BRIGHT,
+                editableStatus,
+                () -> listener.onCompute(missionId)),
             HEIGHT));
     actions.addChild(UiKit.hSpacer(RowActionIcons.ICON_GAP));
     actions.addChild(
         RowActionIcons.vCenter(
-            ModeSegmentedControl.build(
-                entry, editableStatus, type -> listener.onSetMode(missionId, type)),
-            HEIGHT));
-    actions.addChild(UiKit.hSpacer(RowActionIcons.ICON_GAP));
-    actions.addChild(
-        RowActionIcons.vCenter(
-            RowActionIcons.actionIconButton(
-                "compute", "compute", editableStatus, () -> listener.onCompute(missionId)),
-            HEIGHT));
-    actions.addChild(UiKit.hSpacer(RowActionIcons.ICON_GAP));
-    actions.addChild(
-        RowActionIcons.vCenter(
-            RowActionIcons.actionIconButton(
-                "delete", "delete", editableStatus, () -> listener.onDelete(missionId)),
+            RowActionIcons.actionIcon(
+                "delete", FormStyles.DANGER, editableStatus, () -> listener.onDelete(missionId)),
             HEIGHT));
   }
 
@@ -246,12 +232,12 @@ class MissionRow {
     float vPad = Math.max(0f, (HEIGHT - childHeight) * 0.5f - 6);
     Container wrap = new Container(new BoxLayout(Axis.Y, FillMode.None));
     wrap.setBackground(null);
-    wrap.setPreferredSize(new Vector3f(child.getPreferredSize().x + 5, HEIGHT, 0));
+    wrap.setPreferredSize(new Vector3f(child.getPreferredSize().x + CELL_PAD, HEIGHT, 0));
     wrap.addChild(UiKit.vSpacer(vPad));
     wrap.addChild(UiKit.hSpacer(10));
     wrap.addChild(child);
     wrap.addChild(UiKit.vSpacer(vPad));
-    wrap.setInsets(new Insets3f(0, 5, 0, 0));
+    wrap.setInsets(new Insets3f(0, CELL_PAD, 0, 0));
     return wrap;
   }
 }

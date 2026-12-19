@@ -3,34 +3,45 @@ package com.smousseur.orbitlab.ui.mission.wizard.step;
 import com.jme3.math.Vector3f;
 import com.simsilica.lemur.*;
 import com.simsilica.lemur.component.BoxLayout;
-import com.simsilica.lemur.component.InsetsComponent;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.wizard.FormField;
 import com.smousseur.orbitlab.ui.mission.wizard.FormValues;
 import com.smousseur.orbitlab.ui.mission.wizard.SiteCoordinates;
 import com.smousseur.orbitlab.ui.mission.wizard.StepValues;
+import com.smousseur.orbitlab.ui.mission.wizard.component.NumberRule;
 import com.smousseur.orbitlab.ui.mission.wizard.component.PopupList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 public class StepLaunchSite implements StepValues {
 
-  private static final float FIELD_W = 752f;
-  private static final float FIELD_H = 36f;
+  private static final NumberRule LATITUDE =
+      new NumberRule(value -> Math.abs(value) <= 90d, "expected: -90 to 90, N positive");
+  private static final NumberRule LONGITUDE =
+      new NumberRule(value -> Math.abs(value) <= 180d, "expected: -180 to 180, E positive");
+  private static final NumberRule ALTITUDE =
+      new NumberRule(value -> true, "expected: a number of meters");
+
+  private static final float FIELD_W = 120f;
+
+  /** Wider than the longest refusal, which would otherwise wrap under its field. */
+  private static final float COLUMN_W = 240f;
+
   private static final float COL_GAP = 16f;
-  private static final float COL3_W = (FIELD_W - (2 * COL_GAP)) / 3f;
   private static final float ROW_GAP = 16f;
   private static final float LABEL_FIELD_GAP = 6f;
 
   private final Container root;
 
   private final PopupList cosmodrome;
-  private final TextField latField;
-  private final TextField lonField;
-  private final TextField altField;
+  private final ValueField latField;
+  private final ValueField lonField;
+  private final ValueField altField;
   private String selectedSiteName;
 
   private record SiteData(String name, String lat, String lon, String alt) {}
@@ -49,7 +60,7 @@ public class StepLaunchSite implements StepValues {
     root.setPreferredSize(new Vector3f(FormStyles.CONTENT_WIDTH, FormStyles.CONTENT_HEIGHT, 0));
 
     Label title = root.addChild(new Label("LAUNCH SITE", FormStyles.STYLE));
-    title.setFont(UiKit.orbitron(13));
+    title.setFont(UiKit.sora(13));
     title.setColor(FormStyles.TEXT_PRIMARY);
 
     root.addChild(UiKit.vSpacer(6f));
@@ -65,16 +76,19 @@ public class StepLaunchSite implements StepValues {
 
     List<String> siteNames = sites.stream().map(s -> s.name).toList();
 
-    cosmodrome = new PopupList(FIELD_W, 40, 12, siteNames, siteNames.getFirst());
+    cosmodrome = new PopupList(FormStyles.CONTENT_WIDTH, siteNames, siteNames.getFirst());
     root.addChild(cosmodrome.getNode());
 
     root.addChild(UiKit.vSpacer(ROW_GAP));
 
     SiteData defaultSite = sites.getFirst();
     selectedSiteName = defaultSite.name;
-    latField = createTextField(defaultSite.lat);
-    lonField = createTextField(defaultSite.lon);
-    altField = createTextField(defaultSite.alt);
+    latField = new ValueField(FIELD_W, "deg", "decimal, N positive");
+    latField.setText(defaultSite.lat);
+    lonField = new ValueField(FIELD_W, "deg", "decimal, E positive");
+    lonField.setText(defaultSite.lon);
+    altField = new ValueField(FIELD_W, "m", "above mean sea level");
+    altField.setText(defaultSite.alt);
 
     cosmodrome.setOnSelect(
         selectedName ->
@@ -92,11 +106,11 @@ public class StepLaunchSite implements StepValues {
     Container row2 = root.addChild(new Container(new BoxLayout(Axis.X, FillMode.None)));
     row2.setBackground(null);
 
-    row2.addChild(fieldCol("LATITUDE", latField, "decimal degrees N positive", "lbl-globe"));
+    row2.addChild(fieldCol("LATITUDE", "lbl-globe", latField));
     row2.addChild(UiKit.hSpacer(COL_GAP));
-    row2.addChild(fieldCol("LONGITUDE", lonField, "decimal degrees E positive", "lbl-globe"));
+    row2.addChild(fieldCol("LONGITUDE", "lbl-globe", lonField));
     row2.addChild(UiKit.hSpacer(COL_GAP));
-    row2.addChild(fieldCol("ALTITUDE", altField, "meters MSL", "lbl-mountain"));
+    row2.addChild(fieldCol("ALTITUDE", "lbl-mountain", altField));
   }
 
   public Container getNode() {
@@ -110,47 +124,50 @@ public class StepLaunchSite implements StepValues {
    * editable after a site is picked. The parameters step calls this on every frame to bound its
    * inclination field, so a hand-typed latitude moves the bound with it.
    *
-   * @return the launch latitude in degrees, or 0 while the field holds something unreadable
+   * @return the launch latitude in degrees, or 0 while the field holds no latitude
    */
   public double currentLatitude() {
-    return parseDoubleOrZero(latField.getText());
+    return LATITUDE.read(latField.getText()).orElse(0d);
   }
 
   /**
-   * The pad's three coordinates, or empty when any of the three fields does not read as a number.
+   * The pad's three coordinates, or empty when any of the three fields holds a value it refuses.
    *
    * <p><b>Empty rather than zero, and that is a deliberate departure from {@link
    * #currentLatitude()}.</b> A latitude falling back to 0 only widens the inclination band the
    * parameters step allows, which is harmless; a launch window computed at latitude 0 is a wrong
    * answer presented as a right one. The two conventions differ because what they feed differs.
    *
-   * @return the coordinates, or empty while any field is unreadable
+   * @return the coordinates, or empty while any field holds no coordinate of the Earth
    */
   public Optional<SiteCoordinates> currentSite() {
-    Optional<Double> latitude = parseDouble(latField.getText());
-    Optional<Double> longitude = parseDouble(lonField.getText());
-    Optional<Double> altitude = parseDouble(altField.getText());
+    Optional<Double> latitude = LATITUDE.read(latField.getText());
+    Optional<Double> longitude = LONGITUDE.read(lonField.getText());
+    Optional<Double> altitude = ALTITUDE.read(altField.getText());
     if (latitude.isEmpty() || longitude.isEmpty() || altitude.isEmpty()) {
       return Optional.empty();
     }
     return Optional.of(new SiteCoordinates(latitude.get(), longitude.get(), altitude.get()));
   }
 
-  private static Optional<Double> parseDouble(String text) {
-    try {
-      return Optional.of(Double.parseDouble(text.trim()));
-    } catch (NumberFormatException | NullPointerException e) {
-      return Optional.empty();
-    }
+  @Override
+  public List<String> validate() {
+    return Stream.of(LATITUDE.check(latField), LONGITUDE.check(lonField), ALTITUDE.check(altField))
+        .flatMap(Optional::stream)
+        .toList();
   }
 
   @Override
   public Map<String, Object> getValues() {
     return Map.of(
         FormField.LAUNCH_SITE_NAME.key(), selectedSiteName,
-        FormField.LAUNCH_SITE_LAT.key(), parseDoubleOrZero(latField.getText()),
-        FormField.LAUNCH_SITE_LONG.key(), parseDoubleOrZero(lonField.getText()),
-        FormField.LAUNCH_SITE_ALT.key(), parseDoubleOrZero(altField.getText()));
+        FormField.LAUNCH_SITE_LAT.key(), numberOrZero(latField),
+        FormField.LAUNCH_SITE_LONG.key(), numberOrZero(lonField),
+        FormField.LAUNCH_SITE_ALT.key(), numberOrZero(altField));
+  }
+
+  private static double numberOrZero(ValueField field) {
+    return NumberRule.number(field.getText()).orElse(0d);
   }
 
   @Override
@@ -172,7 +189,7 @@ public class StepLaunchSite implements StepValues {
   }
 
   private void applyCoordinate(
-      Map<String, Object> values, FormField<Double> field, TextField target) {
+      Map<String, Object> values, FormField<Double> field, ValueField target) {
     if (values.get(field.key()) == null) {
       return;
     }
@@ -181,7 +198,7 @@ public class StepLaunchSite implements StepValues {
 
   /**
    * Formats a coordinate the way the cosmodrome table writes them: plain decimals, no trailing
-   * zeros, and no exponent or locale comma that {@link #parseDoubleOrZero(String)} would reject.
+   * zeros, and no exponent or locale comma that the fields would refuse.
    */
   private static String formatCoordinate(double value) {
     String text = String.format(Locale.ROOT, "%.6f", value);
@@ -189,40 +206,14 @@ public class StepLaunchSite implements StepValues {
     return text.endsWith(".") ? text.substring(0, text.length() - 1) : text;
   }
 
-  private static double parseDoubleOrZero(String text) {
-    try {
-      return Double.parseDouble(text.trim());
-    } catch (NumberFormatException e) {
-      return 0d;
-    }
-  }
-
-  private TextField createTextField(String value) {
-    TextField f = new TextField(value, FormStyles.STYLE);
-    f.setFont(UiKit.ibmPlexMono(13));
-    f.setPreferredSize(new Vector3f(StepLaunchSite.COL3_W, FIELD_H, 0));
-    f.setInsets(new Insets3f(0, 0, 10, 0));
-    f.setInsetsComponent(new InsetsComponent(new Insets3f(3, 10, 0, 0)));
-    return f;
-  }
-
-  private Container fieldCol(
-      String labelText, TextField field, String helperText, String iconName) {
+  /** A column of a fixed width, so that the line below a field moves none of the others. */
+  private static Container fieldCol(String labelText, String iconName, ValueField field) {
     Container col = new Container(new BoxLayout(Axis.Y, FillMode.None));
     col.setBackground(null);
-    col.setPreferredSize(new Vector3f(StepLaunchSite.COL3_W, 0, 0));
-
     col.addChild(UiKit.fieldLabelRow(labelText, iconName));
     col.addChild(UiKit.vSpacer(LABEL_FIELD_GAP));
-
-    col.addChild(field);
-
-    col.addChild(UiKit.vSpacer(LABEL_FIELD_GAP));
-
-    Label helper = col.addChild(new Label(helperText, FormStyles.STYLE));
-    helper.setFont(UiKit.ibmPlexMono(11));
-    helper.setColor(FormStyles.TEXT_LO);
-
+    col.addChild(field.getNode());
+    col.setPreferredSize(new Vector3f(COLUMN_W, col.getPreferredSize().y, 0));
     return col;
   }
 }

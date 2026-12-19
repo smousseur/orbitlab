@@ -73,6 +73,14 @@ class RaanEntryTest {
     assertEquals("Target RAAN is not a number: abc", RaanEntry.refusal("  abc  ").orElseThrow());
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"NaN", "Infinity", "-Infinity", "1e999"})
+  @DisplayName("what Java reads as a number without it being one is refused")
+  void nonFiniteIsRefused(String text) {
+    assertTrue(RaanEntry.parse(text).isEmpty());
+    assertTrue(RaanEntry.refusal(text).isPresent());
+  }
+
   /**
    * The invariant that keeps the two halves of the policy from drifting: {@code parse} is what
    * decides whether a value is published, {@code refusal} is what decides whether the wizard stays
@@ -80,7 +88,22 @@ class RaanEntryTest {
    * silently or block a usable form.
    */
   @ParameterizedTest
-  @ValueSource(strings = {"", "   ", "0", "-30", "120.5", "360", "1e2", "abc", "12abc", "--5", "."})
+  @ValueSource(
+      strings = {
+        "",
+        "   ",
+        "0",
+        "-30",
+        "120.5",
+        "360",
+        "1e2",
+        "abc",
+        "12abc",
+        "--5",
+        ".",
+        "NaN",
+        "Infinity"
+      })
   @DisplayName("parse and refusal never disagree about whether an entry is usable")
   void parseAndRefusalAgree(String text) {
     boolean blank = text.trim().isEmpty();
