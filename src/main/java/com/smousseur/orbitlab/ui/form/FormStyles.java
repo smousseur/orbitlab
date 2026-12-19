@@ -26,7 +26,10 @@ public final class FormStyles {
   /** Inner content width: WINDOW_WIDTH (880) - 2 * content horizontal inset (32). */
   public static final float CONTENT_WIDTH = 816f;
 
-  /** Inner content height: WINDOW_HEIGHT (680) - HEADER_HEIGHT (120) - FOOTER_HEIGHT (92). */
+  /**
+   * Inner content height of the mission wizard: the window (680) minus the header (36), the step
+   * band (84) and the footer (92).
+   */
   public static final float CONTENT_HEIGHT = 468f;
 
   /**

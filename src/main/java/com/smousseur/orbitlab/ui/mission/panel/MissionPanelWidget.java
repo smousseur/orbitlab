@@ -28,6 +28,7 @@ import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.form.ConfirmDialog;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.form.WindowDragHandler;
+import com.smousseur.orbitlab.ui.form.WindowHeader;
 import com.smousseur.orbitlab.ui.mission.detail.MissionDetailView;
 import com.smousseur.orbitlab.ui.timeline.TimelineWidget;
 import java.util.ArrayList;
@@ -38,7 +39,7 @@ import org.apache.logging.log4j.Logger;
 import org.orekit.time.AbsoluteDate;
 
 /**
- * Non-modal mission management window: orchestrates a {@link PanelHeader}, a {@link
+ * Non-modal mission management window: orchestrates a {@link WindowHeader}, a {@link
  * MissionListView} and a {@link PanelFooter}, at the depth {@code HudWindows} gives it. Per-row
  * actions (Edit / Compute / Visualize / Delete) are routed to {@link MissionContext} and the {@link
  * EventBus}.
@@ -58,7 +59,7 @@ public class MissionPanelWidget implements AutoCloseable {
   // scroll — it draws over the footer.
   private static final float WINDOW_HEIGHT = 588f;
   private static final float CONTENT_HEIGHT =
-      WINDOW_HEIGHT - PanelHeader.HEIGHT - PanelFooter.HEIGHT;
+      WINDOW_HEIGHT - WindowHeader.HEIGHT - PanelFooter.HEIGHT;
 
   private static final String DELETE_CONFIRM_MESSAGE = "Are you sure ?";
 
@@ -115,10 +116,9 @@ public class MissionPanelWidget implements AutoCloseable {
     root.getInsetsComponent().setInsets(new Insets3f(0, 0, 0, 0));
     root.setBorder(null);
     FormStyles.clearMargin(root.getBackground());
-    HudWindowRoot.mark(root, HudWindow.MISSION_MANAGEMENT, PanelHeader.HEIGHT);
+    HudWindowRoot.mark(root, HudWindow.MISSION_MANAGEMENT, WindowHeader.HEIGHT);
 
-    PanelHeader header = new PanelHeader(WINDOW_WIDTH);
-    header.setOnClose(() -> onClose.run());
+    WindowHeader header = new WindowHeader("MISSION MANAGEMENT", WINDOW_WIDTH, () -> onClose.run());
 
     listView = new MissionListView(WINDOW_WIDTH, CONTENT_HEIGHT);
     listView.setOnNewMission(() -> onNewMission.run());
@@ -452,13 +452,13 @@ public class MissionPanelWidget implements AutoCloseable {
             Math.round((TimelineWidget.CAPSULE_TOP_PX + screenHeight + WINDOW_HEIGHT) / 2f),
             z);
       }
-      WindowDragHandler.clamp(root, screenWidth, screenHeight, PanelHeader.HEIGHT);
+      WindowDragHandler.clamp(root, screenWidth, screenHeight, WindowHeader.HEIGHT);
       return;
     }
     if (screenWidth != lastWidth || screenHeight != lastHeight) {
       lastWidth = screenWidth;
       lastHeight = screenHeight;
-      WindowDragHandler.clamp(root, screenWidth, screenHeight, PanelHeader.HEIGHT);
+      WindowDragHandler.clamp(root, screenWidth, screenHeight, WindowHeader.HEIGHT);
     }
   }
 }

@@ -17,21 +17,18 @@ import com.simsilica.lemur.Insets3f;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.TextField;
 import com.simsilica.lemur.VAlignment;
-import com.simsilica.lemur.component.BorderLayout;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.InsetsComponent;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
-import com.simsilica.lemur.event.CursorEventControl;
 import com.simsilica.lemur.event.DefaultMouseListener;
 import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.engine.events.ScenarioBrowserMode;
 import com.smousseur.orbitlab.ui.UiKit;
-import com.smousseur.orbitlab.ui.UiLayers;
-import com.smousseur.orbitlab.ui.form.CloseCross;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.form.ModalBackdrop;
-import com.smousseur.orbitlab.ui.form.WindowDragHandler;
+import com.smousseur.orbitlab.ui.form.ModalPlacement;
+import com.smousseur.orbitlab.ui.form.WindowHeader;
 import com.smousseur.orbitlab.ui.mission.component.PaginationBar;
 import java.util.List;
 import java.util.Objects;
@@ -48,17 +45,15 @@ import java.util.function.Consumer;
  *
  * <p>It is modal, unlike the mission management window: replacing the session is not something to
  * do with half an eye on a list that keeps moving underneath. The backdrop shields the scene and
- * the window still drags by its header, so it can be moved off whatever the user wants to look at
- * before confirming.
+ * the window can still be dragged, so it can be moved off whatever the user wants to look at before
+ * confirming.
  */
 public class ScenarioBrowserWidget implements AutoCloseable {
 
   private static final float WIDTH = 620f;
-  private static final float HEIGHT = 500f;
+  private static final float HEIGHT = 464f;
   private static final float PAD_X = 28f;
   private static final float FOOTER_PAD_Y = 17f;
-  private static final float HEADER_HEIGHT = 72f;
-  private static final float BRAND_ROW_HEIGHT = 16f;
   private static final float FOOTER_HEIGHT = 76f;
   private static final float ROW_HEIGHT = 34f;
   private static final float FIELD_HEIGHT = 38f;
@@ -87,9 +82,9 @@ public class ScenarioBrowserWidget implements AutoCloseable {
   private static final ColorRGBA ROW_HOVER_TINT = new ColorRGBA(1f, 1f, 1f, 0.18f);
   private static final ColorRGBA ROW_SELECT_TINT = new ColorRGBA(1f, 1f, 1f, 0.45f);
 
-  private final ScenarioBrowserMode mode;
   private final ModalBackdrop backdrop;
   private final Container root;
+  private final ModalPlacement placement;
   private final Container listContainer;
   private final Container paginationSlot;
   private final PaginationBar pagination;
@@ -114,9 +109,6 @@ public class ScenarioBrowserWidget implements AutoCloseable {
 
   private int pageIndex = 0;
   private boolean visible = false;
-  private boolean placed = false;
-  private int lastWidth;
-  private int lastHeight;
 
   /**
    * One line of the list. The window draws it and reports clicks by name; what a name means is the
@@ -136,7 +128,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
    * @param mode which mode the window opens in; it never changes afterwards
    */
   public ScenarioBrowserWidget(ScenarioBrowserMode mode) {
-    this.mode = Objects.requireNonNull(mode, "mode");
+    Objects.requireNonNull(mode, "mode");
     this.innerWidth = WIDTH - 2 * PAD_X;
     this.pageSize = pageSizeFor(mode);
 
@@ -149,13 +141,18 @@ public class ScenarioBrowserWidget implements AutoCloseable {
     root.setBorder(null);
     FormStyles.clearMargin(root.getBackground());
 
-    Container header = buildHeader();
-    root.addChild(header);
-    CursorEventControl.addListenersToSpatial(header, new WindowDragHandler(root, HEADER_HEIGHT));
+    placement = new ModalPlacement(root, WindowHeader.HEIGHT);
+
+    WindowHeader header =
+        new WindowHeader(
+            mode == ScenarioBrowserMode.OPEN ? "OPEN SCENARIO" : "SAVE SCENARIO",
+            WIDTH,
+            () -> onCancel.run());
+    root.addChild(header.getNode());
 
     Container body = root.addChild(new Container(new BoxLayout(Axis.Y, FillMode.None)));
     body.setBackground(null);
-    body.setPreferredSize(new Vector3f(WIDTH, HEIGHT - HEADER_HEIGHT - FOOTER_HEIGHT, 0));
+    body.setPreferredSize(new Vector3f(WIDTH, HEIGHT - WindowHeader.HEIGHT - FOOTER_HEIGHT, 0));
     body.setInsetsComponent(
         new InsetsComponent(new Insets3f(BODY_PAD_TOP, PAD_X, BODY_PAD_BOTTOM, PAD_X)));
 
@@ -228,17 +225,6 @@ public class ScenarioBrowserWidget implements AutoCloseable {
           }
         });
 
-    // Modal or not, the window's own bounds must swallow clicks: the backdrop below consumes
-    // everything else, and a click landing between the two would reach the 3D scene.
-    MouseEventControl.addListenersToSpatial(
-        root,
-        new DefaultMouseListener() {
-          @Override
-          public void click(MouseButtonEvent event, Spatial target, Spatial capture) {
-            event.setConsumed();
-          }
-        });
-
     rebuildList();
     syncConfirmButton();
   }
@@ -253,7 +239,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
    * name field and its label take, which is worth about two rows.
    */
   private static int pageSizeFor(ScenarioBrowserMode mode) {
-    float bodyInner = HEIGHT - HEADER_HEIGHT - FOOTER_HEIGHT - BODY_PAD_TOP - BODY_PAD_BOTTOM;
+    float bodyInner = HEIGHT - WindowHeader.HEIGHT - FOOTER_HEIGHT - BODY_PAD_TOP - BODY_PAD_BOTTOM;
     float aboveList = COLUMN_HEADER_HEIGHT + GAP + DIVIDER_HEIGHT + GAP;
     float belowList =
         mode == ScenarioBrowserMode.SAVE
@@ -292,7 +278,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
   public void update(float tpf, Camera cam) {
     if (!visible) return;
     backdrop.update(cam);
-    place(cam.getWidth(), cam.getHeight());
+    placement.update(cam.getWidth(), cam.getHeight());
 
     if (nameField != null) {
       String typed = nameField.getText() == null ? "" : nameField.getText();
@@ -359,19 +345,6 @@ public class ScenarioBrowserWidget implements AutoCloseable {
    */
   public void setOnConfirm(Runnable action) {
     this.onConfirm = action != null ? action : () -> {};
-  }
-
-  private void place(int screenWidth, int screenHeight) {
-    if (placed && screenWidth == lastWidth && screenHeight == lastHeight) {
-      return;
-    }
-    lastWidth = screenWidth;
-    lastHeight = screenHeight;
-    placed = true;
-    root.setLocalTranslation(
-        Math.round((screenWidth - WIDTH) / 2f),
-        Math.round((screenHeight + HEIGHT) / 2f),
-        UiLayers.MODAL);
   }
 
   private void rebuildList() {
@@ -461,51 +434,6 @@ public class ScenarioBrowserWidget implements AutoCloseable {
 
   private void syncConfirmButton() {
     confirmButton.setColor(confirmEnabled ? FormStyles.TEXT_PRIMARY : FormStyles.TEXT_LO);
-  }
-
-  private Container buildHeader() {
-    Container header = new Container(new BoxLayout(Axis.Y, FillMode.None));
-    header.setBackground(FormStyles.headerBg());
-    header.setPreferredSize(new Vector3f(WIDTH, HEADER_HEIGHT, 0));
-    header.setInsetsComponent(new InsetsComponent(new Insets3f(16, PAD_X, 16, PAD_X)));
-
-    Container brandRow = header.addChild(new Container(new BorderLayout()));
-    brandRow.setBackground(null);
-    brandRow.setPreferredSize(new Vector3f(innerWidth, BRAND_ROW_HEIGHT, 0));
-
-    Container brandLeft = new Container(new BoxLayout(Axis.X, FillMode.None));
-    brandLeft.setBackground(null);
-    brandLeft.addChild(UiKit.wizardIcon("icon-brand-globe", 16, 16));
-    brandLeft.addChild(UiKit.hSpacer(8));
-    Label brand = brandLeft.addChild(new Label("ORBITLAB", FormStyles.STYLE));
-    brand.setFont(UiKit.orbitron(13));
-    brand.setColor(FormStyles.ACCENT_BRIGHT);
-    Label separator = brandLeft.addChild(new Label("  /  ", FormStyles.STYLE));
-    separator.setFont(UiKit.ibmPlexMono(11));
-    separator.setColor(FormStyles.TEXT_LO);
-    Label section = brandLeft.addChild(new Label("SCENARIOS", FormStyles.STYLE));
-    section.setFont(UiKit.ibmPlexMono(11));
-    section.setColor(FormStyles.TEXT_LO);
-
-    brandRow.addChild(brandLeft, BorderLayout.Position.West);
-    CloseCross.attach(
-        brandRow,
-        innerWidth - CloseCross.ICON_SIZE,
-        -(BRAND_ROW_HEIGHT - CloseCross.ICON_SIZE) / 2f,
-        1f,
-        () -> onCancel.run());
-
-    header.addChild(UiKit.vSpacer(8));
-
-    Label title =
-        header.addChild(
-            new Label(
-                mode == ScenarioBrowserMode.OPEN ? "OPEN SCENARIO" : "SAVE SCENARIO",
-                FormStyles.STYLE));
-    title.setFont(UiKit.orbitron(16));
-    title.setColor(FormStyles.TEXT_PRIMARY);
-    title.setPreferredSize(new Vector3f(innerWidth, 22f, 0));
-    return header;
   }
 
   private Container columnHeader() {

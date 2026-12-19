@@ -11,7 +11,6 @@ import com.simsilica.lemur.core.GuiControl;
 import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.mission.display.MissionDisplayPanelWidget;
-import com.smousseur.orbitlab.ui.mission.panel.PanelHeader;
 import com.smousseur.orbitlab.ui.telemetry.TelemetryWidget;
 import com.smousseur.orbitlab.ui.timeline.TimelineWidget;
 import com.smousseur.orbitlab.ui.timeline.mission.MissionTimelineWidget;
@@ -28,12 +27,12 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class WindowDragHandlerTest {
 
-  /** The mission management window's dimensions, the largest window this clamp serves. */
+  /** The mission management window's dimensions, the largest free window this clamp serves. */
   private static final float WINDOW_WIDTH = 720f;
 
   private static final float WINDOW_HEIGHT = 588f;
 
-  private static final float HEADER = PanelHeader.HEIGHT;
+  private static final float HEADER = WindowHeader.HEIGHT;
 
   /**
    * The application's own resolution — {@code OrbitLabApplication} calls setResolution(1280, 720).
@@ -110,17 +109,19 @@ class WindowDragHandlerTest {
   // The vertical guarantee: the header, never the body
   // ---------------------------------------------------------------------------
 
-  /** The four free windows: width, height, and the band each keeps above the capsule. */
-  static Stream<Arguments> freeWindows() {
+  /** The free windows, then the modals: width, height, and the band each keeps on screen. */
+  static Stream<Arguments> windows() {
     return Stream.of(
-        Arguments.of("management", WINDOW_WIDTH, WINDOW_HEIGHT, PanelHeader.HEIGHT),
+        Arguments.of("management", WINDOW_WIDTH, WINDOW_HEIGHT, WindowHeader.HEIGHT),
         Arguments.of("mission panel", 350f, 240f, MissionDisplayPanelWidget.HEADER_BAND),
         Arguments.of("telemetry", 268f, 231f, TelemetryWidget.HEADER_BAND),
-        Arguments.of("mission timeline", 600f, 72f, MissionTimelineWidget.HEADER_BAND));
+        Arguments.of("mission timeline", 600f, 72f, MissionTimelineWidget.HEADER_BAND),
+        Arguments.of("mission wizard", 880f, 680f, WindowHeader.HEIGHT),
+        Arguments.of("scenario browser", 620f, 464f, WindowHeader.HEIGHT));
   }
 
   @ParameterizedTest(name = "{0}")
-  @MethodSource("freeWindows")
+  @MethodSource("windows")
   void everyWindowKeepsItsHeaderAboveTheCapsule(
       String name, float width, float height, float band) {
     Node window = sizedWindow(width, height, 300f, -5000f);
@@ -131,7 +132,7 @@ class WindowDragHandlerTest {
   }
 
   @ParameterizedTest(name = "{0}")
-  @MethodSource("freeWindows")
+  @MethodSource("windows")
   void theHeaderIsShorterThanItsWindow(String name, float width, float height, float band) {
     assertTrue(band < height, "a " + band + " px band would pin the whole window");
   }

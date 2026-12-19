@@ -14,10 +14,10 @@ import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionContext;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionComposer;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
-import com.smousseur.orbitlab.ui.UiKit;
-import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.form.ModalBackdrop;
+import com.smousseur.orbitlab.ui.form.ModalPlacement;
+import com.smousseur.orbitlab.ui.form.WindowHeader;
 import com.smousseur.orbitlab.ui.mission.wizard.step.*;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -33,15 +33,16 @@ public class MissionWizardWidget implements AutoCloseable {
 
   private static final float WINDOW_WIDTH = 880f;
   private static final float WINDOW_HEIGHT = 680f;
-  private static final float HEADER_HEIGHT = 120f;
-  private static final float HEADER_PAD_X = 32f;
-  private static final float HEADER_PAD_Y = 20f;
 
-  /** Usable width inside the header, between its horizontal paddings. */
-  private static final float HEADER_INNER_WIDTH = WINDOW_WIDTH - 2 * HEADER_PAD_X;
+  /** Height of the band the steps stand in, under the header. */
+  private static final float STEP_BAND_HEIGHT = 84f;
+
+  private static final float STEP_BAND_PAD_X = 32f;
+  private static final float STEP_BAND_PAD_Y = 18f;
 
   private final ModalBackdrop backdrop;
   private final Container root;
+  private final ModalPlacement placement;
   private final WizardStepper stepper;
   private final WizardFooter footer;
   private final Container content;
@@ -56,6 +57,7 @@ public class MissionWizardWidget implements AutoCloseable {
   private MissionWizardStep currentStep = MissionWizardStep.MISSION;
   private boolean visible = false;
 
+  private Runnable onClose = () -> {};
   private Consumer<Map<String, Object>> onSubmit = values -> {};
 
   /**
@@ -86,40 +88,21 @@ public class MissionWizardWidget implements AutoCloseable {
     } else if (bg instanceof QuadBackgroundComponent quad) {
       quad.setMargin(0f, 0f);
     }
+    placement = new ModalPlacement(root, WindowHeader.HEIGHT);
 
-    // Header strip (deep flat bg) — spans full wizard width, touches the top edge.
-    Container header = root.addChild(new Container(new BoxLayout(Axis.Y, FillMode.None)));
-    header.setBackground(FormStyles.headerBg());
-    header.setPreferredSize(new Vector3f(WINDOW_WIDTH, HEADER_HEIGHT, 0));
-    header.setInsetsComponent(
-        new InsetsComponent(new Insets3f(HEADER_PAD_Y, HEADER_PAD_X, HEADER_PAD_Y, HEADER_PAD_X)));
+    WindowHeader header =
+        new WindowHeader(
+            editMode ? "EDIT MISSION" : "MISSION WIZARD", WINDOW_WIDTH, () -> onClose.run());
+    root.addChild(header.getNode());
 
-    Container brandRow = header.addChild(new Container(new BoxLayout(Axis.X, FillMode.None)));
-    brandRow.setBackground(null);
-    brandRow.setPreferredSize(new Vector3f(HEADER_INNER_WIDTH, 18f, 0));
-
-    brandRow.addChild(UiKit.wizardIcon("icon-brand-globe", 18, 18));
-    brandRow.addChild(UiKit.hSpacer(8));
-
-    Label brandName = brandRow.addChild(new Label("ORBITLAB", FormStyles.STYLE));
-    brandName.setFont(UiKit.orbitron(13));
-    brandName.setColor(FormStyles.ACCENT_BRIGHT);
-
-    Label brandSep = brandRow.addChild(new Label("  /  ", FormStyles.STYLE));
-    brandSep.setFont(UiKit.ibmPlexMono(11));
-    brandSep.setColor(FormStyles.TEXT_LO);
-
-    Label brandSub =
-        brandRow.addChild(
-            new Label(editMode ? "EDIT MISSION" : "MISSION WIZARD", FormStyles.STYLE));
-    brandSub.setFont(UiKit.ibmPlexMono(11));
-    brandSub.setColor(FormStyles.TEXT_LO);
-
-    header.addChild(UiKit.vSpacer(7));
-
-    stepper = new WizardStepper(HEADER_INNER_WIDTH);
-    header.addChild(stepper.getNode());
-    header.addChild(UiKit.vSpacer(12));
+    Container stepBand = root.addChild(new Container(new BoxLayout(Axis.Y, FillMode.None)));
+    stepBand.setBackground(null);
+    stepBand.setPreferredSize(new Vector3f(WINDOW_WIDTH, STEP_BAND_HEIGHT, 0));
+    stepBand.setInsetsComponent(
+        new InsetsComponent(
+            new Insets3f(STEP_BAND_PAD_Y, STEP_BAND_PAD_X, STEP_BAND_PAD_Y, STEP_BAND_PAD_X)));
+    stepper = new WizardStepper(WINDOW_WIDTH - 2 * STEP_BAND_PAD_X);
+    stepBand.addChild(stepper.getNode());
 
     // Content pane
     content = root.addChild(new Container(new BoxLayout(Axis.Y, FillMode.None)));
@@ -192,7 +175,7 @@ public class MissionWizardWidget implements AutoCloseable {
   public void update(float tpf, Camera cam) {
     if (!visible) return;
     backdrop.update(cam);
-    centerOnScreen(cam.getWidth(), cam.getHeight());
+    placement.update(cam.getWidth(), cam.getHeight());
     stepParameters.update(tpf);
     stepLauncher.update();
   }
@@ -352,6 +335,16 @@ public class MissionWizardWidget implements AutoCloseable {
   }
 
   /**
+   * Sets what the header's cross does. It is not the Cancel button: a cross is easy to hit by
+   * accident, so it is up to the caller to ask before the form is lost.
+   *
+   * @param action the close handler, or {@code null} to make the cross do nothing
+   */
+  public void setOnClose(Runnable action) {
+    this.onClose = action != null ? action : () -> {};
+  }
+
+  /**
    * Sets what the last step's confirmation button does with the aggregated values — create a
    * mission or update the one the wizard was opened on.
    *
@@ -359,11 +352,5 @@ public class MissionWizardWidget implements AutoCloseable {
    */
   public void setOnSubmit(Consumer<Map<String, Object>> action) {
     this.onSubmit = action != null ? action : values -> {};
-  }
-
-  private void centerOnScreen(int screenWidth, int screenHeight) {
-    float x = Math.round((screenWidth - WINDOW_WIDTH) / 2f);
-    float y = Math.round((screenHeight + WINDOW_HEIGHT) / 2f);
-    root.setLocalTranslation(x, y, UiLayers.MODAL);
   }
 }

@@ -109,9 +109,10 @@ public final class MissionWizardAppState extends BaseAppState {
   }
 
   /**
-   * Asks before throwing away an open wizard. ESC is easy to hit by accident on a form four steps
-   * deep, which is the whole reason the key stopped quitting the application; closing the wizard
-   * without asking would just move the same loss one level down.
+   * Asks before throwing away an open wizard, on ESC and on the header's cross. Both are easy to
+   * hit by accident on a form four steps deep. For ESC that is the whole reason the key stopped
+   * quitting the application; closing the wizard without asking would just move the same loss one
+   * level down.
    *
    * <p>The question is asked every time, with no "has anything been typed" tracking: that
    * bookkeeping would exist only to save one click in the single case where the user opens the
@@ -321,6 +322,7 @@ public final class MissionWizardAppState extends BaseAppState {
     editing = editedId != null;
     widget = new MissionWizardWidget(context, initialValues);
     widget.setOnCancel(this::closeWizard);
+    widget.setOnClose(this::confirmDiscard);
     widget.setOnSubmit(values -> submit(editedId, values));
     widget.attachTo(context.guiGraph().getModalNode());
     logger.info(
