@@ -164,7 +164,50 @@ class Ui9HoverProbe {
       lights("management, cross", () -> wearing(management(), "icon-close", "MISSION MANAGEMENT"));
       lights("management, row", () -> written(management(), "Coastal imager"));
       staysLit("management, chosen row", () -> written(management(), "Geostationary relay"));
+      lights("management, edit", () -> inTheRow("icon-action-edit-white"));
+      lights("management, compute", () -> inTheRow("icon-action-compute-white"));
+      lights("management, delete", () -> inTheRow("icon-action-delete-white"));
+      scriptModes();
       then(() -> context.hudSurfaces().dismissTopmost());
+    }
+
+    /** The frame of the modes opens under the pointer, and stays open as it goes along. */
+    private void scriptModes() {
+      then(
+          () -> pointAt(listenerOver(inTheRow("mode-fast-white"))),
+          () -> {
+            check("the modes open", offers("mode-balanced-white") && offers("mode-precise-white"));
+            capture("modes-open");
+          });
+      then(
+          () -> pointAt(listenerOver(inTheRow("mode-precise-white"))),
+          () -> {
+            check("and stay open up to the last one", offers("mode-precise-white"));
+            capture("modes-pointed");
+          });
+      then(
+          this::clickHere,
+          () -> {
+            check("a choice closes them", !offers("mode-balanced-white"));
+            check("on the mode that was chosen", offers("mode-precise-white"));
+            capture("modes-chosen");
+          });
+      then(
+          () -> pointAt(listenerOver(inTheRow("mode-precise-white"))),
+          () -> check("they open again on that mode", offers("mode-balanced-white")));
+      then(this::leave, () -> check("leaving closes them", !offers("mode-balanced-white")));
+    }
+
+    private Geometry inTheRow(String texture) {
+      return wearing(management(), texture, "Coastal imager");
+    }
+
+    /** Whether a mode is on screen in the row of a mission: no other row is open meanwhile. */
+    private boolean offers(String texture) {
+      float row = written(management(), "Coastal imager").getWorldBound().getCenter().y;
+      return all(management(), Geometry.class).stream()
+          .filter(geometry -> texture.equals(textureOf(geometry)))
+          .anyMatch(geometry -> Math.abs(geometry.getWorldBound().getCenter().y - row) < 15f);
     }
 
     private void scriptScenarios() {

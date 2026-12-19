@@ -120,18 +120,33 @@ public class ConfirmDialog implements AutoCloseable {
    * @param name the name of what is lost
    */
   public static ConfirmDialog forLossOf(String verb, String name) {
-    String question = question(verb, name, INNER_WIDTH, questionFont()::getLineWidth);
+    return asking(verb, name, verb);
+  }
+
+  /**
+   * The same when only a part of what is named is lost.
+   *
+   * @param verb what confirming does to that part, as in {@code Discard}
+   * @param part what is lost, as it reads before the name: {@code the trajectory of}
+   * @param name the name of what it belongs to
+   */
+  public static ConfirmDialog forLossOf(String verb, String part, String name) {
+    return asking(verb + " " + part, name, verb);
+  }
+
+  private static ConfirmDialog asking(String loss, String name, String verb) {
+    String question = question(loss, name, INNER_WIDTH, questionFont()::getLineWidth);
     return new ConfirmDialog(question, verb, Look.DANGER);
   }
 
-  static String question(String verb, String name, float room, ToDoubleFunction<String> width) {
+  static String question(String loss, String name, float room, ToDoubleFunction<String> width) {
     String shown =
-        MissionResultText.fit(name, room, cut -> width.applyAsDouble(question(verb, cut)));
-    return question(verb, shown);
+        MissionResultText.fit(name, room, cut -> width.applyAsDouble(question(loss, cut)));
+    return question(loss, shown);
   }
 
-  private static String question(String verb, String name) {
-    return verb + " \"" + name + "\"?";
+  private static String question(String loss, String name) {
+    return loss + " \"" + name + "\"?";
   }
 
   private static BitmapFont questionFont() {

@@ -96,10 +96,7 @@ public final class FormStyles {
   /** Inside of what the pointer is on: a secondary button, or the row of a list. */
   public static final ColorRGBA HOVER_FILL = srgb(0x153259);
 
-  /**
-   * Inside of the chosen row of a list. A little darker than a chosen card, on whose blue the icons
-   * that edit and compute a mission would fall under a contrast of 3.
-   */
+  /** Inside of the chosen row of a list, a little darker than a chosen card. */
   public static final ColorRGBA CHOSEN_FILL = srgb(0x0e3a5c);
 
   /** What lies on the bright blue of a switch that is on. */
@@ -111,6 +108,12 @@ public final class FormStyles {
   public static final ColorRGBA DISABLED_FILL = srgb(0x14263f);
   public static final ColorRGBA DISABLED_EDGE = srgb(0x203955);
   public static final ColorRGBA DISABLED_TEXT = srgb(0x7390ab);
+
+  /**
+   * An icon that cannot be used. Fainter than {@link #TEXT_LO}, the grey of a switch that is off,
+   * which a click turns on.
+   */
+  public static final ColorRGBA DISABLED_ICON = withAlpha(TEXT_LO, 0.6f);
 
   /** Modal backdrop tint (black @ 60% alpha). */
   public static final ColorRGBA BACKDROP = new ColorRGBA(0f, 0f, 0f, 0.60f);

@@ -39,10 +39,10 @@ public record HudSurface(
   public static final String QUIT_DIALOG = "quitDialog";
 
   /**
-   * Name of the mission deletion confirmation, opened from the management window. Registered and
-   * read by the window itself.
+   * Name of the management window's confirmation — deleting a mission, or discarding its
+   * trajectory. Registered and read by the window itself.
    */
-  public static final String DELETE_DIALOG = "deleteDialog";
+  public static final String MISSION_DIALOG = "missionDialog";
 
   /**
    * Name of the mission creation wizard. Registered and read by its own app state only; being a

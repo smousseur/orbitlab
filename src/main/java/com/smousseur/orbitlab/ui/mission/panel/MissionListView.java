@@ -41,6 +41,7 @@ public class MissionListView {
   private static final float COL_NAME = 220f;
   private static final float COL_TYPE = 90f;
   private static final float COL_STATUS = 130f;
+  private static final float ACTIONS_TITLE_W = 60f;
   private static final float NEW_MISSION_BTN_W = 130f;
   private static final float ACTIONS_BAR_H = ActionButton.COMPACT_HEIGHT;
   private static final float ACTIONS_BAR_GAP = 16f;
@@ -66,10 +67,7 @@ public class MissionListView {
   private int pageIndex = 0;
   private List<MissionEntry> lastEntries = List.of();
 
-  /**
-   * The rows currently on screen, retained because they animate. Before UI-2 a row was built and
-   * only its node kept: nothing outside a rebuild ever touched a row again.
-   */
+  /** The rows currently on screen, retained because they animate. */
   private final List<MissionRow> rows = new ArrayList<>();
 
   private MissionId lastSelectedId;
@@ -114,11 +112,12 @@ public class MissionListView {
     Container columnHeader = root.addChild(new Container(new BoxLayout(Axis.X, FillMode.None)));
     columnHeader.setBackground(null);
     columnHeader.setPreferredSize(new Vector3f(innerWidth, 14f, 0));
-    columnHeader.setInsetsComponent(new InsetsComponent(new Insets3f(0, 8, 0, 8)));
-    columnHeader.addChild(columnHeaderLabel("NAME", COL_NAME));
+    columnHeader.addChild(UiKit.hSpacer(MissionRow.NAME_START));
+    columnHeader.addChild(columnHeaderLabel("NAME", MissionRow.nameWidth(columns)));
     columnHeader.addChild(columnHeaderLabel("TYPE", COL_TYPE));
     columnHeader.addChild(columnHeaderLabel("STATUS", COL_STATUS));
-    columnHeader.addChild(columnHeaderLabel("ACTIONS", actionsW));
+    columnHeader.addChild(UiKit.hSpacer(RowActionIcons.PENCIL_MARGIN));
+    columnHeader.addChild(columnHeaderLabel("ACTIONS", ACTIONS_TITLE_W));
 
     root.addChild(UiKit.vSpacer(6));
     root.addChild(divider());

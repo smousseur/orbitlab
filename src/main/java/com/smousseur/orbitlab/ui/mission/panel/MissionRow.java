@@ -28,9 +28,16 @@ class MissionRow {
 
   static final float HEIGHT = 46f;
 
+  private static final float INSET_X = 12f;
   private static final float SWATCH_SIZE = 12f;
   private static final float BADGE_SIZE = 12f;
   private static final float ICON_GAP = 6f;
+
+  /** What stands on the left of the swatch and of the badge, inside their own cells. */
+  private static final float CELL_PAD = 5f;
+
+  /** Where the name of the mission starts, from the left edge of the row. */
+  static final float NAME_START = INSET_X + SWATCH_SIZE + BADGE_SIZE + 2 * (CELL_PAD + ICON_GAP);
 
   private static final float SPINNER_LIFT_PX = 5f;
 
@@ -57,7 +64,7 @@ class MissionRow {
 
     root = new Container(new BoxLayout(Axis.X, FillMode.None), FormStyles.STYLE);
     root.setPreferredSize(new Vector3f(cols.totalWidth(), HEIGHT, 0));
-    root.setInsetsComponent(new InsetsComponent(new Insets3f(6, 12, 6, 12)));
+    root.setInsetsComponent(new InsetsComponent(new Insets3f(6, INSET_X, 6, INSET_X)));
 
     TbtQuadBackgroundComponent rowBg = UiKit.rowBg();
     root.setBackground(rowBg);
@@ -74,13 +81,12 @@ class MissionRow {
     root.addChild(centerVertically(badge, BADGE_SIZE));
     root.addChild(UiKit.hSpacer(ICON_GAP));
 
-    float nameLabelWidth = cols.name() - SWATCH_SIZE - BADGE_SIZE - 2 * ICON_GAP;
     Label nameLabel = root.addChild(new Label(name, FormStyles.STYLE));
     nameLabel.setFont(UiKit.sora(13));
     nameLabel.setColor(FormStyles.TEXT_PRIMARY);
     nameLabel.setTextHAlignment(HAlignment.Left);
     nameLabel.setTextVAlignment(VAlignment.Center);
-    nameLabel.setPreferredSize(new Vector3f(nameLabelWidth, HEIGHT, 0));
+    nameLabel.setPreferredSize(new Vector3f(nameWidth(cols), HEIGHT, 0));
 
     Label typeLabel = root.addChild(new Label(MissionTypes.label(entry), FormStyles.STYLE));
     typeLabel.setFont(UiKit.ibmPlexMono(11));
@@ -137,6 +143,11 @@ class MissionRow {
     return root;
   }
 
+  /** What the column of the name leaves to the name itself, after the swatch and the badge. */
+  static float nameWidth(MissionListView.ColumnLayout cols) {
+    return cols.name() - SWATCH_SIZE - BADGE_SIZE - 2 * ICON_GAP;
+  }
+
   /**
    * Advances what this row animates. A no-op on a row whose mission is not computing, which is
    * every row most of the time.
@@ -190,26 +201,30 @@ class MissionRow {
 
     actions.addChild(
         RowActionIcons.vCenter(
-            RowActionIcons.actionIconButton(
-                "edit", "edit", editable, () -> listener.onEdit(missionId)),
+            RowActionIcons.actionIcon(
+                "edit", FormStyles.ACCENT_BRIGHT, editable, () -> listener.onEdit(missionId)),
+            HEIGHT));
+    actions.addChild(UiKit.hSpacer(RowActionIcons.ICON_GAP));
+    ModePicker mode =
+        new ModePicker(
+            entry.getOptimizationType(),
+            editableStatus,
+            type -> listener.onSetMode(missionId, type));
+    actions.addChild(RowActionIcons.vCenter(mode.getNode(), HEIGHT));
+    actions.addChild(UiKit.hSpacer(RowActionIcons.ICON_GAP));
+    actions.addChild(
+        RowActionIcons.vCenter(
+            RowActionIcons.actionIcon(
+                "compute",
+                FormStyles.ACCENT_BRIGHT,
+                editableStatus,
+                () -> listener.onCompute(missionId)),
             HEIGHT));
     actions.addChild(UiKit.hSpacer(RowActionIcons.ICON_GAP));
     actions.addChild(
         RowActionIcons.vCenter(
-            ModeSegmentedControl.build(
-                entry, editableStatus, type -> listener.onSetMode(missionId, type)),
-            HEIGHT));
-    actions.addChild(UiKit.hSpacer(RowActionIcons.ICON_GAP));
-    actions.addChild(
-        RowActionIcons.vCenter(
-            RowActionIcons.actionIconButton(
-                "compute", "compute", editableStatus, () -> listener.onCompute(missionId)),
-            HEIGHT));
-    actions.addChild(UiKit.hSpacer(RowActionIcons.ICON_GAP));
-    actions.addChild(
-        RowActionIcons.vCenter(
-            RowActionIcons.actionIconButton(
-                "delete", "delete", editableStatus, () -> listener.onDelete(missionId)),
+            RowActionIcons.actionIcon(
+                "delete", FormStyles.DANGER, editableStatus, () -> listener.onDelete(missionId)),
             HEIGHT));
   }
 
@@ -217,12 +232,12 @@ class MissionRow {
     float vPad = Math.max(0f, (HEIGHT - childHeight) * 0.5f - 6);
     Container wrap = new Container(new BoxLayout(Axis.Y, FillMode.None));
     wrap.setBackground(null);
-    wrap.setPreferredSize(new Vector3f(child.getPreferredSize().x + 5, HEIGHT, 0));
+    wrap.setPreferredSize(new Vector3f(child.getPreferredSize().x + CELL_PAD, HEIGHT, 0));
     wrap.addChild(UiKit.vSpacer(vPad));
     wrap.addChild(UiKit.hSpacer(10));
     wrap.addChild(child);
     wrap.addChild(UiKit.vSpacer(vPad));
-    wrap.setInsets(new Insets3f(0, 5, 0, 0));
+    wrap.setInsets(new Insets3f(0, CELL_PAD, 0, 0));
     return wrap;
   }
 }

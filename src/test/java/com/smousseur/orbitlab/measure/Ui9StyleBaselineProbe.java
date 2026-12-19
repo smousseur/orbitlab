@@ -193,23 +193,29 @@ class Ui9StyleBaselineProbe {
           () -> {
             Spatial window = management();
             height(window, "+ New mission");
-            symbol(window, "delete, enabled", "icon-action-delete", "Coastal imager");
-            symbol(window, "delete, on the selected row", "icon-action-delete", SELECTED);
-            symbol(window, "delete, disabled", "icon-action-delete-disabled", "Polar survey");
-            symbol(window, "compute, enabled", "icon-action-compute", "Coastal imager");
-            symbol(window, "compute, on the selected row", "icon-action-compute", SELECTED);
-            symbol(window, "compute, disabled", "icon-action-compute-disabled", "Polar survey");
-            symbol(window, "edit, enabled", "icon-action-edit", "Coastal imager");
-            symbol(window, "edit, on the selected row", "icon-action-edit", SELECTED);
-            symbol(window, "edit, disabled", "icon-action-edit-disabled", "Polar survey");
-            symbol(window, "mode, chosen", "mode-fast-active", "Coastal imager");
-            symbol(window, "mode, offered", "mode-precise-default", "Coastal imager");
-            symbol(window, "mode, disabled", "mode-fast-disabled", "Polar survey");
+            symbol(window, "delete, enabled", "icon-action-delete-white", "Coastal imager");
+            symbol(window, "delete, on the selected row", "icon-action-delete-white", SELECTED);
+            symbol(window, "delete, disabled", "icon-action-delete-white", "Polar survey");
+            symbol(window, "compute, enabled", "icon-action-compute-white", "Coastal imager");
+            symbol(window, "compute, on the selected row", "icon-action-compute-white", SELECTED);
+            symbol(window, "compute, disabled", "icon-action-compute-white", "Polar survey");
+            symbol(window, "edit, enabled", "icon-action-edit-white", "Coastal imager");
+            symbol(window, "edit, on the selected row", "icon-action-edit-white", SELECTED);
+            symbol(window, "edit, disabled", "icon-action-edit-white", "Polar survey");
+            symbol(window, "mode, current", "mode-fast-white", "Coastal imager");
+            symbol(window, "mode, disabled", "mode-fast-white", "Polar survey");
             symbol(window, "close cross", "icon-close", "MISSION MANAGEMENT");
           });
       screen(
+          "management-modes",
+          () -> hover(modeOf("Coastal imager"), true),
+          () -> List.of(management()),
+          () -> symbol(management(), "mode, offered", "mode-precise-white", "Coastal imager"));
+      screen(
           "dialog-delete",
-          () -> click(wearing(management(), "icon-action-delete", "Coastal imager").getParent()),
+          () ->
+              click(
+                  wearing(management(), "icon-action-delete-white", "Coastal imager").getParent()),
           this::dialogOnly,
           () -> {});
       then(() -> context.hudSurfaces().dismissTopmost());
@@ -412,6 +418,11 @@ class Ui9StyleBaselineProbe {
     // -------------------------------------------------------------------------------------------
     // Surfaces
     // -------------------------------------------------------------------------------------------
+
+    /** What the pointer opens the modes of a mission with. */
+    private Spatial modeOf(String mission) {
+      return wearing(management(), "mode-fast-white", mission).getParent().getParent();
+    }
 
     private void openMenu() {
       click(context.guiGraph().getMissionPanelNode(), "ORBITLAB");

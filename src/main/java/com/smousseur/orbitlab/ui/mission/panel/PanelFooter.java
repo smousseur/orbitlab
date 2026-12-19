@@ -318,8 +318,8 @@ public class PanelFooter {
   }
 
   /**
-   * Small pill echoing the row's segmented control in text form, so the mode the mission would be
-   * recomputed in is readable without decoding the three icons.
+   * Small pill giving in letters the mode the row shows as an icon, so what the mission would be
+   * recomputed in is readable without decoding it.
    */
   private static Container modeChip(OptimizationType type) {
     Container chip = new Container(new BoxLayout(Axis.X, FillMode.None), FormStyles.STYLE);
