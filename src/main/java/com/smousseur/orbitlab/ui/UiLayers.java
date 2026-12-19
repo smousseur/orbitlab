@@ -22,11 +22,7 @@ public final class UiLayers {
    */
   public static final float SCENE = -10f;
 
-  /**
-   * Permanent HUD: breadcrumb band, time capsule, planet billboards. The time capsule stacks its
-   * own components up to a local {@code z} of 5, which stays under the first free window, at {@link
-   * #WINDOW}.
-   */
+  /** Permanent HUD under the free windows: breadcrumb band, planet billboards. */
   public static final float HUD = 0f;
 
   /**
@@ -39,6 +35,13 @@ public final class UiLayers {
 
   /** Depth between two consecutive ranks of the free windows. */
   public static final float WINDOW_STEP = HudWindows.DEPTH_STEP;
+
+  /**
+   * The time capsule, in front of the free windows: they can be moved down over its place, and the
+   * controls of the clock must stay readable and clickable under any of them. It stacks its own
+   * components up to a local {@code z} of 5, which stays under the open menu.
+   */
+  public static final float TIME_CAPSULE = 100f;
 
   /**
    * Full-screen click catcher of the open application menu. Deliberately below the title button, so

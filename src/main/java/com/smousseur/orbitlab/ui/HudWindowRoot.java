@@ -4,13 +4,15 @@ import com.jme3.bounding.BoundingBox;
 import com.jme3.bounding.BoundingVolume;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Spatial;
+import com.simsilica.lemur.event.CursorEventControl;
 import com.smousseur.orbitlab.app.ScreenRect;
+import com.smousseur.orbitlab.ui.form.WindowDragHandler;
 import java.util.Objects;
 import java.util.Optional;
 
 /**
- * What the input relay and the window list need of a free window's root: a mark that says it is a
- * window, the depth it is drawn at, and the area it covers.
+ * What makes a root a free window: a mark that says it is one, the drag that moves it, the depth it
+ * is drawn at, and the area it covers.
  *
  * <p>The mark is user data on the root, so the relay finds the window under a geometry by walking
  * up its parents, without knowing the widget that built it.
@@ -23,17 +25,19 @@ public final class HudWindowRoot {
   private HudWindowRoot() {}
 
   /**
-   * Marks a root as a free window.
+   * Marks a root as a free window and lets it be dragged by any spot of it that does nothing else:
+   * its background and its texts, not its buttons, its rows or its track.
    *
    * @param root the window's root, the spatial that is moved
    * @param name the window's name in {@code HudWindows}
-   * @param headerHeight height of the grab band, kept on screen when the window is moved
+   * @param headerHeight height of the header, kept on screen when the window is moved
    */
   public static void mark(Spatial root, String name, float headerHeight) {
     Objects.requireNonNull(root, "root");
     Objects.requireNonNull(name, "name");
     root.setUserData(NAME_KEY, name);
     root.setUserData(HEADER_KEY, headerHeight);
+    CursorEventControl.addListenersToSpatial(root, new WindowDragHandler(root, headerHeight));
   }
 
   /**

@@ -39,7 +39,8 @@ public final class TelemetryWidgetAppState extends BaseAppState {
     widget =
         new TelemetryWidget(
             context,
-            missionId -> context.focusController().select(new FollowedObject.Primary(missionId)));
+            missionId -> context.focusController().select(new FollowedObject.Primary(missionId)),
+            this::dismiss);
     widget.setVisible(false);
     widget.layoutTopRight(app.getCamera().getWidth(), app.getCamera().getHeight());
     windowHandle =

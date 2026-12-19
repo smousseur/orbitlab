@@ -10,7 +10,16 @@ import com.simsilica.lemur.core.GuiComponent;
 import com.simsilica.lemur.core.GuiControl;
 import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.UiLayers;
+import com.smousseur.orbitlab.ui.mission.display.MissionDisplayPanelWidget;
+import com.smousseur.orbitlab.ui.mission.panel.PanelHeader;
+import com.smousseur.orbitlab.ui.telemetry.TelemetryWidget;
+import com.smousseur.orbitlab.ui.timeline.TimelineWidget;
+import com.smousseur.orbitlab.ui.timeline.mission.MissionTimelineWidget;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Bounds of {@link WindowDragHandler#clamp}. The method takes a {@link com.jme3.scene.Spatial} and
@@ -19,13 +28,12 @@ import org.junit.jupiter.api.Test;
  */
 class WindowDragHandlerTest {
 
-  /** The mission window's dimensions, the only window this clamp currently serves. */
+  /** The mission management window's dimensions, the largest window this clamp serves. */
   private static final float WINDOW_WIDTH = 720f;
 
-  private static final float WINDOW_HEIGHT = 640f;
+  private static final float WINDOW_HEIGHT = 588f;
 
-  /** {@code PanelHeader.HEIGHT}, the grab band. */
-  private static final float HEADER = 88f;
+  private static final float HEADER = PanelHeader.HEIGHT;
 
   /**
    * The application's own resolution — {@code OrbitLabApplication} calls setResolution(1280, 720).
@@ -41,6 +49,9 @@ class WindowDragHandlerTest {
    * moves the expectations with it.
    */
   private static final float TOP_RESERVE = AppStyles.HUD_MARGIN_PX;
+
+  /** Top edge of the time capsule, which stands in front of every free window. */
+  private static final float CAPSULE_TOP = TimelineWidget.CAPSULE_TOP_PX;
 
   // ---------------------------------------------------------------------------
   // The four bounds
@@ -65,14 +76,13 @@ class WindowDragHandlerTest {
   }
 
   @Test
-  void bottomBoundKeepsTheWholeWindowOnScreen() {
+  void bottomBoundStopsTheHeaderOnTopOfTheCapsule() {
     Node window = laidOutWindow(300f, -500f);
 
     WindowDragHandler.clamp(window, APP_WIDTH, APP_HEIGHT, HEADER);
 
-    // y is the top edge and grows upwards, so a window whose top sits at its own height has its
-    // bottom flush with the bottom of the screen.
-    assertEquals(WINDOW_HEIGHT, window.getLocalTranslation().y, EPS);
+    // y is the top edge and grows upwards, so the header spans [y - HEADER, y].
+    assertEquals(CAPSULE_TOP + HEADER, window.getLocalTranslation().y, EPS);
   }
 
   @Test
@@ -97,33 +107,54 @@ class WindowDragHandlerTest {
   }
 
   // ---------------------------------------------------------------------------
-  // The vertical guarantee: the whole window when it fits, its header when it does not
+  // The vertical guarantee: the header, never the body
   // ---------------------------------------------------------------------------
 
-  @Test
-  void aWindowThatFitsKeepsItsWholeBodyOnScreen() {
-    Node window = laidOutWindow(300f, -500f);
+  /** The four free windows: width, height, and the band each keeps above the capsule. */
+  static Stream<Arguments> freeWindows() {
+    return Stream.of(
+        Arguments.of("management", WINDOW_WIDTH, WINDOW_HEIGHT, PanelHeader.HEIGHT),
+        Arguments.of("mission panel", 350f, 240f, MissionDisplayPanelWidget.HEADER_BAND),
+        Arguments.of("telemetry", 268f, 231f, TelemetryWidget.HEADER_BAND),
+        Arguments.of("mission timeline", 600f, 72f, MissionTimelineWidget.HEADER_BAND));
+  }
 
-    WindowDragHandler.clamp(window, APP_WIDTH, APP_HEIGHT, HEADER);
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("freeWindows")
+  void everyWindowKeepsItsHeaderAboveTheCapsule(
+      String name, float width, float height, float band) {
+    Node window = sizedWindow(width, height, 300f, -5000f);
 
-    // y is the top edge and grows upwards, so the body spans [y - WINDOW_HEIGHT, y].
-    float top = window.getLocalTranslation().y;
-    assertEquals(0f, top - WINDOW_HEIGHT, EPS, "the bottom edge is flush with the screen");
-    assertTrue(top <= APP_HEIGHT - TOP_RESERVE, "and the top edge is inside the top bound");
+    WindowDragHandler.clamp(window, APP_WIDTH, APP_HEIGHT, band);
+
+    assertEquals(CAPSULE_TOP, window.getLocalTranslation().y - band, EPS, "header bottom");
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("freeWindows")
+  void theHeaderIsShorterThanItsWindow(String name, float width, float height, float band) {
+    assertTrue(band < height, "a " + band + " px band would pin the whole window");
   }
 
   @Test
-  void aWindowTallerThanTheRoomAvailableFallsBackToTheHeaderGuarantee() {
-    // 900 px of window in 720 px of screen: keeping the body on screen is impossible, so the bound
-    // gives up on it and keeps the grab band reachable instead of pinning the window by its height.
-    Node window = sizedWindow(WINDOW_WIDTH, 900f, 300f, -500f);
+  void theHeightOfTheBodyDoesNotDecideTheBottomBound() {
+    Node small = sizedWindow(WINDOW_WIDTH, 60f, 300f, -500f);
+    Node tall = sizedWindow(WINDOW_WIDTH, 900f, 300f, -500f);
 
-    WindowDragHandler.clamp(window, APP_WIDTH, APP_HEIGHT, HEADER);
+    WindowDragHandler.clamp(small, APP_WIDTH, APP_HEIGHT, HEADER);
+    WindowDragHandler.clamp(tall, APP_WIDTH, APP_HEIGHT, HEADER);
 
-    float top = window.getLocalTranslation().y;
-    assertEquals(APP_HEIGHT - TOP_RESERVE, top, EPS, "pinned to the top bound");
-    assertTrue(top - HEADER > 0f, "the header band is on screen");
-    assertTrue(top - 900f < 0f, "and the body runs off the bottom, which is the fallback");
+    assertEquals(CAPSULE_TOP + HEADER, small.getLocalTranslation().y, EPS);
+    assertEquals(CAPSULE_TOP + HEADER, tall.getLocalTranslation().y, EPS);
+  }
+
+  @Test
+  void aScreenTooShortForTheCapsuleAndTheHeaderKeepsTheHeaderUnderTheTopMargin() {
+    Node window = laidOutWindow(300f, -500f);
+
+    WindowDragHandler.clamp(window, APP_WIDTH, 100, HEADER);
+
+    assertEquals(100 - TOP_RESERVE, window.getLocalTranslation().y, EPS);
   }
 
   // ---------------------------------------------------------------------------
@@ -163,40 +194,28 @@ class WindowDragHandlerTest {
   }
 
   // ---------------------------------------------------------------------------
-  // Regression: the mission window must actually be draggable on both axes
+  // Regression: the management window must actually be draggable on both axes
   // ---------------------------------------------------------------------------
 
   @Test
-  void theMissionWindowHasRealVerticalTravelAtTheApplicationResolution() {
-    // Why this test exists: the first version of the bounds reserved the whole HUD anchoring chain
-    // (margin + menu height + stack gap = 78 px) at the top and guaranteed only the header at the
-    // bottom. On the 1280x720 the application asks for, that left a 640 px window
-    // 720 - 78 - 640 = 2 px of travel where its body stayed on screen, and it read as horizontally
-    // draggable only. The bound has to leave room worth dragging through.
-    float minY = WINDOW_HEIGHT;
-    float maxY = APP_HEIGHT - TOP_RESERVE;
-
-    assertTrue(
-        maxY - minY >= 32f,
-        "vertical travel is "
-            + (maxY - minY)
-            + " px, too little to read as draggable — the bounds are over-constrained");
-
-    // Both extremes are reachable, and each keeps the whole window on screen.
+  void theManagementWindowHasRealVerticalTravelAtTheApplicationResolution() {
+    // Why this test exists: bounds that kept the whole body on screen left this window, then 640 px
+    // high, 2 px of vertical travel in their first version and 64 px in the next, and it read as
+    // horizontally draggable only.
     Node atBottom = laidOutWindow(300f, -5000f);
     WindowDragHandler.clamp(atBottom, APP_WIDTH, APP_HEIGHT, HEADER);
-    assertEquals(minY, atBottom.getLocalTranslation().y, EPS);
 
     Node atTop = laidOutWindow(300f, 5000f);
     WindowDragHandler.clamp(atTop, APP_WIDTH, APP_HEIGHT, HEADER);
-    assertEquals(maxY, atTop.getLocalTranslation().y, EPS);
+
+    assertEquals(590f, atTop.getLocalTranslation().y - atBottom.getLocalTranslation().y, EPS);
   }
 
   @Test
   void theCentredFirstPlacementIsLegalAndSitsInsideTheTravel() {
     // MissionPanelWidget.place() centres with these two expressions, then clamps.
     float centredX = Math.round((APP_WIDTH - WINDOW_WIDTH) / 2f);
-    float centredY = Math.round((APP_HEIGHT + WINDOW_HEIGHT) / 2f);
+    float centredY = Math.round((APP_HEIGHT + CAPSULE_TOP + WINDOW_HEIGHT) / 2f);
 
     Node window = laidOutWindow(centredX, centredY);
     WindowDragHandler.clamp(window, APP_WIDTH, APP_HEIGHT, HEADER);
@@ -212,7 +231,7 @@ class WindowDragHandlerTest {
     assertEquals(placed.y, window.getLocalTranslation().y, EPS);
 
     // And it opens with room on both sides of it.
-    assertTrue(placed.y > WINDOW_HEIGHT, "room to drag down");
+    assertTrue(placed.y - WINDOW_HEIGHT > CAPSULE_TOP, "the whole window is above the capsule");
     assertTrue(placed.y < APP_HEIGHT - TOP_RESERVE, "room to drag up");
   }
 

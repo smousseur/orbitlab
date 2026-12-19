@@ -165,6 +165,7 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
     widget = new MissionDisplayPanelWidget(context);
     widget.layoutTopLeft(sh, topOffset);
     widget.setOnManageClicked(this::publishOpenManagement);
+    widget.setOnClose(this::closePanel);
     widget.setOnHideAll(this::handleHideAll);
     widget.setRowListener(buildRowListener());
     widget.attachTo(parentNode);

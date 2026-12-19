@@ -33,6 +33,7 @@ import com.smousseur.orbitlab.simulation.mission.ephemeris.TrajectoryPolyline;
 import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.form.CloseCross;
 import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
 import java.util.ArrayList;
 import java.util.List;
@@ -69,6 +70,9 @@ public final class MissionTimelineWidget implements AutoCloseable {
 
   /** Height of the capsule: header, rail, markers and graduations. */
   public static final float HEIGHT = 72f;
+
+  /** Height kept above the time capsule when the window is moved: the header line. */
+  public static final float HEADER_BAND = 24f;
 
   /** Lateral margin, the time capsule's own. */
   public static final float PAD_X = 14f;
@@ -112,6 +116,10 @@ public final class MissionTimelineWidget implements AutoCloseable {
   private static final float DOT_SIZE = 8f;
   private static final float START_BUTTON_WIDTH = 74f;
   private static final float START_BUTTON_HEIGHT = 18f;
+
+  /** What the closing cross takes at the end of the header: its icon and the gap before it. */
+  private static final float CLOSE_ROOM = CloseCross.ICON_SIZE + 10f;
+
   private static final float CHEVRON_WIDTH = 10f;
   private static final float CHEVRON_HEIGHT = 12f;
   private static final float BADGE_PAD_X = 5f;
@@ -211,8 +219,9 @@ public final class MissionTimelineWidget implements AutoCloseable {
    * called: the root is not attached to the GUI node here.
    *
    * @param context the application context, for the clock and the GUI graph
+   * @param onClose run when the closing cross is clicked
    */
-  public MissionTimelineWidget(ApplicationContext context) {
+  public MissionTimelineWidget(ApplicationContext context, Runnable onClose) {
     Objects.requireNonNull(context, "context");
     this.clock = context.clock();
     this.parent = context.guiGraph().getTimelineNode();
@@ -228,7 +237,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
     root.setPreferredSize(size);
     root.setSize(size);
     UiKit.shield(root);
-    HudWindowRoot.mark(root, HudWindow.MISSION_TIMELINE, HEIGHT);
+    HudWindowRoot.mark(root, HudWindow.MISSION_TIMELINE, HEADER_BAND);
 
     missionDot = new Panel(DOT_SIZE, DOT_SIZE, TimelineStyles.STYLE);
     missionDot.setBackground(new QuadBackgroundComponent(AppStyles.TL_CYAN));
@@ -249,6 +258,12 @@ public final class MissionTimelineWidget implements AutoCloseable {
     // it down with everything else under the root.
     Button startButton = buildStartButton();
     root.attachChild(startButton);
+    CloseCross.attach(
+        root,
+        WIDTH - PAD_X - CloseCross.ICON_SIZE,
+        -(HEADER_TOP + (HEADER_HEIGHT - CloseCross.ICON_SIZE) / 2f),
+        Z_SEGMENT,
+        onClose);
 
     phaseBar = new PhaseBar(root, BAR_TOP, RAIL_TOP, Z_RAIL, Z_SEGMENT);
     markers = new PhaseMarkers(root, MARKER_TOP, Z_MARKER);
@@ -465,7 +480,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
     }
     button.setSize(button.getPreferredSize());
     button.setLocalTranslation(
-        WIDTH - PAD_X - START_BUTTON_WIDTH,
+        WIDTH - PAD_X - CLOSE_ROOM - START_BUTTON_WIDTH,
         -(HEADER_TOP + (HEADER_HEIGHT - START_BUTTON_HEIGHT) / 2f),
         Z_SEGMENT);
     button.addClickCommands(

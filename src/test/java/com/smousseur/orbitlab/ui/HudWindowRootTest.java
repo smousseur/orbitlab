@@ -3,15 +3,26 @@ package com.smousseur.orbitlab.ui;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import com.jme3.input.MouseInput;
+import com.jme3.math.Vector3f;
+import com.jme3.renderer.Camera;
+import com.jme3.renderer.ViewPort;
+import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.shape.Quad;
+import com.simsilica.lemur.core.GuiComponent;
+import com.simsilica.lemur.core.GuiControl;
+import com.simsilica.lemur.event.CursorButtonEvent;
+import com.simsilica.lemur.event.CursorEventControl;
+import com.simsilica.lemur.event.CursorMotionEvent;
 import com.smousseur.orbitlab.app.ScreenRect;
+import com.smousseur.orbitlab.ui.timeline.TimelineWidget;
 import org.junit.jupiter.api.Test;
 
 /**
- * The area a window draws on, read from bare nodes and quads: the world bound is kept up to date by
- * {@code updateGeometricState}, which needs no display.
+ * The area a window draws on, and the drag its mark gives it, read from bare nodes and quads: the
+ * world bound is kept up to date by {@code updateGeometricState}, which needs no display.
  */
 class HudWindowRootTest {
 
@@ -54,6 +65,57 @@ class HudWindowRootTest {
     root.updateGeometricState();
 
     assertRect(120f, 140f, 520f, 340f, HudWindowRoot.drawnArea(root));
+  }
+
+  private static final float HEADER = 36f;
+
+  private final ViewPort viewPort = new ViewPort("gui", new Camera(1280, 720));
+
+  /** A marked 300x200 root, the way a widget leaves it. */
+  private static Node marked(float left, float top) {
+    Node root = window(left, top);
+    GuiControl control = new GuiControl(new GuiComponent[0]);
+    control.setPreferredSize(new Vector3f(300f, 200f, 0f));
+    root.addControl(control);
+    root.setQueueBucket(RenderQueue.Bucket.Gui);
+    HudWindowRoot.mark(root, "window", HEADER);
+    return root;
+  }
+
+  private void press(Node root, boolean pressed, float x, float y) {
+    root.getControl(CursorEventControl.class)
+        .cursorButtonEvent(
+            new CursorButtonEvent(MouseInput.BUTTON_LEFT, pressed, viewPort, root, x, y, null),
+            root,
+            root);
+  }
+
+  private void move(Node root, float x, float y) {
+    root.getControl(CursorEventControl.class)
+        .cursorMoved(new CursorMotionEvent(viewPort, root, x, y, 0, 0, null), root, root);
+  }
+
+  @Test
+  void aMarkedRootIsDraggedByAPressOnItself() {
+    Node root = marked(50f, 600f);
+
+    press(root, true, 200f, 450f);
+    move(root, 260f, 420f);
+    press(root, false, 260f, 420f);
+    move(root, 400f, 300f);
+
+    assertEquals(110f, root.getLocalTranslation().x, EPS);
+    assertEquals(570f, root.getLocalTranslation().y, EPS);
+  }
+
+  @Test
+  void theDragStopsItsHeaderOnTopOfTheCapsule() {
+    Node root = marked(50f, 600f);
+
+    press(root, true, 200f, 450f);
+    move(root, 200f, -400f);
+
+    assertEquals(TimelineWidget.CAPSULE_TOP_PX + HEADER, root.getLocalTranslation().y, EPS);
   }
 
   @Test

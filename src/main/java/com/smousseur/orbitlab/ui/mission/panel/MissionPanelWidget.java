@@ -10,7 +10,6 @@ import com.simsilica.lemur.Container;
 import com.simsilica.lemur.FillMode;
 import com.simsilica.lemur.Insets3f;
 import com.simsilica.lemur.component.BoxLayout;
-import com.simsilica.lemur.event.CursorEventControl;
 import com.simsilica.lemur.event.DefaultMouseListener;
 import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.app.ApplicationContext;
@@ -30,6 +29,7 @@ import com.smousseur.orbitlab.ui.form.ConfirmDialog;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.form.WindowDragHandler;
 import com.smousseur.orbitlab.ui.mission.detail.MissionDetailView;
+import com.smousseur.orbitlab.ui.timeline.TimelineWidget;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -51,14 +51,12 @@ public class MissionPanelWidget implements AutoCloseable {
   private static final Logger logger = LogManager.getLogger(MissionPanelWidget.class);
 
   private static final float WINDOW_WIDTH = 720f;
-  // 640 rather than 520, for two reasons that stack. The footer's result line costs 22 px and the
-  // list needs its full 345 px for five rows, which alone would call for 545. On top of that the
-  // detail screen has to hold a GEO mission's stage chain: 12 stages (vertical ascent, three
-  // gravity-turn phases, then parking through the final coast) is 234 px of table under 158 px of
-  // header, orbit block and totals, so 392 px of content against the 412 this height leaves once
-  // the detail view's own 20 px margins are taken. BoxLayout in FillMode.None neither shrinks nor
-  // clips its children, so a content area too short does not scroll — it draws over the footer.
-  private static final float WINDOW_HEIGHT = 640f;
+  // Set by the detail screen, which has to hold the longest stage chain, a GEO mission's on a
+  // three-core launcher: with its 14 stages the screen draws 429 px under its 20 px top margin,
+  // against the 452 this height leaves between the header and the footer. BoxLayout in
+  // FillMode.None neither shrinks nor clips its children, so a content area too short does not
+  // scroll — it draws over the footer.
+  private static final float WINDOW_HEIGHT = 588f;
   private static final float CONTENT_HEIGHT =
       WINDOW_HEIGHT - PanelHeader.HEIGHT - PanelFooter.HEIGHT;
 
@@ -121,11 +119,6 @@ public class MissionPanelWidget implements AutoCloseable {
 
     PanelHeader header = new PanelHeader(WINDOW_WIDTH);
     header.setOnClose(() -> onClose.run());
-
-    // The window moves by its header. The close icon keeps its own listener: button events are
-    // delivered to the picked spatial, and the icon is picked before the band behind it.
-    CursorEventControl.addListenersToSpatial(
-        header.getNode(), new WindowDragHandler(root, PanelHeader.HEIGHT));
 
     listView = new MissionListView(WINDOW_WIDTH, CONTENT_HEIGHT);
     listView.setOnNewMission(() -> onNewMission.run());
@@ -430,18 +423,18 @@ public class MissionPanelWidget implements AutoCloseable {
 
   /**
    * Places the window on its first frame, then leaves it alone: after that the user moves it, with
-   * {@link WindowDragHandler} on the header or with the ALT drag of {@code HudInputRelay}, and the
-   * window list sets its depth. A resize moves it again, and it only clamps: the window is pulled
-   * back inside the new bounds without cancelling where the user put it.
+   * {@link WindowDragHandler} or with the ALT drag of {@code HudInputRelay}, and the window list
+   * sets its depth. A resize moves it again, and it only clamps: the window is pulled back inside
+   * the new bounds without cancelling where the user put it.
    *
    * <p>Both first-placement branches are clamped. A remembered position was recorded against
    * whatever surface the window was last closed on, and resizing while the window is closed changes
    * the bounds without this method ever seeing the resize — {@code lastWidth} and {@code
-   * lastHeight} are seeded on the first call, so the resize branch never fires for it. The centred
-   * position needs it too: at the application's own 1280×720 it lands above the top bound, and the
-   * first pixel of the first drag would then snap the window away from the cursor. Centring a
-   * window taller than the bounds allow therefore yields a position that is horizontally centred
-   * and vertically pinned to the top bound, which is what the user can actually reach.
+   * lastHeight} are seeded on the first call, so the resize branch never fires for it. The other
+   * position is centred in the room above the time capsule, which is in front of this window and
+   * would hide its footer. It needs the clamp too: on a screen shorter than the window and the
+   * capsule together it lands above the top bound, and the first pixel of the first drag would then
+   * snap the window away from the cursor.
    */
   private void place(int screenWidth, int screenHeight) {
     if (!placed) {
@@ -456,7 +449,7 @@ public class MissionPanelWidget implements AutoCloseable {
       } else {
         root.setLocalTranslation(
             Math.round((screenWidth - WINDOW_WIDTH) / 2f),
-            Math.round((screenHeight + WINDOW_HEIGHT) / 2f),
+            Math.round((TimelineWidget.CAPSULE_TOP_PX + screenHeight + WINDOW_HEIGHT) / 2f),
             z);
       }
       WindowDragHandler.clamp(root, screenWidth, screenHeight, PanelHeader.HEIGHT);

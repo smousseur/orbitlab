@@ -34,7 +34,7 @@ final class TimelineTooltip {
   private static final float CURSOR_OFFSET_X = 12f;
   private static final float CURSOR_OFFSET_Y = 10f;
 
-  private static final ColorRGBA BACKGROUND = new ColorRGBA(0.016f, 0.039f, 0.071f, 0.94f);
+  private static final ColorRGBA BACKGROUND = new ColorRGBA(0.016f, 0.039f, 0.071f, 1f);
 
   private final Node parent;
   private final float z;

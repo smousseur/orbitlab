@@ -1,5 +1,6 @@
 package com.smousseur.orbitlab.ui.telemetry;
 
+import com.jme3.font.BitmapFont;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import com.simsilica.lemur.Axis;
@@ -26,10 +27,13 @@ import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint
 import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.form.CloseCross;
 import com.smousseur.orbitlab.ui.form.FormStyles;
+import com.smousseur.orbitlab.ui.mission.MissionResultText;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.ToDoubleFunction;
 import org.orekit.time.AbsoluteDate;
 
 /**
@@ -40,12 +44,27 @@ public class TelemetryWidget implements AutoCloseable {
 
   private static final float MARGIN_PX = AppStyles.HUD_MARGIN_PX;
 
+  /** Height kept above the time capsule when the widget is moved: down to the identity line. */
+  public static final float HEADER_BAND = 48f;
+
   private static final float WIDTH = 268f;
   private static final float HEIGHT = 231f;
   private static final float PAD_X = 14f;
   private static final float PAD_Y = 12f;
   private static final float INNER_WIDTH = WIDTH - 2 * PAD_X;
   private static final float IDENTITY_HEIGHT = 14f;
+
+  /** Lemur's margin between the nine-slice shell and what it holds, on every side. */
+  private static final float SHELL_MARGIN = 16f;
+
+  /** The closing cross ends the identity line, flush with the right edge of the content. */
+  private static final float CLOSE_LEFT = WIDTH - PAD_X - SHELL_MARGIN - CloseCross.ICON_SIZE;
+
+  /** What the identity line has for its text, up to three pixels before the cross. */
+  private static final float IDENTITY_ROOM = CLOSE_LEFT - 3f - PAD_X - SHELL_MARGIN;
+
+  private static final String RETURN_MARK = "< ";
+  private static final float RETURN_GAP = 8f;
   private static final float SECTION_GAP = 8f;
   private static final float LABEL_VALUE_GAP = 2f;
 
@@ -83,8 +102,10 @@ public class TelemetryWidget implements AutoCloseable {
    * @param context the application context, for the GUI graph
    * @param onReturnToPrimary invoked with a mission id when the identity row's mission segment is
    *     clicked — only reachable while a debris is followed — to return to that mission's primary
+   * @param onClose run when the closing cross is clicked
    */
-  public TelemetryWidget(ApplicationContext context, Consumer<MissionId> onReturnToPrimary) {
+  public TelemetryWidget(
+      ApplicationContext context, Consumer<MissionId> onReturnToPrimary, Runnable onClose) {
     Objects.requireNonNull(context, "context");
     this.onReturnToPrimary = Objects.requireNonNull(onReturnToPrimary, "onReturnToPrimary");
     this.telemetryNode = context.guiGraph().getTelemetryNode();
@@ -94,7 +115,8 @@ public class TelemetryWidget implements AutoCloseable {
     this.root.setPreferredSize(new Vector3f(WIDTH, HEIGHT, 0));
     this.root.setInsetsComponent(new InsetsComponent(new Insets3f(PAD_Y, PAD_X, PAD_Y, PAD_X)));
     UiKit.shield(root);
-    HudWindowRoot.mark(root, HudWindow.TELEMETRY, HEIGHT);
+    HudWindowRoot.mark(root, HudWindow.TELEMETRY, HEADER_BAND);
+    CloseCross.attach(root, CLOSE_LEFT, -(PAD_Y + SHELL_MARGIN), 3f, onClose);
     telemetryNode.attachChild(root);
     this.attached = true;
 
@@ -157,7 +179,8 @@ public class TelemetryWidget implements AutoCloseable {
   /**
    * Rebuilds the identity / return row when the followed object or the mission name changes — not
    * every frame. Following the primary shows the mission name, plain; following a debris shows a
-   * clickable {@code "< Mission"} that returns to the primary, then the piece label.
+   * clickable {@code "< Mission"} that returns to the primary, then the piece label. Whatever does
+   * not fit before the closing cross is cut from the mission name, never from the piece.
    */
   private void refreshIdentity(Mission mission, FollowedObject object) {
     String missionName = mission.getName();
@@ -167,14 +190,17 @@ public class TelemetryWidget implements AutoCloseable {
     lastIdentityObject = object;
     lastIdentityMission = missionName;
     identityRow.clearChildren();
+    BitmapFont font = UiKit.mono(10);
     if (object instanceof FollowedObject.Debris debris) {
-      Button back = identityRow.addChild(identitySegment("< " + missionName));
+      Label piece = identityLabel(FollowedObject.debrisLabel(debris.role(), debris.exemplar()));
+      float room = IDENTITY_ROOM - piece.getPreferredSize().x - RETURN_GAP;
+      String name = fitName(missionName, room, text -> font.getLineWidth(RETURN_MARK + text));
+      Button back = identityRow.addChild(identitySegment(RETURN_MARK + name));
       back.addClickCommands(source -> onReturnToPrimary.accept(debris.mission()));
-      identityRow.addChild(UiKit.hSpacer(8f));
-      identityRow.addChild(
-          identityLabel(FollowedObject.debrisLabel(debris.role(), debris.exemplar())));
+      identityRow.addChild(UiKit.hSpacer(RETURN_GAP));
+      identityRow.addChild(piece);
     } else {
-      identityRow.addChild(identityLabel(missionName));
+      identityRow.addChild(identityLabel(fitName(missionName, IDENTITY_ROOM, font::getLineWidth)));
     }
   }
 
@@ -202,6 +228,24 @@ public class TelemetryWidget implements AutoCloseable {
     label.setTextVAlignment(VAlignment.Center);
     label.setPreferredSize(new Vector3f(label.getPreferredSize().x, IDENTITY_HEIGHT, 0));
     return label;
+  }
+
+  /**
+   * Cuts a mission name until it fits its place.
+   *
+   * @param name the full name
+   * @param room the width available, in pixels
+   * @param width the width a candidate takes, in pixels
+   * @return the name, or its longest beginning that fits with the mark of a cut text
+   */
+  static String fitName(String name, float room, ToDoubleFunction<String> width) {
+    String fitted = name;
+    for (int length = name.length() - 1;
+        length >= 3 && width.applyAsDouble(fitted) > room;
+        length--) {
+      fitted = MissionResultText.truncate(name, length);
+    }
+    return fitted;
   }
 
   private Label buildDotLabel(String text) {

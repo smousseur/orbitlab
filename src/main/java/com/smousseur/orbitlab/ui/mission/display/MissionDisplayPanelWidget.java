@@ -31,6 +31,9 @@ import java.util.Objects;
  */
 public final class MissionDisplayPanelWidget implements AutoCloseable {
 
+  /** Height kept above the time capsule when the panel is moved: down to the closing cross. */
+  public static final float HEADER_BAND = 52f;
+
   static final float WINDOW_WIDTH = 350f;
   static final float WINDOW_HEIGHT = 240f;
   static final float BODY_HEIGHT = 120f;
@@ -48,6 +51,7 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
   private List<RowSnapshot> lastSnapshot = List.of();
 
   private Runnable onManageClicked = () -> {};
+  private Runnable onClose = () -> {};
   private Runnable onHideAll = () -> {};
   private RowListener rowListener =
       new RowListener() {
@@ -74,9 +78,10 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
     root.setBackground(FormStyles.shellBg());
     root.setInsetsComponent(new InsetsComponent(new Insets3f(5, 0, 5, 0)));
     UiKit.shield(root);
-    HudWindowRoot.mark(root, HudWindow.MISSION_PANEL, DisplayPanelHeader.HEIGHT);
+    HudWindowRoot.mark(root, HudWindow.MISSION_PANEL, HEADER_BAND);
 
-    DisplayPanelHeader header = new DisplayPanelHeader(WINDOW_WIDTH, () -> onManageClicked.run());
+    DisplayPanelHeader header =
+        new DisplayPanelHeader(WINDOW_WIDTH, () -> onManageClicked.run(), () -> onClose.run());
     root.addChild(header.getNode());
     root.addChild(UiKit.vSpacer(4));
 
@@ -164,6 +169,13 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
 
   public void setOnManageClicked(Runnable r) {
     this.onManageClicked = r != null ? r : () -> {};
+  }
+
+  /**
+   * @param r run when the cross of the header is clicked
+   */
+  public void setOnClose(Runnable r) {
+    this.onClose = r != null ? r : () -> {};
   }
 
   public void setOnHideAll(Runnable r) {

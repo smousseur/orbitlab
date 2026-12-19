@@ -11,18 +11,24 @@ import com.simsilica.lemur.VAlignment;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.InsetsComponent;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.form.CloseCross;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 
 final class DisplayPanelHeader {
 
   static final float HEIGHT = 36f;
 
+  private static final float PAD_X = 5f;
+
+  /** What the closing cross takes at the end of the row: its icon and the gap before it. */
+  private static final float CLOSE_ROOM = CloseCross.ICON_SIZE + 8f;
+
   private final Container root;
 
-  DisplayPanelHeader(float totalWidth, Runnable onManage) {
+  DisplayPanelHeader(float totalWidth, Runnable onManage, Runnable onClose) {
     root = new Container(new BoxLayout(Axis.X, FillMode.None), FormStyles.STYLE);
     root.setPreferredSize(new Vector3f(totalWidth, HEIGHT, 0));
-    root.setInsetsComponent(new InsetsComponent(new Insets3f(0, 5, 0, 5)));
+    root.setInsetsComponent(new InsetsComponent(new Insets3f(0, PAD_X, 0, PAD_X)));
     root.setBackground(null);
 
     Label title = root.addChild(new Label("MISSIONS", FormStyles.STYLE));
@@ -30,7 +36,8 @@ final class DisplayPanelHeader {
     title.setColor(FormStyles.TEXT_PRIMARY);
     title.setTextHAlignment(HAlignment.Left);
     title.setTextVAlignment(VAlignment.Center);
-    float titleWidth = totalWidth - 12 - 10 - DisplayRowIcons.ICON_SIZE - 6 - manageLabelWidth();
+    float rowWidth = totalWidth - 12 - 10;
+    float titleWidth = rowWidth - DisplayRowIcons.ICON_SIZE - 6 - manageLabelWidth() - CLOSE_ROOM;
     title.setPreferredSize(new Vector3f(titleWidth, HEIGHT, 0));
 
     root.addChild(DisplayRowIcons.vCenter(DisplayRowIcons.manageIconButton(onManage), HEIGHT));
@@ -42,6 +49,9 @@ final class DisplayPanelHeader {
     manageLabel.setTextHAlignment(HAlignment.Left);
     manageLabel.setTextVAlignment(VAlignment.Center);
     manageLabel.setPreferredSize(new Vector3f(manageLabelWidth(), HEIGHT, 0));
+
+    CloseCross.attach(
+        root, PAD_X + rowWidth - CLOSE_ROOM, -(HEIGHT - CloseCross.ICON_SIZE) / 2f, 1f, onClose);
   }
 
   private static float manageLabelWidth() {

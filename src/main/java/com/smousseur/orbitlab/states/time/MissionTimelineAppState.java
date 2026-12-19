@@ -58,7 +58,7 @@ public final class MissionTimelineAppState extends BaseAppState {
 
   @Override
   protected void initialize(Application app) {
-    widget = new MissionTimelineWidget(context);
+    widget = new MissionTimelineWidget(context, this::dismiss);
     widget.layoutAboveCapsule(app.getCamera().getWidth(), capsuleTop());
     widget.setVisible(false);
     windowHandle =
@@ -150,6 +150,6 @@ public final class MissionTimelineAppState extends BaseAppState {
    * bottom band can hold without covering the scene.
    */
   private static float capsuleTop() {
-    return TimelineWidget.BOTTOM_MARGIN_PX + TimelineWidget.CAPSULE_HEIGHT;
+    return TimelineWidget.CAPSULE_TOP_PX;
   }
 }

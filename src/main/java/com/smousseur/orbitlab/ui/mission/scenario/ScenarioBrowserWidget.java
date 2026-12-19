@@ -28,6 +28,7 @@ import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.engine.events.ScenarioBrowserMode;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.UiLayers;
+import com.smousseur.orbitlab.ui.form.CloseCross;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.form.ModalBackdrop;
 import com.smousseur.orbitlab.ui.form.WindowDragHandler;
@@ -57,6 +58,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
   private static final float PAD_X = 28f;
   private static final float FOOTER_PAD_Y = 17f;
   private static final float HEADER_HEIGHT = 72f;
+  private static final float BRAND_ROW_HEIGHT = 16f;
   private static final float FOOTER_HEIGHT = 76f;
   private static final float ROW_HEIGHT = 34f;
   private static final float FIELD_HEIGHT = 38f;
@@ -64,7 +66,6 @@ public class ScenarioBrowserWidget implements AutoCloseable {
   private static final float BUTTON_HEIGHT = 42f;
   private static final float BUTTON_GAP = 12f;
   private static final float PAGINATION_WIDTH = 150f;
-  private static final float CLOSE_ICON_SIZE = 14f;
 
   private static final float GAP = 6f;
   private static final float COLUMN_HEADER_HEIGHT = 14f;
@@ -150,8 +151,6 @@ public class ScenarioBrowserWidget implements AutoCloseable {
 
     Container header = buildHeader();
     root.addChild(header);
-    // Same grab rule as the management window: the band moves the window, the close icon keeps its
-    // own listener because button events go to the picked spatial first.
     CursorEventControl.addListenersToSpatial(header, new WindowDragHandler(root, HEADER_HEIGHT));
 
     Container body = root.addChild(new Container(new BoxLayout(Axis.Y, FillMode.None)));
@@ -472,7 +471,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
 
     Container brandRow = header.addChild(new Container(new BorderLayout()));
     brandRow.setBackground(null);
-    brandRow.setPreferredSize(new Vector3f(innerWidth, 16f, 0));
+    brandRow.setPreferredSize(new Vector3f(innerWidth, BRAND_ROW_HEIGHT, 0));
 
     Container brandLeft = new Container(new BoxLayout(Axis.X, FillMode.None));
     brandLeft.setBackground(null);
@@ -489,7 +488,12 @@ public class ScenarioBrowserWidget implements AutoCloseable {
     section.setColor(FormStyles.TEXT_LO);
 
     brandRow.addChild(brandLeft, BorderLayout.Position.West);
-    brandRow.addChild(buildCloseButton(), BorderLayout.Position.East);
+    CloseCross.attach(
+        brandRow,
+        innerWidth - CloseCross.ICON_SIZE,
+        -(BRAND_ROW_HEIGHT - CloseCross.ICON_SIZE) / 2f,
+        1f,
+        () -> onCancel.run());
 
     header.addChild(UiKit.vSpacer(8));
 
@@ -502,32 +506,6 @@ public class ScenarioBrowserWidget implements AutoCloseable {
     title.setColor(FormStyles.TEXT_PRIMARY);
     title.setPreferredSize(new Vector3f(innerWidth, 22f, 0));
     return header;
-  }
-
-  private Container buildCloseButton() {
-    Container icon = new Container();
-    icon.setBackground(UiKit.wizardFlat("icon-close-lo"));
-    icon.setPreferredSize(new Vector3f(CLOSE_ICON_SIZE, CLOSE_ICON_SIZE, 0));
-    MouseEventControl.addListenersToSpatial(
-        icon,
-        new DefaultMouseListener() {
-          @Override
-          public void mouseEntered(MouseMotionEvent evt, Spatial t, Spatial c) {
-            icon.setBackground(UiKit.wizardFlat("icon-close-red"));
-          }
-
-          @Override
-          public void mouseExited(MouseMotionEvent evt, Spatial t, Spatial c) {
-            icon.setBackground(UiKit.wizardFlat("icon-close-lo"));
-          }
-
-          @Override
-          public void click(MouseButtonEvent event, Spatial target, Spatial capture) {
-            onCancel.run();
-            event.setConsumed();
-          }
-        });
-    return icon;
   }
 
   private Container columnHeader() {
