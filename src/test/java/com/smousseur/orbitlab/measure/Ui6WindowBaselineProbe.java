@@ -213,7 +213,7 @@ class Ui6WindowBaselineProbe {
           () -> click(modal(), "PARAMETERS"),
           () -> measure("wizard", "parameters", Band.MODAL, modal()));
       then(
-          () -> click(modal(), "planning"),
+          () -> click(modal(), "Launch window >"),
           () -> measure("wizard", "planning, no node", Band.MODAL, modal()));
       then(
           () -> emptyField(modal()).setText("120"),

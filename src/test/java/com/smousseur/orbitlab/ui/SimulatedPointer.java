@@ -12,9 +12,6 @@ import java.util.List;
 /**
  * The pointer of a test without a screen: it hands an element the events Lemur would, once it has
  * found the element under the mouse.
- *
- * <p>It cannot click a Lemur {@code Button}, which asks for the keyboard focus that {@link
- * HeadlessInterface} does not have.
  */
 public final class SimulatedPointer {
 

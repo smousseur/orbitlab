@@ -10,7 +10,7 @@ import com.simsilica.lemur.Label;
 import com.simsilica.lemur.VAlignment;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.InsetsComponent;
-import com.smousseur.orbitlab.app.OrekitTime;
+import com.smousseur.orbitlab.app.converters.TimeConverter;
 import com.smousseur.orbitlab.simulation.OrbitElements;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.OptimizationType;
@@ -332,7 +332,7 @@ public class PanelFooter {
   }
 
   private static String scheduleLabel(MissionEntry entry) {
-    return entry.getScheduledDate().map(OrekitTime::formatDate).orElse(UNSCHEDULED);
+    return entry.getScheduledDate().map(TimeConverter::formatDate).orElse(UNSCHEDULED);
   }
 
   /**

@@ -144,7 +144,11 @@ public final class MissionTimelineWidget implements AutoCloseable {
 
   private static final float TERMINATOR_WIDTH = 3f;
 
-  private static final ColorRGBA BADGE_BACKGROUND = new ColorRGBA(0.016f, 0.039f, 0.071f, 0.88f);
+  /**
+   * Opaque: the amber edge of the badge is a plain quad that lies under all of its inside, and
+   * would tint anything less, taking contrast from the text.
+   */
+  private static final ColorRGBA BADGE_BACKGROUND = new ColorRGBA(0.016f, 0.039f, 0.071f, 1f);
 
   private static final float Z_RAIL = 1f;
   private static final float Z_SEGMENT = 2f;
@@ -206,7 +210,10 @@ public final class MissionTimelineWidget implements AutoCloseable {
 
   private boolean pinnedPast;
 
-  /** The click-vs-drag decision for the capture panel's three intents ({@code NAV-3}). */
+  /**
+   * The click-vs-drag decision for the capture panel's three intents: a click on the rail, a click
+   * on a cluster of markers, and a drag.
+   */
   private final ScrubGesture gesture = new ScrubGesture();
 
   /**
@@ -830,10 +837,10 @@ public final class MissionTimelineWidget implements AutoCloseable {
   }
 
   /**
-   * The discrete {@code NAV-2} click, unchanged by {@code NAV-3}: a cluster under the cursor seeks
-   * to its <em>first</em> transition rather than to the clicked pixel, because the point of
-   * clicking a group of markers is to land on the event, and the group's own x is an artefact of
-   * declustering. Elsewhere, the pixel is the date.
+   * The discrete click, a press that never became a drag: a cluster under the cursor seeks to its
+   * <em>first</em> transition rather than to the clicked pixel, because the point of clicking a
+   * group of markers is to land on the event, and the group's own x is an artefact of declustering.
+   * Elsewhere, the pixel is the date.
    *
    * @param trackX the released position in the widget's local track space
    */

@@ -1,5 +1,6 @@
 package com.smousseur.orbitlab.ui.mission.wizard;
 
+import java.util.List;
 import java.util.Map;
 
 /** Contract for wizard steps that expose their current widget values. */
@@ -24,6 +25,16 @@ public interface StepValues {
    * @param values the values to apply, keyed by {@link FormField#key()}
    */
   default void applyValues(Map<String, Object> values) {}
+
+  /**
+   * Checks the fields of this step and marks every one whose value the mission cannot use: a user
+   * with two mistakes sees both at once.
+   *
+   * @return why they are refused, in the order of the page; empty when the step can be left
+   */
+  default List<String> validate() {
+    return List.of();
+  }
 
   /**
    * Typed accessor.

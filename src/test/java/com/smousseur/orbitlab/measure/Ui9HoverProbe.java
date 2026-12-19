@@ -13,12 +13,15 @@ import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.simsilica.lemur.GuiGlobals;
 import com.simsilica.lemur.Label;
+import com.simsilica.lemur.Panel;
+import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
 import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.engine.events.EventBus;
 import com.smousseur.orbitlab.engine.events.ScenarioBrowserMode;
 import com.smousseur.orbitlab.simulation.mission.scenario.ScenarioStore;
 import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioFile;
 import com.smousseur.orbitlab.states.mission.ScenarioAppState;
+import com.smousseur.orbitlab.ui.form.FormStyles;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.nio.file.Path;
@@ -219,7 +222,7 @@ class Ui9HoverProbe {
             Node owner = pointed.getParent();
             list = owner.getChild(owner.getQuantity() - 1);
           });
-      then(this::leave, () -> check("an open list stays lit", wornBy(pointed, "input-focus")));
+      then(this::leave, () -> check("an open list stays lit", wearsTheOpenEdge(pointed)));
       Spatial[] trigger = new Spatial[1];
       then(() -> trigger[0] = pointed);
       lights("wizard, choice of a list", () -> all(list, Label.class).getLast());
@@ -230,9 +233,14 @@ class Ui9HoverProbe {
           },
           () -> {
             check("a choice closes the list", list.getParent() == null);
-            check("which is not lit any more", !wornBy(trigger[0], "input-focus"));
+            check("which is not lit any more", !wearsTheOpenEdge(trigger[0]));
           });
       then(this::leave);
+    }
+
+    private static boolean wearsTheOpenEdge(Spatial box) {
+      return ((Panel) box).getBackground() instanceof TbtQuadBackgroundComponent edge
+          && FormStyles.ACCENT_BRIGHT.equals(edge.getColor());
     }
 
     /** Photographs an element the pointer is to light up, and reads what it changes. */

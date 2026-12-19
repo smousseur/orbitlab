@@ -19,6 +19,7 @@ import com.smousseur.orbitlab.ui.form.ModalBackdrop;
 import com.smousseur.orbitlab.ui.form.ModalPlacement;
 import com.smousseur.orbitlab.ui.form.WindowHeader;
 import com.smousseur.orbitlab.ui.mission.wizard.step.*;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,6 +54,7 @@ public class MissionWizardWidget implements AutoCloseable {
 
   private final Map<MissionWizardStep, Container> stepPanels =
       new EnumMap<>(MissionWizardStep.class);
+  private final Map<MissionWizardStep, StepValues> stepValues;
   private final boolean editMode;
   private MissionWizardStep currentStep = MissionWizardStep.MISSION;
   private boolean visible = false;
@@ -130,6 +132,12 @@ public class MissionWizardWidget implements AutoCloseable {
     stepPanels.put(MissionWizardStep.MISSION, stepMissionType.getNode());
     stepLauncher = new StepLauncher(missionContext);
     stepPanels.put(MissionWizardStep.LAUNCHER, stepLauncher.getNode());
+    stepValues =
+        Map.of(
+            MissionWizardStep.MISSION, stepMissionType,
+            MissionWizardStep.SITE, stepLaunchSite,
+            MissionWizardStep.PARAMETERS, stepParameters,
+            MissionWizardStep.LAUNCHER, stepLauncher);
     stepParameters.setProfile(stepMissionType.selectedProfile());
     stepLauncher.setProfile(stepMissionType.selectedProfile());
     stepMissionType.setOnProfileSelected(
@@ -192,58 +200,69 @@ public class MissionWizardWidget implements AutoCloseable {
     logger.debug("Wizard: showing step {}", step);
   }
 
+  /**
+   * Leaves the step on display for the next one, or submits the form from the last one — unless a
+   * field the user would leave behind cannot be used.
+   */
   public void goNext() {
     if (currentStep == MissionWizardStep.LAUNCHER) {
-      // Checked again here, and not only when leaving the parameters step, because the stepper lets
-      // the user jump over it.
-      if (parametersRefused()) {
-        showStep(MissionWizardStep.PARAMETERS);
-        // Revealed again after the step is shown, not only inside the check: entering a step opens
-        // it on its fields page, which would undo the page the refusal had just selected.
-        stepParameters.revealRefusal();
-        return;
-      }
-      Map<String, Object> values = getAllValues();
-      Optional<String> refusal = compositionRefused(values);
-      if (refusal.isPresent()) {
-        stepLauncher.showRefusal(refusal.get());
-        return;
-      }
-      stepLauncher.clearRefusal();
-      onSubmit.accept(values);
-      return;
+      submit();
+    } else if (isRefused(currentStep)) {
+      revealRefusal(currentStep);
+    } else {
+      MissionWizardStep next = currentStep.next();
+      if (next != null) showStep(next);
     }
-    if (currentStep == MissionWizardStep.PARAMETERS && parametersRefused()) {
-      return;
-    }
-    MissionWizardStep next = currentStep.next();
-    if (next != null) showStep(next);
   }
 
   /**
-   * Keeps the wizard open on a parameter the application cannot use, the offending field marked.
+   * Hands the form over, or shows what keeps it from being used.
    *
-   * <p>Every check runs, and none short-circuits the others: a user who has a bad date <em>and</em>
-   * a bad duration should see both fields marked at once rather than discover the second only after
-   * fixing the first.
-   *
-   * <p>Marking is not enough to be seen, though: the step has two pages and mounts one at a time,
-   * so a refusal is also revealed on the page that carries it. Without that, refusing a field of
-   * the fields page while the planning page is up leaves nothing on screen changed and the Next
-   * button looking dead.
+   * <p>Every step is checked, and not only when it is left, because the stepper lets the user jump
+   * over it; the first refused one is where the user is taken.
    */
-  private boolean parametersRefused() {
-    Optional<String> dateError = stepParameters.validateLaunchDate();
-    dateError.ifPresent(reason -> logger.info("Wizard: launch date refused ({})", reason));
-    Optional<String> horizonError = stepParameters.validateHorizon();
-    horizonError.ifPresent(reason -> logger.info("Wizard: mission duration refused ({})", reason));
-    Optional<String> planeError = stepParameters.validateTargetPlane();
-    planeError.ifPresent(reason -> logger.info("Wizard: target plane refused ({})", reason));
-    boolean refused = dateError.isPresent() || horizonError.isPresent() || planeError.isPresent();
-    if (refused) {
+  private void submit() {
+    List<MissionWizardStep> refused =
+        Arrays.stream(MissionWizardStep.values()).filter(this::isRefused).toList();
+    if (!refused.isEmpty()) {
+      MissionWizardStep first = refused.getFirst();
+      if (first != currentStep) {
+        showStep(first);
+      }
+      revealRefusal(first);
+      return;
+    }
+    Map<String, Object> values = getAllValues();
+    Optional<String> refusal = compositionRefused(values);
+    if (refusal.isPresent()) {
+      stepLauncher.showRefusal(refusal.get());
+      return;
+    }
+    stepLauncher.clearRefusal();
+    onSubmit.accept(values);
+  }
+
+  /** Whether a step holds a value the mission cannot use; every field holding one is marked. */
+  private boolean isRefused(MissionWizardStep step) {
+    List<String> reasons = stepValues.get(step).validate();
+    for (String reason : reasons) {
+      logger.info("Wizard: value refused at step {} ({})", step, reason);
+    }
+    return !reasons.isEmpty();
+  }
+
+  /**
+   * Brings the refused field of a step on display into view.
+   *
+   * <p>Marking is not enough to be seen on the parameters step: it has two pages and mounts one at
+   * a time, so refusing a field of one while the other is up would leave nothing on screen changed
+   * and the Next button looking dead. To be called once the step is on display and not before:
+   * entering it opens it on its fields page.
+   */
+  private void revealRefusal(MissionWizardStep step) {
+    if (step == MissionWizardStep.PARAMETERS) {
       stepParameters.revealRefusal();
     }
-    return refused;
   }
 
   /**
@@ -307,12 +326,12 @@ public class MissionWizardWidget implements AutoCloseable {
    * the context currently selects when creating.
    *
    * <p>Reopening reads the profile the prefill derived from the spec — no spec component carries it
-   * — and falls back on the type alone if the values predate P2 or name a profile this build does
-   * not know.
+   * — and falls back on the type alone if the values carry no profile, as those of an older
+   * scenario do, or name one this build does not know.
    *
-   * <p>That fallback decides which tab the step opens on since MIS-5 / L6, which is why it now goes
-   * through {@link MissionProfile#defaultFor} rather than through a ternary that answered LEO for
-   * every type but GEO.
+   * <p>The card also decides which tab the step opens on, so the fallback has to name a card of the
+   * mission's own domain: {@link MissionProfile#defaultFor} answers for every type, the lunar ones
+   * included.
    */
   private static MissionProfile initialProfile(
       MissionContext missionContext, Map<String, Object> initialValues) {

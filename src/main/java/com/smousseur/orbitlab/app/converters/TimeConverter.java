@@ -98,13 +98,12 @@ public final class TimeConverter {
   }
 
   /**
-   * Parses a user-entered UTC date, accepting the two formats the application itself produces plus
-   * a date-only shorthand:
+   * Parses a user-entered UTC date, accepting what the application itself displays, the ISO form
+   * and a date-only shorthand:
    *
    * <ul>
    *   <li>{@code yyyy-MM-dd HH:mm:ss} — what {@link #formatDate(AbsoluteDate)} displays
-   *   <li>{@code yyyy-MM-ddTHH:mm:ssZ} — what {@code OrekitTime.formatDate} writes, so a value
-   *       copied from the mission wizard round-trips
+   *   <li>{@code yyyy-MM-ddTHH:mm:ssZ} — the same instant in ISO form, as other tools write it
    *   <li>{@code yyyy-MM-dd} — resolved to {@code 00:00:00}
    * </ul>
    *

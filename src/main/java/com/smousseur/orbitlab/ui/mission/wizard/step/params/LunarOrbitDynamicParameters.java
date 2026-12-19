@@ -4,7 +4,6 @@ import com.simsilica.lemur.Axis;
 import com.simsilica.lemur.Container;
 import com.simsilica.lemur.FillMode;
 import com.simsilica.lemur.Slider;
-import com.simsilica.lemur.TextField;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.core.VersionedReference;
 import com.smousseur.orbitlab.simulation.gravity.GravitationalContext;
@@ -12,7 +11,7 @@ import com.smousseur.orbitlab.simulation.mission.MissionHorizon;
 import com.smousseur.orbitlab.simulation.mission.maneuver.TranslunarInjectionPlan;
 import com.smousseur.orbitlab.simulation.mission.operation.LunarOrbitMission;
 import com.smousseur.orbitlab.simulation.mission.window.problem.LunarLaunchWindowRequest;
-import com.smousseur.orbitlab.ui.form.FormStyles;
+import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.mission.wizard.FormField;
 import com.smousseur.orbitlab.ui.mission.wizard.FormValues;
 import com.smousseur.orbitlab.ui.mission.wizard.MissionProfile;
@@ -34,9 +33,9 @@ public class LunarOrbitDynamicParameters extends DynamicParameters {
   private final double altitudeMax;
 
   private final Slider altitudeSlider;
-  private final TextField altitudeField;
+  private final ValueField altitudeField;
   private final VersionedReference<Double> altitudeSliderRef;
-  private boolean altitudeFieldWasFocused;
+  private boolean altitudeFieldWasTyped;
 
   /**
    * Builds the panel on a profile's own band.
@@ -46,7 +45,7 @@ public class LunarOrbitDynamicParameters extends DynamicParameters {
   public LunarOrbitDynamicParameters(MissionProfile.AltitudeRange band) {
     this.altitudeMin = band.minKm();
     this.altitudeMax = band.maxKm();
-    altitudeField = new TextField(Long.toString(Math.round(band.defaultKm())), FormStyles.STYLE);
+    altitudeField = altitudeField(band.defaultKm());
     altitudeSlider = buildSlider(altitudeMin, altitudeMax, band.defaultKm());
     altitudeSliderRef = altitudeSlider.getModel().createReference();
     this.container = createContainer();
@@ -63,12 +62,12 @@ public class LunarOrbitDynamicParameters extends DynamicParameters {
 
   @Override
   public void update(float tpf) {
-    altitudeFieldWasFocused =
+    altitudeFieldWasTyped =
         updateSlider(
             altitudeSlider,
             altitudeSliderRef,
             altitudeField,
-            altitudeFieldWasFocused,
+            altitudeFieldWasTyped,
             altitudeMin,
             altitudeMax);
   }

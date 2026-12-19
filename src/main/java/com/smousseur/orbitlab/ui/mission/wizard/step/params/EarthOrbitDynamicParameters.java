@@ -1,10 +1,8 @@
 package com.smousseur.orbitlab.ui.mission.wizard.step.params;
 
 import static com.smousseur.orbitlab.ui.UiKit.fieldLabelRow;
-import static com.smousseur.orbitlab.ui.UiKit.newInputField;
 import static com.smousseur.orbitlab.ui.mission.wizard.step.StepParameters.*;
 
-import com.jme3.math.ColorRGBA;
 import com.simsilica.lemur.*;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.core.VersionedReference;
@@ -14,11 +12,13 @@ import com.smousseur.orbitlab.simulation.mission.MissionHorizon;
 import com.smousseur.orbitlab.simulation.mission.operation.LaunchPlane;
 import com.smousseur.orbitlab.simulation.mission.window.problem.EarthLaunchWindowRequest;
 import com.smousseur.orbitlab.ui.UiKit;
-import com.smousseur.orbitlab.ui.form.FormStyles;
+import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.mission.wizard.FormField;
 import com.smousseur.orbitlab.ui.mission.wizard.FormValues;
 import com.smousseur.orbitlab.ui.mission.wizard.MissionProfile;
 import com.smousseur.orbitlab.ui.mission.wizard.SiteCoordinates;
+import com.smousseur.orbitlab.ui.mission.wizard.component.AutoField;
+import com.smousseur.orbitlab.ui.mission.wizard.component.NumberRule;
 import com.smousseur.orbitlab.ui.mission.wizard.step.planning.PlanningInputs;
 import java.util.HashMap;
 import java.util.Locale;
@@ -39,13 +39,18 @@ import org.orekit.utils.Constants;
  */
 public class EarthOrbitDynamicParameters extends DynamicParameters {
 
-  private static final float INCLINATION_FIELD_W = 120f;
+  private static final float INCLINATION_FIELD_W = 80f;
 
-  /** The helper line while the inclination is derived from the launch site. */
-  private static final String AUTO_HELPER = "free plane of the launch site - due east";
+  /** What stands below the inclination while it is derived from the launch site. */
+  private static final String AUTO_HELP = "free plane of the launch site - due east";
 
   /** And while it is derived from the altitude. */
-  private static final String DERIVED_HELPER = "sun-synchronous - derived from the altitude";
+  private static final String DERIVED_HELP = "sun-synchronous - derived from the altitude";
+
+  private static final String EXPECTED_DEGREES = "expected: a number of degrees";
+
+  /** The step of the last decimal an inclination is written with. */
+  private static final double THOUSANDTH = 0.001;
 
   private final MissionProfile profile;
   private final DoubleSupplier launchLatitudeDeg;
@@ -56,36 +61,30 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
   /** The perigee slider; on a circular profile it is the one and only altitude. */
   private final Slider perigeeSlider;
 
-  private final TextField perigeeField;
+  private final ValueField perigeeField;
   private final VersionedReference<Double> perigeeSliderRef;
-  private boolean perigeeFieldWasFocused;
+  private boolean perigeeFieldWasTyped;
 
   /** Null on a circular profile, where perigee and apogee are the same value by construction. */
   private final Slider apogeeSlider;
 
-  private final TextField apogeeField;
+  private final ValueField apogeeField;
   private final VersionedReference<Double> apogeeSliderRef;
-  private boolean apogeeFieldWasFocused;
+  private boolean apogeeFieldWasTyped;
 
-  private TextField inclinationField;
-  private Label inclinationHelper;
+  private final ValueField inclinationField;
 
   /**
-   * Whether the inclination still shows the value this panel derived. The whole of the "auto"
-   * state, exactly as {@code StepParameters} holds the mission duration's: while it holds, {@link
-   * #getDynamicValues()} omits the key, and an absent key is what makes {@code MissionFactory}
-   * rebuild the site's free plane from the latitude in double.
+   * Whether the inclination is the one this panel proposes, on the profile that proposes one, and
+   * {@code null} on the others: choosing the POLAR or MEO card <em>is</em> the intent.
    *
-   * <p>Always false on an {@link MissionProfile.InclinationMode#EXPLICIT} profile: choosing the
-   * POLAR or MEO card <em>is</em> the intent.
+   * <p>While it is, {@link #getDynamicValues()} omits the key, and an absent key is what makes
+   * {@code MissionFactory} rebuild the site's free plane from the latitude in double.
    */
-  private boolean inclinationAuto;
+  private final AutoField autoInclination;
 
-  /** The last text this panel wrote into the field, to tell a prefill from a user edit. */
-  private String lastAutoInclinationText = "";
-
-  /** Entry that was refused, kept so the error state clears as soon as it is edited. */
-  private String rejectedInclination;
+  /** The launch latitude of the last frame, which a refused inclination was refused for. */
+  private double lastLatitudeDeg = Double.NaN;
 
   /**
    * Builds the panel of a profile.
@@ -99,10 +98,9 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
     this.launchLatitudeDeg = launchLatitudeDeg;
     this.altitudeMin = profile.altitudes().minKm();
     this.altitudeMax = profile.altitudes().maxKm();
-    this.inclinationAuto = profile.inclinationMode() == MissionProfile.InclinationMode.AUTO;
 
     double defaultKm = profile.altitudes().defaultKm();
-    perigeeField = new TextField(formatKm(defaultKm), FormStyles.STYLE);
+    perigeeField = altitudeField(defaultKm);
     perigeeSlider = buildSlider(altitudeMin, altitudeMax, defaultKm);
     perigeeSliderRef = perigeeSlider.getModel().createReference();
 
@@ -111,32 +109,33 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
       apogeeSlider = null;
       apogeeSliderRef = null;
     } else {
-      apogeeField = new TextField(formatKm(defaultKm), FormStyles.STYLE);
+      apogeeField = altitudeField(defaultKm);
       apogeeSlider = buildSlider(altitudeMin, altitudeMax, defaultKm);
       apogeeSliderRef = apogeeSlider.getModel().createReference();
     }
 
+    inclinationField =
+        profile.inclinationMode() == MissionProfile.InclinationMode.DERIVED
+            ? ValueField.readOnly(INCLINATION_FIELD_W, "deg", DERIVED_HELP)
+            : new ValueField(INCLINATION_FIELD_W, "deg", "");
+    autoInclination =
+        profile.inclinationMode() == MissionProfile.InclinationMode.AUTO
+            ? new AutoField(
+                inclinationField, () -> proposedInclination(launchLatitudeDeg.getAsDouble()))
+            : null;
+
     this.container = createContainer();
     initialiseInclination();
+    updateInclination();
   }
 
-  /**
-   * Fills the inclination field with the value the profile starts on.
-   *
-   * <p>Not folded into {@link #refreshDerivedInclination()}, which by design does nothing on an
-   * {@link MissionProfile.InclinationMode#EXPLICIT} profile — the whole point there being that the
-   * value stops following anything the moment the panel exists. Without this, POLAR and MEO would
-   * open on an empty field.
-   */
+  /** Fills the inclination field with the value a profile that asks for one starts on. */
   private void initialiseInclination() {
     if (profile.inclinationMode() == MissionProfile.InclinationMode.EXPLICIT) {
       inclinationField.setText(
           formatDegrees(
               profile.initialInclinationDeg(launchLatitudeDeg.getAsDouble(), targetAltitude())));
-      refreshReachableHelper();
-      return;
     }
-    refreshDerivedInclination();
   }
 
   @Override
@@ -154,175 +153,114 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
           getSliderContainer(
               "APOGEE ALTITUDE", apogeeSlider, apogeeField, altitudeMin, altitudeMax));
     }
-    parameters.addChild(buildInclinationRow());
+    parameters.addChild(buildInclinationBlock());
     return parameters;
   }
 
-  /**
-   * The target plane: the inclination, its unit and the line that says where it comes from.
-   *
-   * <p><b>The helper sits beside the field, not under it</b>, and that is a constraint rather than
-   * a taste: the step's root is pinned to {@code FormStyles.CONTENT_HEIGHT} and nothing in this
-   * wizard clips, so an overflow lands on the footer. Two altitude sliders plus a three-storey
-   * inclination block does not fit; two sliders plus this one does. The circular profiles, with a
-   * single slider, would have had the room — but one layout that fits everywhere beats two that
-   * each fit once.
-   *
-   * <p>The target node used to share this row for that same lack of height, and has since moved to
-   * the planning page, where the launch window it governs is shown.
-   */
-  private Container buildInclinationRow() {
-    Container column = new Container(new BoxLayout(Axis.Y, FillMode.None));
-    column.setBackground(null);
-    column.addChild(
+  private Container buildInclinationBlock() {
+    Container block = new Container(new BoxLayout(Axis.Y, FillMode.None));
+    block.setBackground(null);
+    block.addChild(
         fieldLabelRow("TARGET INCLINATION", "lbl-globe", LABEL_ICON_SIZE, LABEL_FIELD_GAP));
-    column.addChild(UiKit.vSpacer(LABEL_FIELD_GAP));
-
-    Container row = new Container(new BoxLayout(Axis.X, FillMode.None));
-    row.setBackground(null);
-    inclinationField = newInputField("", INCLINATION_FIELD_W, FIELD_H);
-    if (profile.inclinationMode() == MissionProfile.InclinationMode.DERIVED) {
-      // The one profile whose inclination is not a choice: the altitude decides it.
-      UiKit.makeReadOnly(inclinationField);
-    }
-    row.addChild(inclinationField);
-    row.addChild(UiKit.hSpacer(8f));
-
-    row.addChild(centeredInRow(degreesLabel()));
-
-    row.addChild(UiKit.hSpacer(16f));
-
-    inclinationHelper = new Label("", FormStyles.STYLE);
-    inclinationHelper.setFont(UiKit.ibmPlexMono(11));
-    inclinationHelper.setColor(FormStyles.TEXT_LO);
-    row.addChild(centeredInRow(inclinationHelper));
-
-    column.addChild(row);
-    return column;
-  }
-
-  /** The unit that follows the inclination field. */
-  private static Label degreesLabel() {
-    Label unit = new Label("deg", FormStyles.STYLE);
-    unit.setFont(UiKit.ibmPlexMono(11));
-    unit.setColor(FormStyles.TEXT_LO);
-    return unit;
-  }
-
-  /**
-   * Wraps a label shorter than the field it sits beside so it lines up on the row's centre line
-   * rather than on its top edge. Padding, not alignment — the same recipe {@code StepParameters}
-   * uses for the duration row's unit and AUTO indicator, and for the same reason: a label sizes
-   * itself to its content, so there is no box for an alignment to work inside.
-   */
-  private static Container centeredInRow(Label child) {
-    Container wrap = new Container(new BoxLayout(Axis.Y, FillMode.None));
-    wrap.setBackground(null);
-    float pad = Math.max(0f, (FIELD_H - child.getPreferredSize().y) * 0.5f);
-    wrap.addChild(UiKit.vSpacer(pad));
-    wrap.addChild(child);
-    wrap.addChild(UiKit.vSpacer(pad));
-    return wrap;
+    block.addChild(UiKit.vSpacer(LABEL_FIELD_GAP));
+    block.addChild(inclinationField.getNode());
+    block.addChild(UiKit.vSpacer(ROW_GAP));
+    return block;
   }
 
   @Override
   public void update(float tpf) {
-    perigeeFieldWasFocused =
+    perigeeFieldWasTyped =
         updateSlider(
             perigeeSlider,
             perigeeSliderRef,
             perigeeField,
-            perigeeFieldWasFocused,
+            perigeeFieldWasTyped,
             altitudeMin,
             altitudeMax);
     if (apogeeSlider != null) {
-      apogeeFieldWasFocused =
+      apogeeFieldWasTyped =
           updateSlider(
               apogeeSlider,
               apogeeSliderRef,
               apogeeField,
-              apogeeFieldWasFocused,
+              apogeeFieldWasTyped,
               altitudeMin,
               altitudeMax);
     }
     updateInclination();
   }
 
-  /**
-   * Keeps the inclination in step with what derives it, and notices the first keystroke that takes
-   * it off the derived value.
-   *
-   * <p>Like the mission duration's auto state, this needs no widget of its own: the field's text
-   * either is what this panel last wrote, or it is not.
-   */
+  /** Keeps the inclination in step with what derives it, and says below it where it comes from. */
   private void updateInclination() {
+    double latitudeDeg = launchLatitudeDeg.getAsDouble();
+    if (latitudeDeg != lastLatitudeDeg) {
+      lastLatitudeDeg = latitudeDeg;
+      inclinationField.accept();
+    }
     switch (profile.inclinationMode()) {
       case NONE -> {}
       case DERIVED -> refreshDerivedInclination();
       case AUTO -> {
-        if (inclinationAuto && !inclinationField.getText().equals(lastAutoInclinationText)) {
-          inclinationAuto = false;
-        }
-        if (inclinationAuto) {
-          refreshDerivedInclination();
-        } else {
-          refreshReachableHelper();
-        }
+        autoInclination.update();
+        inclinationField.setHelp(autoInclination.isAuto() ? AUTO_HELP : reachableHelp());
       }
-      case EXPLICIT -> refreshReachableHelper();
+      case EXPLICIT -> inclinationField.setHelp(reachableHelp());
     }
   }
 
-  /** Writes the value this panel derives — the site's free plane, or the altitude's SSO. */
+  /** Writes the inclination the altitude decides. */
   private void refreshDerivedInclination() {
-    if (profile.inclinationMode() != MissionProfile.InclinationMode.AUTO
-        && profile.inclinationMode() != MissionProfile.InclinationMode.DERIVED) {
-      return;
-    }
-    String text;
     try {
-      text =
+      inclinationField.setText(
           formatDegrees(
-              profile.initialInclinationDeg(launchLatitudeDeg.getAsDouble(), targetAltitude()));
-    } catch (RuntimeException e) {
-      // No sun-synchronous inclination at this altitude. The field keeps what it shows and the
-      // helper carries the reason; validateTargetPlane() is what refuses the step.
-      setInclinationHelper(e.getMessage(), FormStyles.DANGER);
-      return;
+              profile.initialInclinationDeg(launchLatitudeDeg.getAsDouble(), targetAltitude())));
+    } catch (OrbitlabException e) {
+      inclinationField.refuse(e.getMessage());
     }
-    if (!text.equals(inclinationField.getText())) {
-      inclinationField.setText(text);
-    }
-    lastAutoInclinationText = text;
-    setInclinationHelper(
-        profile.inclinationMode() == MissionProfile.InclinationMode.DERIVED
-            ? DERIVED_HELPER
-            : AUTO_HELPER,
-        FormStyles.TEXT_LO);
   }
 
   /**
-   * Says what the launch site can reach, in the model's own words: the band is the one {@code
-   * LaunchPlane.requireReachableFrom} enforces, and the minimum is the latitude itself.
+   * The inclination proposed for a launch site: the smallest one it reaches, written the way the
+   * field shows it. The latitude itself would not do, since rounded down it names a plane the site
+   * cannot reach, and the proposal would be refused as soon as the user made it theirs.
+   *
+   * @param latitudeDeg the launch site latitude in degrees
+   * @return the inclination in degrees, with three decimals
    */
-  private void refreshReachableHelper() {
-    if (rejectedInclination != null) {
-      if (!rejectedInclination.equals(inclinationField.getText())) {
-        clearInclinationRejection();
-      }
-      return;
+  static String proposedInclination(double latitudeDeg) {
+    String nearest = formatDegrees(FastMath.abs(latitudeDeg));
+    double inclination = Double.parseDouble(nearest);
+    return reaches(latitudeDeg, inclination) ? nearest : formatDegrees(inclination + THOUSANDTH);
+  }
+
+  private static boolean reaches(double latitudeDeg, double inclinationDeg) {
+    try {
+      LaunchPlane.ofDegrees(inclinationDeg).requireReachableFrom(latitudeDeg);
+      return true;
+    } catch (OrbitlabException unreachable) {
+      return false;
     }
-    double minimum = FastMath.abs(launchLatitudeDeg.getAsDouble());
-    setInclinationHelper(
-        String.format(
-            Locale.ROOT, "reachable from this site: %.2f to %.2f deg", minimum, 180.0 - minimum),
-        FormStyles.TEXT_LO);
+  }
+
+  private String reachableHelp() {
+    return "reachable from this site: " + reachableBand(launchLatitudeDeg.getAsDouble());
+  }
+
+  /** The band a site reaches, each bound being a value the field accepts. */
+  static String reachableBand(double latitudeDeg) {
+    String lowest = proposedInclination(latitudeDeg);
+    String mirrored = formatDegrees(180.0 - Double.parseDouble(lowest));
+    double highest = Double.parseDouble(mirrored);
+    return lowest
+        + " to "
+        + (reaches(latitudeDeg, highest) ? mirrored : formatDegrees(highest - THOUSANDTH))
+        + " deg";
   }
 
   /**
-   * Checks the inclination against the site, on the same contract as {@code
-   * StepParameters.validateLaunchDate()}: caught while the wizard is still open rather than thrown
-   * at mission creation, on a background thread, with the wizard already closed.
+   * Checks the inclination against the site: caught while the wizard is still open rather than
+   * thrown at mission creation, on a background thread, with the wizard already closed.
    *
    * <p><b>The rule is not reimplemented here.</b> The check <em>is</em> {@code
    * LaunchPlane.requireReachableFrom}, so the band the user is held to is by construction the band
@@ -330,8 +268,8 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
    *
    * <p>The wording, on the other hand, is the wizard's. The model's message is a full sentence
    * naming the value, the latitude, the band and why the minimum is the latitude — right for a log
-   * or a stack trace, and three times too wide for the line beside the field. So the helper carries
-   * the short form and the returned reason carries the model's, which is what reaches the log.
+   * or a stack trace, and three times too wide for the line below the field. So the field shows the
+   * short form and the returned reason carries the model's, which is what reaches the log.
    *
    * @return the reason the inclination was refused, or empty when it is usable
    */
@@ -340,36 +278,20 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
     if (profile.inclinationMode() == MissionProfile.InclinationMode.NONE) {
       return Optional.empty();
     }
-    String text = inclinationField.getText().trim();
     double latitude = launchLatitudeDeg.getAsDouble();
-    try {
-      currentPlane(latitude);
-    } catch (NumberFormatException e) {
-      String message = "expected an inclination in degrees";
-      return Optional.of(rejectInclination(text, message, message));
-    } catch (OrbitlabException e) {
-      return Optional.of(rejectInclination(text, reachableBand(latitude), e.getMessage()));
+    Optional<Double> inclination = NumberRule.number(inclinationField.getText());
+    if (inclination.isEmpty()) {
+      inclinationField.refuse(EXPECTED_DEGREES);
+      return Optional.of("Target inclination is not a number: " + inclinationField.getText());
     }
-    clearInclinationRejection();
+    try {
+      LaunchPlane.ofDegrees(inclination.get()).requireReachableFrom(latitude);
+    } catch (OrbitlabException e) {
+      inclinationField.refuse("unreachable - this site reaches " + reachableBand(latitude));
+      return Optional.of(e.getMessage());
+    }
+    inclinationField.accept();
     return Optional.empty();
-  }
-
-  /**
-   * The plane the inclination field describes, checked against the site that has to reach it.
-   *
-   * <p>The one construction shared by the step's two readers of this field — {@link
-   * #validateTargetPlane()}, which refuses what the site cannot reach, and {@link
-   * #targetOrbit(double)}, which hands the plane to the launch window. Written once so the window
-   * is planned for the very plane the wizard accepted.
-   *
-   * @param latitudeDeg the launch site latitude in degrees
-   * @return the plane
-   * @throws NumberFormatException if the field does not read as a number
-   * @throws OrbitlabException if the site cannot reach that inclination
-   */
-  private LaunchPlane currentPlane(double latitudeDeg) {
-    double inclinationDeg = Double.parseDouble(inclinationField.getText().trim());
-    return LaunchPlane.ofDegrees(inclinationDeg).requireReachableFrom(latitudeDeg);
   }
 
   /**
@@ -382,13 +304,17 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
    */
   @Override
   public Optional<TargetOrbit> targetOrbit(double latitudeDeg) {
+    Optional<Double> inclination = NumberRule.number(inclinationField.getText());
+    if (inclination.isEmpty()) {
+      return Optional.empty();
+    }
     try {
       return Optional.of(
           new TargetOrbit(
-              currentPlane(latitudeDeg),
+              LaunchPlane.ofDegrees(inclination.get()).requireReachableFrom(latitudeDeg),
               // The sliders are in kilometres: a = R + 1000 × (perigee + apogee) / 2.
               Constants.WGS84_EARTH_EQUATORIAL_RADIUS + 500.0 * (perigeeKm() + apogeeKm())));
-    } catch (OrbitlabException | NumberFormatException unreachable) {
+    } catch (OrbitlabException unreachable) {
       return Optional.empty();
     }
   }
@@ -396,9 +322,6 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
   /**
    * The plane of the inclination field and the semi-major axis of the two sliders, waiting for the
    * node the planning page holds.
-   *
-   * <p>Moved here from {@code StepParameters} by MIS-4 / L5 §4.3: the step keeps the pad, which is
-   * the only part it alone knows, and the panel keeps the target.
    */
   @Override
   public PlanningInputs windowInputs(SiteCoordinates site, Double raanDeg) {
@@ -421,38 +344,7 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
 
   @Override
   public boolean hasRejection() {
-    return rejectedInclination != null;
-  }
-
-  /** The band this site reaches, phrased for a line that has to fit beside the field. */
-  private static String reachableBand(double latitudeDeg) {
-    double minimum = FastMath.abs(latitudeDeg);
-    return String.format(
-        Locale.ROOT, "unreachable - this site reaches %.2f to %.2f deg", minimum, 180.0 - minimum);
-  }
-
-  /**
-   * @param helper the short form, shown beside the field
-   * @param reason the model's own wording, returned to the caller and thence to the log
-   */
-  private String rejectInclination(String text, String helper, String reason) {
-    rejectedInclination = text;
-    inclinationField.setColor(FormStyles.DANGER);
-    setInclinationHelper(helper, FormStyles.DANGER);
-    return reason;
-  }
-
-  private void clearInclinationRejection() {
-    rejectedInclination = null;
-    inclinationField.setColor(FormStyles.TEXT_PRIMARY);
-  }
-
-  /** Writes the helper line, skipping the no-op: this runs on every frame of the wizard. */
-  private void setInclinationHelper(String text, ColorRGBA color) {
-    if (!text.equals(inclinationHelper.getText())) {
-      inclinationHelper.setText(text);
-    }
-    inclinationHelper.setColor(color);
+    return inclinationField.isRefused();
   }
 
   /** The altitude the sun-synchronous inclination is derived from, in meters. */
@@ -495,7 +387,7 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
   private boolean publishesInclination() {
     return switch (profile.inclinationMode()) {
       case NONE -> false;
-      case AUTO -> !inclinationAuto;
+      case AUTO -> !autoInclination.isAuto();
       case EXPLICIT, DERIVED -> true;
     };
   }
@@ -506,11 +398,9 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
    * value keeps a programmatic caller from building a spec out of {@code NaN}.
    */
   private double parsedInclinationDeg() {
-    try {
-      return Double.parseDouble(inclinationField.getText().trim());
-    } catch (NumberFormatException e) {
-      return profile.initialInclinationDeg(launchLatitudeDeg.getAsDouble(), targetAltitude());
-    }
+    return NumberRule.number(inclinationField.getText())
+        .orElseGet(
+            () -> profile.initialInclinationDeg(launchLatitudeDeg.getAsDouble(), targetAltitude()));
   }
 
   @Override
@@ -540,37 +430,18 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
    * than freezing the number the previous edit happened to show.
    */
   private void applyInclination(Map<String, Object> values) {
-    if (profile.inclinationMode() == MissionProfile.InclinationMode.NONE) {
-      return;
-    }
     Object raw = values.get(FormField.TARGET_INCLINATION.key());
-    if (raw == null || raw.toString().isBlank()) {
-      inclinationAuto = profile.inclinationMode() == MissionProfile.InclinationMode.AUTO;
-      refreshDerivedInclination();
-      return;
+    Optional<Double> inclination =
+        raw == null ? Optional.empty() : NumberRule.number(raw.toString());
+    if (autoInclination != null) {
+      autoInclination.restore(
+          inclination.map(EarthOrbitDynamicParameters::formatDegrees).orElse(null));
+    } else if (profile.inclinationMode() == MissionProfile.InclinationMode.EXPLICIT) {
+      inclination.ifPresentOrElse(
+          degrees -> inclinationField.setText(formatDegrees(degrees)), this::initialiseInclination);
+      inclinationField.accept();
     }
-    if (profile.inclinationMode() == MissionProfile.InclinationMode.DERIVED) {
-      // The altitude already applied above decides it; a stored value would only be able to
-      // disagree with it.
-      refreshDerivedInclination();
-      return;
-    }
-    double inclinationDeg;
-    try {
-      inclinationDeg = Double.parseDouble(raw.toString().trim());
-    } catch (NumberFormatException e) {
-      // A value map assembled by hand can carry anything. Falling back on the profile's own start
-      // keeps the panel usable; validateTargetPlane() is what refuses an entry, not this.
-      initialiseInclination();
-      return;
-    }
-    inclinationAuto = false;
-    clearInclinationRejection();
-    inclinationField.setText(formatDegrees(inclinationDeg));
-  }
-
-  private static String formatKm(double km) {
-    return Long.toString(Math.round(km));
+    updateInclination();
   }
 
   private static String formatDegrees(double degrees) {

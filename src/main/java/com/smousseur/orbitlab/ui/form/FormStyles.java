@@ -102,6 +102,9 @@ public final class FormStyles {
    */
   public static final ColorRGBA CHOSEN_FILL = srgb(0x0e3a5c);
 
+  /** What lies on the bright blue of a switch that is on. */
+  public static final ColorRGBA ON_ACCENT = srgb(0x0d1d30);
+
   /** Hides the white skin it tints. */
   public static final ColorRGBA NO_FILL = new ColorRGBA(1f, 1f, 1f, 0f);
 
@@ -174,11 +177,6 @@ public final class FormStyles {
   /** 9-slice input / textfield background (18x18 texture, 8-pixel corners). */
   public static TbtQuadBackgroundComponent inputBg() {
     return UiKit.wizardBg9("input", 8);
-  }
-
-  /** 9-slice input background with accent focus ring. */
-  public static TbtQuadBackgroundComponent inputFocusBg() {
-    return UiKit.wizardBg9("input-focus", 8);
   }
 
   /**

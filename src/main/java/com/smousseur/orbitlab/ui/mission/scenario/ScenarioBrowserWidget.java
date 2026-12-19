@@ -12,7 +12,6 @@ import com.simsilica.lemur.FillMode;
 import com.simsilica.lemur.HAlignment;
 import com.simsilica.lemur.Insets3f;
 import com.simsilica.lemur.Label;
-import com.simsilica.lemur.TextField;
 import com.simsilica.lemur.VAlignment;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.InsetsComponent;
@@ -23,6 +22,7 @@ import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.ActionButton;
 import com.smousseur.orbitlab.ui.component.ActionButton.Look;
 import com.smousseur.orbitlab.ui.component.Hover;
+import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.form.ModalBackdrop;
 import com.smousseur.orbitlab.ui.form.ModalPlacement;
@@ -59,7 +59,6 @@ public class ScenarioBrowserWidget implements AutoCloseable {
       (FOOTER_HEIGHT - 2 * FOOTER_PAD_Y - ActionButton.HEIGHT) / 2f;
 
   private static final float ROW_HEIGHT = 34f;
-  private static final float FIELD_HEIGHT = 38f;
   private static final float BUTTON_GAP = 12f;
   private static final float PAGINATION_WIDTH = 150f;
 
@@ -90,7 +89,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
   private final int pageSize;
 
   /** Null in {@link ScenarioBrowserMode#OPEN}, where there is no name to type. */
-  private final TextField nameField;
+  private final ValueField nameField;
 
   private Runnable onCancel = () -> {};
   private Runnable onConfirm = () -> {};
@@ -168,8 +167,8 @@ public class ScenarioBrowserWidget implements AutoCloseable {
       body.addChild(UiKit.vSpacer(FIELD_BLOCK_GAP));
       body.addChild(UiKit.fieldLabelRow("SCENARIO NAME", "lbl-edit"));
       body.addChild(UiKit.vSpacer(GAP));
-      nameField = UiKit.newInputField("", innerWidth, FIELD_HEIGHT);
-      body.addChild(nameField);
+      nameField = new ValueField(innerWidth, null, null);
+      body.addChild(nameField.getNode());
     } else {
       nameField = null;
     }
@@ -233,7 +232,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
     float aboveList = COLUMN_HEADER_HEIGHT + GAP + DIVIDER_HEIGHT + GAP;
     float belowList =
         mode == ScenarioBrowserMode.SAVE
-            ? FIELD_BLOCK_GAP + FIELD_LABEL_HEIGHT + GAP + FIELD_HEIGHT
+            ? FIELD_BLOCK_GAP + FIELD_LABEL_HEIGHT + GAP + ValueField.HEIGHT
             : 0f;
     return (int) ((bodyInner - aboveList - belowList) / ROW_HEIGHT);
   }
@@ -271,7 +270,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
     placement.update(cam.getWidth(), cam.getHeight());
 
     if (nameField != null) {
-      String typed = nameField.getText() == null ? "" : nameField.getText();
+      String typed = nameField.getText();
       if (!typed.equals(lastReadName)) {
         lastReadName = typed;
         onNameChanged.accept(typed);

@@ -8,47 +8,55 @@ import com.simsilica.lemur.component.InsetsComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.Hover;
+import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import java.util.List;
 import java.util.function.Consumer;
 
+/**
+ * A box that shows the chosen value of a list, and the choices right under it once it is clicked.
+ *
+ * <p>It stands in the windows beside {@link ValueField}s and looks like one: same height, same
+ * inside, same edge under the pointer, and the edge of a field being typed in while its choices are
+ * shown.
+ */
 public class PopupList {
 
-  private static final float TRIGGER_HEIGHT = 36f;
+  private static final float TRIGGER_HEIGHT = ValueField.HEIGHT;
   private static final float OPTION_HEIGHT = 30f;
-  private static final float PAD_X = 12f;
+  private static final float PAD_X = 8f;
 
   private final Container root;
   private final Container trigger;
+  private final TbtQuadBackgroundComponent edge = UiKit.commonBg9("button-edge", 8);
   private final Label valueLabel;
   private final Container popup;
   private final Hover hover;
   private final float width;
-  private final float popupDeltaWidth;
-  private final float popupDeltaPosX;
   private boolean open = false;
   private String selectedValue;
   private Consumer<String> onSelectListener;
 
-  public PopupList(
-      float width,
-      float popupDeltaWidth,
-      float popupDeltaPosX,
-      List<String> options,
-      String defaultValue) {
+  /**
+   * @param width the width of the box, and of the choices under it, in pixels
+   * @param options the choices, in display order
+   * @param defaultValue the choice the box opens on
+   */
+  public PopupList(float width, List<String> options, String defaultValue) {
     this.selectedValue = defaultValue;
     this.width = width;
-    this.popupDeltaWidth = popupDeltaWidth;
-    this.popupDeltaPosX = popupDeltaPosX;
-    // ROOT : purement structurel, on lui retire tout style
     root = new Container(new BoxLayout(Axis.Y, FillMode.None), (String) null);
     root.setBackground(null);
 
     trigger = root.addChild(new Container(FormStyles.STYLE));
     trigger.setLayout(new BorderLayout());
     trigger.setPreferredSize(new Vector3f(width, TRIGGER_HEIGHT, 0));
-
-    trigger.setInsetsComponent(new InsetsComponent(new Insets3f(0, PAD_X, 0, PAD_X)));
+    // Lemur lays the background layer over the border layer: the edge is drawn over the inside.
+    TbtQuadBackgroundComponent inside = FormStyles.inputBg();
+    inside.setMargin(0f, 0f);
+    trigger.setBorder(inside);
+    edge.setMargin(0f, 0f);
+    trigger.setBackground(edge);
 
     valueLabel = new Label(defaultValue, FormStyles.STYLE);
     valueLabel.setInsets(new Insets3f(0, PAD_X, 0, 0));
@@ -87,12 +95,13 @@ public class PopupList {
     hover = Hover.on(trigger, this::paintTrigger, this::togglePopup);
   }
 
-  /** Lit under the pointer, and as long as the choices are shown. */
+  /** Lit under the pointer, and bright as long as the choices are shown. */
   private void paintTrigger(Hover.State state) {
-    boolean lit = open || state == Hover.State.HOVERED;
-    TbtQuadBackgroundComponent skin = lit ? FormStyles.inputFocusBg() : FormStyles.inputBg();
-    skin.setMargin(0, 0);
-    trigger.setBackground(skin);
+    if (open) {
+      edge.setColor(FormStyles.ACCENT_BRIGHT);
+    } else {
+      edge.setColor(state == Hover.State.HOVERED ? FormStyles.EDGE_HOVER : FormStyles.NO_FILL);
+    }
   }
 
   /**
@@ -174,11 +183,9 @@ public class PopupList {
   private void openPopup() {
     if (!open) {
       root.attachChild(popup);
-      popup.setSize(popup.getPreferredSize().add(new Vector3f(popupDeltaWidth, 0, 0)));
+      popup.setSize(popup.getPreferredSize());
       popup.setLocalTranslation(
-          trigger.getLocalTranslation().x + popupDeltaPosX,
-          trigger.getLocalTranslation().y - TRIGGER_HEIGHT,
-          100f);
+          trigger.getLocalTranslation().x, trigger.getLocalTranslation().y - TRIGGER_HEIGHT, 100f);
       open = true;
       hover.repaint();
     }

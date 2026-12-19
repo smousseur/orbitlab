@@ -70,6 +70,12 @@ class Ui9StyleBaselineProbe {
 
   private static final double SYMBOL_TARGET = 3.0;
 
+  /** What a text field is drawn with, its edge alone when it can only be read. */
+  private static final Set<String> FIELD_SKINS = Set.of("input", "button-edge");
+
+  /** How far, in pixels, a label can be from the field it names. */
+  private static final float LABEL_GAP = 24f;
+
   /** Handlers of the pointer entering an element that do not redraw it. */
   private static final Set<String> HOVERS_WITHOUT_A_LOOK =
       Set.of(
@@ -91,6 +97,8 @@ class Ui9StyleBaselineProbe {
     /** The mission of the selected row. */
     private static final String SELECTED = "Geostationary relay";
 
+    private static final String DATE = "2026-12-20 10:00:00";
+
     /** A mission that neither the telemetry nor the scene shows. */
     private static final String NOT_SHOWN = "Ocean altimeter";
 
@@ -102,6 +110,7 @@ class Ui9StyleBaselineProbe {
     private final List<Reading> pointed = new ArrayList<>();
     private final List<String> heights = new ArrayList<>();
     private final List<String> gaps = new ArrayList<>();
+    private final Set<String> fields = new TreeSet<>();
     private final Map<String, Set<String>> fonts = new TreeMap<>();
 
     private String screen;
@@ -262,25 +271,44 @@ class Ui9StyleBaselineProbe {
           });
       screen("wizard-mission-moon", () -> click(modal(), "MOON"), this::modalOnly, () -> {});
       then(() -> click(modal(), "EARTH"));
-      screen("wizard-site", () -> click(modal(), "SITE"), this::modalOnly, () -> {});
+      screen(
+          "wizard-site",
+          () -> click(modal(), "SITE"),
+          this::modalOnly,
+          () -> {
+            gap(modal(), "deg");
+            gap(modal(), "m");
+          });
       screen("wizard-site-list", this::openList, this::listOnly, () -> {});
       then(() -> toggleList(modal()));
       then(() -> click(modal(), "PARAMETERS"));
       screen(
           "wizard-parameters",
-          () -> launchDate().setText(START),
+          () -> launchDate().setText(DATE),
           this::modalOnly,
           () -> {
-            symbol(modal(), "switch off, dot", "slider-thumb", "planning");
-            text(modal(), "switch off, word", "planning");
-            symbol(modal(), "switch on, dot", "slider-thumb", "auto");
-            text(modal(), "switch on, word", "auto");
-            text(modal(), "help text", "UTC - Orekit epoch");
+            symbol(modal(), "switch on", "switch-track", "Auto");
+            text(modal(), "switch on, word", "Auto");
+            text(modal(), "help text", "the mission leaves at this date");
             gap(modal(), "km");
             gap(modal(), "deg");
+            gap(modal(), "UTC");
             gap(modal(), "days");
           });
-      screen("wizard-planning", () -> click(modal(), "planning"), this::modalOnly, () -> {});
+      screen(
+          "wizard-parameters-typed",
+          () -> click(modal(), "Auto"),
+          this::modalOnly,
+          () -> {
+            symbol(modal(), "switch off", "switch-track", "Auto");
+            text(modal(), "switch off, word", "Auto");
+          });
+      then(() -> click(modal(), "Auto"));
+      screen(
+          "wizard-planning",
+          () -> click(modal(), "Launch window >"),
+          this::modalOnly,
+          () -> gap(modal(), "UTC"));
       screen(
           "wizard-planning-node",
           () -> emptyField(modal()).setText("120"),
@@ -439,6 +467,40 @@ class Ui9StyleBaselineProbe {
           symbols.add(new Reading(screen, texture, standingOut(geometry)));
         }
       }
+      all(surface, TextField.class).forEach(field -> field(surface, field));
+    }
+
+    /**
+     * The height of a text field as it is drawn, and how far its left edge stands from that of the
+     * label above it. A field that ends a slider row has no label of its own to line up with.
+     */
+    private void field(Spatial surface, TextField field) {
+      List<Geometry> skins =
+          all(field, Geometry.class).stream()
+              .filter(geometry -> FIELD_SKINS.contains(textureOf(geometry)))
+              .toList();
+      if (skins.isEmpty()) {
+        return;
+      }
+      Rect skin = Rect.drawn(skins.getFirst());
+      String offset =
+          all(surface, Geometry.class).stream()
+              .filter(geometry -> textureOf(geometry).startsWith("lbl-"))
+              .map(Rect::drawn)
+              .filter(icon -> icon.bottom() >= skin.top() && icon.bottom() - skin.top() < LABEL_GAP)
+              .map(icon -> skin.left() - icon.left())
+              .filter(left -> Math.abs(left) < LABEL_GAP)
+              .map(left -> String.format(Locale.ROOT, "%+.0f px from its label", left))
+              .findFirst()
+              .orElse("");
+      fields.add(
+          String.format(
+              Locale.ROOT,
+              "  %-24s %-20s %3.0f px  %s%n",
+              screen,
+              field.getText().strip(),
+              skin.top() - skin.bottom(),
+              offset));
     }
 
     private void readButtons(Spatial surface) {
@@ -503,7 +565,7 @@ class Ui9StyleBaselineProbe {
         }
         BitmapText value =
             all(surface, BitmapText.class).stream()
-                .filter(text -> text.getText().strip().matches("-?[0-9.]+"))
+                .filter(text -> text.getText().strip().matches("[-0-9.: ]+"))
                 .filter(text -> Rect.drawn(text).right() <= Rect.drawn(unit).left())
                 .min(nearestTo(unit))
                 .orElseThrow();
@@ -527,7 +589,7 @@ class Ui9StyleBaselineProbe {
      * Whether an image is a symbol, rather than a skin or the picture of a launcher or a planet.
      */
     private static boolean isSymbol(String texture) {
-      return texture.matches("(icon|mode|glyph|lbl)-.*|slider-thumb")
+      return texture.matches("(icon|mode|glyph|lbl)-.*|slider-thumb|switch-track")
           && !texture.matches("icon-(mission|launcher|tooltip).*");
     }
 
@@ -550,6 +612,8 @@ class Ui9StyleBaselineProbe {
       text.append(
           String.format(Locale.ROOT, "%nunit below (+) or above (-) the line of its value%n"));
       gaps.forEach(text::append);
+      text.append(String.format(Locale.ROOT, "%nheight of the fields, as drawn%n"));
+      fields.forEach(text::append);
       text.append(String.format(Locale.ROOT, "%nfonts on screen%n"));
       fonts.forEach(
           (family, screens) ->

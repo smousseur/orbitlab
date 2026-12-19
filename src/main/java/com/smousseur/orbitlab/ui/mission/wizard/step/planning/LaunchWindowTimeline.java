@@ -570,7 +570,7 @@ public final class LaunchWindowTimeline {
   private static Label dimNote() {
     Label label = new Label("", FormStyles.STYLE);
     label.setFont(UiKit.ibmPlexMono(10));
-    label.setColor(FormStyles.TEXT_LO);
+    label.setColor(FormStyles.TEXT_SECONDARY);
     label.setTextHAlignment(HAlignment.Right);
     label.setTextVAlignment(VAlignment.Center);
     label.setPreferredSize(new Vector3f(SPAN_NOTE_W, SECTION_LABEL_H, 0));

@@ -343,22 +343,6 @@ public final class UiKit {
     return fieldLabelRow(text, iconName, 14f, 6f);
   }
 
-  public static TextField newInputField(String value, float width, float height) {
-    TextField f = new TextField(value, FormStyles.STYLE);
-    f.setFont(UiKit.ibmPlexMono(13));
-    f.setPreferredSize(new Vector3f(width, height, 0));
-    f.setInsets(new Insets3f(0, 0, 10, 0));
-    return f;
-  }
-
-  public static void makeReadOnly(TextField field) {
-    field.getActionMap().clear();
-    MouseEventControl cec = field.getControl(MouseEventControl.class);
-    if (cec != null) {
-      field.removeControl(cec);
-    }
-  }
-
   /**
    * Makes a panel's root the hover target over its own background, so that a gap between its
    * children does not count as the scene behind it.

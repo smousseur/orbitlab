@@ -1,7 +1,6 @@
 package com.smousseur.orbitlab.ui.mission.wizard.step.planning;
 
 import static com.smousseur.orbitlab.ui.UiKit.fieldLabelRow;
-import static com.smousseur.orbitlab.ui.UiKit.newInputField;
 import static com.smousseur.orbitlab.ui.mission.wizard.step.StepParameters.*;
 
 import com.jme3.math.ColorRGBA;
@@ -15,7 +14,6 @@ import com.simsilica.lemur.HAlignment;
 import com.simsilica.lemur.Insets3f;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.Panel;
-import com.simsilica.lemur.TextField;
 import com.simsilica.lemur.VAlignment;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
@@ -23,6 +21,7 @@ import com.smousseur.orbitlab.app.converters.TimeConverter;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.ActionButton;
 import com.smousseur.orbitlab.ui.component.ActionButton.Look;
+import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.wizard.FormField;
 import java.util.HashMap;
@@ -42,24 +41,19 @@ import org.orekit.time.AbsoluteDate;
  *
  * <p>The page exists because the parameters step has no vertical room left: its root is pinned to
  * {@link FormStyles#CONTENT_HEIGHT} and nothing in this wizard clips, so an overflow lands on the
- * footer. Spec
+ * footer.
  */
 public final class PlanningPage {
 
-  private static final float RAAN_FIELD_W = 110f;
+  private static final float RAAN_FIELD_W = 80f;
   private static final float BACK_BTN_W = 60f;
   private static final float BACK_BTN_H = 22f;
 
-  /**
-   * Room for the 19 characters of {@code yyyy-MM-dd HH:mm:ss} at {@code ibmPlexMono(13)}, and air.
-   */
-  private static final float DATE_ECHO_W = 240f;
+  /** Room for the 19 characters of {@code yyyy-MM-dd HH:mm:ss}, and air. */
+  private static final float DATE_ECHO_W = 160f;
 
-  private static final String RAAN_HELPER = "empty - no plane is waited for";
-  private static final String RAAN_FORMAT_HELPER = "RAAN - expected degrees";
-
-  private static final String DATE_PLANNED_HELPER = "UTC - read as a floor by the planner";
-  private static final String DATE_TYPED_HELPER = "UTC - typed on the fields page";
+  private static final String RAAN_HELP = "leave empty to launch at the date below";
+  private static final String RAAN_REFUSAL = "expected: a number of degrees";
 
   /** Shown when the floor does not parse; the axis says why on its own line. */
   private static final String NO_DATE = "--";
@@ -67,16 +61,11 @@ public final class PlanningPage {
   private final Container root;
   private final Container nodeBlock;
   private final List<Node> nodeWidgets;
-  private final TextField raanField;
-  private final Label raanHelper;
+  private final ValueField raanField;
   private final LaunchWindowTimeline timeline;
-  private final TextField dateEcho;
-  private final Label dateEchoHelper;
+  private final ValueField dateEcho;
 
   private final PlanningModel model = new PlanningModel();
-
-  /** Entry that was refused, kept so the error state clears as soon as it is edited. */
-  private String rejectedRaan;
 
   /**
    * Whether the card on screen carries a target node. True until told otherwise: every profile but
@@ -95,7 +84,7 @@ public final class PlanningPage {
     root.addChild(buildHeader());
     root.addChild(UiKit.vSpacer(6));
 
-    Label subtitle = root.addChild(new Label("// launch window", FormStyles.STYLE));
+    Label subtitle = root.addChild(new Label("// target node and opportunities", FormStyles.STYLE));
     subtitle.setFont(UiKit.ibmPlexMono(11));
     subtitle.setColor(FormStyles.TEXT_SECONDARY);
 
@@ -110,23 +99,8 @@ public final class PlanningPage {
         fieldLabelRow("TARGET NODE (RAAN)", "lbl-globe", LABEL_ICON_SIZE, LABEL_FIELD_GAP));
     nodeBlock.addChild(UiKit.vSpacer(LABEL_FIELD_GAP));
 
-    Container row = new Container(new BoxLayout(Axis.X, FillMode.None));
-    row.setBackground(null);
-    raanField = newInputField("", RAAN_FIELD_W, FIELD_H);
-    row.addChild(raanField);
-    row.addChild(UiKit.hSpacer(8f));
-
-    Label unit = new Label("deg", FormStyles.STYLE);
-    unit.setFont(UiKit.ibmPlexMono(11));
-    unit.setColor(FormStyles.TEXT_LO);
-    row.addChild(unit);
-    nodeBlock.addChild(row);
-
-    nodeBlock.addChild(UiKit.vSpacer(LABEL_FIELD_GAP));
-    raanHelper = new Label(RAAN_HELPER, FormStyles.STYLE);
-    raanHelper.setFont(UiKit.ibmPlexMono(11));
-    raanHelper.setColor(FormStyles.TEXT_LO);
-    nodeBlock.addChild(raanHelper);
+    raanField = new ValueField(RAAN_FIELD_W, "deg", RAAN_HELP);
+    nodeBlock.addChild(raanField.getNode());
     nodeBlock.addChild(UiKit.vSpacer(ROW_GAP));
 
     root.addChild(nodeBlock);
@@ -139,15 +113,8 @@ public final class PlanningPage {
     root.addChild(UiKit.vSpacer(ROW_GAP));
     root.addChild(fieldLabelRow("LAUNCH DATE", "lbl-clock", LABEL_ICON_SIZE, LABEL_FIELD_GAP));
     root.addChild(UiKit.vSpacer(LABEL_FIELD_GAP));
-    dateEcho = newInputField("", DATE_ECHO_W, FIELD_H);
-    UiKit.makeReadOnly(dateEcho);
-    root.addChild(unstretched(dateEcho));
-
-    root.addChild(UiKit.vSpacer(LABEL_FIELD_GAP));
-    dateEchoHelper = new Label(DATE_TYPED_HELPER, FormStyles.STYLE);
-    dateEchoHelper.setFont(UiKit.ibmPlexMono(11));
-    dateEchoHelper.setColor(FormStyles.TEXT_LO);
-    root.addChild(dateEchoHelper);
+    dateEcho = ValueField.readOnly(DATE_ECHO_W, "UTC", "");
+    root.addChild(dateEcho.getNode());
   }
 
   /**
@@ -173,8 +140,7 @@ public final class PlanningPage {
   /**
    * A row holding {@code child} at its own width. The root's vertical {@code BoxLayout} stretches
    * every child it holds across the page's full {@link FormStyles#CONTENT_WIDTH}: a frame of the
-   * timeline would get its tint drawn past its right border, and the date field would run to the
-   * page's edge instead of the width it asks for.
+   * timeline would get its tint drawn past its right border.
    */
   private static Container unstretched(Panel child) {
     Container row = new Container(new BoxLayout(Axis.X, FillMode.None));
@@ -193,7 +159,7 @@ public final class PlanningPage {
     back.addClickCommands(source -> onBack.run());
     header.addChild(back);
 
-    Label title = new Label("PLANNING", FormStyles.STYLE);
+    Label title = new Label("LAUNCH WINDOW", FormStyles.STYLE);
     title.setFont(UiKit.sora(13));
     title.setColor(FormStyles.TEXT_PRIMARY);
     // Read after the font is set: the preferred width is measured from the glyphs. Grown to the
@@ -253,28 +219,17 @@ public final class PlanningPage {
   }
 
   /**
-   * Clears the refusal as soon as the node is edited, so the red does not outlive the mistake — the
-   * same contract every other refusable field of this wizard holds, {@code
-   * StepParameters.rejectedLaunchDate} being the reference.
-   *
-   * @param tpf the frame time, unused: nothing on this page animates
-   */
-  public void update(float tpf) {
-    if (rejectedRaan != null && !rejectedRaan.equals(raanField.getText())) {
-      clearRejection();
-    }
-  }
-
-  /**
    * Recomputes the timeline, at most once per change of inputs.
    *
    * @param inputs the window inputs the step assembled, or the reason it could not
    * @param floor the launch date read as a floor, or null when the field does not parse
+   * @param dateHelp when the mission leaves, in the words of the fields page
    */
-  public void refresh(PlanningInputs inputs, AbsoluteDate floor) {
+  public void refresh(PlanningInputs inputs, AbsoluteDate floor, String dateHelp) {
     model.refresh(withNodeGap(inputs), floor);
     timeline.render(model.state());
-    showFloor(floor);
+    dateEcho.setText(floor != null ? TimeConverter.formatDate(floor) : NO_DATE);
+    dateEcho.setHelp(floor != null ? dateHelp : "");
   }
 
   /**
@@ -304,41 +259,16 @@ public final class PlanningPage {
   }
 
   /**
-   * Echoes the launch date the step is working from, and says which of the two things it is: the
-   * floor a window is being searched from, or the instant the mission simply leaves at.
-   *
-   * <p><b>Read-only on purpose</b> ({@link UiKit#makeReadOnly}, the recipe the derived inclination
-   * already uses). The floor is edited on the fields page: changing it is changing the question
-   * asked, while this page only answers it. Made editable here the field would have two owners, and
-   * the page that recomputes from it on every frame would be fighting the page that holds it.
-   *
-   * @param floor the launch date read as a floor, or null when the field does not parse
-   */
-  private void showFloor(AbsoluteDate floor) {
-    String text = floor != null ? TimeConverter.formatDate(floor) : NO_DATE;
-    if (!text.equals(dateEcho.getText())) {
-      dateEcho.setText(text);
-    }
-    // Windows, and not merely a node being typed: until opportunities are actually found, nothing
-    // is moving this date and calling it a floor would promise a planning that is not happening.
-    boolean planned = model.state() instanceof PlanningState.Windows;
-    String helper = planned ? DATE_PLANNED_HELPER : DATE_TYPED_HELPER;
-    if (!helper.equals(dateEchoHelper.getText())) {
-      dateEchoHelper.setText(helper);
-    }
-  }
-
-  /**
    * Publishes the node, and only when it reads as a number.
    *
    * <p>Absent when blank, and that absence is the mission saying it waits for no plane. Publishing
    * a default here would make every mission sit through a launch window it never asked for.
    *
-   * <p><b>Barely scoped to a profile.</b> This page is shared by every card; since MIS-4 / L5 a
-   * card with no node publishes nothing here, but a GEO submit still can, and the key then stays
-   * inert only because {@code MissionFactory.specFromWizardValues} reads it in its {@code case LEO}
-   * branch alone and {@code MissionSpec.Geo} has no node component. That scoping is the factory's,
-   * not this page's — a node field added elsewhere would not inherit it.
+   * <p><b>Barely scoped to a profile.</b> This page is shared by every card; a card with no node
+   * publishes nothing here, but a GEO submit still can, and the key then stays inert only because
+   * {@code MissionFactory.specFromWizardValues} reads it in its {@code case LEO} branch alone and
+   * {@code MissionSpec.Geo} has no node component. That scoping is the factory's, not this page's —
+   * a node field added elsewhere would not inherit it.
    *
    * @return the values this page owns
    */
@@ -379,18 +309,12 @@ public final class PlanningPage {
       clearRejection();
       return Optional.empty();
     }
-    String text = raanField.getText();
-    Optional<String> refusal = RaanEntry.refusal(text);
-    if (refusal.isEmpty()) {
+    Optional<String> refusal = RaanEntry.refusal(raanField.getText());
+    if (refusal.isPresent()) {
+      raanField.refuse(RAAN_REFUSAL);
+    } else {
       clearRejection();
-      return refusal;
     }
-    // The raw text, not the trimmed one: update() compares it against the field as typed, and a
-    // trimmed copy would never match, clearing the refusal a frame after it was raised.
-    rejectedRaan = text;
-    raanField.setColor(FormStyles.DANGER);
-    raanHelper.setText(RAAN_FORMAT_HELPER);
-    raanHelper.setColor(FormStyles.DANGER);
     return refusal;
   }
 
@@ -408,7 +332,7 @@ public final class PlanningPage {
    *     without running the check a second time
    */
   public boolean hasRejection() {
-    return rejectedRaan != null;
+    return raanField.isRefused();
   }
 
   /**
@@ -417,9 +341,6 @@ public final class PlanningPage {
    * would outlive the field able to show it.
    */
   public void clearRejection() {
-    rejectedRaan = null;
-    raanField.setColor(FormStyles.TEXT_PRIMARY);
-    raanHelper.setText(RAAN_HELPER);
-    raanHelper.setColor(FormStyles.TEXT_LO);
+    raanField.accept();
   }
 }
