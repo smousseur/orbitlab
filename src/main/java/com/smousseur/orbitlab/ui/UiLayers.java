@@ -23,17 +23,17 @@ public final class UiLayers {
   public static final float SCENE = -10f;
 
   /**
-   * Permanent HUD: breadcrumb band, timeline, planet billboards. The time capsule stacks its own
-   * components up to a local {@code z} of 5; the mission timeline posed above it goes to 10 (its
-   * hover tooltip). Both stay under the first free window, which starts at {@link #WINDOW}.
+   * Permanent HUD: breadcrumb band, time capsule, planet billboards. The time capsule stacks its
+   * own components up to a local {@code z} of 5, which stays under the first free window, at {@link
+   * #WINDOW}.
    */
   public static final float HUD = 0f;
 
   /**
    * Depth of the free window at the back; the others follow every {@link #WINDOW_STEP}. The free
-   * windows (mission management, mission panel, telemetry) are not fixed here: {@code HudWindows}
-   * ranks them by focus and hands each one its depth. Their step is defined there, and only
-   * mirrored here, because {@code app/} does not depend on {@code ui/}.
+   * windows (mission management, mission panel, telemetry, mission timeline) are not fixed here:
+   * {@code HudWindows} ranks them by focus and hands each one its depth. Their step is defined
+   * there, and only mirrored here, because {@code app/} does not depend on {@code ui/}.
    */
   public static final float WINDOW = HudWindows.BASE_DEPTH;
 

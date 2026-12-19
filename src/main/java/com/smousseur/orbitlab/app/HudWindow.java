@@ -30,6 +30,9 @@ public record HudWindow(
   /** Name of the telemetry window. */
   public static final String TELEMETRY = "telemetry";
 
+  /** Name of the mission timeline window. */
+  public static final String MISSION_TIMELINE = "missionTimeline";
+
   /** Receives the depth assigned to a window. */
   @FunctionalInterface
   public interface DepthSink {

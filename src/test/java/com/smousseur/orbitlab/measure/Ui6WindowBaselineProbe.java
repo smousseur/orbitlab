@@ -61,7 +61,6 @@ import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.form.WindowDragHandler;
 import com.smousseur.orbitlab.ui.mission.scenario.ScenarioBrowserWidget;
-import com.smousseur.orbitlab.ui.timeline.TimelineWidget;
 import com.smousseur.orbitlab.ui.timeline.mission.MissionTimelineWidget;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -101,8 +100,8 @@ import org.orekit.time.AbsoluteDate;
  * surface is read in its most loaded state, tooltips and lists open.
  *
  * <p>The verdict is fixed beforehand, per band of the layer scale to come: a free window and the
- * timeline have 20 units to themselves, a modal 200. A band that does not hold is <b>reported</b>,
- * not failed: what to do about it is a decision, not a defect of the measurement.
+ * time capsule have 20 units to themselves, a modal 200. A band that does not hold is
+ * <b>reported</b>, not failed: what to do about it is a decision, not a defect of the measurement.
  */
 @EnabledIfSystemProperty(named = "orbitlab.probe", matches = "true")
 class Ui6WindowBaselineProbe {
@@ -117,7 +116,7 @@ class Ui6WindowBaselineProbe {
   /** The room a family of surfaces has before the next one starts. */
   private enum Band {
     FREE_WINDOW("free windows", 20f, 0f),
-    TIMELINE("timeline", 20f, 0f),
+    CAPSULE("time capsule", 20f, 0f),
     MODAL("modals", 200f, UiLayers.MODAL - UiLayers.MODAL_BACKDROP);
 
     private final String label;
@@ -331,21 +330,21 @@ class Ui6WindowBaselineProbe {
       then(
           () -> hover(displayPanel(), false),
           () -> measure("telemetry", "followed mission", Band.FREE_WINDOW, telemetry()));
-      then(() -> {}, () -> measure("time capsule", "running date", Band.TIMELINE, capsule()));
+      then(() -> {}, () -> measure("time capsule", "running date", Band.CAPSULE, capsule()));
       then(this::enterDate);
       then(
-          this::rejectDate,
-          () -> measure("time capsule", "refused date", Band.TIMELINE, capsule()));
+          this::rejectDate, () -> measure("time capsule", "refused date", Band.CAPSULE, capsule()));
       then(() -> runKey(dateField(), KeyInput.KEY_ESCAPE));
       then(
-          () -> click(context.guiGraph().getTimelineNode(), "TIMELINE"),
-          () -> measure("mission timeline", "playhead", Band.TIMELINE, missionTimeline()));
+          () -> {},
+          () -> measure("mission timeline", "playhead", Band.FREE_WINDOW, missionTimeline()));
       then(
           this::openLongestTooltip,
-          () -> measure("mission timeline", "tooltip", Band.TIMELINE, missionTimeline()));
+          () -> measure("mission timeline", "tooltip", Band.FREE_WINDOW, missionTimeline()));
       then(
           () -> context.clock().seek(followed.mission().getInitialDate().shiftedBy(-3600.0)),
-          () -> measure("mission timeline", "tooltip + badge", Band.TIMELINE, missionTimeline()));
+          () ->
+              measure("mission timeline", "tooltip + badge", Band.FREE_WINDOW, missionTimeline()));
       then(
           () -> {
             closeTimelineTooltip();
@@ -473,22 +472,16 @@ class Ui6WindowBaselineProbe {
       throw new IllegalStateException("no window " + windowName + " under " + parent.getName());
     }
 
+    /** The capsule shares its node with the mission timeline, which alone is marked as a window. */
     private Spatial capsule() {
-      return bandOfHeight(TimelineWidget.CAPSULE_HEIGHT);
+      return context.guiGraph().getTimelineNode().getChildren().stream()
+          .filter(child -> HudWindowRoot.containing(child).isEmpty())
+          .findFirst()
+          .orElseThrow();
     }
 
     private Spatial missionTimeline() {
-      return bandOfHeight(MissionTimelineWidget.HEIGHT);
-    }
-
-    /** The two bands and the toggle share one node and one depth: only their height tells them. */
-    private Spatial bandOfHeight(float height) {
-      for (Spatial child : context.guiGraph().getTimelineNode().getChildren()) {
-        if (child.getControl(GuiControl.class).getPreferredSize().y == height) {
-          return child;
-        }
-      }
-      throw new IllegalStateException("no band of height " + height);
+      return windowRoot(context.guiGraph().getTimelineNode(), HudWindow.MISSION_TIMELINE);
     }
 
     private static Spatial childAt(Node parent, float z) {

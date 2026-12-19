@@ -3,16 +3,19 @@ package com.smousseur.orbitlab.states.time;
 import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
 import com.smousseur.orbitlab.app.ApplicationContext;
+import com.smousseur.orbitlab.app.HudSurfaces;
+import com.smousseur.orbitlab.app.HudWindow;
+import com.smousseur.orbitlab.app.ScreenRect;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.ui.timeline.TimelineWidget;
-import com.smousseur.orbitlab.ui.timeline.mission.MissionTimelineTrigger;
 import com.smousseur.orbitlab.ui.timeline.mission.MissionTimelineWidget;
-import java.util.Optional;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 /**
- * Owns the mission timeline: its visibility, the mission it follows, and when its content is
+ * Owns the mission timeline window: its visibility, the mission it follows, and when its content is
  * rebuilt.
  *
  * <p><b>The track follows the telemetry focus; it never drives it.</b> The focus rules live in
@@ -20,6 +23,10 @@ import java.util.Optional;
  * retention code is needed: {@code MissionEntry.publish()} clears the ephemeris and drops the
  * mission back to {@code DRAFT} on a recomputation, R9 then disarms the focus, and the widget
  * simply disappears — it never holds a window whose ephemeris no longer exists.
+ *
+ * <p><b>Whether it is wanted is a session preference</b>, held by {@code DisplaySettings} like the
+ * telemetry's: {@code ESC} and the application menu turn it off, the menu turns it back on, and it
+ * survives a change of followed mission. It stays as it was left while there is no mission to show.
  *
  * <p><b>The ephemeris is read once per identity change, not per frame.</b> Segments, colours,
  * markers and graduations are rebuilt when the {@link MissionId} or the {@link MissionEphemeris}
@@ -30,18 +37,12 @@ import java.util.Optional;
  */
 public final class MissionTimelineAppState extends BaseAppState {
 
+  private static final Logger logger = LogManager.getLogger(MissionTimelineAppState.class);
+
   private final ApplicationContext context;
 
-  /**
-   * Condition 1 of §10.1, held here rather than on {@code MissionEntry}: it is a session display
-   * preference, so it survives a change of followed mission, and it stays true while conditions 2
-   * to 5 are false — returning to a followed mission finds the track as it was left, without a
-   * second click.
-   */
-  private boolean toggleEnabled;
-
   private MissionTimelineWidget widget;
-  private MissionTimelineTrigger trigger;
+  private AutoCloseable windowHandle;
 
   // Nullable identity of what the widget currently draws. Held as plain nullable fields because
   // Optional is a return type only in this repository.
@@ -60,34 +61,38 @@ public final class MissionTimelineAppState extends BaseAppState {
     widget = new MissionTimelineWidget(context);
     widget.layoutAboveCapsule(app.getCamera().getWidth(), capsuleTop());
     widget.setVisible(false);
-
-    trigger = new MissionTimelineTrigger(context.guiGraph().getTimelineNode());
-    trigger.layout(app.getCamera().getWidth(), widget.bandBottom());
-    trigger.setOnClick(
-        () -> {
-          toggleEnabled = !toggleEnabled;
-          trigger.setActive(toggleEnabled);
-        });
-    trigger.setActive(false);
+    windowHandle =
+        context
+            .hudWindows()
+            .register(
+                new HudWindow(
+                    HudWindow.MISSION_TIMELINE,
+                    () -> widget != null && widget.isVisible(),
+                    () -> widget == null ? ScreenRect.EMPTY : widget.drawnArea(),
+                    z -> {
+                      if (widget != null) {
+                        widget.setDepth(z);
+                      }
+                    },
+                    this::dismiss));
   }
 
   @Override
   public void update(float tpf) {
-    Optional<MissionEntry> available =
-        MissionTimelineVisibility.availableMission(context.missionContext());
-    trigger.setPresent(available.isPresent());
-
-    if (available.isEmpty() || !toggleEnabled) {
-      widget.setVisible(false);
+    MissionEntry entry =
+        MissionTimelineVisibility.shownMission(
+                context.missionContext(), context.displaySettings().isMissionTimelineVisible())
+            .orElse(null);
+    if (entry == null) {
+      hide();
       return;
     }
 
-    MissionEntry entry = available.get();
     MissionEphemeris ephemeris = entry.getEphemeris().orElse(null);
     if (ephemeris == null) {
-      // availableMission already guarantees this, but the entry is written from the optimizer
-      // thread and could in principle be cleared between the two reads.
-      widget.setVisible(false);
+      // shownMission already guarantees this, but the entry is written from the optimizer thread
+      // and could in principle be cleared between the two reads.
+      hide();
       return;
     }
 
@@ -101,16 +106,33 @@ public final class MissionTimelineAppState extends BaseAppState {
     widget.updateNow(context.clock().now());
   }
 
+  /**
+   * Hides the window and sends it to the back of the window list. It does nothing when the window
+   * is already hidden: {@code update} calls it on every frame the track is not shown, and a window
+   * brought to the front on that same frame must not be undone.
+   */
+  private void hide() {
+    if (!widget.isVisible()) {
+      return;
+    }
+    widget.setVisible(false);
+    context.hudWindows().sendToBack(HudWindow.MISSION_TIMELINE);
+  }
+
+  /** Turns the preference off, so the window stays away until it is asked for again. */
+  private void dismiss() {
+    context.displaySettings().setMissionTimelineVisible(false);
+    hide();
+  }
+
   @Override
   protected void cleanup(Application app) {
     if (widget != null) {
       widget.close();
       widget = null;
     }
-    if (trigger != null) {
-      trigger.close();
-      trigger = null;
-    }
+    HudSurfaces.closeQuietly(windowHandle, logger);
+    windowHandle = null;
     boundMissionId = null;
     boundEphemeris = null;
   }

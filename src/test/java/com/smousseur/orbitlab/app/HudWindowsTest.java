@@ -63,6 +63,22 @@ class HudWindowsTest {
     assertEquals(60f, c.z);
   }
 
+  /** The HUD registers four windows; the one in front has to stay under the menu's catcher, 120. */
+  @Test
+  void fourWindowsStackEveryTwentyUnits() {
+    FakeWindow a = register("a");
+    FakeWindow b = register("b");
+    FakeWindow c = register("c");
+    FakeWindow d = register("d");
+
+    windows.bringToFront("a");
+
+    assertEquals(20f, b.z);
+    assertEquals(40f, c.z);
+    assertEquals(60f, d.z);
+    assertEquals(80f, a.z);
+  }
+
   @Test
   void bringingToFrontRestacksTheOthers() {
     FakeWindow a = register("a");

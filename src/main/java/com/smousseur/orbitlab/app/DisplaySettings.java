@@ -28,6 +28,12 @@ public final class DisplaySettings {
   private boolean telemetryVisible = true;
 
   /**
+   * Whether the mission timeline window is shown. On by default, like the telemetry: it opens with
+   * the followed mission, since nothing else on screen would tell that it exists.
+   */
+  private boolean missionTimelineVisible = true;
+
+  /**
    * @return whether the debris' secondary display (far-range icon and ground track) is on
    */
   public boolean isDebrisVisible() {
@@ -67,5 +73,19 @@ public final class DisplaySettings {
    */
   public void setTelemetryVisible(boolean telemetryVisible) {
     this.telemetryVisible = telemetryVisible;
+  }
+
+  /**
+   * @return whether the mission timeline window is shown
+   */
+  public boolean isMissionTimelineVisible() {
+    return missionTimelineVisible;
+  }
+
+  /**
+   * @param missionTimelineVisible whether to show the mission timeline window
+   */
+  public void setMissionTimelineVisible(boolean missionTimelineVisible) {
+    this.missionTimelineVisible = missionTimelineVisible;
   }
 }

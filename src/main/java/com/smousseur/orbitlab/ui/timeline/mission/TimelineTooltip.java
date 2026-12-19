@@ -1,6 +1,7 @@
 package com.smousseur.orbitlab.ui.timeline.mission;
 
 import com.jme3.math.ColorRGBA;
+import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import com.simsilica.lemur.Axis;
@@ -10,6 +11,7 @@ import com.simsilica.lemur.Insets3f;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
+import com.smousseur.orbitlab.app.ScreenRect;
 import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
 import java.util.List;
@@ -54,25 +56,18 @@ final class TimelineTooltip {
   }
 
   /**
-   * Shows the tooltip with the given lines, its bottom edge just above {@code anchorY}.
-   *
-   * <p><b>The card opens upward, and that is not a preference.</b> The mission track is the
-   * bottom-most HUD surface but one: the time capsule sits 8 px below it, and three lines of
-   * tooltip are already 46 px tall. A card hung downward therefore runs past the track's own bottom
-   * edge and lands on the capsule — a different widget showing different information. Above the
-   * track there is only the 3D scene, which is where a tooltip anchored to the bottom of the screen
-   * belongs.
+   * Shows the tooltip with the given lines, beside the cursor and clear of the track's window.
    *
    * <p>The placement is computed here rather than by the caller because the card's height follows
    * its line count, and that count is only resolved by {@link #rebuild()} below — a caller would
    * have to position the card after showing it, or predict the height it is about to get.
    *
    * @param lines the lines to display, first one being the title; never empty
-   * @param localX cursor x in the widget's local space
-   * @param anchorY the y the card's bottom edge clears, in the widget's local space, negative
-   *     downward
+   * @param cursorX cursor x on screen
+   * @param window the track's window on screen
+   * @param screen the size of the render surface in pixels
    */
-  void show(List<String> lines, float localX, float anchorY) {
+  void show(List<String> lines, float cursorX, ScreenRect window, Vector2f screen) {
     if (lines.isEmpty()) {
       hide();
       return;
@@ -85,10 +80,36 @@ final class TimelineTooltip {
       parent.attachChild(root);
       shown = true;
     }
-    // A Lemur panel's translation is its top edge, so clearing the anchor by its own height is
-    // what puts the bottom edge above it.
-    float top = anchorY + CURSOR_OFFSET_Y + root.getPreferredSize().y;
-    root.setLocalTranslation(localX + CURSOR_OFFSET_X, top, z);
+    Vector3f card = root.getPreferredSize();
+    Vector2f at = place(cursorX, window, new Vector2f(card.x, card.y), screen);
+    Vector3f origin = parent.getWorldTranslation();
+    root.setLocalTranslation(at.x - origin.x, at.y - origin.y, z);
+  }
+
+  /**
+   * Where the card goes on screen, so that it never leaves it however close to an edge the track
+   * has been moved.
+   *
+   * <p><b>Upward first, and that is not a preference.</b> At its default place the track is the
+   * bottom-most HUD surface but one: the time capsule sits 8 px below it, and a card hung downward
+   * would land on it, two surfaces showing different information. Above there is only the 3D scene.
+   * The card opens below only when the room above is too small for it, which is when the track is
+   * high enough for the capsule to be far away.
+   *
+   * <p>Against the right edge the card slides left rather than flipping to the other side of the
+   * cursor: it is clear of the track vertically, so it never covers what is being pointed at.
+   *
+   * @param cursorX cursor x on screen
+   * @param window the track's window on screen
+   * @param card width and height of the card
+   * @param screen width and height of the screen
+   * @return the top-left corner of the card, which is what a Lemur panel's translation is
+   */
+  static Vector2f place(float cursorX, ScreenRect window, Vector2f card, Vector2f screen) {
+    float above = window.top() + CURSOR_OFFSET_Y + card.y;
+    float top = above <= screen.y ? above : window.bottom() - CURSOR_OFFSET_Y;
+    float left = Math.max(0f, Math.min(cursorX + CURSOR_OFFSET_X, screen.x - card.x));
+    return new Vector2f(left, top);
   }
 
   /** Sends the tooltip away. */
