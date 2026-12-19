@@ -113,8 +113,8 @@ class WindowDragHandlerTest {
   static Stream<Arguments> windows() {
     return Stream.of(
         Arguments.of("management", WINDOW_WIDTH, WINDOW_HEIGHT, WindowHeader.HEIGHT),
-        Arguments.of("mission panel", 350f, 240f, MissionDisplayPanelWidget.HEADER_BAND),
-        Arguments.of("telemetry", 268f, 231f, TelemetryWidget.HEADER_BAND),
+        Arguments.of("mission panel", 350f, 232f, MissionDisplayPanelWidget.HEADER_BAND),
+        Arguments.of("telemetry", 268f, 263f, TelemetryWidget.HEADER_BAND),
         Arguments.of("mission timeline", 600f, 72f, MissionTimelineWidget.HEADER_BAND),
         Arguments.of("mission wizard", 880f, 680f, WindowHeader.HEIGHT),
         Arguments.of("scenario browser", 620f, 464f, WindowHeader.HEIGHT));

@@ -13,11 +13,14 @@ class MissionTimelineHeadingTest {
 
   private static final String SUMMARY = "17 h 03 min  ·  12 phases";
 
-  private static final BitmapFont FONT =
-      new DesktopAssetManager(true).loadFont("fonts/share-tech-mono-12.fnt");
+  private static final BitmapFont NAME_FONT =
+      new DesktopAssetManager(true).loadFont("fonts/sora-medium-13.fnt");
+
+  private static final float SUMMARY_WIDTH =
+      new DesktopAssetManager(true).loadFont("fonts/share-tech-mono-12.fnt").getLineWidth(SUMMARY);
 
   private static Heading heading(String missionName) {
-    return Heading.of(missionName, SUMMARY, FONT::getLineWidth);
+    return Heading.of(missionName, SUMMARY_WIDTH, NAME_FONT::getLineWidth);
   }
 
   @Test
@@ -27,7 +30,7 @@ class MissionTimelineHeadingTest {
     assertEquals("GEO-001", shorter.name());
     assertEquals("Geostationary relay", longer.name());
     assertEquals(
-        FONT.getLineWidth(longer.name()) - FONT.getLineWidth(shorter.name()),
+        NAME_FONT.getLineWidth(longer.name()) - NAME_FONT.getLineWidth(shorter.name()),
         longer.summaryX() - shorter.summaryX(),
         1e-3f);
   }
@@ -44,7 +47,7 @@ class MissionTimelineHeadingTest {
     assertTrue(heading.name().startsWith("A geostationary relay with a"), heading.name());
     assertTrue(heading.name().endsWith("..."), heading.name());
     assertTrue(
-        heading.summaryX() + FONT.getLineWidth(SUMMARY) < MissionTimelineWidget.START_X,
+        heading.summaryX() + SUMMARY_WIDTH < MissionTimelineWidget.START_X,
         "summary starts at " + heading.summaryX());
   }
 }

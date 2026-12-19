@@ -245,11 +245,10 @@ public final class MissionTimelineWidget implements AutoCloseable {
 
     /**
      * @param missionName the full mission name
-     * @param summary the text that follows it
-     * @param width the width a text takes, in pixels
+     * @param summaryWidth the width of the text that follows it, in pixels
+     * @param width the width a name takes, in pixels
      */
-    static Heading of(String missionName, String summary, ToDoubleFunction<String> width) {
-      float summaryWidth = (float) width.applyAsDouble(summary);
+    static Heading of(String missionName, float summaryWidth, ToDoubleFunction<String> width) {
       float room = START_X - HEADING_GAP - summaryWidth - HEADING_GAP - NAME_X;
       // A label as wide as its text wraps when that text ends with a space: the font measures it
       // short of its last letter.
@@ -290,8 +289,8 @@ public final class MissionTimelineWidget implements AutoCloseable {
         PAD_X, -(HEADER_TOP + (HEADER_HEIGHT - DOT_SIZE) / 2f), Z_SEGMENT);
     root.attachChild(missionDot);
 
-    missionName = headerLabel(FormStyles.TEXT_PRIMARY);
-    missionSummary = headerLabel(FormStyles.TEXT_LO);
+    missionName = headerLabel(UiKit.sora(13), 13f, FormStyles.TEXT_PRIMARY);
+    missionSummary = headerLabel(TimelineStyles.mono(12), 12f, FormStyles.TEXT_LO);
     root.attachChild(missionName);
     root.attachChild(missionSummary);
 
@@ -362,7 +361,10 @@ public final class MissionTimelineWidget implements AutoCloseable {
     String summary =
         TimeAxis.formatGap(axis.durationSeconds()) + "  ·  " + trail.runs().size() + " phases";
     Heading heading =
-        Heading.of(entry.mission().getName(), summary, TimelineStyles.mono(12)::getLineWidth);
+        Heading.of(
+            entry.mission().getName(),
+            missionSummary.getFont().getLineWidth(summary),
+            missionName.getFont()::getLineWidth);
     showHeader(missionName, heading.name(), NAME_X);
     showHeader(missionSummary, summary, heading.summaryX());
 
@@ -471,10 +473,10 @@ public final class MissionTimelineWidget implements AutoCloseable {
   // Construction helpers
   // ---------------------------------------------------------------------------------------------
 
-  private static Label headerLabel(ColorRGBA color) {
+  private static Label headerLabel(BitmapFont font, float fontSize, ColorRGBA color) {
     Label label = new Label("", TimelineStyles.STYLE);
-    label.setFont(TimelineStyles.mono(12));
-    label.setFontSize(12f);
+    label.setFont(font);
+    label.setFontSize(fontSize);
     label.setColor(color);
     label.setBackground(null);
     label.setTextVAlignment(VAlignment.Center);
@@ -483,8 +485,8 @@ public final class MissionTimelineWidget implements AutoCloseable {
 
   private static void showHeader(Label label, String text, float x) {
     label.setText(text);
-    resize(label, TimelineStyles.mono(12).getLineWidth(text), HEADER_HEIGHT - 4f);
-    moveTo(label, x, HEADER_TOP + 2f, Z_SEGMENT);
+    resize(label, label.getFont().getLineWidth(text), HEADER_HEIGHT);
+    moveTo(label, x, HEADER_TOP, Z_SEGMENT);
   }
 
   /**

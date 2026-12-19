@@ -167,6 +167,16 @@ public final class FormStyles {
     return UiKit.wizardBg9("wizard-shell", 16);
   }
 
+  /**
+   * The header of a window: the 9-slice of {@link #shellBg()} as far as its two upper corners go,
+   * so the header follows the rounded edge of the window it covers, over a line at its foot.
+   */
+  public static TbtQuadBackgroundComponent windowHeaderBg() {
+    TbtQuadBackgroundComponent header = UiKit.wizardBg9("window-header", 16);
+    header.setMargin(0f, 0f);
+    return header;
+  }
+
   /** Flat header strip. */
   public static QuadBackgroundComponent headerBg() {
     return UiKit.wizardFlat("header-bg");

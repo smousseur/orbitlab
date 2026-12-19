@@ -20,6 +20,7 @@ import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.form.FormStyles;
+import com.smousseur.orbitlab.ui.form.WindowHeader;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -31,16 +32,23 @@ import java.util.Objects;
  */
 public final class MissionDisplayPanelWidget implements AutoCloseable {
 
-  /** Height kept above the time capsule when the panel is moved: down to the closing cross. */
-  public static final float HEADER_BAND = 52f;
+  /** Space between the panel's position and what it draws, above and below. */
+  private static final float OUTER_Y = 5f;
+
+  /** Height kept above the time capsule when the panel is moved: down to the foot of the header. */
+  public static final float HEADER_BAND = OUTER_Y + WindowHeader.HEIGHT;
 
   static final float WINDOW_WIDTH = 350f;
-  static final float WINDOW_HEIGHT = 240f;
+  static final float WINDOW_HEIGHT = 232f;
+
+  private static final float HEADER_GAP = 12f;
+  private static final float PAD_X = 16f;
   static final float BODY_HEIGHT = 120f;
   private static final int PAGE_SIZE = 3;
 
   private final MissionContext missionContext;
   private final Container root;
+  private final Container content;
   private final Container body;
   private final DisplayPanelFooter footer;
   private Container listContainer;
@@ -76,19 +84,24 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
     root = new Container(new BoxLayout(Axis.Y, FillMode.None), FormStyles.STYLE);
     root.setPreferredSize(new Vector3f(WINDOW_WIDTH, WINDOW_HEIGHT, 0));
     root.setBackground(FormStyles.shellBg());
-    root.setInsetsComponent(new InsetsComponent(new Insets3f(5, 0, 5, 0)));
+    FormStyles.clearMargin(root.getBackground());
+    root.setInsetsComponent(new InsetsComponent(new Insets3f(OUTER_Y, 0, OUTER_Y, 0)));
     UiKit.shield(root);
     HudWindowRoot.mark(root, HudWindow.MISSION_PANEL, HEADER_BAND);
 
-    DisplayPanelHeader header =
-        new DisplayPanelHeader(WINDOW_WIDTH, () -> onManageClicked.run(), () -> onClose.run());
+    WindowHeader header = new WindowHeader("MISSIONS", WINDOW_WIDTH, () -> onClose.run());
+    header.addAction("Manage", () -> onManageClicked.run());
     root.addChild(header.getNode());
-    root.addChild(UiKit.vSpacer(4));
+    root.addChild(UiKit.vSpacer(HEADER_GAP));
+
+    content = root.addChild(new Container(new BoxLayout(Axis.Y, FillMode.None), FormStyles.STYLE));
+    content.setBackground(null);
+    content.setInsetsComponent(new InsetsComponent(new Insets3f(0, PAD_X, 0, PAD_X)));
 
     body = new Container(new BoxLayout(Axis.Y, FillMode.None), FormStyles.STYLE);
     body.setBackground(null);
-    body.setPreferredSize(new Vector3f(WINDOW_WIDTH, BODY_HEIGHT, 0));
-    root.addChild(body);
+    body.setPreferredSize(new Vector3f(WINDOW_WIDTH - 2 * PAD_X, BODY_HEIGHT, 0));
+    content.addChild(body);
 
     listContainer = newListContainer();
 
@@ -106,8 +119,8 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
           pageIndex++;
           rebuildBody(lastSnapshot);
         });
-    root.addChild(UiKit.vSpacer(4));
-    root.addChild(footer.getNode());
+    content.addChild(UiKit.vSpacer(4));
+    content.addChild(footer.getNode());
   }
 
   private Container newListContainer() {
@@ -269,7 +282,7 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
     body.addChild(listContainer);
 
     if (footer.getNode().getParent() == null) {
-      root.addChild(footer.getNode());
+      content.addChild(footer.getNode());
     }
     footer.refresh(visibleCount, pageIndex, pageCount);
   }
