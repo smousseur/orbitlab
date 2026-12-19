@@ -140,6 +140,22 @@ class HudSurfacesTest {
   }
 
   @Test
+  void theLayerIsReadAtTheMomentOfTheKey() {
+    HudSurfaces surfaces = new HudSurfaces();
+    double[] depths = {20f, 40f};
+    List<String> log = new ArrayList<>();
+    surfaces.register(new HudSurface("first", () -> depths[0], () -> true, () -> log.add("first")));
+    surfaces.register(
+        new HudSurface("second", () -> depths[1], () -> true, () -> log.add("second")));
+
+    assertEquals("second", surfaces.topmostOpen().orElseThrow().name());
+
+    depths[0] = 60f;
+
+    assertEquals("first", surfaces.topmostOpen().orElseThrow().name());
+  }
+
+  @Test
   void registeringNullIsRejected() {
     HudSurfaces surfaces = new HudSurfaces();
 

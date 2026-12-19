@@ -377,27 +377,13 @@ public final class UiKit {
    * first node carrying an enabled listener control; a container without one is transparent to it,
    * and the scene sensor behind would be entered through the panel. The shield is such a control,
    * and it does nothing else: children with their own listener stay targets of their own, and no
-   * button is consumed — a camera rotation started on the panel's background still turns, exactly
-   * as before the shield.
+   * button is consumed — a camera rotation started on the background of the timeline or of the
+   * breadcrumb still turns, exactly as before the shield. On a free window it does not, but that is
+   * the camera's decision, not the shield's.
    *
    * @param root the panel's root
    */
   public static void shield(Spatial root) {
     MouseEventControl.addListenersToSpatial(root, SHIELD_LISTENER);
-  }
-
-  /**
-   * Switches a panel's shield on or off, for a panel hidden by its cull hint rather than detached.
-   * Lemur picks a culled panel all the same, so a shield left on would keep the scene from being
-   * hovered under a panel that is no longer drawn.
-   *
-   * @param root the panel's root, shielded by {@link #shield}
-   * @param enabled whether the panel is shown
-   */
-  public static void setShieldEnabled(Spatial root, boolean enabled) {
-    MouseEventControl control = root.getControl(MouseEventControl.class);
-    if (control != null) {
-      control.setEnabled(enabled);
-    }
   }
 }

@@ -1,6 +1,7 @@
 package com.smousseur.orbitlab;
 
 import com.jme3.app.SimpleApplication;
+import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.jme3.renderer.ViewPort;
@@ -48,6 +49,7 @@ import com.smousseur.orbitlab.states.time.MissionTimelineAppState;
 import com.smousseur.orbitlab.states.time.SimulationClockAppState;
 import com.smousseur.orbitlab.states.time.TimelineWidgetAppState;
 import com.smousseur.orbitlab.ui.AppStyles;
+import com.smousseur.orbitlab.ui.HudInputRelay;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -70,6 +72,8 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
   /** Name of the frame warm-up thread, so a thread dump taken during it explains itself. */
   private static final String FRAME_WARM_UP_THREAD_NAME = "orekit-frame-warmup";
 
+  private final HudInputRelay hudInputRelay = new HudInputRelay();
+
   /**
    * Application entry point. Configures window settings and starts the JME3 application loop.
    *
@@ -91,6 +95,9 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     // Hidden by default; SimpleApplication still maps F5 to toggling both back on.
     setDisplayFps(false);
     setDisplayStatView(false);
+    // jME delivers events in registration order and Lemur consumes the ones it uses, so the relay
+    // has to be registered first to see them.
+    inputManager.addRawInputListener(hudInputRelay);
     GuiGlobals.initialize(this);
     OrekitService.get().initialize();
     startFrameWarmUp();
@@ -142,11 +149,21 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     stateManager.attach(new FloatingOriginAppState(applicationContext));
     MissionWizardAppState wizardState = new MissionWizardAppState(applicationContext);
     flyCam.setEnabled(false);
+    hudInputRelay.connect(
+        applicationContext.guiGraph().getGuiFrame(),
+        applicationContext.guiGraph().getModalNode(),
+        applicationContext.hudWindows(),
+        cam);
     OrbitCameraAppState orbitCam =
         new OrbitCameraAppState(
             applicationContext,
             () -> Vector3f.ZERO,
-            () -> wizardState.isWizardVisible() || cameraTransition.isActive());
+            () -> wizardState.isWizardVisible() || cameraTransition.isActive(),
+            () -> {
+              Vector2f cursor = inputManager.getCursorPosition();
+              return hudInputRelay.isOverWindowOrModal(cursor.x, cursor.y);
+            },
+            hudInputRelay::isRightButtonDown);
     applicationContext.setOrbitCamera(orbitCam);
     stateManager.attach(orbitCam);
     // After the camera it projects through, before the mission icons and the planet markers it

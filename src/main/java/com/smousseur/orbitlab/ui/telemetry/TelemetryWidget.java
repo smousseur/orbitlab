@@ -1,8 +1,8 @@
 package com.smousseur.orbitlab.ui.telemetry;
 
+import com.jme3.font.BitmapFont;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
-import com.jme3.scene.Spatial;
 import com.simsilica.lemur.Axis;
 import com.simsilica.lemur.Button;
 import com.simsilica.lemur.Container;
@@ -17,18 +17,23 @@ import com.simsilica.lemur.component.IconComponent;
 import com.simsilica.lemur.component.InsetsComponent;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.smousseur.orbitlab.app.ApplicationContext;
+import com.smousseur.orbitlab.app.HudWindow;
+import com.smousseur.orbitlab.app.ScreenRect;
 import com.smousseur.orbitlab.simulation.mission.FollowedObject;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.ui.AppStyles;
+import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiKit;
-import com.smousseur.orbitlab.ui.UiLayers;
+import com.smousseur.orbitlab.ui.form.CloseCross;
 import com.smousseur.orbitlab.ui.form.FormStyles;
+import com.smousseur.orbitlab.ui.mission.MissionResultText;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.ToDoubleFunction;
 import org.orekit.time.AbsoluteDate;
 
 /**
@@ -39,12 +44,27 @@ public class TelemetryWidget implements AutoCloseable {
 
   private static final float MARGIN_PX = AppStyles.HUD_MARGIN_PX;
 
+  /** Height kept above the time capsule when the widget is moved: down to the identity line. */
+  public static final float HEADER_BAND = 48f;
+
   private static final float WIDTH = 268f;
   private static final float HEIGHT = 231f;
   private static final float PAD_X = 14f;
   private static final float PAD_Y = 12f;
   private static final float INNER_WIDTH = WIDTH - 2 * PAD_X;
   private static final float IDENTITY_HEIGHT = 14f;
+
+  /** Lemur's margin between the nine-slice shell and what it holds, on every side. */
+  private static final float SHELL_MARGIN = 16f;
+
+  /** The closing cross ends the identity line, flush with the right edge of the content. */
+  private static final float CLOSE_LEFT = WIDTH - PAD_X - SHELL_MARGIN - CloseCross.ICON_SIZE;
+
+  /** What the identity line has for its text, up to three pixels before the cross. */
+  private static final float IDENTITY_ROOM = CLOSE_LEFT - 3f - PAD_X - SHELL_MARGIN;
+
+  private static final String RETURN_MARK = "< ";
+  private static final float RETURN_GAP = 8f;
   private static final float SECTION_GAP = 8f;
   private static final float LABEL_VALUE_GAP = 2f;
 
@@ -53,7 +73,9 @@ public class TelemetryWidget implements AutoCloseable {
 
   private static final float DOT_LABEL_GAP = 5f;
 
+  private final Node telemetryNode;
   private final Container root;
+  private boolean attached;
 
   /**
    * The identity / return row's content container (SEL-1 / L2). Rebuilt only when the followed
@@ -80,18 +102,23 @@ public class TelemetryWidget implements AutoCloseable {
    * @param context the application context, for the GUI graph
    * @param onReturnToPrimary invoked with a mission id when the identity row's mission segment is
    *     clicked — only reachable while a debris is followed — to return to that mission's primary
+   * @param onClose run when the closing cross is clicked
    */
-  public TelemetryWidget(ApplicationContext context, Consumer<MissionId> onReturnToPrimary) {
+  public TelemetryWidget(
+      ApplicationContext context, Consumer<MissionId> onReturnToPrimary, Runnable onClose) {
     Objects.requireNonNull(context, "context");
     this.onReturnToPrimary = Objects.requireNonNull(onReturnToPrimary, "onReturnToPrimary");
-    Node telemetryNode = context.guiGraph().getTelemetryNode();
+    this.telemetryNode = context.guiGraph().getTelemetryNode();
 
     this.root = new Container(new BoxLayout(Axis.Y, FillMode.None), FormStyles.STYLE);
     this.root.setBackground(FormStyles.shellBg());
     this.root.setPreferredSize(new Vector3f(WIDTH, HEIGHT, 0));
     this.root.setInsetsComponent(new InsetsComponent(new Insets3f(PAD_Y, PAD_X, PAD_Y, PAD_X)));
     UiKit.shield(root);
+    HudWindowRoot.mark(root, HudWindow.TELEMETRY, HEADER_BAND);
+    CloseCross.attach(root, CLOSE_LEFT, -(PAD_Y + SHELL_MARGIN), 3f, onClose);
     telemetryNode.attachChild(root);
+    this.attached = true;
 
     // Identity / return row: who this telemetry is for, and — for a debris — a click back to the
     // mission's primary. Fixed height, so the widget never resizes with the followed object.
@@ -152,7 +179,8 @@ public class TelemetryWidget implements AutoCloseable {
   /**
    * Rebuilds the identity / return row when the followed object or the mission name changes — not
    * every frame. Following the primary shows the mission name, plain; following a debris shows a
-   * clickable {@code "< Mission"} that returns to the primary, then the piece label.
+   * clickable {@code "< Mission"} that returns to the primary, then the piece label. Whatever does
+   * not fit before the closing cross is cut from the mission name, never from the piece.
    */
   private void refreshIdentity(Mission mission, FollowedObject object) {
     String missionName = mission.getName();
@@ -162,14 +190,17 @@ public class TelemetryWidget implements AutoCloseable {
     lastIdentityObject = object;
     lastIdentityMission = missionName;
     identityRow.clearChildren();
+    BitmapFont font = UiKit.mono(10);
     if (object instanceof FollowedObject.Debris debris) {
-      Button back = identityRow.addChild(identitySegment("< " + missionName));
+      Label piece = identityLabel(FollowedObject.debrisLabel(debris.role(), debris.exemplar()));
+      float room = IDENTITY_ROOM - piece.getPreferredSize().x - RETURN_GAP;
+      String name = fitName(missionName, room, text -> font.getLineWidth(RETURN_MARK + text));
+      Button back = identityRow.addChild(identitySegment(RETURN_MARK + name));
       back.addClickCommands(source -> onReturnToPrimary.accept(debris.mission()));
-      identityRow.addChild(UiKit.hSpacer(8f));
-      identityRow.addChild(
-          identityLabel(FollowedObject.debrisLabel(debris.role(), debris.exemplar())));
+      identityRow.addChild(UiKit.hSpacer(RETURN_GAP));
+      identityRow.addChild(piece);
     } else {
-      identityRow.addChild(identityLabel(missionName));
+      identityRow.addChild(identityLabel(fitName(missionName, IDENTITY_ROOM, font::getLineWidth)));
     }
   }
 
@@ -197,6 +228,24 @@ public class TelemetryWidget implements AutoCloseable {
     label.setTextVAlignment(VAlignment.Center);
     label.setPreferredSize(new Vector3f(label.getPreferredSize().x, IDENTITY_HEIGHT, 0));
     return label;
+  }
+
+  /**
+   * Cuts a mission name until it fits its place.
+   *
+   * @param name the full name
+   * @param room the width available, in pixels
+   * @param width the width a candidate takes, in pixels
+   * @return the name, or its longest beginning that fits with the mark of a cut text
+   */
+  static String fitName(String name, float room, ToDoubleFunction<String> width) {
+    String fitted = name;
+    for (int length = name.length() - 1;
+        length >= 3 && width.applyAsDouble(fitted) > room;
+        length--) {
+      fitted = MissionResultText.truncate(name, length);
+    }
+    return fitted;
   }
 
   private Label buildDotLabel(String text) {
@@ -313,9 +362,24 @@ public class TelemetryWidget implements AutoCloseable {
     unit.setText(u);
   }
 
+  /**
+   * Shows or hides the widget by attaching its root to the telemetry node or detaching it. A
+   * detached root is out of the picking, which a cull hint is not: Lemur picks culled geometry, so
+   * a hidden widget would keep acting on clicks. The root keeps its position, its depth and its
+   * contents while it is away. Called every frame, it does nothing when the state does not change.
+   *
+   * @param visible whether the widget is on screen
+   */
   public void setVisible(boolean visible) {
-    root.setCullHint(visible ? Spatial.CullHint.Inherit : Spatial.CullHint.Always);
-    UiKit.setShieldEnabled(root, visible);
+    if (visible == attached) {
+      return;
+    }
+    if (visible) {
+      telemetryNode.attachChild(root);
+    } else {
+      root.removeFromParent();
+    }
+    attached = visible;
   }
 
   public void layoutTopRight(int screenWidth, int screenHeight) {
@@ -324,12 +388,36 @@ public class TelemetryWidget implements AutoCloseable {
     // The breadcrumb band owns the top of the screen across its full width, so the top-right corner
     // anchors under it exactly as the application menu does on the other side.
     float y = screenHeight - AppStyles.HUD_TOP_OFFSET_PX;
-    root.setLocalTranslation(x, y, UiLayers.HUD);
+    root.setLocalTranslation(x, y, root.getLocalTranslation().z);
+  }
+
+  /**
+   * Draws the widget at the depth the window list assigned to it.
+   *
+   * @param z the depth
+   */
+  public void setDepth(float z) {
+    HudWindowRoot.setDepth(root, z);
+  }
+
+  /**
+   * @return the rectangle the widget draws on, as it is now; empty while it is hidden
+   */
+  public ScreenRect drawnArea() {
+    return isVisible() ? HudWindowRoot.drawnArea(root) : ScreenRect.EMPTY;
+  }
+
+  /**
+   * @return {@code true} while the widget's root is attached to the telemetry node
+   */
+  public boolean isVisible() {
+    return attached;
   }
 
   @Override
   public void close() {
     root.removeFromParent();
+    attached = false;
   }
 
   private static String formatMet(double totalSeconds) {

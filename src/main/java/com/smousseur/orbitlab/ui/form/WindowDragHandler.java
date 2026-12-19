@@ -7,20 +7,23 @@ import com.simsilica.lemur.core.GuiControl;
 import com.simsilica.lemur.event.CursorMotionEvent;
 import com.simsilica.lemur.event.DragHandler;
 import com.smousseur.orbitlab.ui.AppStyles;
+import com.smousseur.orbitlab.ui.timeline.TimelineWidget;
 import java.util.Objects;
 
 /**
- * Drags a window by its header and keeps at least its header inside the screen.
+ * Drags a window and keeps its header on screen, above the time capsule.
  *
  * <p>Lemur's {@link DragHandler} already does the moving, including the 1:1 mapping the GUI bucket
- * needs, and its draggable locator is what lets a grab on the header move the whole window. What it
+ * needs, and its draggable locator is what lets a grab on a part move the whole window. What it
  * does not do is bound the result: left alone it will happily drag a window off screen, out of
  * reach for good. This subclass clamps after every move.
  *
- * <p>The bounds keep the whole window on screen whenever it fits, and at least its header when it
- * does not. What they deliberately do <i>not</i> do is reserve room for the application menu's
- * title button: see {@link #clamp} for why paying for that across the full screen width left the
- * mission management window with two pixels of vertical travel.
+ * <p>Installed on a window's root, it takes every press that no part of the window handles itself:
+ * Lemur delivers a button event to the nearest listener above the picked geometry, so a button, a
+ * row or an icon keeps its own click and never starts a drag.
+ *
+ * <p>The header is what is guaranteed, because it carries the window's name and its closing cross.
+ * The body may run off the bottom of the screen: see {@link #clamp}.
  */
 public final class WindowDragHandler extends DragHandler {
 
@@ -29,7 +32,7 @@ public final class WindowDragHandler extends DragHandler {
 
   /**
    * @param window the spatial actually moved — the window root, not the header grabbed
-   * @param headerHeight height of the grab band, kept fully on screen at all times
+   * @param headerHeight height of the header, kept fully on screen at all times
    * @throws NullPointerException if {@code window} is null
    * @throws IllegalArgumentException if {@code headerHeight} is negative, which would let the
    *     header itself leave the bottom of the screen
@@ -60,13 +63,13 @@ public final class WindowDragHandler extends DragHandler {
   }
 
   /**
-   * Pulls a window back until at least its header is inside the screen. Shared with the window
-   * itself, which calls it when it is placed and when the render surface is resized under a window
-   * already sitting near an edge.
+   * Pulls a window back inside its bounds. Shared with the window itself, which calls it when it is
+   * placed and when the render surface is resized under a window already sitting near an edge.
    *
-   * <p>The whole window is kept on screen on both axes as long as it fits. A window taller than the
-   * room available falls back to a header-only guarantee vertically: its body runs off the bottom
-   * rather than the window being pinned by its own height, so its grab area stays reachable.
+   * <p>Sideways the whole window stays on screen. Vertically only its header does, between the HUD
+   * margin at the top and the top edge of the time capsule at the bottom: the capsule stands in
+   * front of every free window, so a header under it would take the closing cross out of reach. The
+   * height of the body plays no part, which leaves even the tallest window room to move.
    *
    * <p>Lemur's GUI convention puts the translation at the element's top-left corner, so {@code y}
    * is the top edge and grows upwards.
@@ -74,7 +77,7 @@ public final class WindowDragHandler extends DragHandler {
    * @param window the window root
    * @param screenWidth width of the render surface in pixels
    * @param screenHeight height of the render surface in pixels
-   * @param headerHeight height of the grab band that must stay on screen
+   * @param headerHeight height of the header that must stay on screen
    */
   public static void clamp(Spatial window, int screenWidth, int screenHeight, float headerHeight) {
     GuiControl control = window.getControl(GuiControl.class);
@@ -91,20 +94,10 @@ public final class WindowDragHandler extends DragHandler {
 
     float maxX = Math.max(0f, screenWidth - size.x);
 
-    // Top bound: the ordinary HUD margin, nothing more. An earlier version reserved the whole
-    // anchoring chain — margin, menu height and stack gap — so the header could never slide under
-    // the application menu's title button, which is thirty depth units in front. That protected a
-    // 176-pixel button by taxing the full screen width, and it cost 78 px of a budget that is only
-    // (screenHeight - windowHeight) wide: on the 1280x720 the application asks for, a 640-pixel
-    // window was left with two pixels of vertical travel and read as horizontally draggable only.
-    // The button can now cover the header's left corner; the other ~540 px of a 720-wide header
-    // stay grabbable, so the window is never lost.
+    // The application menu's title button is in front of every window and is not reserved here: it
+    // can cover the left corner of a header pushed against the top, never the cross on the right.
     float maxY = Math.max(headerHeight, screenHeight - AppStyles.HUD_MARGIN_PX);
-
-    // Bottom bound: keep the whole window on screen, the same guarantee the horizontal bound
-    // gives. Only a window too tall to fit falls back to the header-only guarantee, which keeps
-    // its grab area reachable instead of pinning it by its own height.
-    float minY = FastMath.clamp(size.y, headerHeight, maxY);
+    float minY = Math.min(TimelineWidget.CAPSULE_TOP_PX + headerHeight, maxY);
 
     window.setLocalTranslation(
         FastMath.clamp(position.x, 0f, maxX), FastMath.clamp(position.y, minY, maxY), position.z);

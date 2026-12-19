@@ -32,6 +32,9 @@ import java.util.function.Supplier;
  *   <li>Mouse wheel: dolly zoom (exponential distance scaling)
  * </ul>
  *
+ * <p>A wheel turn or a right press over a free window or a modal belongs to the UI and is ignored.
+ * Only the press counts: a drag started in the scene goes on when the cursor crosses a window.
+ *
  * <p>The camera orbits around a target pivot, which can be set as a {@link Spatial} or a {@code
  * Supplier<Vector3f>} providing world-space coordinates. If the target is null or contains
  * non-finite coordinates, the camera falls back to the provided fallback pivot supplier. The field
@@ -40,7 +43,7 @@ import java.util.function.Supplier;
 public final class OrbitCameraAppState extends BaseAppState
     implements ActionListener, AnalogListener {
 
-  private static final String ACTION_MMB = "orbitcam.mmb";
+  static final String ACTION_MMB = "orbitcam.mmb";
   private static final String ACTION_SHIFT = "orbitcam.shift";
 
   private static final String ANALOG_MOUSE_X_POS = "orbitcam.mouseX+";
@@ -54,6 +57,8 @@ public final class OrbitCameraAppState extends BaseAppState
   private final OrbitCameraConfig config;
   private final Supplier<Vector3f> fallbackPivotWorldSupplier;
   private final BooleanSupplier uiWantsMouse;
+  private final BooleanSupplier cursorOverUi;
+  private final BooleanSupplier rightButtonDown;
 
   private InputManager inputManager;
   private Camera cam;
@@ -84,16 +89,25 @@ public final class OrbitCameraAppState extends BaseAppState
    *     when no target is set or the target position is invalid
    * @param uiWantsMouse supplier that returns {@code true} when the UI is capturing mouse input,
    *     causing the camera to ignore mouse events
+   * @param cursorOverUi supplier that returns {@code true} when the cursor is over a window or a
+   *     modal, read on a wheel turn and on a right press only: unlike {@code uiWantsMouse}, it does
+   *     not stop a drag already in progress
+   * @param rightButtonDown supplier that returns {@code true} while the right button is held, read
+   *     on every update to end a drag whose release the UI consumed
    */
   public OrbitCameraAppState(
       ApplicationContext context,
       Supplier<Vector3f> fallbackPivotWorldSupplier,
-      BooleanSupplier uiWantsMouse) {
+      BooleanSupplier uiWantsMouse,
+      BooleanSupplier cursorOverUi,
+      BooleanSupplier rightButtonDown) {
     this.context = Objects.requireNonNull(context, "context");
     this.config = Objects.requireNonNull(context.getEngineConfig().orbitCamera(), "config");
     this.fallbackPivotWorldSupplier =
         Objects.requireNonNull(fallbackPivotWorldSupplier, "fallbackPivotWorldSupplier");
     this.uiWantsMouse = Objects.requireNonNull(uiWantsMouse, "uiWantsMouse");
+    this.cursorOverUi = Objects.requireNonNull(cursorOverUi, "cursorOverUi");
+    this.rightButtonDown = Objects.requireNonNull(rightButtonDown, "rightButtonDown");
 
     reset();
   }
@@ -216,6 +230,7 @@ public final class OrbitCameraAppState extends BaseAppState
 
   @Override
   public void update(float tpf) {
+    mmbDown = mmbDown && rightButtonDown.getAsBoolean();
     if (cam == null) {
       return;
     }
@@ -234,7 +249,7 @@ public final class OrbitCameraAppState extends BaseAppState
     }
 
     switch (name) {
-      case ACTION_MMB -> mmbDown = isPressed;
+      case ACTION_MMB -> mmbDown = isPressed && !cursorOverUi.getAsBoolean();
       case ACTION_SHIFT -> shiftDown = isPressed;
       default -> {
         // ignore
@@ -250,6 +265,9 @@ public final class OrbitCameraAppState extends BaseAppState
 
     // Wheel zoom must work without holding MMB.
     if (ANALOG_WHEEL_UP.equals(name) || ANALOG_WHEEL_DOWN.equals(name)) {
+      if (cursorOverUi.getAsBoolean()) {
+        return;
+      }
       applyWheelZoom(name, value);
       applyCameraPose();
       applyFrustum();

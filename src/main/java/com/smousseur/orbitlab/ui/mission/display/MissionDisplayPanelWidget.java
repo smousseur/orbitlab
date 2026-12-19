@@ -10,13 +10,15 @@ import com.simsilica.lemur.Insets3f;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.InsetsComponent;
 import com.smousseur.orbitlab.app.ApplicationContext;
+import com.smousseur.orbitlab.app.HudWindow;
+import com.smousseur.orbitlab.app.ScreenRect;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.context.MissionContext;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.ui.AppStyles;
+import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiKit;
-import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,6 +30,9 @@ import java.util.Objects;
  * actions to the rest of the app is done via callbacks set by {@code MissionDisplayPanelAppState}.
  */
 public final class MissionDisplayPanelWidget implements AutoCloseable {
+
+  /** Height kept above the time capsule when the panel is moved: down to the closing cross. */
+  public static final float HEADER_BAND = 52f;
 
   static final float WINDOW_WIDTH = 350f;
   static final float WINDOW_HEIGHT = 240f;
@@ -46,6 +51,7 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
   private List<RowSnapshot> lastSnapshot = List.of();
 
   private Runnable onManageClicked = () -> {};
+  private Runnable onClose = () -> {};
   private Runnable onHideAll = () -> {};
   private RowListener rowListener =
       new RowListener() {
@@ -72,8 +78,10 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
     root.setBackground(FormStyles.shellBg());
     root.setInsetsComponent(new InsetsComponent(new Insets3f(5, 0, 5, 0)));
     UiKit.shield(root);
+    HudWindowRoot.mark(root, HudWindow.MISSION_PANEL, HEADER_BAND);
 
-    DisplayPanelHeader header = new DisplayPanelHeader(WINDOW_WIDTH, () -> onManageClicked.run());
+    DisplayPanelHeader header =
+        new DisplayPanelHeader(WINDOW_WIDTH, () -> onManageClicked.run(), () -> onClose.run());
     root.addChild(header.getNode());
     root.addChild(UiKit.vSpacer(4));
 
@@ -163,6 +171,13 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
     this.onManageClicked = r != null ? r : () -> {};
   }
 
+  /**
+   * @param r run when the cross of the header is clicked
+   */
+  public void setOnClose(Runnable r) {
+    this.onClose = r != null ? r : () -> {};
+  }
+
   public void setOnHideAll(Runnable r) {
     this.onHideAll = r != null ? r : () -> {};
   }
@@ -181,7 +196,23 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
    */
   public void layoutTopLeft(int screenHeight, float topOffset) {
     float y = screenHeight - topOffset - AppStyles.HUD_MENU_HEIGHT_PX - AppStyles.HUD_STACK_GAP_PX;
-    root.setLocalTranslation(AppStyles.HUD_MARGIN_PX, y, UiLayers.PANEL);
+    root.setLocalTranslation(AppStyles.HUD_MARGIN_PX, y, root.getLocalTranslation().z);
+  }
+
+  /**
+   * Draws the panel at the depth the window list assigned to it.
+   *
+   * @param z the depth
+   */
+  public void setDepth(float z) {
+    HudWindowRoot.setDepth(root, z);
+  }
+
+  /**
+   * @return the rectangle the panel draws on, as it is now; empty while it is not on screen
+   */
+  public ScreenRect drawnArea() {
+    return attached ? HudWindowRoot.drawnArea(root) : ScreenRect.EMPTY;
   }
 
   /** Called every frame; rebuilds the body only when the snapshot key changes. */

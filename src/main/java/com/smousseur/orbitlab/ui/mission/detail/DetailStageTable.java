@@ -19,10 +19,11 @@ import java.util.List;
  * order.
  *
  * <p>No pagination: the panel is sized so that the longest chain in the catalog fits whole. That is
- * the GEO profile at <b>12</b> stages — vertical ascent, the three gravity-turn phases, then
- * parking, coast, GTO injection, S2 separation, circularization, trim, plane trim and the final
- * coast. {@link #MAX_ROWS} sits above that so it stays a guard against a future profile rather than
- * a live limit, and says so on screen instead of silently dropping stages.
+ * the GEO profile of a three-core launcher at <b>14</b> stages — vertical ascent, the three
+ * gravity-turn phases with the booster and S1 separations between them, then parking, coast, GTO
+ * injection, S2 separation, circularization, trim, plane trim and the final coast. {@link
+ * #MAX_ROWS} sits above that so it stays a guard against a future profile rather than a live limit,
+ * and says so on screen instead of silently dropping stages.
  *
  * <p>Adding stages to a mission profile is therefore a layout change too: past {@link #MAX_ROWS}
  * rows the chain is cut, and past what {@code MissionPanelWidget.WINDOW_HEIGHT} budgets the surplus

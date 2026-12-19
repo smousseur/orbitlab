@@ -10,23 +10,27 @@ import com.simsilica.lemur.Container;
 import com.simsilica.lemur.FillMode;
 import com.simsilica.lemur.Insets3f;
 import com.simsilica.lemur.component.BoxLayout;
-import com.simsilica.lemur.event.CursorEventControl;
 import com.simsilica.lemur.event.DefaultMouseListener;
 import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HudSurface;
 import com.smousseur.orbitlab.app.HudSurfaces;
+import com.smousseur.orbitlab.app.HudWindow;
+import com.smousseur.orbitlab.app.ScreenRect;
 import com.smousseur.orbitlab.engine.events.EventBus;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionContext;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
+import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.form.ConfirmDialog;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.form.WindowDragHandler;
+import com.smousseur.orbitlab.ui.form.WindowHeader;
 import com.smousseur.orbitlab.ui.mission.detail.MissionDetailView;
+import com.smousseur.orbitlab.ui.timeline.TimelineWidget;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -35,9 +39,9 @@ import org.apache.logging.log4j.Logger;
 import org.orekit.time.AbsoluteDate;
 
 /**
- * Non-modal mission management window: orchestrates a {@link PanelHeader}, a {@link
- * MissionListView} and a {@link PanelFooter} on the {@link UiLayers#WINDOW} layer. Per-row actions
- * (Edit / Compute / Visualize / Delete) are routed to {@link MissionContext} and the {@link
+ * Non-modal mission management window: orchestrates a {@link WindowHeader}, a {@link
+ * MissionListView} and a {@link PanelFooter}, at the depth {@code HudWindows} gives it. Per-row
+ * actions (Edit / Compute / Visualize / Delete) are routed to {@link MissionContext} and the {@link
  * EventBus}.
  *
  * <p>It carries no backdrop: the scene below stays live and only the window's own bounds swallow
@@ -48,16 +52,14 @@ public class MissionPanelWidget implements AutoCloseable {
   private static final Logger logger = LogManager.getLogger(MissionPanelWidget.class);
 
   private static final float WINDOW_WIDTH = 720f;
-  // 640 rather than 520, for two reasons that stack. The footer's result line costs 22 px and the
-  // list needs its full 345 px for five rows, which alone would call for 545. On top of that the
-  // detail screen has to hold a GEO mission's stage chain: 12 stages (vertical ascent, three
-  // gravity-turn phases, then parking through the final coast) is 234 px of table under 158 px of
-  // header, orbit block and totals, so 392 px of content against the 412 this height leaves once
-  // the detail view's own 20 px margins are taken. BoxLayout in FillMode.None neither shrinks nor
-  // clips its children, so a content area too short does not scroll — it draws over the footer.
-  private static final float WINDOW_HEIGHT = 640f;
+  // Set by the detail screen, which has to hold the longest stage chain, a GEO mission's on a
+  // three-core launcher: with its 14 stages the screen draws 429 px under its 20 px top margin,
+  // against the 452 this height leaves between the header and the footer. BoxLayout in
+  // FillMode.None neither shrinks nor clips its children, so a content area too short does not
+  // scroll — it draws over the footer.
+  private static final float WINDOW_HEIGHT = 588f;
   private static final float CONTENT_HEIGHT =
-      WINDOW_HEIGHT - PanelHeader.HEIGHT - PanelFooter.HEIGHT;
+      WINDOW_HEIGHT - WindowHeader.HEIGHT - PanelFooter.HEIGHT;
 
   private static final String DELETE_CONFIRM_MESSAGE = "Are you sure ?";
 
@@ -114,14 +116,9 @@ public class MissionPanelWidget implements AutoCloseable {
     root.getInsetsComponent().setInsets(new Insets3f(0, 0, 0, 0));
     root.setBorder(null);
     FormStyles.clearMargin(root.getBackground());
+    HudWindowRoot.mark(root, HudWindow.MISSION_MANAGEMENT, WindowHeader.HEIGHT);
 
-    PanelHeader header = new PanelHeader(WINDOW_WIDTH);
-    header.setOnClose(() -> onClose.run());
-
-    // The window moves by its header. The close icon keeps its own listener: button events are
-    // delivered to the picked spatial, and the icon is picked before the band behind it.
-    CursorEventControl.addListenersToSpatial(
-        header.getNode(), new WindowDragHandler(root, PanelHeader.HEIGHT));
+    WindowHeader header = new WindowHeader("MISSION MANAGEMENT", WINDOW_WIDTH, () -> onClose.run());
 
     listView = new MissionListView(WINDOW_WIDTH, CONTENT_HEIGHT);
     listView.setOnNewMission(() -> onNewMission.run());
@@ -409,42 +406,59 @@ public class MissionPanelWidget implements AutoCloseable {
   }
 
   /**
-   * Places the window on its first frame, then leaves it alone — {@link WindowDragHandler} owns its
-   * translation from that point on. A resize is the one event that moves it again, and it only
-   * clamps: the window is pulled back inside the new bounds without cancelling where the user put
-   * it.
+   * Draws the window at the depth the window list assigned to it.
+   *
+   * @param z the depth
+   */
+  public void setDepth(float z) {
+    HudWindowRoot.setDepth(root, z);
+  }
+
+  /**
+   * @return the rectangle the window draws on, as it is now
+   */
+  public ScreenRect drawnArea() {
+    return HudWindowRoot.drawnArea(root);
+  }
+
+  /**
+   * Places the window on its first frame, then leaves it alone: after that the user moves it, with
+   * {@link WindowDragHandler} or with the ALT drag of {@code HudInputRelay}, and the window list
+   * sets its depth. A resize moves it again, and it only clamps: the window is pulled back inside
+   * the new bounds without cancelling where the user put it.
    *
    * <p>Both first-placement branches are clamped. A remembered position was recorded against
    * whatever surface the window was last closed on, and resizing while the window is closed changes
    * the bounds without this method ever seeing the resize — {@code lastWidth} and {@code
-   * lastHeight} are seeded on the first call, so the resize branch never fires for it. The centred
-   * position needs it too: at the application's own 1280×720 it lands above the top bound, and the
-   * first pixel of the first drag would then snap the window away from the cursor. Centring a
-   * window taller than the bounds allow therefore yields a position that is horizontally centred
-   * and vertically pinned to the top bound, which is what the user can actually reach.
+   * lastHeight} are seeded on the first call, so the resize branch never fires for it. The other
+   * position is centred in the room above the time capsule, which is in front of this window and
+   * would hide its footer. It needs the clamp too: on a screen shorter than the window and the
+   * capsule together it lands above the top bound, and the first pixel of the first drag would then
+   * snap the window away from the cursor.
    */
   private void place(int screenWidth, int screenHeight) {
     if (!placed) {
       placed = true;
       lastWidth = screenWidth;
       lastHeight = screenHeight;
+      float z = root.getLocalTranslation().z;
       if (initialPosition != null) {
-        // z comes from the layer, never from the remembered position: a position captured before
-        // the window was ever placed would carry z = 0 and reopen behind the display panel.
-        root.setLocalTranslation(initialPosition.x, initialPosition.y, UiLayers.WINDOW);
+        // Only x and y come from the remembered position: z is the depth the window list gave the
+        // root, and a remembered z would be the one of the last opening.
+        root.setLocalTranslation(initialPosition.x, initialPosition.y, z);
       } else {
         root.setLocalTranslation(
             Math.round((screenWidth - WINDOW_WIDTH) / 2f),
-            Math.round((screenHeight + WINDOW_HEIGHT) / 2f),
-            UiLayers.WINDOW);
+            Math.round((TimelineWidget.CAPSULE_TOP_PX + screenHeight + WINDOW_HEIGHT) / 2f),
+            z);
       }
-      WindowDragHandler.clamp(root, screenWidth, screenHeight, PanelHeader.HEIGHT);
+      WindowDragHandler.clamp(root, screenWidth, screenHeight, WindowHeader.HEIGHT);
       return;
     }
     if (screenWidth != lastWidth || screenHeight != lastHeight) {
       lastWidth = screenWidth;
       lastHeight = screenHeight;
-      WindowDragHandler.clamp(root, screenWidth, screenHeight, PanelHeader.HEIGHT);
+      WindowDragHandler.clamp(root, screenWidth, screenHeight, WindowHeader.HEIGHT);
     }
   }
 }

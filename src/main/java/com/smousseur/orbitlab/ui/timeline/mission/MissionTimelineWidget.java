@@ -4,6 +4,7 @@ import com.jme3.font.BitmapFont;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.jme3.texture.Texture2D;
@@ -21,6 +22,8 @@ import com.simsilica.lemur.event.CursorEventControl;
 import com.simsilica.lemur.event.CursorMotionEvent;
 import com.simsilica.lemur.event.DefaultCursorListener;
 import com.smousseur.orbitlab.app.ApplicationContext;
+import com.smousseur.orbitlab.app.HudWindow;
+import com.smousseur.orbitlab.app.ScreenRect;
 import com.smousseur.orbitlab.app.SimulationClock;
 import com.smousseur.orbitlab.app.converters.TimeConverter;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
@@ -28,8 +31,9 @@ import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.PhaseRun;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.TrajectoryPolyline;
 import com.smousseur.orbitlab.ui.AppStyles;
+import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiKit;
-import com.smousseur.orbitlab.ui.UiLayers;
+import com.smousseur.orbitlab.ui.form.CloseCross;
 import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,8 +41,9 @@ import java.util.Objects;
 import org.orekit.time.AbsoluteDate;
 
 /**
- * The mission track: a second capsule of 600×72 posed 8 px above the time capsule, showing the
- * followed mission on a linear time axis.
+ * The mission track: a second capsule of 600×72, showing the followed mission on a linear time
+ * axis. It is a free window: it opens 8 px above the time capsule, and from there is moved, raised
+ * and closed like the others.
  *
  * <p><b>Twin capsule, not a new visual family.</b> Same 9-slice shell, same cyan chrome; the
  * mission's colour appears only in the content — dot, segments, markers. Two successive missions
@@ -65,6 +70,9 @@ public final class MissionTimelineWidget implements AutoCloseable {
 
   /** Height of the capsule: header, rail, markers and graduations. */
   public static final float HEIGHT = 72f;
+
+  /** Height kept above the time capsule when the window is moved: the header line. */
+  public static final float HEADER_BAND = 24f;
 
   /** Lateral margin, the time capsule's own. */
   public static final float PAD_X = 14f;
@@ -108,6 +116,10 @@ public final class MissionTimelineWidget implements AutoCloseable {
   private static final float DOT_SIZE = 8f;
   private static final float START_BUTTON_WIDTH = 74f;
   private static final float START_BUTTON_HEIGHT = 18f;
+
+  /** What the closing cross takes at the end of the header: its icon and the gap before it. */
+  private static final float CLOSE_ROOM = CloseCross.ICON_SIZE + 10f;
+
   private static final float CHEVRON_WIDTH = 10f;
   private static final float CHEVRON_HEIGHT = 12f;
   private static final float BADGE_PAD_X = 5f;
@@ -207,8 +219,9 @@ public final class MissionTimelineWidget implements AutoCloseable {
    * called: the root is not attached to the GUI node here.
    *
    * @param context the application context, for the clock and the GUI graph
+   * @param onClose run when the closing cross is clicked
    */
-  public MissionTimelineWidget(ApplicationContext context) {
+  public MissionTimelineWidget(ApplicationContext context, Runnable onClose) {
     Objects.requireNonNull(context, "context");
     this.clock = context.clock();
     this.parent = context.guiGraph().getTimelineNode();
@@ -224,6 +237,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
     root.setPreferredSize(size);
     root.setSize(size);
     UiKit.shield(root);
+    HudWindowRoot.mark(root, HudWindow.MISSION_TIMELINE, HEADER_BAND);
 
     missionDot = new Panel(DOT_SIZE, DOT_SIZE, TimelineStyles.STYLE);
     missionDot.setBackground(new QuadBackgroundComponent(AppStyles.TL_CYAN));
@@ -244,6 +258,12 @@ public final class MissionTimelineWidget implements AutoCloseable {
     // it down with everything else under the root.
     Button startButton = buildStartButton();
     root.attachChild(startButton);
+    CloseCross.attach(
+        root,
+        WIDTH - PAD_X - CloseCross.ICON_SIZE,
+        -(HEADER_TOP + (HEADER_HEIGHT - CloseCross.ICON_SIZE) / 2f),
+        Z_SEGMENT,
+        onClose);
 
     phaseBar = new PhaseBar(root, BAR_TOP, RAIL_TOP, Z_RAIL, Z_SEGMENT);
     markers = new PhaseMarkers(root, MARKER_TOP, Z_MARKER);
@@ -361,19 +381,38 @@ public final class MissionTimelineWidget implements AutoCloseable {
   }
 
   /**
-   * Anchors the widget just above the time capsule, centred like it.
+   * Places the widget where it first opens: just above the time capsule, centred like it.
    *
    * @param screenWidth the render surface width in pixels
    * @param capsuleBandTop the y of the top edge of the time capsule, in screen space
    */
   public void layoutAboveCapsule(int screenWidth, float capsuleBandTop) {
     float x = (screenWidth - WIDTH) * 0.5f;
-    root.setLocalTranslation(x, capsuleBandTop + AppStyles.HUD_STACK_GAP_PX + HEIGHT, UiLayers.HUD);
+    root.setLocalTranslation(
+        x, capsuleBandTop + AppStyles.HUD_STACK_GAP_PX + HEIGHT, root.getLocalTranslation().z);
   }
 
-  /** The y of this widget's bottom edge in screen space, for aligning the toggle beside it. */
-  public float bandBottom() {
-    return root.getLocalTranslation().y - HEIGHT;
+  /**
+   * Draws the widget at the depth the window list assigned to it.
+   *
+   * @param z the depth
+   */
+  public void setDepth(float z) {
+    HudWindowRoot.setDepth(root, z);
+  }
+
+  /**
+   * @return the rectangle the widget draws on, as it is now; empty while it is hidden
+   */
+  public ScreenRect drawnArea() {
+    return visible ? HudWindowRoot.drawnArea(root) : ScreenRect.EMPTY;
+  }
+
+  /**
+   * @return {@code true} while the track is on screen
+   */
+  public boolean isVisible() {
+    return visible;
   }
 
   @Override
@@ -441,7 +480,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
     }
     button.setSize(button.getPreferredSize());
     button.setLocalTranslation(
-        WIDTH - PAD_X - START_BUTTON_WIDTH,
+        WIDTH - PAD_X - CLOSE_ROOM - START_BUTTON_WIDTH,
         -(HEADER_TOP + (HEADER_HEIGHT - START_BUTTON_HEIGHT) / 2f),
         Z_SEGMENT);
     button.addClickCommands(
@@ -690,21 +729,22 @@ public final class MissionTimelineWidget implements AutoCloseable {
                 // Plain hover, or a press that has not cleared the drag threshold yet.
               }
             }
-            // Anchored on 0 — the capsule's own top edge — so TimelineTooltip clears the WHOLE
-            // widget upward and the card sits entirely over the 3D scene.
-            //
-            // The gap this leaves is not slack, so do not tighten it back down onto the band.
-            // Hanging the card downward would put it over the time capsule 8 px below: two HUD
-            // surfaces overlapping, each showing different information. Clearing only the capture
-            // band would be nearer the cursor but would cover this widget's own header — mission
-            // name, duration, phase count, START — which is the identity of the very thing the
-            // tooltip is describing, and the context a reader wants precisely while reading a
-            // phase name and a date off it. The extra distance costs nothing: the card is
-            // anchored to a fixed band, not chasing the pointer vertically.
+            // The card clears the WHOLE window, and the gap this leaves is not slack, so do not
+            // tighten it back down onto the band. Clearing only the capture band would be nearer
+            // the cursor but would cover this widget's own header — mission name, duration, phase
+            // count, START — which is the identity of the very thing the tooltip is describing, and
+            // the context a reader wants precisely while reading a phase name and a date off it.
+            // The extra distance costs nothing: the card is anchored to the window, not chasing
+            // the pointer vertically.
             //
             // Shown on every branch, drag included: a scrub is the moment one most wants to read
             // the phase and the date being scrubbed to, and the content rules are the hover ones.
-            tooltip.show(tooltipLines(trackX), event.getX() - root.getWorldTranslation().x, 0f);
+            Camera screen = event.getViewPort().getCamera();
+            tooltip.show(
+                tooltipLines(trackX),
+                event.getX(),
+                windowArea(),
+                new Vector2f(screen.getWidth(), screen.getHeight()));
           }
 
           /**
@@ -801,6 +841,12 @@ public final class MissionTimelineWidget implements AutoCloseable {
     if (gesture.cancel()) {
       clock.setPlaying(resumePlaying);
     }
+  }
+
+  /** The window itself on screen, without what hangs out of it: tooltip, wrapped captions. */
+  private ScreenRect windowArea() {
+    Vector3f topLeft = root.getWorldTranslation();
+    return new ScreenRect(topLeft.x, topLeft.y - HEIGHT, topLeft.x + WIDTH, topLeft.y);
   }
 
   /** Converts a screen x into the widget's local track space. */

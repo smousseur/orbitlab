@@ -51,6 +51,12 @@ public class TimelineWidget implements AutoCloseable {
 
   public static final float BOTTOM_MARGIN_PX = AppStyles.HUD_MARGIN_PX + 10f;
 
+  /**
+   * The y of the capsule's top edge. The mission timeline opens above it, and no free window lets
+   * its header go under it.
+   */
+  public static final float CAPSULE_TOP_PX = BOTTOM_MARGIN_PX + CAPSULE_HEIGHT;
+
   private static final float CAPSULE_PAD_X = 14f;
   private static final float DIVIDER_HEIGHT = CAPSULE_HEIGHT - 20f;
 
@@ -182,7 +188,7 @@ public class TimelineWidget implements AutoCloseable {
     Vector3f size = root.getPreferredSize();
     float x = (screenWidth - size.x) * 0.5f;
     float y = BOTTOM_MARGIN_PX + size.y;
-    root.setLocalTranslation(x, y, UiLayers.HUD);
+    root.setLocalTranslation(x, y, UiLayers.TIME_CAPSULE);
   }
 
   @Override

@@ -36,11 +36,23 @@ public final class TrajectoryPolyline {
    * MissionTrajectoryRenderer} sizes its vertex buffer from this value rather than declaring its
    * own.
    *
-   * <p>At the derived default horizon the raw ephemeris already fits (~5 200 points for a 3-day LEO
-   * mission at the 1 s / 60 s sampling steps), so nothing is dropped. Decimation only engages on
-   * the long horizons a user sets by hand.
+   * <p>Every mission exceeds it, at the derived default horizon already: a stage that burns is
+   * sampled every second over its whole length, the coasts it flies between its burns included.
+   * Measured on flown missions: 11 000 to 17 000 raw samples for a LEO or a lunar mission, 125 000
+   * for a GEO.
    */
   public static final int MAX_POINTS = 8192;
+
+  /**
+   * The widest angle, seen from the centre of the body flown about, that one drawn segment may span
+   * while the budget allows it.
+   *
+   * <p>A segment is a chord: at this angle it passes 0.4 % of the orbit's radius inside the arc it
+   * stands for, 26 km on a 400 km Earth orbit. The value sits above two coast samples of the lowest
+   * Earth orbits, 8.2° in 120 s at 200 km, so an orbit the even stride already draws well is left
+   * as it is.
+   */
+  private static final double MAX_SEGMENT_ANGLE = Math.toRadians(10.0);
 
   private final AbsoluteDate[] times;
   private final short[] runOf;
@@ -84,6 +96,12 @@ public final class TrajectoryPolyline {
    * transition marker. That is the same class of silent truncation as the one this class was
    * extracted to fix. The stride is therefore computed against a budget reduced by the number of
    * runs, so the forced vertices cannot push the result over {@link #MAX_POINTS}.
+   *
+   * <p><b>No segment cuts a low orbit short.</b> The stride counts samples, and samples are not
+   * evenly spaced: the hours a GEO mission spends in its one-second burn stages set a stride of
+   * sixteen, which leaves its minute-sampled parking coast one vertex in sixteen minutes, joined by
+   * a chord that passes under the ground. Samples are therefore added back wherever a segment would
+   * span more than {@link #MAX_SEGMENT_ANGLE}; see {@link #keptSamples}.
    *
    * <p><b>Both sides of every arc boundary are forced too</b>, so that each arc's vertex range
    * actually contains its own boundary rather than stopping up to a stride short of it. The
@@ -135,24 +153,9 @@ public final class TrajectoryPolyline {
     // sizes its buffer from. The union, not the sum — see the method javadoc.
     int[] forced = union(runStart, arcBoundaries(arcStart));
     int budget = Math.max(1, MAX_POINTS - forced.length - 1);
-    int stride = (n + budget - 1) / budget;
 
-    boolean[] keep = new boolean[n];
-    for (int i = 0; i < n; i += stride) {
-      keep[i] = true;
-    }
-    for (int start : forced) {
-      keep[start] = true;
-    }
-    // The trail must end on the real last sample: that is where the spacecraft is.
-    keep[n - 1] = true;
-
-    int kept = 0;
-    for (boolean k : keep) {
-      if (k) {
-        kept++;
-      }
-    }
+    boolean[] keep = keptSamples(positions, forced, (n + budget - 1) / budget);
+    int kept = count(keep);
     int[] srcOf = new int[kept];
     Vector3D[] p = new Vector3D[kept];
     AbsoluteDate[] t = new AbsoluteDate[kept];
@@ -167,6 +170,85 @@ public final class TrajectoryPolyline {
       j++;
     }
     return build(p, t, stageNames, propulsive, arcs, runStart, arcStart, srcOf);
+  }
+
+  /**
+   * Chooses the samples to draw: an even stride, plus whatever a low orbit needs to stay round.
+   *
+   * <p>The added samples are paid for by the stride, which widens until everything fits: the stages
+   * sampled every second have vertices to spare. It may at most double, so that a burn never loses
+   * more than half of its own. When that is not enough — a month in low orbit is 470 turns — the
+   * angle allowed doubles instead, up to the point where the even stride stands alone.
+   *
+   * @param positions the raw sample positions, each about the body of its own arc
+   * @param forced the samples kept whatever the stride, both sides of every arc boundary included
+   * @param evenStride the smallest stride that fits the budget on its own
+   * @return for each raw sample, whether it is drawn
+   */
+  private static boolean[] keptSamples(Vector3D[] positions, int[] forced, int evenStride) {
+    int n = positions.length;
+    for (double widest = MAX_SEGMENT_ANGLE; widest < Math.PI; widest *= 2.0) {
+      int stride = evenStride;
+      while (stride <= 2 * evenStride) {
+        boolean[] keep = evenlySpaced(n, stride, forced);
+        splitWideSegments(keep, positions, widest);
+        int excess = count(keep) - MAX_POINTS;
+        if (excess <= 0) {
+          return keep;
+        }
+        int room = n / stride - excess;
+        if (room <= 0) {
+          break;
+        }
+        stride = Math.max(stride + 1, (n + room - 1) / room);
+      }
+    }
+    return evenlySpaced(n, evenStride, forced);
+  }
+
+  private static boolean[] evenlySpaced(int n, int stride, int[] forced) {
+    boolean[] keep = new boolean[n];
+    for (int i = 0; i < n; i += stride) {
+      keep[i] = true;
+    }
+    for (int start : forced) {
+      keep[start] = true;
+    }
+    // The trail must end on the real last sample: that is where the spacecraft is.
+    keep[n - 1] = true;
+    return keep;
+  }
+
+  /**
+   * Keeps, inside every segment spanning more than {@code widest}, the samples that cut it into
+   * segments that do not — or every sample there is, when two consecutive ones are already further
+   * apart.
+   *
+   * <p>No angle is ever taken between two arcs, whose positions are about different bodies: both
+   * sides of a boundary are kept already, so no dropped sample has the boundary after it.
+   */
+  private static void splitWideSegments(boolean[] keep, Vector3D[] positions, double widest) {
+    double cosWidest = Math.cos(widest);
+    Vector3D last = positions[0];
+    for (int i = 1; i < positions.length; i++) {
+      if (!keep[i]) {
+        Vector3D next = positions[i + 1];
+        keep[i] = last.dotProduct(next) < cosWidest * last.getNorm() * next.getNorm();
+      }
+      if (keep[i]) {
+        last = positions[i];
+      }
+    }
+  }
+
+  private static int count(boolean[] keep) {
+    int kept = 0;
+    for (boolean k : keep) {
+      if (k) {
+        kept++;
+      }
+    }
+    return kept;
   }
 
   /** Raw sample indices at which a new run begins; always starts with 0. */

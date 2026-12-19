@@ -74,7 +74,6 @@ public final class EventBus {
           UiNavigationEvent.OpenMissionManagement,
           UiNavigationEvent.OpenMissionWizard,
           UiNavigationEvent.OpenScenarioBrowser,
-          UiNavigationEvent.ToggleMissionManagement,
           UiNavigationEvent.UpdateMission {
 
     /**
@@ -125,11 +124,11 @@ public final class EventBus {
       }
     }
 
-    /** Request to open the mission management modal. */
+    /**
+     * Request to open the mission management window, or to bring it to the front when it is already
+     * open. It never closes it.
+     */
     record OpenMissionManagement() implements UiNavigationEvent {}
-
-    /** Request to toggle the mission management modal. */
-    record ToggleMissionManagement() implements UiNavigationEvent {}
 
     /**
      * Request to open the scenario browser, in one of its two modes.
@@ -157,8 +156,6 @@ public final class EventBus {
       new ConcurrentLinkedQueue<>();
   private final Queue<UiNavigationEvent.OpenMissionManagement> openManagementQueue =
       new ConcurrentLinkedQueue<>();
-  private final Queue<UiNavigationEvent.ToggleMissionManagement> toggleManagementQueue =
-      new ConcurrentLinkedQueue<>();
   private final Queue<UiNavigationEvent.OpenScenarioBrowser> openScenarioQueue =
       new ConcurrentLinkedQueue<>();
   private final Queue<UiNavigationEvent.OpenMissionDisplay> openMissionDisplay =
@@ -176,7 +173,6 @@ public final class EventBus {
       case UiNavigationEvent.CreateMission c -> createMissionQueue.add(c);
       case UiNavigationEvent.UpdateMission u -> updateMissionQueue.add(u);
       case UiNavigationEvent.OpenMissionManagement m -> openManagementQueue.add(m);
-      case UiNavigationEvent.ToggleMissionManagement m -> toggleManagementQueue.add(m);
       case UiNavigationEvent.OpenScenarioBrowser s -> openScenarioQueue.add(s);
       case UiNavigationEvent.OpenMissionDisplay d -> openMissionDisplay.add(d);
     }
@@ -200,11 +196,6 @@ public final class EventBus {
   /** Poll one open-management request; returns null if none. */
   public UiNavigationEvent.OpenMissionManagement pollOpenManagement() {
     return openManagementQueue.poll();
-  }
-
-  /** Poll one toggle-management request; returns null if none. */
-  public UiNavigationEvent.ToggleMissionManagement pollToggleManagement() {
-    return toggleManagementQueue.poll();
   }
 
   /** Poll one open-scenario-browser request; returns null if none. */

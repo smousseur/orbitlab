@@ -12,12 +12,15 @@ import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.DisplaySettings;
 import com.smousseur.orbitlab.app.HudSurface;
 import com.smousseur.orbitlab.app.HudSurfaces;
+import com.smousseur.orbitlab.app.HudWindow;
+import com.smousseur.orbitlab.app.ScreenRect;
 import com.smousseur.orbitlab.engine.events.EventBus;
 import com.smousseur.orbitlab.engine.events.ScenarioBrowserMode;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.context.MissionContext;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
+import com.smousseur.orbitlab.states.time.MissionTimelineVisibility;
 import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.form.ConfirmDialog;
@@ -32,17 +35,34 @@ import org.apache.logging.log4j.Logger;
 /**
  * Owns the top-left {@link AppMenu} and the non-modal {@link MissionDisplayPanelWidget}. Drains
  * telemetry focus events, applies the panel's auto-coherence rules ({@link
- * MissionDisplayPanelRules}), and forwards UI actions through the {@link EventBus}.
+ * MissionDisplayPanelRules}), and forwards UI actions through the {@link EventBus}. The menu
+ * entries of the four free windows — this panel, mission management, telemetry and the mission
+ * timeline — all go through the window list, which decides between opening, raising and closing.
  */
 public final class MissionDisplayPanelAppState extends BaseAppState implements ActionListener {
 
   private static final Logger logger = LogManager.getLogger(MissionDisplayPanelAppState.class);
 
-  /** Toggles the mission display panel; carries a check mark, like {@code Mission management}. */
+  /**
+   * Opens the mission display panel, brings it to the front when another window covers it, and
+   * closes it otherwise; carries a check mark, like the three entries below.
+   */
   private static final String ITEM_MISSION_PANEL = "missionPanel";
 
-  /** Toggles the mission management window; carries a check mark like the display panel. */
+  /** Same rule as {@link #ITEM_MISSION_PANEL}, for the mission management window. */
   private static final String ITEM_MANAGE_MISSIONS = "manageMissions";
+
+  /**
+   * Same rule as {@link #ITEM_MISSION_PANEL}, for the telemetry window. Greyed while no object is
+   * followed, since there is nothing to show; opening it turns the preference back on.
+   */
+  private static final String ITEM_TELEMETRY = "telemetry";
+
+  /**
+   * Same rule as {@link #ITEM_TELEMETRY}, for the mission timeline window. Greyed while there is no
+   * computed, visible mission to follow.
+   */
+  private static final String ITEM_MISSION_TIMELINE = "missionTimeline";
 
   /**
    * Toggles whether jettisoned debris are shown beyond their close-range 3D mesh (far-range icon
@@ -73,6 +93,9 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
           AppMenuItem.toggle(ITEM_MISSION_PANEL, "Mission panel", "missions/icon-action-view"),
           AppMenuItem.toggle(
               ITEM_MANAGE_MISSIONS, "Mission management", "missions/icon-action-manage"),
+          AppMenuItem.toggle(ITEM_TELEMETRY, "Telemetry", "missions/icon-action-telemetry"),
+          AppMenuItem.toggle(
+              ITEM_MISSION_TIMELINE, "Mission timeline", "missions/icon-action-timeline"),
           // Icon is a placeholder (reuses the "view" eye) until a debris icon is authored.
           AppMenuItem.toggle(ITEM_SHOW_DEBRIS, "Show debris", "missions/icon-action-view"),
           // Same placeholder eye as Show debris, until a trajectory icon is authored.
@@ -96,6 +119,7 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
   private Node parentNode;
   private InputManager inputManager;
   private AutoCloseable menuSurfaceHandle;
+  private AutoCloseable panelHandle;
   private AutoCloseable quitDialogHandle;
   private ConfirmDialog quitDialog;
 
@@ -140,11 +164,26 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
     parentNode = context.guiGraph().getMissionPanelNode();
     widget = new MissionDisplayPanelWidget(context);
     widget.layoutTopLeft(sh, topOffset);
-    widget.setOnManageClicked(this::publishToggleManagement);
+    widget.setOnManageClicked(this::publishOpenManagement);
+    widget.setOnClose(this::closePanel);
     widget.setOnHideAll(this::handleHideAll);
     widget.setRowListener(buildRowListener());
     widget.attachTo(parentNode);
     widget.setVisible(false);
+    panelHandle =
+        context
+            .hudWindows()
+            .register(
+                new HudWindow(
+                    HudWindow.MISSION_PANEL,
+                    () -> widget != null && widget.isVisible(),
+                    () -> widget == null ? ScreenRect.EMPTY : widget.drawnArea(),
+                    z -> {
+                      if (widget != null) {
+                        widget.setDepth(z);
+                      }
+                    },
+                    this::closePanel));
     syncMenu();
 
     // ESC sends away the topmost open surface, and nothing else. SimpleApplication binds the same
@@ -191,6 +230,8 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
       widget.close();
       widget = null;
     }
+    HudSurfaces.closeQuietly(panelHandle, logger);
+    panelHandle = null;
     if (menu != null) {
       menu.close();
       menu = null;
@@ -214,8 +255,10 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
   /** Runs the action an enabled entry stands for. The model has already closed the menu. */
   private void runMenuAction(String itemId) {
     switch (itemId) {
-      case ITEM_MISSION_PANEL -> togglePanel();
-      case ITEM_MANAGE_MISSIONS -> publishToggleManagement();
+      case ITEM_MISSION_PANEL -> activatePanel();
+      case ITEM_MANAGE_MISSIONS -> activateManagement();
+      case ITEM_TELEMETRY -> activateTelemetry();
+      case ITEM_MISSION_TIMELINE -> activateMissionTimeline();
       case ITEM_SHOW_DEBRIS -> toggleDebris();
       case ITEM_SHOW_TRAJECTORIES -> toggleTrajectories();
       case ITEM_NEW_MISSION -> publishOpenWizard();
@@ -228,19 +271,26 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
   }
 
   /**
-   * Pushes the model's state onto the widget. The check mark of <i>Mission panel</i> is read back
-   * from the panel itself, which is the only place that knows whether it is on screen; the one of
-   * <i>Mission management</i> is read from the surface registry, since {@code CLAUDE.md} forbids
-   * asking {@code MissionPanelWidgetAppState} directly.
+   * Pushes the model's state onto the widget. The check marks of the four windows are read from the
+   * window list, which every window registers in; asking {@code MissionPanelWidgetAppState} or
+   * {@code TelemetryWidgetAppState} directly is forbidden by {@code CLAUDE.md}. <i>Telemetry</i> is
+   * enabled only while an object is followed, and <i>Mission timeline</i> only while that object's
+   * mission has a track to show.
    *
-   * <p>{@code syncMenu()} runs only on menu interactions, so both marks are correct every time the
-   * dropdown opens — the only moment they are visible.
+   * <p>{@code syncMenu()} runs only on menu interactions, so the marks and the enabled state are
+   * correct every time the dropdown opens — the only moment they are visible.
    */
   private void syncMenu() {
     if (menu == null) return;
-    menuModel.setChecked(ITEM_MISSION_PANEL, widget != null && widget.isVisible());
+    menuModel.setChecked(ITEM_MISSION_PANEL, context.hudWindows().isOpen(HudWindow.MISSION_PANEL));
     menuModel.setChecked(
-        ITEM_MANAGE_MISSIONS, context.hudSurfaces().isOpen(HudSurface.MISSION_MANAGEMENT));
+        ITEM_MANAGE_MISSIONS, context.hudWindows().isOpen(HudWindow.MISSION_MANAGEMENT));
+    menuModel.setChecked(ITEM_TELEMETRY, context.hudWindows().isOpen(HudWindow.TELEMETRY));
+    menuModel.setEnabled(ITEM_TELEMETRY, context.missionContext().getTelemetryFocus() != null);
+    menuModel.setChecked(
+        ITEM_MISSION_TIMELINE, context.hudWindows().isOpen(HudWindow.MISSION_TIMELINE));
+    menuModel.setEnabled(
+        ITEM_MISSION_TIMELINE, MissionTimelineVisibility.isAvailable(context.missionContext()));
     menuModel.setChecked(ITEM_SHOW_DEBRIS, context.displaySettings().isDebrisVisible());
     menuModel.setChecked(ITEM_SHOW_TRAJECTORIES, context.displaySettings().isTrajectoriesVisible());
     menu.setOpen(menuModel.isOpen());
@@ -252,13 +302,41 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
     }
   }
 
-  private void togglePanel() {
+  private void activatePanel() {
     if (widget == null) return;
-    if (widget.isVisible()) {
-      widget.setVisible(false);
-    } else {
-      widget.show(parentNode);
-    }
+    context.hudWindows().activateFromMenu(HudWindow.MISSION_PANEL, () -> widget.show(parentNode));
+  }
+
+  /**
+   * Opens the management window by the same event the <i>Manage</i> button publishes; its state
+   * reads it on its next update, and the list accepts the window being raised before it exists.
+   */
+  private void activateManagement() {
+    context
+        .hudWindows()
+        .activateFromMenu(HudWindow.MISSION_MANAGEMENT, this::publishOpenManagement);
+  }
+
+  /** Turns the preference back on; {@code TelemetryWidgetAppState} shows the window from it. */
+  private void activateTelemetry() {
+    context
+        .hudWindows()
+        .activateFromMenu(
+            HudWindow.TELEMETRY, () -> context.displaySettings().setTelemetryVisible(true));
+  }
+
+  /** Turns the preference back on; {@code MissionTimelineAppState} shows the window from it. */
+  private void activateMissionTimeline() {
+    context
+        .hudWindows()
+        .activateFromMenu(
+            HudWindow.MISSION_TIMELINE,
+            () -> context.displaySettings().setMissionTimelineVisible(true));
+  }
+
+  private void closePanel() {
+    widget.setVisible(false);
+    context.hudWindows().sendToBack(HudWindow.MISSION_PANEL);
   }
 
   /** Flips the global "show debris" preference; the renderers read it each frame (PHY-5 / L7). */
@@ -274,13 +352,11 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
   }
 
   /**
-   * Asks for the mission management window. The event is a toggle, so the <i>Manage</i> button of
-   * the display panel closes the window when it is already on screen.
+   * Asks for the mission management window, which opens it or brings it to the front when it is
+   * already open. The <i>Manage</i> button publishes it and never closes the window.
    */
-  private void publishToggleManagement() {
-    context
-        .eventBus()
-        .publishUiNavigation(new EventBus.UiNavigationEvent.ToggleMissionManagement());
+  private void publishOpenManagement() {
+    context.eventBus().publishUiNavigation(new EventBus.UiNavigationEvent.OpenMissionManagement());
   }
 
   private void publishOpenWizard() {
@@ -339,7 +415,13 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
     return new MissionDisplayPanelWidget.RowListener() {
       @Override
       public void onToggleTelemetry(MissionId missionId, boolean currentlyOn) {
-        bus.publishTelemetryFocus(currentlyOn ? null : missionId);
+        if (currentlyOn) {
+          bus.publishTelemetryFocus(null);
+          return;
+        }
+        context.displaySettings().setTelemetryVisible(true);
+        context.hudWindows().bringToFront(HudWindow.TELEMETRY);
+        bus.publishTelemetryFocus(missionId);
       }
 
       @Override
