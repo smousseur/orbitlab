@@ -264,6 +264,127 @@ class TrajectoryPolylineTest {
   }
 
   // ════════════════════════════════════════════════════════════════════════
+  // Round orbits — a chord must not cut through the body
+  // ════════════════════════════════════════════════════════════════════════
+
+  private static final double EARTH_RADIUS = 6_378_137.0;
+
+  /** Angle flown about the Earth between two 60 s coast samples of a 400 km orbit, in degrees. */
+  private static final double LOW_ORBIT_STEP = 3.9;
+
+  /** Angle flown about the Earth in one second at geostationary altitude, in degrees. */
+  private static final double HIGH_ORBIT_STEP = 0.0042;
+
+  /** A stretch of a circular trajectory: one stage, its sample count, its radius and its step. */
+  private record Circle(String stage, int samples, double radius, double stepDegrees) {}
+
+  private static TrajectoryPolyline roundTrail(Circle... circles) {
+    int n = Arrays.stream(circles).mapToInt(Circle::samples).sum();
+    AbsoluteDate[] times = new AbsoluteDate[n];
+    Vector3D[] positions = new Vector3D[n];
+    String[] names = new String[n];
+    double angle = 0.0;
+    int i = 0;
+    for (Circle circle : circles) {
+      for (int k = 0; k < circle.samples(); k++, i++) {
+        angle += Math.toRadians(circle.stepDegrees());
+        times[i] = T0.shiftedBy((double) i);
+        positions[i] =
+            new Vector3D(circle.radius() * Math.cos(angle), circle.radius() * Math.sin(angle), 0);
+        names[i] = circle.stage();
+      }
+    }
+    return TrajectoryPolyline.of(times, positions, names, new boolean[n], arcsOf(n, null));
+  }
+
+  private static Circle parking(int samples) {
+    return new Circle("Parking", samples, EARTH_RADIUS + 400_000.0, LOW_ORBIT_STEP);
+  }
+
+  private static Circle longBurnPhase(int samples) {
+    return new Circle("Trim", samples, 42_164_000.0, HIGH_ORBIT_STEP);
+  }
+
+  /** The widest segment of the trail, seen from the centre of the Earth, in degrees. */
+  private static double widestSegment(TrajectoryPolyline trail) {
+    double widest = 0.0;
+    for (int i = 1; i < trail.size(); i++) {
+      widest =
+          Math.max(
+              widest,
+              Vector3D.angle(
+                  trail.positionAt(i - 1, SolarSystemBody.EARTH),
+                  trail.positionAt(i, SolarSystemBody.EARTH)));
+    }
+    return Math.toDegrees(widest);
+  }
+
+  /**
+   * The GEO profile that drew a line through the Earth. Its burn stages own hours of coast, sampled
+   * every second, so they alone set the stride; the parking coast, sampled every minute, then keeps
+   * one sample in sixteen, and two vertices a sixth of a turn apart are joined by a chord.
+   */
+  @Test
+  void aShortLowCoastBesideLongDensePhasesStaysRound() {
+    TrajectoryPolyline trail = roundTrail(parking(19), longBurnPhase(125_000));
+
+    assertTrue(trail.size() <= TrajectoryPolyline.MAX_POINTS, "budget exceeded");
+    double widest = widestSegment(trail);
+    assertTrue(widest <= 10.0, () -> "a segment spans " + widest + "° of the orbit");
+  }
+
+  /**
+   * The added vertices need room even when the stride alone already fills the budget: the dense
+   * phases give it up, the low coast does not.
+   */
+  @Test
+  void aLowCoastStaysRoundWhenTheStrideFillsTheBudget() {
+    // Two runs: 2 forced starts and the final sample leave 8 189 slots, all taken at stride 16.
+    int full = 16 * (TrajectoryPolyline.MAX_POINTS - 3);
+    TrajectoryPolyline trail = roundTrail(parking(40), longBurnPhase(full - 40));
+
+    assertTrue(
+        trail.size() <= TrajectoryPolyline.MAX_POINTS, () -> "budget exceeded: " + trail.size());
+    double widest = widestSegment(trail);
+    assertTrue(widest <= 10.0, () -> "a segment spans " + widest + "° of the orbit");
+  }
+
+  /**
+   * A month in low orbit is 470 turns: no choice of 8 192 vertices keeps them all under the limit.
+   * The trail then falls back on the even stride instead of spending the budget on the first turns.
+   */
+  @Test
+  void aHorizonTooLongToStayRoundKeepsTheEvenStride() {
+    TrajectoryPolyline trail = roundTrail(parking(43_200));
+
+    assertEquals(43_200 / 6, trail.size() - 1, "every sixth sample, plus the final one");
+    assertEquals(6 * LOW_ORBIT_STEP, widestSegment(trail), 1e-6);
+  }
+
+  /**
+   * A long coast that cannot be held to the limit must not leave a tighter orbit of the same
+   * mission at its worst: the limit loosens by steps, and what still exceeds it is still cut.
+   */
+  @Test
+  void aTighterOrbitIsStillCutWhenTheLongCoastExceedsTheLimit() {
+    Circle month = new Circle("Coasting", 43_200, EARTH_RADIUS + 3_000_000.0, 2.0);
+    TrajectoryPolyline trail = roundTrail(parking(40), month);
+
+    assertTrue(
+        trail.size() <= TrajectoryPolyline.MAX_POINTS, () -> "budget exceeded: " + trail.size());
+    double widest = widestSegment(trail);
+    assertTrue(widest <= 20.0, () -> "a segment spans " + widest + "° of the orbit");
+  }
+
+  /** A three-day LEO is round enough at its own stride, so its selection must not move. */
+  @Test
+  void aLowOrbitAlreadyRoundKeepsItsStride() {
+    TrajectoryPolyline trail = roundTrail(longBurnPhase(8_700), parking(4_600));
+
+    assertEquals(13_300 / 2 + 1, trail.size(), "every second sample, plus the final one");
+  }
+
+  // ════════════════════════════════════════════════════════════════════════
   // Arcs — the second partition
   // ════════════════════════════════════════════════════════════════════════
 
