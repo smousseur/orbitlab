@@ -49,7 +49,7 @@ import java.util.function.Consumer;
  */
 final class MissionDomainTabs {
 
-  /** One orbitron-13 line plus {@link #TAB_PAD_Y} above and below. */
+  /** Room for one line of text plus {@link #TAB_PAD_Y} above and below. */
   static final float TAB_HEIGHT = 26f;
 
   /** 9-slice corner inset of {@code tab-rule}, an 8x8 texture. */
@@ -109,7 +109,7 @@ final class MissionDomainTabs {
   private Container buildTab(MissionDomain domain) {
     Container box = new Container(new BoxLayout(Axis.Y, FillMode.None), FormStyles.STYLE);
     Label label = new Label(domain.label(), FormStyles.STYLE);
-    label.setFont(UiKit.orbitron(13));
+    label.setFont(UiKit.sora(13));
     box.addChild(label);
     labels.put(domain, label);
     // Sized here rather than left to the layout: the width is arithmetic — the label plus its

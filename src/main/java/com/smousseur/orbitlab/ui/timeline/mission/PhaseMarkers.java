@@ -11,7 +11,7 @@ import com.simsilica.lemur.VAlignment;
 import com.simsilica.lemur.component.IconComponent;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.PhaseRun;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.TrajectoryPolyline;
-import com.smousseur.orbitlab.ui.AppStyles;
+import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.MissionPhaseShading;
 import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
 import java.util.ArrayList;
@@ -38,17 +38,16 @@ final class PhaseMarkers {
   private static final float MARKER_HEIGHT = 6f;
   private static final float COUNT_LABEL_WIDTH = 20f;
 
-  /**
-   * Height of the {@code ×N} count label, matched to the font size below. Not a free pixel value:
-   * {@code share-tech-mono} only ships bundled at 10, 11, 12 and 14 px ({@code
-   * src/main/resources/fonts/}), so any other size passed to {@link TimelineStyles#mono(int)}
-   * silently falls back to Lemur's default typeface instead of failing loudly. Keep this at 10 in
-   * lockstep with the {@code setFont}/{@code setFontSize} calls in {@link #attachCount} — do not
-   * "tidy" it back down to a smaller value without adding that size to the font pack first.
-   */
-  private static final float COUNT_LABEL_HEIGHT = 10f;
+  /** Height of the {@code ×N} count label: one line of its font. */
+  private static final float COUNT_LABEL_HEIGHT = 14f;
 
   private static final float COUNT_LABEL_GAP = 1f;
+
+  /**
+   * How far above the band's top the count's box starts. Its digits then fill the rows between the
+   * pinned badge and the graduations, with nothing over them.
+   */
+  private static final float COUNT_LABEL_RAISE = 1f;
 
   /** How far from a marker's centre a cursor still counts as being on it. */
   static final float HIT_RADIUS_PX = 6f;
@@ -97,7 +96,7 @@ final class PhaseMarkers {
 
     ColorRGBA[] shades = MissionPhaseShading.shade(missionColor, runs);
     for (PhaseMarkerCluster cluster : clusters) {
-      ColorRGBA tint = cluster.isGroup() ? AppStyles.TL_CYAN : shades[cluster.firstRunIndex()];
+      ColorRGBA tint = cluster.isGroup() ? FormStyles.CYAN : shades[cluster.firstRunIndex()];
       attachGlyph(cluster.x(), tint);
       if (cluster.isGroup()) {
         attachCount(cluster.x(), cluster.size());
@@ -158,15 +157,16 @@ final class PhaseMarkers {
 
   private void attachCount(float centreX, int count) {
     Label label = new Label("×" + count, TimelineStyles.STYLE);
-    label.setFont(TimelineStyles.mono(10));
-    label.setFontSize(10f);
-    label.setColor(AppStyles.TL_CYAN);
+    label.setFont(TimelineStyles.mono(12));
+    label.setFontSize(12f);
+    label.setColor(FormStyles.CYAN);
     label.setBackground(null);
     label.setTextHAlignment(HAlignment.Left);
     label.setTextVAlignment(VAlignment.Center);
     label.setPreferredSize(new Vector3f(COUNT_LABEL_WIDTH, COUNT_LABEL_HEIGHT, 0f));
     label.setSize(label.getPreferredSize());
-    label.setLocalTranslation(centreX + MARKER_WIDTH / 2f + COUNT_LABEL_GAP, -bandTop, z);
+    label.setLocalTranslation(
+        centreX + MARKER_WIDTH / 2f + COUNT_LABEL_GAP, COUNT_LABEL_RAISE - bandTop, z);
     parent.attachChild(label);
     elements.add(label);
   }

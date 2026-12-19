@@ -12,8 +12,8 @@ import com.simsilica.lemur.style.Styles;
 import com.smousseur.orbitlab.ui.UiKit;
 
 /**
- * Shared Lemur styles, colour palette and background factories for form-style modal windows (used
- * by the mission wizard and the mission panel).
+ * The colour palette of the whole interface, with the shared Lemur styles and background factories
+ * of its form-style windows.
  */
 public final class FormStyles {
 
@@ -44,7 +44,7 @@ public final class FormStyles {
   public static final float BUTTON_INSET_Y = 10f;
 
   // =================================================================
-  //  FORM COLOUR PALETTE
+  //  COLOUR PALETTE
   // =================================================================
   /** blue-bright (#38bdf8). */
   public static final ColorRGBA ACCENT_BRIGHT = new ColorRGBA(0.220f, 0.741f, 0.973f, 1.0f);
@@ -82,6 +82,17 @@ public final class FormStyles {
   private static final String FONT_ATTR = "font";
 
   private FormStyles() {}
+
+  /**
+   * A colour of the palette with another opacity.
+   *
+   * @param color the colour, left as it is
+   * @param alpha the opacity, from 0 to 1
+   * @return a new colour
+   */
+  public static ColorRGBA withAlpha(ColorRGBA color, float alpha) {
+    return new ColorRGBA(color.r, color.g, color.b, alpha);
+  }
 
   // =================================================================
   //  BACKGROUND FACTORIES (wizard texture atlas)

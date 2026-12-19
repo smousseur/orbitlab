@@ -13,7 +13,7 @@ import com.simsilica.lemur.event.CursorButtonEvent;
 import com.simsilica.lemur.event.CursorEventControl;
 import com.simsilica.lemur.event.CursorMotionEvent;
 import com.simsilica.lemur.event.DefaultCursorListener;
-import com.smousseur.orbitlab.ui.AppStyles;
+import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
 import java.util.function.IntConsumer;
 
@@ -44,11 +44,14 @@ public class ScrubberTrack {
     this.trackStartX = startX;
     this.trackSpan = trackWidth;
 
+    ColorRGBA softCyan = FormStyles.withAlpha(FormStyles.CYAN, 0.85f);
+
     // Background track
     Panel track = new Panel(trackWidth, TRACK_HEIGHT, TimelineStyles.STYLE);
     applyBackground(track, TimelineStyles.tex("scrubber-track.png"), 2);
     if (track.getBackground() == null) {
-      track.setBackground(new QuadBackgroundComponent(withAlpha(AppStyles.TL_CYAN_SOFT, 0.20f)));
+      track.setBackground(
+          new QuadBackgroundComponent(FormStyles.withAlpha(FormStyles.CYAN, 0.20f)));
     }
     track.setSize(track.getPreferredSize());
     track.setLocalTranslation(startX, -(centerY - TRACK_HEIGHT * 0.5f), 1f);
@@ -60,7 +63,7 @@ public class ScrubberTrack {
     if (fillTex != null) {
       fillPanel.setBackground(new QuadBackgroundComponent(fillTex));
     } else {
-      fillPanel.setBackground(new QuadBackgroundComponent(AppStyles.TL_CYAN_SOFT));
+      fillPanel.setBackground(new QuadBackgroundComponent(softCyan));
     }
     fillPanel.setSize(fillPanel.getPreferredSize());
     fillPanel.setLocalTranslation(startX, -(centerY - TRACK_HEIGHT * 0.5f), 2f);
@@ -78,8 +81,7 @@ public class ScrubberTrack {
       if (tTex != null) {
         tick.setBackground(new QuadBackgroundComponent(tTex));
       } else {
-        tick.setBackground(
-            new QuadBackgroundComponent(major ? AppStyles.TL_CYAN_SOFT : AppStyles.TL_TEXT_MUTED));
+        tick.setBackground(new QuadBackgroundComponent(major ? softCyan : FormStyles.TEXT_LO));
       }
       tick.setSize(tick.getPreferredSize());
       tick.setLocalTranslation(startX + xLocal, -(centerY - tickH * 0.5f), 3f);
@@ -92,7 +94,7 @@ public class ScrubberTrack {
     if (playheadTex != null) {
       playhead.setBackground(new QuadBackgroundComponent(playheadTex));
     } else {
-      playhead.setBackground(new QuadBackgroundComponent(AppStyles.TL_CYAN));
+      playhead.setBackground(new QuadBackgroundComponent(FormStyles.CYAN));
     }
     playhead.setSize(playhead.getPreferredSize());
     playhead.setLocalTranslation(startX, -(centerY - PLAYHEAD_HEIGHT * 0.5f), 4f);
@@ -176,9 +178,5 @@ public class ScrubberTrack {
     TbtQuadBackgroundComponent bg =
         TbtQuadBackgroundComponent.create(tex, 1f, inset, inset, inset, inset, 1f, false);
     panel.setBackground(bg);
-  }
-
-  private static ColorRGBA withAlpha(ColorRGBA c, float alpha) {
-    return new ColorRGBA(c.r, c.g, c.b, alpha);
   }
 }

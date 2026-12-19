@@ -49,7 +49,7 @@ public class StepLaunchSite implements StepValues {
     root.setPreferredSize(new Vector3f(FormStyles.CONTENT_WIDTH, FormStyles.CONTENT_HEIGHT, 0));
 
     Label title = root.addChild(new Label("LAUNCH SITE", FormStyles.STYLE));
-    title.setFont(UiKit.orbitron(13));
+    title.setFont(UiKit.sora(13));
     title.setColor(FormStyles.TEXT_PRIMARY);
 
     root.addChild(UiKit.vSpacer(6f));

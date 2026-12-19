@@ -37,9 +37,7 @@ public final class UiKit {
   private static final Logger logger = LogManager.getLogger(UiKit.class);
 
   private static final String GRADIENT_TEXTURE = "com/simsilica/lemur/icons/bordered-gradient.png";
-  private static final String FONT_RAJDHANI = "fonts/rajdhani-semibold-%d.fnt";
   private static final String FONT_MONO = "fonts/share-tech-mono-%d.fnt";
-  private static final String FONT_ORBITRON = "fonts/orbitron-semibold-%d.fnt";
   private static final String FONT_IBM_PLEX_MONO = "fonts/ibmplexmono-regular-%d.fnt";
   private static final String FONT_SORA = "fonts/sora-medium-%d.fnt";
   private static final String INTERFACE_DIR = "interface";
@@ -92,19 +90,14 @@ public final class UiKit {
   }
 
   /**
-   * Loads {@code rajdhani-semibold} at the given pixel size, falling back to Lemur's default.
+   * Loads {@code share-tech-mono}, the font of the timeline and of the telemetry, at the given
+   * pixel size. Bundled variants: <b>12, 14</b>.
    *
-   * @param size pixel size (must match a bundled variant: 10, 12, 14, 16, 18, 20)
-   * @return the bitmap font, never {@code null}
-   */
-  public static BitmapFont rajdhani(int size) {
-    return AppStyles.loadFontSafe(assetManager, String.format(FONT_RAJDHANI, size));
-  }
-
-  /**
-   * Loads {@code share-tech-mono} at the given pixel size, falling back to Lemur's default.
+   * <p><b>An unbundled size does not fail, it falls back</b> to Lemur's default face — a silent
+   * substitution that only shows up on screen, and only to someone who knows what the font should
+   * look like.
    *
-   * @param size pixel size (must match a bundled variant: 10, 11, 12, 14)
+   * @param size pixel size (must match a bundled variant)
    * @return the bitmap font, never {@code null}
    */
   public static BitmapFont mono(int size) {
@@ -301,22 +294,9 @@ public final class UiKit {
   }
 
   /**
-   * Loads {@code orbitron-semibold} at the given pixel size.
-   *
-   * <p><b>An unbundled size does not fail, it falls back</b> to Lemur's default face — a silent
-   * substitution that only shows up on screen, and only to someone who knows what the font should
-   * look like. Bundled variants: <b>13, 16</b>.
-   *
-   * @param size pixel size (must match a bundled variant)
-   * @return the bitmap font, never {@code null}
-   */
-  public static BitmapFont orbitron(int size) {
-    return AppStyles.loadFontSafe(assetManager, String.format(FONT_ORBITRON, size));
-  }
-
-  /**
-   * Loads {@code ibmplexmono-regular} at the given pixel size. Bundled variants: <b>10, 11, 13</b>;
-   * see {@link #orbitron(int)} for what an unbundled one costs.
+   * Loads {@code ibmplexmono-regular}, the font of the values and labels of the windows, at the
+   * given pixel size. Bundled variants: <b>10, 11, 13</b>; see {@link #mono(int)} for what an
+   * unbundled one costs.
    *
    * @param size pixel size (must match a bundled variant)
    * @return the bitmap font, never {@code null}
@@ -326,9 +306,9 @@ public final class UiKit {
   }
 
   /**
-   * Loads {@code sora-medium} at the given pixel size. Bundled variants: <b>1, 8, 10, 12, 13</b> —
-   * the 1 px one is the invisible slider-thumb label, not a mistake. See {@link #orbitron(int)} for
-   * what an unbundled size costs.
+   * Loads {@code sora-medium}, the font of the titles, names and buttons, at the given pixel size.
+   * Bundled variants: <b>1, 10, 12, 13</b> — the 1 px one is the invisible slider-thumb label, not
+   * a mistake. See {@link #mono(int)} for what an unbundled size costs.
    *
    * @param size pixel size (must match a bundled variant)
    * @return the bitmap font, never {@code null}

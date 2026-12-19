@@ -643,12 +643,12 @@ class Ui9StyleBaselineProbe {
       return new SourceCounts(hovers, hoverFiles, withALook, palettes, literals, unused(sources));
     }
 
-    /** How many colours of the general palette nothing reads. */
+    /** How many colours of the palette nothing reads. */
     private static int unused(Map<Path, String> sources) {
       String everything = String.join("\n", sources.values());
       String palette =
           sources.entrySet().stream()
-              .filter(source -> source.getKey().endsWith("AppStyles.java"))
+              .filter(source -> source.getKey().endsWith("FormStyles.java"))
               .map(Map.Entry::getValue)
               .findFirst()
               .orElse("");
@@ -673,7 +673,7 @@ class Ui9StyleBaselineProbe {
               "%nwritten by hand in the sources%n"
                   + "  hovers that change a look  %d (of %d handlers in %d files)%n"
                   + "  palettes  %d %s%n"
-                  + "  colours of AppStyles that nothing reads  %d%n"
+                  + "  colours of the palette that nothing reads  %d%n"
                   + "  colours built in the interface, by file%n",
               hoversWithALook,
               hovers,

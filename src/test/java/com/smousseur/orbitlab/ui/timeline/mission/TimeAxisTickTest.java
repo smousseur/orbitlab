@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.jme3.asset.DesktopAssetManager;
+import com.jme3.font.BitmapFont;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.orekit.time.AbsoluteDate;
@@ -89,20 +91,88 @@ class TimeAxisTickTest {
     // actually feeds it, so a wrong offset inside the loop would show up as a wrong label here.
     TimeAxis a = axis(3 * 86400.0);
     List<String> labels = a.majorTicks().stream().map(TimeAxis.Tick::label).toList();
-    assertEquals(
-        List.of("T+0", "T+12 h", "T+1 d", "T+1 d 12 h", "T+2 d", "T+2 d 12 h", "T+3 d"), labels);
+    assertEquals(List.of("T+0", "T+12h", "T+1d", "T+1d12h", "T+2d", "T+2d12h", "T+3d"), labels);
   }
 
   @Test
-  void tickLabelsUseAtMostTwoUnitsTruncatedDown() {
+  void tickLabelsAreClosedUp() {
     assertEquals("T+0", TimeAxis.formatTickLabel(0));
-    assertEquals("T+45 s", TimeAxis.formatTickLabel(45));
-    assertEquals("T+12 min", TimeAxis.formatTickLabel(12 * 60));
-    assertEquals("T+6 h", TimeAxis.formatTickLabel(6 * 3600));
-    assertEquals("T+2 d 12 h", TimeAxis.formatTickLabel(2 * 86400 + 12 * 3600));
-    assertEquals("T+1 min 30 s", TimeAxis.formatTickLabel(90));
+    assertEquals("T+45s", TimeAxis.formatTickLabel(45));
+    assertEquals("T+30min", TimeAxis.formatTickLabel(30 * 60));
+    assertEquals("T+3h", TimeAxis.formatTickLabel(3 * 3600));
+    assertEquals("T+60d", TimeAxis.formatTickLabel(60 * 86400.0));
+    assertEquals("T+1d12h", TimeAxis.formatTickLabel(36 * 3600));
+  }
+
+  @Test
+  void aTickLabelDropsTheUnitAfterHoursAndMinutes() {
+    assertEquals("T+1h30", TimeAxis.formatTickLabel(90 * 60));
+    assertEquals("T+1min30", TimeAxis.formatTickLabel(90));
+    // Two digits, as a clock writes them: "T+1h5" could be read as half past one.
+    assertEquals("T+1h05", TimeAxis.formatTickLabel(65 * 60));
+  }
+
+  @Test
+  void captionsStandApartAndStayWithinTheTrackWhateverTheDuration() {
+    BitmapFont font = timelineFont();
+    for (double duration = 10.0; duration < 400 * 86400.0; duration *= 1.001) {
+      float earliestLeft = 14f;
+      for (TimeAxis.Caption caption : axis(duration).captions(font::getLineWidth)) {
+        String message = caption.text() + " of a flight of " + duration + " s";
+        assertTrue(caption.left() >= earliestLeft, message);
+        float right = caption.left() + caption.width();
+        assertTrue(right <= 14f + 572f, message);
+        earliestLeft = right + 4f;
+      }
+    }
+  }
+
+  /** A bitmap font is blurred anywhere else. */
+  @Test
+  void captionsStartOnAWholePixel() {
+    for (TimeAxis.Caption caption : axis(15000.0).captions(timelineFont()::getLineWidth)) {
+      assertEquals(Math.rint(caption.left()), caption.left(), 0.0, caption.text());
+    }
+  }
+
+  @Test
+  void onlyALastGraduationAgainstTheEndOfTheTrackGoesWithoutACaption() {
+    BitmapFont font = timelineFont();
+    for (double duration = 10.0; duration < 400 * 86400.0; duration *= 1.001) {
+      TimeAxis a = axis(duration);
+      List<TimeAxis.Tick> ticks = a.majorTicks();
+      List<String> captions =
+          a.captions(font::getLineWidth).stream().map(TimeAxis.Caption::text).toList();
+      List<String> all = ticks.stream().map(TimeAxis.Tick::label).toList();
+      boolean lastAtTheEnd = ticks.getLast().x() > 14f + 572f - 11f;
+      assertTrue(
+          captions.equals(all) || lastAtTheEnd && captions.equals(all.subList(0, all.size() - 1)),
+          captions + " for a flight of " + duration + " s");
+    }
+  }
+
+  @Test
+  void aLastCaptionBroughtBackOntoThePreviousOneIsLeftOut() {
+    // Ten graduations 15 s apart, the last one 2 px before the end of the track.
+    TimeAxis a = axis(135.5);
+    assertEquals(10, a.majorTicks().size());
+    assertEquals(9, a.captions(timelineFont()::getLineWidth).size());
+  }
+
+  private static BitmapFont timelineFont() {
+    return new DesktopAssetManager(true).loadFont("fonts/share-tech-mono-12.fnt");
+  }
+
+  @Test
+  void offsetsUseAtMostTwoUnitsTruncatedDown() {
+    assertEquals("T+0", TimeAxis.formatOffset(0));
+    assertEquals("T+45 s", TimeAxis.formatOffset(45));
+    assertEquals("T+12 min", TimeAxis.formatOffset(12 * 60));
+    assertEquals("T+6 h", TimeAxis.formatOffset(6 * 3600));
+    assertEquals("T+2 d 12 h", TimeAxis.formatOffset(2 * 86400 + 12 * 3600));
+    assertEquals("T+1 min 30 s", TimeAxis.formatOffset(90));
     // Truncation is downward: 59.9 s is still 59 s, never 1 min.
-    assertEquals("T+59 s", TimeAxis.formatTickLabel(59.9));
+    assertEquals("T+59 s", TimeAxis.formatOffset(59.9));
   }
 
   @Test

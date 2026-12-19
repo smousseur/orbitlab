@@ -1,6 +1,5 @@
 package com.smousseur.orbitlab.ui.timeline.components;
 
-import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Spatial;
 import com.simsilica.lemur.Button;
@@ -11,7 +10,7 @@ import com.simsilica.lemur.Label;
 import com.simsilica.lemur.VAlignment;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
-import com.smousseur.orbitlab.ui.AppStyles;
+import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
 import com.smousseur.orbitlab.ui.timeline.TimelineWidget;
 import java.util.function.IntConsumer;
@@ -50,9 +49,9 @@ public class SpeedStepper {
     place(minusBtn, root, stepperStart, BTN_SIZE, capsuleHeight, 1f);
 
     speedLabel = new Label(formatSpeedLabel(0), TimelineStyles.STYLE);
-    speedLabel.setFont(TimelineStyles.mono(11));
-    speedLabel.setFontSize(11f);
-    speedLabel.setColor(AppStyles.TL_CYAN);
+    speedLabel.setFont(TimelineStyles.mono(12));
+    speedLabel.setFontSize(12f);
+    speedLabel.setColor(FormStyles.CYAN);
     speedLabel.setBackground(null);
     speedLabel.setTextHAlignment(HAlignment.Center);
     speedLabel.setTextVAlignment(VAlignment.Center);
@@ -147,15 +146,15 @@ public class SpeedStepper {
   private static Button makeButton(String text) {
     Button btn = new Button(text, TimelineStyles.STYLE);
     btn.setPreferredSize(new Vector3f(BTN_SIZE, BTN_SIZE, 0f));
-    btn.setFont(TimelineStyles.rajdhani(14));
+    btn.setFont(TimelineStyles.mono(14));
     btn.setFontSize(14f);
     btn.setInsets(new Insets3f(0, 0, 0, 0));
     btn.setTextHAlignment(HAlignment.Center);
     btn.setTextVAlignment(VAlignment.Center);
-    btn.setColor(AppStyles.TL_TEXT_DIM);
+    btn.setColor(FormStyles.TEXT_SECONDARY);
     TbtQuadBackgroundComponent bg = TimelineStyles.buttonBackground("btn-hover.png");
     if (bg == null) {
-      btn.setBackground(new QuadBackgroundComponent(withAlpha(AppStyles.TL_CYAN_SOFT, 0.12f)));
+      btn.setBackground(new QuadBackgroundComponent(FormStyles.withAlpha(FormStyles.CYAN, 0.12f)));
     } else {
       btn.setBackground(bg);
     }
@@ -168,9 +167,5 @@ public class SpeedStepper {
     float y = -(capsuleHeight - height) * 0.5f;
     s.setLocalTranslation(x, y, z);
     root.attachChild(s);
-  }
-
-  private static ColorRGBA withAlpha(ColorRGBA c, float alpha) {
-    return new ColorRGBA(c.r, c.g, c.b, alpha);
   }
 }

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.function.ToDoubleFunction;
 import org.orekit.time.AbsoluteDate;
 
 /**
@@ -204,14 +205,85 @@ public final class TimeAxis {
   }
 
   /**
-   * Formats a graduation caption: relative to the window's start, at most two units, truncated
-   * downward. The absolute UTC date deliberately appears only in the tooltip — the capsule's own
-   * clock stays the application's absolute reference.
+   * The least space between two captions. With the 2 px a text's width already includes, it shows
+   * as one character: any less and "T+40min" and "T+45min" read as a single word.
+   */
+  private static final float CAPTION_GAP = 4f;
+
+  /**
+   * The text written under a graduation.
+   *
+   * @param text the {@code T+…} text
+   * @param left the x of its left end, in the widget's local space
+   * @param width the width it takes, in pixels
+   */
+  public record Caption(String text, float left, float width) {}
+
+  /**
+   * The captions of the {@link #majorTicks()}, centred under their graduations and brought back
+   * inside the track at both ends. Each starts on a whole pixel, anywhere else a bitmap font is
+   * blurred.
+   *
+   * <p>A graduation close to the end of the track can have its caption brought back against the
+   * previous one. It then goes without: its mark is still there, and the step reads off the others.
+   *
+   * @param widthOf the width a text takes, in pixels
+   * @return the captions, left to right, at least {@link #CAPTION_GAP} apart
+   */
+  public List<Caption> captions(ToDoubleFunction<String> widthOf) {
+    List<Caption> captions = new ArrayList<>();
+    float earliestLeft = x0;
+    for (Tick tick : majorTicks()) {
+      float textWidth = (float) widthOf.applyAsDouble(tick.label());
+      float centred = Math.round(tick.x() - textWidth / 2f);
+      float left = Math.max(x0, Math.min(centred, x0 + width - textWidth));
+      if (left >= earliestLeft) {
+        captions.add(new Caption(tick.label(), left, textWidth));
+        earliestLeft = left + textWidth + CAPTION_GAP;
+      }
+    }
+    return captions;
+  }
+
+  /**
+   * Formats a graduation caption: relative to the window's start, closed up so that ten of them
+   * hold side by side on the track. After hours and after minutes, the second unit is a two-digit
+   * number without its name, as a clock is read. The absolute UTC date deliberately appears only in
+   * the tooltip — the capsule's own clock stays the application's absolute reference.
+   *
+   * @param secondsFromStart the offset to format, in seconds
+   * @return {@code "T+0"}, {@code "T+45s"}, {@code "T+1min30"}, {@code "T+1h30"}, {@code
+   *     "T+1d12h"}…
+   */
+  public static String formatTickLabel(double secondsFromStart) {
+    long s = (long) Math.abs(secondsFromStart);
+    if (s == 0) {
+      return "T+0";
+    }
+    if (s < 60) {
+      return "T+" + s + "s";
+    }
+    if (s < 3600) {
+      return "T+" + s / 60 + "min" + unlessZero("%02d", s % 60);
+    }
+    if (s < 86400) {
+      return "T+" + s / 3600 + "h" + unlessZero("%02d", s % 3600 / 60);
+    }
+    return "T+" + s / 86400 + "d" + unlessZero("%dh", s % 86400 / 3600);
+  }
+
+  private static String unlessZero(String format, long value) {
+    return value == 0 ? "" : String.format(Locale.ROOT, format, value);
+  }
+
+  /**
+   * Formats an offset from the window's start for the tooltip: at most two units, truncated
+   * downward.
    *
    * @param secondsFromStart the offset to format, in seconds
    * @return {@code "T+0"}, {@code "T+45 s"}, {@code "T+12 min"}, {@code "T+2 d 12 h"}…
    */
-  public static String formatTickLabel(double secondsFromStart) {
+  public static String formatOffset(double secondsFromStart) {
     double s = Math.abs(secondsFromStart);
     if (s < 1.0) {
       return "T+0";
@@ -220,9 +292,9 @@ public final class TimeAxis {
   }
 
   /**
-   * Formats the gap shown beside a pinned {@code now} indicator: same truncation rule as a
-   * graduation, but the second unit is zero-padded and a gap under ten seconds keeps one decimal,
-   * because that is the range in which a pinned indicator is about to unpin.
+   * Formats the gap shown beside a pinned {@code now} indicator: same truncation rule as an offset,
+   * but the second unit is zero-padded and a gap under ten seconds keeps one decimal, because that
+   * is the range in which a pinned indicator is about to unpin.
    *
    * @param seconds the gap, sign ignored
    * @return {@code "4.2 s"}, {@code "18 min 20 s"}, {@code "3 d 04 h"}…
@@ -236,8 +308,8 @@ public final class TimeAxis {
   }
 
   /**
-   * Shared body of both formatters: the largest unit that fits, then the remainder in the next one
-   * down, both truncated toward zero.
+   * Shared body of the offset and the gap: the largest unit that fits, then the remainder in the
+   * next one down, both truncated toward zero.
    *
    * @param s a non-negative number of seconds
    * @param padSecondUnit whether the second unit is zero-padded to two digits

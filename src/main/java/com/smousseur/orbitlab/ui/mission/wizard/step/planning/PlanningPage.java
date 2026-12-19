@@ -197,7 +197,7 @@ public final class PlanningPage {
     header.addChild(back);
 
     Label title = new Label("PLANNING", FormStyles.STYLE);
-    title.setFont(UiKit.orbitron(13));
+    title.setFont(UiKit.sora(13));
     title.setColor(FormStyles.TEXT_PRIMARY);
     // Read after the font is set: the preferred width is measured from the glyphs. Grown to the
     // button's height so the two sit on one baseline, as MissionDetailView's header does.

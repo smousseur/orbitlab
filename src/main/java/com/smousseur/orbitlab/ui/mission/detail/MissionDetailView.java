@@ -115,7 +115,7 @@ public final class MissionDetailView {
     row.addChild(UiKit.hSpacer(ITEM_GAP));
 
     Label name = row.addChild(new Label(entry.mission().getName(), FormStyles.STYLE));
-    name.setFont(UiKit.orbitron(13));
+    name.setFont(UiKit.sora(13));
     name.setColor(FormStyles.TEXT_PRIMARY);
     centerOnButtonHeight(name);
 

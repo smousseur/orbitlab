@@ -94,7 +94,7 @@ public class WizardStepper {
     circle.setPreferredSize(new Vector3f(CIRCLE_SIZE, CIRCLE_SIZE, 0));
     circle.setBackground(UiKit.wizardBg9("step-dot-default", 14));
     Label number = circle.addChild(new Label(String.valueOf(step.index() + 1), FormStyles.STYLE));
-    number.setFont(UiKit.orbitron(13));
+    number.setFont(UiKit.sora(13));
     number.setTextHAlignment(HAlignment.Center);
     number.setTextVAlignment(VAlignment.Center);
     number.setPreferredSize(new Vector3f(CIRCLE_SIZE, CIRCLE_SIZE, 0));

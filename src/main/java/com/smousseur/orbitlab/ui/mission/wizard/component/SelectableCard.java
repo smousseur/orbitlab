@@ -66,7 +66,7 @@ public class SelectableCard {
     content.addChild(UiKit.vSpacer(GAP_ICON_TITLE));
 
     Label titleLabel = new Label(title, FormStyles.STYLE);
-    titleLabel.setFont(UiKit.orbitron(13));
+    titleLabel.setFont(UiKit.sora(13));
     titleLabel.setColor(FormStyles.TEXT_PRIMARY);
     titleLabel.setTextHAlignment(HAlignment.Center);
     titleLabel.setPreferredSize(new Vector3f(width, titleLabel.getPreferredSize().y, 0));
@@ -84,7 +84,7 @@ public class SelectableCard {
       content.addChild(UiKit.vSpacer(GAP_SUBTITLE_VALUE));
       Label valueLabel = new Label(value, FormStyles.STYLE);
       valueLabel.setFont(UiKit.ibmPlexMono(11));
-      valueLabel.setColor(FormStyles.TEXT_LO);
+      valueLabel.setColor(FormStyles.TEXT_SECONDARY);
       valueLabel.setTextHAlignment(HAlignment.Center);
       valueLabel.setPreferredSize(new Vector3f(width, valueLabel.getPreferredSize().y, 0));
       content.addChild(valueLabel);

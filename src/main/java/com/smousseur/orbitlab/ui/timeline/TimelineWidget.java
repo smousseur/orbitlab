@@ -15,6 +15,7 @@ import com.smousseur.orbitlab.app.SimulationClock;
 import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.UiLayers;
+import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.timeline.components.*;
 import java.util.Objects;
 import org.apache.logging.log4j.LogManager;
@@ -246,7 +247,7 @@ public class TimelineWidget implements AutoCloseable {
     if (tex != null) {
       d.setBackground(new QuadBackgroundComponent(tex));
     } else {
-      d.setBackground(new QuadBackgroundComponent(withAlpha(AppStyles.TL_CYAN, 0.60f)));
+      d.setBackground(new QuadBackgroundComponent(FormStyles.withAlpha(FormStyles.CYAN, 0.60f)));
     }
     d.setSize(d.getPreferredSize());
     float y = -(CAPSULE_HEIGHT - DIVIDER_HEIGHT) * 0.5f;
@@ -265,9 +266,5 @@ public class TimelineWidget implements AutoCloseable {
 
   private static int clamp(int v, int lo, int hi) {
     return Math.max(lo, Math.min(hi, v));
-  }
-
-  private static ColorRGBA withAlpha(ColorRGBA c, float alpha) {
-    return new ColorRGBA(c.r, c.g, c.b, alpha);
   }
 }

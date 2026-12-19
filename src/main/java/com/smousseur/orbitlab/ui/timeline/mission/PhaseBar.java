@@ -10,7 +10,7 @@ import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.PhaseRun;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.TrajectoryPolyline;
-import com.smousseur.orbitlab.ui.AppStyles;
+import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.MissionPhaseShading;
 import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
 import java.util.ArrayList;
@@ -130,15 +130,11 @@ final class PhaseBar {
     if (tex != null) {
       rail.setBackground(TbtQuadBackgroundComponent.create(tex, 1f, 2, 2, 2, 2, 1f, false));
     } else {
-      rail.setBackground(new QuadBackgroundComponent(withAlpha(AppStyles.TL_CYAN_SOFT, 0.20f)));
+      rail.setBackground(new QuadBackgroundComponent(FormStyles.withAlpha(FormStyles.CYAN, 0.20f)));
     }
     rail.setPreferredSize(new Vector3f(axis.width(), RAIL_HEIGHT, 0f));
     rail.setSize(rail.getPreferredSize());
     rail.setLocalTranslation(axis.x0(), -railTop, railZ);
     parent.attachChild(rail);
-  }
-
-  private static ColorRGBA withAlpha(ColorRGBA c, float alpha) {
-    return new ColorRGBA(c.r, c.g, c.b, alpha);
   }
 }

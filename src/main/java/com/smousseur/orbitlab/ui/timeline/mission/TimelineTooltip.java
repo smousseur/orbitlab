@@ -1,5 +1,6 @@
 package com.smousseur.orbitlab.ui.timeline.mission;
 
+import com.jme3.font.BitmapFont;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
@@ -12,7 +13,7 @@ import com.simsilica.lemur.Label;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.smousseur.orbitlab.app.ScreenRect;
-import com.smousseur.orbitlab.ui.AppStyles;
+import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
 import java.util.List;
 
@@ -29,8 +30,7 @@ final class TimelineTooltip {
 
   private static final float PAD_X = 8f;
   private static final float PAD_Y = 5f;
-  private static final float LINE_HEIGHT = 12f;
-  private static final float CHAR_WIDTH = 5.4f;
+  private static final float LINE_HEIGHT = 14f;
   private static final float CURSOR_OFFSET_X = 12f;
   private static final float CURSOR_OFFSET_Y = 10f;
 
@@ -127,24 +127,22 @@ final class TimelineTooltip {
 
   private void rebuild() {
     root.clearChildren();
-    int widest = 0;
-    for (String line : current) {
-      widest = Math.max(widest, line.length());
-    }
+    BitmapFont font = TimelineStyles.mono(12);
+    float widest = 0f;
     for (int i = 0; i < current.size(); i++) {
-      Label label = new Label(current.get(i), TimelineStyles.STYLE);
-      label.setFont(TimelineStyles.mono(10));
-      label.setFontSize(10f);
-      label.setColor(i == 0 ? AppStyles.TL_TEXT_MAIN : AppStyles.TL_TEXT_DIM);
+      String line = current.get(i);
+      widest = Math.max(widest, font.getLineWidth(line));
+      Label label = new Label(line, TimelineStyles.STYLE);
+      label.setFont(font);
+      label.setFontSize(12f);
+      label.setColor(i == 0 ? FormStyles.TEXT_PRIMARY : FormStyles.TEXT_SECONDARY);
       label.setBackground(null);
       root.addChild(label);
     }
-    // Sized from the character count rather than from Lemur's measurement: the bitmap font is
-    // monospaced, so the estimate is exact to within a pixel, and it avoids a layout pass per
-    // cursor move.
+    // Sized from the font rather than from Lemur's own measurement of the card, which would cost a
+    // layout pass per cursor move.
     root.setPreferredSize(
-        new Vector3f(
-            widest * CHAR_WIDTH + 2 * PAD_X, current.size() * LINE_HEIGHT + 2 * PAD_Y, 0f));
+        new Vector3f(widest + 2 * PAD_X, current.size() * LINE_HEIGHT + 2 * PAD_Y, 0f));
     root.setSize(root.getPreferredSize());
   }
 }

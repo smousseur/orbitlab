@@ -21,7 +21,6 @@ import com.simsilica.lemur.event.DefaultMouseListener;
 import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.app.dataset.DatasetInstallOutcome;
 import com.smousseur.orbitlab.app.dataset.DatasetProgress.Snapshot;
-import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.form.FormStyles;
@@ -103,7 +102,7 @@ public final class DatasetBootScreen {
     progressFace = column();
     progressFace.addChild(brandRow());
     progressFace.addChild(UiKit.vSpacer(12));
-    title = progressFace.addChild(label(UiKit.orbitron(16), FormStyles.TEXT_PRIMARY));
+    title = progressFace.addChild(label(UiKit.sora(13), FormStyles.TEXT_PRIMARY));
     title.setPreferredSize(new Vector3f(INNER_WIDTH, TITLE_HEIGHT, 0));
     progressFace.addChild(UiKit.vSpacer(14));
 
@@ -134,7 +133,7 @@ public final class DatasetBootScreen {
     failureFace = column();
     failureFace.addChild(brandRow());
     failureFace.addChild(UiKit.vSpacer(10));
-    failureTitle = failureFace.addChild(label(UiKit.orbitron(16), FormStyles.DANGER));
+    failureTitle = failureFace.addChild(label(UiKit.sora(13), FormStyles.DANGER));
     failureTitle.setPreferredSize(new Vector3f(INNER_WIDTH, TITLE_HEIGHT, 0));
     failureFace.addChild(UiKit.vSpacer(8));
     failureMessage = failureFace.addChild(label(UiKit.ibmPlexMono(13), FormStyles.TEXT_PRIMARY));
@@ -197,7 +196,7 @@ public final class DatasetBootScreen {
    * @param retryLine the line from {@link DatasetProgressText#retryLine}
    */
   public void showRetry(Snapshot snapshot, String retryLine) {
-    showSnapshot(snapshot, retryLine, AppStyles.TL_AMBER);
+    showSnapshot(snapshot, retryLine, FormStyles.WARNING);
   }
 
   /** Disables Cancel once it is clicked, until the installation stops. */
@@ -311,7 +310,7 @@ public final class DatasetBootScreen {
     Container brand = row(BRAND_HEIGHT);
     brand.addChild(UiKit.wizardIcon("icon-brand-globe", BRAND_HEIGHT, BRAND_HEIGHT));
     brand.addChild(UiKit.hSpacer(8));
-    brand.addChild(label("ORBITLAB", UiKit.orbitron(13), FormStyles.ACCENT_BRIGHT));
+    brand.addChild(label("ORBITLAB", UiKit.sora(13), FormStyles.ACCENT_BRIGHT));
     brand.addChild(label("  /  ", UiKit.ibmPlexMono(11), FormStyles.TEXT_LO));
     brand.addChild(label("DATA SETUP", UiKit.ibmPlexMono(11), FormStyles.TEXT_LO));
     return brand;

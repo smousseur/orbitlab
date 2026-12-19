@@ -224,7 +224,7 @@ public class StepParameters implements StepValues {
 
     titleLabel = new Label("PARAMETERS " + selectedProfile.title(), FormStyles.STYLE);
     Label title = root.addChild(titleLabel);
-    title.setFont(UiKit.orbitron(13));
+    title.setFont(UiKit.sora(13));
     title.setColor(FormStyles.TEXT_PRIMARY);
 
     root.addChild(UiKit.vSpacer(6));

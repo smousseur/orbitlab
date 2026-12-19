@@ -450,10 +450,8 @@ public class ScenarioBrowserWidget implements AutoCloseable {
 
   private static Label columnLabel(String text, float width) {
     Label label = new Label(text, FormStyles.STYLE);
-    label.setFont(UiKit.mono(10));
-    ColorRGBA color = FormStyles.TEXT_LO.clone();
-    color.a = 0.6f;
-    label.setColor(color);
+    label.setFont(UiKit.ibmPlexMono(10));
+    label.setColor(FormStyles.TEXT_LO);
     label.setPreferredSize(new Vector3f(width, 12f, 0));
     label.setTextHAlignment(HAlignment.Left);
     return label;

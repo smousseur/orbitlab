@@ -33,7 +33,6 @@ import com.smousseur.orbitlab.ui.mission.MissionResultText;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
-import java.util.function.ToDoubleFunction;
 import org.orekit.time.AbsoluteDate;
 
 /**
@@ -67,6 +66,9 @@ public class TelemetryWidget implements AutoCloseable {
   private static final float RETURN_GAP = 8f;
   private static final float SECTION_GAP = 8f;
   private static final float LABEL_VALUE_GAP = 2f;
+
+  /** What puts a unit on the line its value is written on, the two being of different sizes. */
+  private static final float UNIT_DROP = 2f;
 
   /** step-dot-active.png is 32x32; scale to ~6.4 px so the cyan dot stays a clean small circle. */
   private static final float DOT_ICON_SCALE = 0.4f;
@@ -190,17 +192,19 @@ public class TelemetryWidget implements AutoCloseable {
     lastIdentityObject = object;
     lastIdentityMission = missionName;
     identityRow.clearChildren();
-    BitmapFont font = UiKit.mono(10);
+    BitmapFont font = UiKit.mono(12);
     if (object instanceof FollowedObject.Debris debris) {
       Label piece = identityLabel(FollowedObject.debrisLabel(debris.role(), debris.exemplar()));
       float room = IDENTITY_ROOM - piece.getPreferredSize().x - RETURN_GAP;
-      String name = fitName(missionName, room, text -> font.getLineWidth(RETURN_MARK + text));
+      String name =
+          MissionResultText.fit(missionName, room, text -> font.getLineWidth(RETURN_MARK + text));
       Button back = identityRow.addChild(identitySegment(RETURN_MARK + name));
       back.addClickCommands(source -> onReturnToPrimary.accept(debris.mission()));
       identityRow.addChild(UiKit.hSpacer(RETURN_GAP));
       identityRow.addChild(piece);
     } else {
-      identityRow.addChild(identityLabel(fitName(missionName, IDENTITY_ROOM, font::getLineWidth)));
+      identityRow.addChild(
+          identityLabel(MissionResultText.fit(missionName, IDENTITY_ROOM, font::getLineWidth)));
     }
   }
 
@@ -214,7 +218,7 @@ public class TelemetryWidget implements AutoCloseable {
     Button button = new Button(text, FormStyles.STYLE);
     button.setBackground(null);
     button.setInsetsComponent(new InsetsComponent(new Insets3f(0, 0, 0, 0)));
-    button.setFont(UiKit.mono(10));
+    button.setFont(UiKit.mono(12));
     button.setColor(FormStyles.CYAN);
     button.setTextVAlignment(VAlignment.Center);
     button.setPreferredSize(new Vector3f(button.getPreferredSize().x, IDENTITY_HEIGHT, 0));
@@ -223,34 +227,16 @@ public class TelemetryWidget implements AutoCloseable {
 
   private Label identityLabel(String text) {
     Label label = new Label(text, FormStyles.STYLE);
-    label.setFont(UiKit.mono(10));
+    label.setFont(UiKit.mono(12));
     label.setColor(FormStyles.TEXT_PRIMARY);
     label.setTextVAlignment(VAlignment.Center);
     label.setPreferredSize(new Vector3f(label.getPreferredSize().x, IDENTITY_HEIGHT, 0));
     return label;
   }
 
-  /**
-   * Cuts a mission name until it fits its place.
-   *
-   * @param name the full name
-   * @param room the width available, in pixels
-   * @param width the width a candidate takes, in pixels
-   * @return the name, or its longest beginning that fits with the mark of a cut text
-   */
-  static String fitName(String name, float room, ToDoubleFunction<String> width) {
-    String fitted = name;
-    for (int length = name.length() - 1;
-        length >= 3 && width.applyAsDouble(fitted) > room;
-        length--) {
-      fitted = MissionResultText.truncate(name, length);
-    }
-    return fitted;
-  }
-
   private Label buildDotLabel(String text) {
     Label label = new Label(text, FormStyles.STYLE);
-    label.setFont(UiKit.mono(10));
+    label.setFont(UiKit.mono(12));
     label.setColor(FormStyles.TEXT_PRIMARY);
     IconComponent dot = UiKit.wizardIconComponent("step-dot-active");
     dot.setIconScale(DOT_ICON_SCALE);
@@ -263,7 +249,7 @@ public class TelemetryWidget implements AutoCloseable {
 
   private Label smallLabel(String text, float width) {
     Label l = new Label(text, FormStyles.STYLE);
-    l.setFont(UiKit.mono(10));
+    l.setFont(UiKit.mono(12));
     l.setColor(FormStyles.TEXT_LO);
     l.setPreferredSize(new Vector3f(width, 10f, 0));
     l.setTextHAlignment(HAlignment.Left);
@@ -297,8 +283,9 @@ public class TelemetryWidget implements AutoCloseable {
     value.setTextHAlignment(HAlignment.Left);
     row.addChild(UiKit.hSpacer(4f));
     Label unit = row.addChild(new Label("", FormStyles.STYLE));
-    unit.setFont(UiKit.mono(10));
+    unit.setFont(UiKit.mono(12));
     unit.setColor(FormStyles.TEXT_LO);
+    unit.setInsets(new Insets3f(UNIT_DROP, 0f, 0f, 0f));
     return row;
   }
 

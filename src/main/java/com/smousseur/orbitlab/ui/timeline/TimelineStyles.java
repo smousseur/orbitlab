@@ -10,8 +10,8 @@ import com.simsilica.lemur.Insets3f;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
 import com.simsilica.lemur.style.Attributes;
 import com.simsilica.lemur.style.Styles;
-import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.form.FormStyles;
 import java.util.HashMap;
 import java.util.Map;
 import org.apache.logging.log4j.LogManager;
@@ -52,22 +52,11 @@ public final class TimelineStyles {
    * Returns the {@code share-tech-mono} bitmap font at the given pixel size, or Lemur's default if
    * the asset is missing.
    *
-   * @param size pixel size (must match one of the bundled sizes: 10, 12, 14)
+   * @param size pixel size (must match one of the bundled sizes: 12, 14)
    * @return the bitmap font (never {@code null})
    */
   public static BitmapFont mono(int size) {
     return UiKit.mono(size);
-  }
-
-  /**
-   * Returns the {@code rajdhani-semibold} bitmap font at the given pixel size, or Lemur's default
-   * if the asset is missing.
-   *
-   * @param size pixel size (must match one of the bundled sizes: 10, 12, 14, 16, 18, 20)
-   * @return the bitmap font (never {@code null})
-   */
-  public static BitmapFont rajdhani(int size) {
-    return UiKit.rajdhani(size);
   }
 
   /**
@@ -131,25 +120,25 @@ public final class TimelineStyles {
     }
     container.set(INSETS_ATTR, new Insets3f(0, 0, 0, 0));
 
-    BitmapFont defaultLabel = rajdhani(12);
+    BitmapFont font = mono(12);
     Attributes label = styles.getSelector("label", STYLE);
-    label.set(COLOR_ATTR, AppStyles.TL_TEXT_MAIN);
-    label.set(FONT_ATTR, defaultLabel);
+    label.set(COLOR_ATTR, FormStyles.TEXT_PRIMARY);
+    label.set(FONT_ATTR, font);
     label.set(FONT_SIZE_ATTR, 12f);
 
     // Inline date editing: the field carries no background of its own — the box behind it is drawn
     // by ClockDisplay so that the read-only label and the field share the exact same text origin.
     Attributes textField = styles.getSelector("textField", STYLE);
-    textField.set(COLOR_ATTR, AppStyles.TL_CYAN);
-    textField.set(FONT_ATTR, UiKit.mono(12));
+    textField.set(COLOR_ATTR, FormStyles.CYAN);
+    textField.set(FONT_ATTR, font);
     textField.set(FONT_SIZE_ATTR, 12f);
     textField.set(INSETS_ATTR, new Insets3f(0, 0, 0, 0));
     textField.set(BACKGROUND_ATTR, null);
     textField.set("singleLine", true);
 
     Attributes button = styles.getSelector("button", STYLE);
-    button.set(COLOR_ATTR, AppStyles.TL_TEXT_DIM);
-    button.set(FONT_ATTR, defaultLabel);
+    button.set(COLOR_ATTR, FormStyles.TEXT_SECONDARY);
+    button.set(FONT_ATTR, font);
     button.set(FONT_SIZE_ATTR, 12f);
     button.set(INSETS_ATTR, new Insets3f(0, 0, 0, 0));
     button.set(BACKGROUND_ATTR, null);

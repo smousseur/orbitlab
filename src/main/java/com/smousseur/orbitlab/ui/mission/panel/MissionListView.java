@@ -1,7 +1,6 @@
 package com.smousseur.orbitlab.ui.mission.panel;
 
 import com.jme3.input.event.MouseMotionEvent;
-import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Spatial;
 import com.simsilica.lemur.Axis;
@@ -45,7 +44,6 @@ public class MissionListView {
   private static final float COL_NAME = 220f;
   private static final float COL_TYPE = 90f;
   private static final float COL_STATUS = 130f;
-  private static final float COL_HEADER_ALPHA = 0.6f;
   private static final float NEW_MISSION_BTN_W = 160f;
   private static final float ACTIONS_BAR_H = 32f;
   private static final float PAGINATION_WIDTH = 150f;
@@ -233,10 +231,8 @@ public class MissionListView {
 
   private Label columnHeaderLabel(String text, float width) {
     Label l = new Label(text, FormStyles.STYLE);
-    l.setFont(UiKit.mono(10));
-    ColorRGBA c = FormStyles.TEXT_LO.clone();
-    c.a = COL_HEADER_ALPHA;
-    l.setColor(c);
+    l.setFont(UiKit.ibmPlexMono(10));
+    l.setColor(FormStyles.TEXT_LO);
     l.setPreferredSize(new Vector3f(width, 12, 0));
     l.setTextHAlignment(HAlignment.Left);
     return l;
