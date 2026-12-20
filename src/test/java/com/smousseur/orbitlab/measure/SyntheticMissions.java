@@ -88,7 +88,8 @@ final class SyntheticMissions {
     return entry;
   }
 
-  private static MissionEntry ready(String name, MissionType type, AbsoluteDate launch) {
+  /** A mission that has been computed, with a trajectory to lose. */
+  static MissionEntry ready(String name, MissionType type, AbsoluteDate launch) {
     MissionEntry entry = mission(name, type, launch);
     Mission mission = entry.mission();
     entry.setEphemeris(ephemeris(mission, launch));

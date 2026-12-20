@@ -11,6 +11,7 @@ gradlew
 gradlew.bat
 **/*.pyc
 optbench-out/
+probe-images/
 
 ### IntelliJ IDEA ###
 .idea/**
