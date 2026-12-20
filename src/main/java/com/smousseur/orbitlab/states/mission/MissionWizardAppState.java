@@ -5,26 +5,22 @@ import com.jme3.app.state.BaseAppState;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HudSurface;
 import com.smousseur.orbitlab.app.HudSurfaces;
-import com.smousseur.orbitlab.app.converters.TimeConverter;
 import com.smousseur.orbitlab.engine.events.EventBus;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
-import com.smousseur.orbitlab.simulation.mission.MissionStatus;
-import com.smousseur.orbitlab.simulation.mission.context.MissionContext;
+import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
 import com.smousseur.orbitlab.simulation.mission.window.problem.MissionScheduler;
 import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.component.ActionButton.Look;
 import com.smousseur.orbitlab.ui.form.ConfirmDialog;
-import com.smousseur.orbitlab.ui.mission.wizard.FormField;
 import com.smousseur.orbitlab.ui.mission.wizard.MissionWizardWidget;
 import com.smousseur.orbitlab.ui.mission.wizard.WizardPrefill;
-import java.util.*;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.orekit.time.AbsoluteDate;
 
 public final class MissionWizardAppState extends BaseAppState {
   private static final Logger logger = LogManager.getLogger(MissionWizardAppState.class);
@@ -36,6 +32,7 @@ public final class MissionWizardAppState extends BaseAppState {
   private AutoCloseable discardDialogHandle;
 
   private ExecutorService creationExecutor;
+  private MissionCreation creation;
 
   /** True while the open wizard is editing an existing mission, which changes what we ask. */
   private boolean editing;
@@ -66,6 +63,8 @@ public final class MissionWizardAppState extends BaseAppState {
               t.setDaemon(true);
               return t;
             });
+    creation =
+        new MissionCreation(context.missionContext(), MissionScheduler::schedule, creationExecutor);
   }
 
   @Override
@@ -77,6 +76,7 @@ public final class MissionWizardAppState extends BaseAppState {
     if (creationExecutor != null) {
       creationExecutor.shutdownNow();
       creationExecutor = null;
+      creation = null;
     }
   }
 
@@ -95,11 +95,11 @@ public final class MissionWizardAppState extends BaseAppState {
     }
     EventBus.UiNavigationEvent.CreateMission create = bus.pollCreateMission();
     if (create != null) {
-      createMission(create);
+      creation.create(create.type(), create.values());
     }
     EventBus.UiNavigationEvent.UpdateMission edit = bus.pollUpdateMission();
     if (edit != null) {
-      updateMission(edit);
+      creation.update(edit.missionId(), edit.values());
     }
     if (discardDialog != null) {
       discardDialog.update(getApplication().getCamera());
@@ -151,154 +151,6 @@ public final class MissionWizardAppState extends BaseAppState {
     discardDialogHandle = null;
   }
 
-  private void createMission(EventBus.UiNavigationEvent.CreateMission createMission) {
-    MissionContext missionContext = context.missionContext();
-    Map<String, Object> values = createMission.values();
-    String requestedName = String.valueOf(values.get(FormField.MISSION_NAME.key()));
-
-    String name = availableName(missionContext, requestedName, null);
-    if (!name.equals(requestedName)) {
-      logger.warn(
-          "Mission name '{}' is already in use, creating '{}' instead", requestedName, name);
-      values = new HashMap<>(values);
-      values.put(FormField.MISSION_NAME.key(), name);
-    }
-
-    Object rawDate = values.get("LAUNCH_DATE");
-    Optional<AbsoluteDate> missionDate = TimeConverter.parseUtcDate(String.valueOf(rawDate));
-    if (missionDate.isEmpty()) {
-      logger.error("Mission creation failed for '{}': unusable launch date '{}'", name, rawDate);
-      return;
-    }
-    Map<String, Object> valuesMap = Collections.unmodifiableMap(values);
-    try {
-      creationExecutor.submit(
-          () -> {
-            MissionSpec spec =
-                MissionScheduler.unplannedSpec(valuesMap, missionContext.getSelectedMissionType());
-            MissionEntry missionEntry = new MissionEntry(spec);
-            missionContext.addMission(missionEntry);
-            missionEntry.mission().setStatus(MissionStatus.CREATING);
-            schedule(missionEntry, valuesMap, missionDate.get());
-            logger.info("Mission '{}' created [{}]", name, missionEntry.id().shortForm());
-          });
-    } catch (RuntimeException e) {
-      // A bad wizard value must not crash the render loop; the mission is simply not created.
-      logger.error("Mission creation failed for '{}': {}", name, e.getMessage());
-    }
-  }
-
-  /**
-   * Dates the entry and settles its status: {@code DRAFT} on a date it can fly, {@code FAILED} with
-   * the reason when no window was found — the mission then keeps the requested date, stays
-   * editable, and the panel shows why.
-   */
-  private static void schedule(
-      MissionEntry entry, Map<String, Object> values, AbsoluteDate requested) {
-    MissionScheduler.Schedule schedule = MissionScheduler.schedule(entry, values, requested);
-    entry.setScheduledDate(schedule.date());
-    if (schedule.refused()) {
-      // Status first, error last: lastError is the volatile write that publishes both to the
-      // render thread, as on the computation's own failure path.
-      entry.mission().setStatus(MissionStatus.FAILED);
-      entry.setLastError(schedule.refusal());
-    } else {
-      entry.mission().setStatus(MissionStatus.DRAFT);
-    }
-  }
-
-  /**
-   * Re-specifies an existing mission from the wizard values it was reopened with. The entry keeps
-   * its identity, color and place in the roster; its composed mission, optimization result and
-   * ephemeris are replaced, so the mission goes back to {@code DRAFT} and must be recomputed.
-   *
-   * <p>The mission type comes from the entry, never from the values: the wizard locks it in edit
-   * mode, and {@link MissionEntry#applySpec(MissionSpec)} refuses a spec that would change it.
-   */
-  private void updateMission(EventBus.UiNavigationEvent.UpdateMission request) {
-    MissionContext missionContext = context.missionContext();
-    MissionEntry entry = missionContext.findMission(request.missionId()).orElse(null);
-    if (entry == null) {
-      // Deleted while the wizard was open.
-      logger.warn(
-          "Mission update ignored: mission [{}] no longer exists", request.missionId().shortForm());
-      return;
-    }
-    MissionSpec currentSpec = entry.spec().orElse(null);
-    if (currentSpec == null) {
-      logger.warn("Mission update ignored: mission [{}] carries no spec", entry.id().shortForm());
-      return;
-    }
-
-    Map<String, Object> values = request.values();
-    String requestedName = String.valueOf(values.get(FormField.MISSION_NAME.key()));
-    String name = availableName(missionContext, requestedName, entry.id());
-    if (!name.equals(requestedName)) {
-      logger.warn("Mission name '{}' is already in use, keeping '{}' instead", requestedName, name);
-      values = new HashMap<>(values);
-      values.put(FormField.MISSION_NAME.key(), name);
-    }
-
-    Object rawDate = values.get(FormField.LAUNCH_DATE.key());
-    Optional<AbsoluteDate> missionDate = TimeConverter.parseUtcDate(String.valueOf(rawDate));
-    if (missionDate.isEmpty()) {
-      logger.error("Mission update failed for '{}': unusable launch date '{}'", name, rawDate);
-      return;
-    }
-
-    Map<String, Object> valuesMap = Collections.unmodifiableMap(values);
-    try {
-      creationExecutor.submit(
-          () -> {
-            MissionSpec spec = MissionScheduler.unplannedSpec(valuesMap, currentSpec.type());
-            if (!entry.applySpec(spec)) {
-              return;
-            }
-
-            entry.mission().setStatus(MissionStatus.UPDATING);
-            schedule(entry, valuesMap, missionDate.get());
-            logger.info("Mission '{}' updated [{}]", name, entry.id().shortForm());
-          });
-    } catch (RuntimeException e) {
-      logger.error("Mission update failed for '{}': {}", name, e.getMessage());
-    }
-  }
-
-  /**
-   * Returns {@code requested} if no mission carries it, otherwise the first free {@code "requested
-   * (n)"} variant. Purely cosmetic: uniqueness of the name is advisory, mission identity is the
-   * {@code MissionId} minted by the entry.
-   *
-   * @param excluded a mission whose own name does not count as taken (the one being edited), or
-   *     {@code null} when every registered mission counts
-   */
-  private static String availableName(
-      MissionContext missionContext, String requested, MissionId excluded) {
-    if (isNameFree(missionContext, requested, excluded)) {
-      return requested;
-    }
-    for (int suffix = 2; ; suffix++) {
-      String candidate = requested + " (" + suffix + ")";
-      if (isNameFree(missionContext, candidate, excluded)) {
-        return candidate;
-      }
-    }
-  }
-
-  private static boolean isNameFree(
-      MissionContext missionContext, String candidate, MissionId excluded) {
-    if (!missionContext.isNameInUse(candidate)) {
-      return true;
-    }
-    if (excluded == null) {
-      return false;
-    }
-    // Taken — but possibly only by the mission we are editing, which is free to keep its name.
-    return missionContext.getMissions().stream()
-        .filter(other -> !other.id().equals(excluded))
-        .noneMatch(other -> other.mission().getName().equals(candidate));
-  }
-
   /**
    * Opens the wizard, blank or prefilled on an existing mission.
    *
@@ -338,7 +190,8 @@ public final class MissionWizardAppState extends BaseAppState {
     EventBus bus = context.eventBus();
     if (editedMissionId == null) {
       logger.info("Mission Wizard CREATE_MISSION values = {}", values);
-      bus.publishUiNavigation(new EventBus.UiNavigationEvent.CreateMission(values));
+      MissionType type = context.missionContext().getSelectedMissionType();
+      bus.publishUiNavigation(new EventBus.UiNavigationEvent.CreateMission(type, values));
     } else {
       logger.info(
           "Mission Wizard UPDATE_MISSION [{}] values = {}", editedMissionId.shortForm(), values);

@@ -1,13 +1,16 @@
 package com.smousseur.orbitlab.ui.mission.panel;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.simsilica.lemur.Label;
 import com.smousseur.orbitlab.app.converters.TimeConverter;
 import com.smousseur.orbitlab.simulation.OrekitService;
+import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
+import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
 import java.util.List;
 import java.util.Map;
@@ -16,7 +19,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** How the details of the selected mission word its launch. */
+/** How the details of the selected mission word its launch, and the search for its window. */
 class PanelFooterTest {
 
   private static HeadlessInterface app;
@@ -66,6 +69,44 @@ class PanelFooterTest {
     footer.setSelectedMission(mission);
 
     assertTrue(texts().contains("unscheduled"), () -> "shown: " + texts());
+  }
+
+  @Test
+  void aSearchShowsTheTypedDateAsTheEarliestOne() {
+    mission.setScheduledDate(TimeConverter.parseUtcDate("2026-12-20 10:00:00").orElseThrow());
+    for (MissionStatus searching : List.of(MissionStatus.CREATING, MissionStatus.UPDATING)) {
+      mission.mission().setStatus(searching);
+      footer.setSelectedMission(mission);
+      assertTrue(texts().contains("from 2026-12-20 10:00:00"), () -> "shown: " + texts());
+    }
+
+    mission.mission().setStatus(MissionStatus.DRAFT);
+    footer.setSelectedMission(mission);
+    assertTrue(texts().contains("2026-12-20 10:00:00"), () -> "shown: " + texts());
+  }
+
+  @Test
+  void aSearchSaysWhetherItWaitsOrHowLongItHasRun() {
+    mission.mission().setStatus(MissionStatus.CREATING);
+    MissionProgress progress = new MissionProgress();
+    mission.setProgress(progress);
+
+    footer.setSelectedMission(mission);
+    assertTrue(texts().contains("Waiting for another search..."), () -> "shown: " + texts());
+
+    progress.start();
+    footer.update(0.3f);
+    assertTrue(
+        texts().contains("Looking for a launch window...   0:00"), () -> "shown: " + texts());
+  }
+
+  @Test
+  void saysNothingWhenThereIsNoMissionToSelect() {
+    footer.setSelectedMission(mission);
+
+    footer.clear();
+
+    assertEquals(List.of(), texts());
   }
 
   private List<String> texts() {

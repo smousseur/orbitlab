@@ -303,11 +303,13 @@ public final class MissionEntry {
   }
 
   /**
-   * Returns the advancement of the computation currently attached to this mission.
+   * Returns the advancement of what is currently running for this mission: its computation, or the
+   * search for its launch window while it is being created or updated. The status says which.
    *
-   * <p>Absent whenever no computation is attached — and legitimately absent for an instant
-   * <em>during</em> one, since the orchestrator clears it after the terminal status is published. A
-   * reader seeing {@code COMPUTING} with no progress must fall back rather than wait.
+   * <p>Absent whenever nothing is attached — and legitimately absent for an instant <em>during</em>
+   * a run, since it is cleared after the terminal status is published. A reader seeing {@code
+   * COMPUTING}, {@code CREATING} or {@code UPDATING} with no progress must fall back rather than
+   * wait.
    *
    * @return an optional containing the live progress, or empty
    */
@@ -316,7 +318,7 @@ public final class MissionEntry {
   }
 
   /**
-   * Attaches or detaches the advancement of a computation.
+   * Attaches or detaches the advancement of a computation or of a launch window search.
    *
    * @param progress the progress to attach, or {@code null} to detach
    */
@@ -464,7 +466,7 @@ public final class MissionEntry {
    * mode, previous result and ephemeris all kept — and the failure is surfaced by marking the
    * retained mission {@code FAILED}, the same signal the orchestrator uses when a computation blows
    * up. A fresh {@code OPTIMIZE} clears it. Mirrors the {@code RuntimeException} net around
-   * composition in {@code MissionWizardAppState.createMission()}.
+   * composition in {@code MissionCreation}.
    *
    * @param optimizationType the optimization type
    */

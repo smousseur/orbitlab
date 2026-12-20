@@ -82,8 +82,6 @@ public class MissionPanelWidget implements AutoCloseable {
   private int lastWidth;
   private int lastHeight;
 
-  private MissionId selectedMissionId;
-
   /** Which of the two content screens the panel is showing. */
   private enum Screen {
     LIST,
@@ -106,7 +104,6 @@ public class MissionPanelWidget implements AutoCloseable {
     this.eventBus = context.eventBus();
     this.hudSurfaces = context.hudSurfaces();
     this.modalNode = context.guiGraph().getModalNode();
-    this.selectedMissionId = missionContext.getSelectedMissionId();
 
     root = new Container(new BoxLayout(Axis.Y, FillMode.None), FormStyles.STYLE);
     root.setPreferredSize(new Vector3f(WINDOW_WIDTH, WINDOW_HEIGHT, 0));
@@ -173,9 +170,6 @@ public class MissionPanelWidget implements AutoCloseable {
     }
 
     List<String> snapshot = buildSnapshot();
-    if (selectedMissionId != null && missionContext.findMission(selectedMissionId).isEmpty()) {
-      selectedMissionId = null;
-    }
     if (!snapshot.equals(lastSnapshot)) {
       lastSnapshot = snapshot;
       refresh();
@@ -292,22 +286,13 @@ public class MissionPanelWidget implements AutoCloseable {
   }
 
   private void deleteMission(MissionId missionId) {
-    if (missionId.equals(selectedMissionId)) {
-      selectedMissionId = null;
-    }
-    if (missionId.equals(detailMissionId)) {
-      showList();
-    }
     missionContext.removeMission(missionId);
     eventBus.publishMissionAction(missionId, EventBus.MissionAction.DELETE);
   }
 
   private void selectMission(MissionId missionId) {
-    if (missionId.equals(selectedMissionId)) {
-      selectedMissionId = null;
-    } else {
-      selectedMissionId = missionId;
-    }
+    boolean again = missionId.equals(missionContext.getSelectedMissionId());
+    missionContext.setSelectedMissionId(again ? null : missionId);
     refresh();
   }
 
@@ -337,27 +322,31 @@ public class MissionPanelWidget implements AutoCloseable {
 
   private void refresh() {
     List<MissionEntry> entries = missionContext.getMissions();
-    MissionEntry selected = missionContext.findMission(selectedMissionId).orElse(null);
-    footer.setSelectedMission(selected);
+    MissionEntry selected = missionContext.getSelectedMission().orElse(null);
+    if (entries.isEmpty()) {
+      footer.clear();
+    } else {
+      footer.setSelectedMission(selected);
+    }
 
-    MissionEntry detailed =
-        screen == Screen.DETAIL ? missionContext.findMission(detailMissionId).orElse(null) : null;
+    // The details are opened on the selected mission, and only last as long as it stays selected.
     if (screen == Screen.DETAIL
-        && (detailed == null || detailed.mission().getStatus() == MissionStatus.COMPUTING)) {
+        && (selected == null
+            || !selected.id().equals(detailMissionId)
+            || selected.mission().getStatus() == MissionStatus.COMPUTING)) {
       screen = Screen.LIST;
       detailMissionId = null;
-      detailed = null;
     }
 
     clearContent();
 
     if (screen == Screen.DETAIL) {
-      MissionDetailView detail = new MissionDetailView(detailed, WINDOW_WIDTH, CONTENT_HEIGHT);
+      MissionDetailView detail = new MissionDetailView(selected, WINDOW_WIDTH, CONTENT_HEIGHT);
       detail.setOnBack(this::showList);
       detailNode = detail.getNode();
       root.addChild(detailNode);
     } else {
-      listView.refresh(entries, selectedMissionId);
+      listView.refresh(entries, missionContext.getSelectedMissionId());
       root.addChild(listView.getNode());
     }
 
@@ -368,9 +357,10 @@ public class MissionPanelWidget implements AutoCloseable {
 
   private List<String> buildSnapshot() {
     List<MissionEntry> entries = missionContext.getMissions();
+    MissionId selected = missionContext.getSelectedMissionId();
     MissionId telemetered = missionContext.getTelemetryFocusMissionId();
     List<String> snapshot = new ArrayList<>(entries.size() + 2);
-    snapshot.add("sel=" + (selectedMissionId == null ? "" : selectedMissionId));
+    snapshot.add("sel=" + (selected == null ? "" : selected));
     snapshot.add("tel=" + (telemetered == null ? "" : telemetered));
     snapshot.add("screen=" + screen + ":" + (detailMissionId == null ? "" : detailMissionId));
     for (MissionEntry entry : entries) {

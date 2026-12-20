@@ -77,11 +77,11 @@ public class PanelFooter {
   private static final String DETAILS_LABEL = "Details >";
 
   /**
-   * Width the result line is pinned to while a computation runs. {@code centerOnButtonHeight}
-   * otherwise sizes the label from its own glyphs, which would make the row reflow every time the
-   * evaluation counter gained a digit.
+   * Width the result line is pinned to while something runs. {@code centerOnButtonHeight} otherwise
+   * sizes the label from its own glyphs, which would make the row reflow every time the evaluation
+   * counter gained a digit.
    */
-  private static final float RESULT_COMPUTING_W = 470f;
+  private static final float RESULT_RUNNING_W = 470f;
 
   /** Same reason as {@code MissionRow}: rewriting a label's text remeasures its glyphs. */
   private static final float TEXT_REFRESH_SECONDS = 0.25f;
@@ -97,8 +97,8 @@ public class PanelFooter {
   private final Container summary;
   private Consumer<MissionEntry> onShowDetails = entry -> {};
 
-  /** Set only while the selected mission is computing; null otherwise. */
-  private MissionEntry computingEntry;
+  /** Set only while something runs for the selected mission, or waits to; null otherwise. */
+  private MissionEntry runningEntry;
 
   private SpinnerIcon spinner;
   private Label resultLabel;
@@ -137,11 +137,7 @@ public class PanelFooter {
    * @param entry the selected mission entry, or {@code null} when the selection was cleared
    */
   public void setSelectedMission(MissionEntry entry) {
-    summary.clearChildren();
-    computingEntry = null;
-    spinner = null;
-    resultLabel = null;
-    sinceTextRefresh = 0f;
+    clear();
 
     if (entry == null) {
       Label hint = summary.addChild(new Label("Select a mission to see details", FormStyles.STYLE));
@@ -155,6 +151,15 @@ public class PanelFooter {
     addAttributeLine(entry);
     summary.addChild(UiKit.vSpacer(LINE_GAP));
     addResultLine(entry);
+  }
+
+  /** Leaves the footer empty, for a session without a mission to select. */
+  public void clear() {
+    summary.clearChildren();
+    runningEntry = null;
+    spinner = null;
+    resultLabel = null;
+    sinceTextRefresh = 0f;
   }
 
   /** Name, status and the optimization mode the mission is currently composed for. */
@@ -197,9 +202,9 @@ public class PanelFooter {
     Container row = summary.addChild(newRow());
 
     MissionStatus status = entry.mission().getStatus();
-    boolean computing = status == MissionStatus.COMPUTING;
-    if (computing) {
-      computingEntry = entry;
+    boolean running = status == MissionStatus.COMPUTING || status.isSearchingWindow();
+    if (running) {
+      runningEntry = entry;
       spinner = new SpinnerIcon(FOOTER_SPINNER_SIZE, DETAILS_BTN_H, FormStyles.WARNING);
       row.addChild(spinner.getNode());
       row.addChild(UiKit.hSpacer(KEY_VALUE_GAP));
@@ -209,10 +214,10 @@ public class PanelFooter {
     text.setFont(UiKit.ibmPlexMono(11));
     text.setColor(status == MissionStatus.FAILED ? FormStyles.DANGER : FormStyles.TEXT_SECONDARY);
     centerOnButtonHeight(text, DETAILS_BTN_H);
-    if (computing) {
+    if (running) {
       resultLabel = text;
       resultTextValue = text.getText();
-      text.setPreferredSize(new Vector3f(RESULT_COMPUTING_W, DETAILS_BTN_H, 0));
+      text.setPreferredSize(new Vector3f(RESULT_RUNNING_W, DETAILS_BTN_H, 0));
     }
 
     if (hasDetailsToShow(entry)) {
@@ -222,7 +227,7 @@ public class PanelFooter {
   }
 
   /**
-   * Advances what the footer animates. A no-op unless the selected mission is computing.
+   * Advances what the footer animates. A no-op unless something runs for the selected mission.
    *
    * @param tpf the frame time in seconds
    */
@@ -230,7 +235,7 @@ public class PanelFooter {
     if (spinner == null) {
       return;
     }
-    MissionProgress progress = computingEntry.getProgress().orElse(null);
+    MissionProgress progress = runningEntry.getProgress().orElse(null);
     spinner.setTint(
         progress != null && progress.state() == MissionProgress.State.QUEUED
             ? FormStyles.TEXT_LO
@@ -242,7 +247,7 @@ public class PanelFooter {
       return;
     }
     sinceTextRefresh = 0f;
-    String text = progress == null ? COMPUTING_TEXT : MissionProgressText.detailLine(progress);
+    String text = resultText(runningEntry);
     if (!text.equals(resultTextValue)) {
       resultTextValue = text;
       resultLabel.setText(text);
@@ -262,6 +267,12 @@ public class PanelFooter {
     }
     if (entry.mission().getStatus() == MissionStatus.COMPUTING) {
       return entry.getProgress().map(MissionProgressText::detailLine).orElse(COMPUTING_TEXT);
+    }
+    if (entry.mission().getStatus().isSearchingWindow()) {
+      return entry
+          .getProgress()
+          .map(MissionProgressText::searchLine)
+          .orElse(MissionProgressText.SEARCHING);
     }
     return achievedSummary(entry).orElse(NO_RESULT);
   }
@@ -331,8 +342,13 @@ public class PanelFooter {
     return chip;
   }
 
+  /** The launch date, worded as the earliest one while its window is searched. */
   private static String scheduleLabel(MissionEntry entry) {
-    return entry.getScheduledDate().map(TimeConverter::formatDate).orElse(UNSCHEDULED);
+    String earliest = entry.mission().getStatus().isSearchingWindow() ? "from " : "";
+    return entry
+        .getScheduledDate()
+        .map(date -> earliest + TimeConverter.formatDate(date))
+        .orElse(UNSCHEDULED);
   }
 
   /**

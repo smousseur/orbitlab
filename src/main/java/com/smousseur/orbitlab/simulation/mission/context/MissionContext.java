@@ -41,12 +41,15 @@ public final class MissionContext {
   }
 
   /**
-   * Removes a mission by id.
+   * Removes a mission by id. When it was the selected one, nothing is selected any more.
    *
    * @param missionId the id of the mission to remove
    */
   public void removeMission(MissionId missionId) {
     missions.removeIf(entry -> entry.id().equals(missionId));
+    if (missionId.equals(selectedMissionId)) {
+      selectedMissionId = null;
+    }
   }
 
   /**
@@ -70,18 +73,9 @@ public final class MissionContext {
   }
 
   /**
-   * Reports whether a mission name is already used. Names are not unique keys — this only backs the
-   * wizard's "name already taken" advice, which suggests a suffix instead of rejecting the mission.
-   *
-   * @param name the candidate mission name
-   * @return {@code true} if a registered mission already carries this name
-   */
-  public boolean isNameInUse(String name) {
-    return missions.stream().anyMatch(entry -> entry.mission().getName().equals(name));
-  }
-
-  /**
-   * Returns the id of the currently selected mission, or {@code null} if none is selected.
+   * Returns the id of the currently selected mission, or {@code null} if none is selected. There is
+   * one selection for the whole session: the management window reads it and writes it here, so it
+   * outlives the window. The mission the camera or the telemetry follows is another matter.
    *
    * @return the selected mission id
    */

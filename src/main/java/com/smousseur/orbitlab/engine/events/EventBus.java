@@ -1,6 +1,7 @@
 package com.smousseur.orbitlab.engine.events;
 
 import com.smousseur.orbitlab.simulation.mission.MissionId;
+import com.smousseur.orbitlab.simulation.mission.MissionType;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Queue;
@@ -99,10 +100,14 @@ public final class EventBus {
     /**
      * Request to create a mission from the wizard form values.
      *
+     * @param type the type picked in the wizard, which may hold another one by the time the request
+     *     is served
      * @param values aggregated form values keyed by {@code FormField.key()}
      */
-    record CreateMission(Map<String, Object> values) implements UiNavigationEvent {
+    record CreateMission(MissionType type, Map<String, Object> values)
+        implements UiNavigationEvent {
       public CreateMission {
+        Objects.requireNonNull(type, "type");
         Objects.requireNonNull(values, "values");
         values = Map.copyOf(values);
       }

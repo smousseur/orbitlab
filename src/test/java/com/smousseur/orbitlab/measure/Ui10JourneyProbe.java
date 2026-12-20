@@ -89,6 +89,7 @@ class Ui10JourneyProbe {
     private static final String SHATTERED = "Shattered search";
     private static final String MOON = "Moon flyby";
     private static final String BEHIND_THE_MOON = "Behind the Moon";
+    private static final String WAITING = "Waiting its turn";
     private static final String SCENARIO = "evening session";
 
     /** How far the management window is moved, in pixels, to show the panel it opens over. */
@@ -374,8 +375,12 @@ class Ui10JourneyProbe {
     }
 
     /**
-     * The search for a lunar window holds the only creation thread for about a minute, and a second
-     * mission is created behind it. Last, since nothing can be created before it is over.
+     * The search for a lunar window holds the only creation thread for about a minute, and two
+     * missions are created behind it: one with nothing to search, and one that has to wait. Last,
+     * since no other window can be searched before it is over.
+     *
+     * <p>How long the search has run is on the last image, which may differ by a second or two from
+     * one run to the next.
      */
     private void scriptSearch() {
       String name = "14-created-behind-a-search";
@@ -398,21 +403,53 @@ class Ui10JourneyProbe {
                 true,
                 "L1");
           });
+      then(
+          () -> create(WAITING, MissionType.LEO, Map.of("TARGET_RAAN", 120.0)),
+          () -> {
+            String waiting = "15-waiting-behind-a-search";
+            capture(waiting);
+            verdicts.ask(
+                waiting,
+                "does a search that waits for another one say so?",
+                reads(management(), "Waiting for another search..."),
+                true,
+                "L1");
+          });
+      then(
+          () -> click(row(MOON).orElseThrow()),
+          () -> {
+            String running = "16-search-running";
+            capture(running);
+            verdicts.ask(
+                running,
+                "does a search that runs say so?",
+                texts(management()).stream()
+                    .anyMatch(text -> text.startsWith("Looking for a launch window...")),
+                true,
+                "L1");
+          });
       then(() -> await(() -> entry(MOON).mission().getStatus() != MissionStatus.CREATING, 200));
       then(
-          () -> await(() -> entries().size() == 2, 5),
-          () ->
-              verdicts.ask(
-                  name,
-                  "is it there once the search is over, with its type?",
-                  entries().stream()
-                      .filter(entry -> BEHIND_THE_MOON.equals(entry.mission().getName()))
-                      .flatMap(entry -> entry.spec().stream())
-                      .map(spec -> spec.type().name())
-                      .findFirst()
-                      .orElse("lost"),
-                  MissionType.LEO.name(),
-                  "L1"));
+          () -> await(() -> isDraft(entry(WAITING)), 60),
+          () -> {
+            verdicts.ask(
+                name,
+                "is it there once the search is over, with its type?",
+                entries().stream()
+                    .filter(entry -> BEHIND_THE_MOON.equals(entry.mission().getName()))
+                    .flatMap(entry -> entry.spec().stream())
+                    .map(spec -> spec.type().name())
+                    .findFirst()
+                    .orElse("lost"),
+                MissionType.LEO.name(),
+                "L1");
+            verdicts.note(
+                name,
+                "lunar window found: "
+                    + entry(MOON).getScheduledDate().map(AbsoluteDate::toString).orElse("none")
+                    + ", then RAAN 120 at "
+                    + entry(WAITING).getScheduledDate().map(AbsoluteDate::toString).orElse("none"));
+          });
     }
 
     // -------------------------------------------------------------------------------------------
@@ -444,7 +481,7 @@ class Ui10JourneyProbe {
       values.put("LAUNCH_DATE", DATE);
       values.putAll(more);
       context.missionContext().setSelectedMissionType(type);
-      publish(new EventBus.UiNavigationEvent.CreateMission(values));
+      publish(new EventBus.UiNavigationEvent.CreateMission(type, values));
       publish(new EventBus.UiNavigationEvent.OpenMissionManagement());
     }
 

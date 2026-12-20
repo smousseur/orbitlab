@@ -16,8 +16,10 @@ import com.simsilica.lemur.Label;
 import com.simsilica.lemur.Panel;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
+import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.simulation.OrekitService;
+import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
@@ -30,6 +32,7 @@ import com.smousseur.orbitlab.ui.form.FormStyles;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.DoubleStream;
+import java.util.stream.IntStream;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -37,7 +40,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.orekit.time.AbsoluteDate;
 
-/** What choosing another mode costs a mission, and what is asked before it. */
+/**
+ * What choosing another mode costs a mission and what is asked before it, and which mission the
+ * window has selected and shows.
+ */
 class MissionPanelWidgetTest {
 
   /** The width the dialog leaves its question. */
@@ -161,6 +167,173 @@ class MissionPanelWidgetTest {
     assertEquals(List.of(), context.missionContext().getMissions());
   }
 
+  @Test
+  void aClickOnARowSelectsTheMissionForTheWholeSession() {
+    MissionEntry imager = mission("Coastal imager");
+
+    click("Coastal imager");
+    assertEquals(imager.id(), context.missionContext().getSelectedMissionId());
+
+    click("Coastal imager");
+    assertNull(context.missionContext().getSelectedMissionId());
+  }
+
+  @Test
+  void theSelectionOutlivesTheWindow() {
+    mission("Coastal imager");
+    mission("Polar survey");
+    click("Polar survey");
+
+    reopen();
+
+    assertTrue(footer().contains("Polar survey"), () -> "shown: " + footer());
+  }
+
+  @Test
+  void deletingTheSelectedMissionSelectsNothing() {
+    mission("Coastal imager");
+    click("Coastal imager");
+
+    SimulatedPointer.click(drawing("icon-action-delete-white"));
+    press("Delete");
+
+    assertNull(context.missionContext().getSelectedMissionId());
+  }
+
+  @Test
+  void theListGoesToTheMissionSelectedElsewhere() {
+    List<MissionEntry> eight = eightMissions();
+
+    select(eight.get(7));
+    assertEquals(List.of("Mission 8"), page());
+
+    select(eight.get(0));
+    assertEquals(7, page().size());
+  }
+
+  @Test
+  void theListOpensOnThePageOfTheSelectedMission() {
+    select(eightMissions().get(7));
+
+    reopen();
+
+    assertEquals(List.of("Mission 8"), page());
+  }
+
+  @Test
+  void theArrowsTurnThePageAndLeaveTheSelection() {
+    MissionEntry first = eightMissions().getFirst();
+    select(first);
+
+    SimulatedPointer.click(drawing("icon-pager-next"));
+    first.setScheduledDate(AbsoluteDate.J2000_EPOCH);
+    frame();
+
+    assertEquals(List.of("Mission 8"), page());
+    assertEquals(first.id(), context.missionContext().getSelectedMissionId());
+    assertTrue(footer().contains("Mission 1"), () -> "shown: " + footer());
+  }
+
+  @Test
+  void theDetailsGiveWayToAMissionSelectedElsewhere() {
+    MissionEntry failed = mission("Heavy demonstrator");
+    failed.mission().setStatus(MissionStatus.FAILED);
+    failed.setLastError("The upper stage runs dry");
+    select(failed);
+    SimulatedPointer.click(buttonOf(screen, "Details >"));
+    assertEquals(List.of(), page(), "the details are shown");
+
+    MissionEntry created = mission("Coastal imager");
+    assertEquals(List.of(), page(), "another mission does not close the details by itself");
+    select(created);
+
+    assertEquals(List.of("Heavy demonstrator", "Coastal imager"), page());
+  }
+
+  @Test
+  void aMissionWhoseWindowIsSearchedCanBeDeleted() {
+    MissionEntry searched = mission("Moon probe");
+    searched.mission().setStatus(MissionStatus.CREATING);
+    frame();
+
+    SimulatedPointer.click(drawing("icon-action-delete-white"));
+    assertEquals("Delete \"Moon probe\"?", question().getText());
+    press("Delete");
+
+    assertEquals(List.of(), context.missionContext().getMissions());
+  }
+
+  @Test
+  void aWindowWithoutAMissionLeavesItsFooterEmpty() {
+    frame();
+    assertEquals(List.of(), footer());
+
+    mission("Coastal imager");
+    assertEquals(List.of("Select a mission to see details"), footer());
+  }
+
+  private List<MissionEntry> eightMissions() {
+    return IntStream.rangeClosed(1, 8).mapToObj(index -> mission("Mission " + index)).toList();
+  }
+
+  private void select(MissionEntry entry) {
+    context.missionContext().setSelectedMissionId(entry.id());
+    frame();
+  }
+
+  private void click(String mission) {
+    SimulatedPointer.click(row(mission));
+    frame();
+  }
+
+  private void reopen() {
+    window.close();
+    window = new MissionPanelWidget(context);
+    window.attachTo(screen);
+    frame();
+  }
+
+  /** The names of the missions on the page shown, none when the list is not. */
+  private List<String> page() {
+    List<String> shown = texts(listed());
+    return context.missionContext().getMissions().stream()
+        .map(entry -> entry.mission().getName())
+        .filter(shown::contains)
+        .toList();
+  }
+
+  /** What the bottom of the window says. */
+  private List<String> footer() {
+    return texts(root().getChild(root().getQuantity() - 1));
+  }
+
+  /** The list, or an empty node when the details are shown in its place. */
+  private Spatial listed() {
+    Spatial content = root().getChild(1);
+    boolean list = texts(content).contains("+ New mission");
+    return list ? content : new Node("no list");
+  }
+
+  private Node root() {
+    return (Node) screen.getChild(0);
+  }
+
+  private Spatial row(String mission) {
+    Spatial element =
+        screen.descendantMatches(Label.class).stream()
+            .filter(label -> mission.equals(label.getText()))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError(mission + " is not on the page"));
+    while (element.getControl(MouseEventControl.class) == null) {
+      element = element.getParent();
+    }
+    return element;
+  }
+
+  private static List<String> texts(Spatial surface) {
+    return ((Node) surface).descendantMatches(Label.class).stream().map(Label::getText).toList();
+  }
+
   private MissionEntry mission(String name) {
     Map<String, Object> form =
         Map.of(
@@ -219,7 +392,11 @@ class MissionPanelWidgetTest {
   }
 
   private Button button(String verb) {
-    return dialogs().descendantMatches(Button.class).stream()
+    return buttonOf(dialogs(), verb);
+  }
+
+  private static Button buttonOf(Node surface, String verb) {
+    return surface.descendantMatches(Button.class).stream()
         .filter(candidate -> verb.equals(candidate.getText()))
         .findFirst()
         .orElseThrow(() -> new AssertionError("no button reads " + verb));

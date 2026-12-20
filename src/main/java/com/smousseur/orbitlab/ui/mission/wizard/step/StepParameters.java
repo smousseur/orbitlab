@@ -556,7 +556,7 @@ public class StepParameters implements StepValues {
    * Takes the instant a clicked opportunity carries as the mission's launch date.
    *
    * <p>Written into the very field the user types into, and nowhere else. The field is read as a
-   * floor when the mission is created — {@code MissionWizardAppState} hands it to {@code
+   * floor when the mission is created — {@code MissionCreation} hands it to {@code
    * EarthLaunchWindowPlanner}, which schedules the mission at the next opening — and a date sitting
    * on an optimum resolves to itself, which is measured rather than assumed by {@code
    * EarthLaunchWindowPlannerTest.anOptimumTakenAsAFloorReturnsItself}. So the click introduces no

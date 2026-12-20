@@ -45,10 +45,12 @@ class MissionRow {
 
   private final Container root;
 
-  /** Set only on a row whose mission is computing; null on every other row. */
-  private final MissionEntry computingEntry;
+  private final MissionEntry entry;
+  private final MissionStatus status;
 
+  /** Null unless something runs for the mission, or waits to. */
   private final SpinnerIcon spinner;
+
   private final Label statusLabel;
   private String statusText;
   private float sinceTextRefresh;
@@ -60,7 +62,8 @@ class MissionRow {
       MissionListView.RowListener listener) {
     MissionId missionId = entry.id();
     String name = entry.mission().getName();
-    MissionStatus status = entry.mission().getStatus();
+    this.entry = entry;
+    status = entry.mission().getStatus();
 
     root = new Container(new BoxLayout(Axis.X, FillMode.None), FormStyles.STYLE);
     root.setPreferredSize(new Vector3f(cols.totalWidth(), HEIGHT, 0));
@@ -95,10 +98,8 @@ class MissionRow {
     typeLabel.setTextVAlignment(VAlignment.Center);
     typeLabel.setPreferredSize(new Vector3f(cols.type(), HEIGHT, 0));
 
-    boolean computing = status == MissionStatus.COMPUTING;
-    computingEntry = computing ? entry : null;
     spinner =
-        computing
+        status == MissionStatus.COMPUTING || status.isSearchingWindow()
             ? new SpinnerIcon(SpinnerIcon.SIZE, HEIGHT, SPINNER_LIFT_PX, FormStyles.WARNING)
             : null;
 
@@ -118,7 +119,7 @@ class MissionRow {
       labelWidth -= SpinnerIcon.SIZE + ICON_GAP;
     }
 
-    statusText = computing ? initialStatusText(entry) : status.name();
+    statusText = currentStatusText();
     statusLabel = statusCell.addChild(new Label(statusText, FormStyles.STYLE));
     statusLabel.setFont(UiKit.ibmPlexMono(11));
     statusLabel.setColor(MissionStatusColor.forStatus(status));
@@ -149,7 +150,7 @@ class MissionRow {
   }
 
   /**
-   * Advances what this row animates. A no-op on a row whose mission is not computing, which is
+   * Advances what this row animates. A no-op on a row whose mission has nothing running, which is
    * every row most of the time.
    *
    * @param tpf the frame time in seconds
@@ -158,7 +159,7 @@ class MissionRow {
     if (spinner == null) {
       return;
     }
-    MissionProgress progress = computingEntry.getProgress().orElse(null);
+    MissionProgress progress = entry.getProgress().orElse(null);
     spinner.setTint(
         progress != null && progress.state() == MissionProgress.State.QUEUED
             ? FormStyles.TEXT_LO
@@ -170,21 +171,19 @@ class MissionRow {
       return;
     }
     sinceTextRefresh = 0f;
-    String text =
-        progress == null
-            ? MissionStatus.COMPUTING.name()
-            : MissionProgressText.statusCell(progress);
+    String text = currentStatusText();
     if (!text.equals(statusText)) {
       statusText = text;
       statusLabel.setText(text);
     }
   }
 
-  private static String initialStatusText(MissionEntry entry) {
-    return entry
-        .getProgress()
-        .map(MissionProgressText::statusCell)
-        .orElse(MissionStatus.COMPUTING.name());
+  /** The status, or where the computation is when there is one. */
+  private String currentStatusText() {
+    if (status != MissionStatus.COMPUTING) {
+      return status.name();
+    }
+    return entry.getProgress().map(MissionProgressText::statusCell).orElse(status.name());
   }
 
   private static void populateActions(
@@ -193,10 +192,8 @@ class MissionRow {
       MissionId missionId,
       MissionStatus status,
       MissionListView.RowListener listener) {
-    boolean editableStatus =
-        status != MissionStatus.COMPUTING
-            && status != MissionStatus.CREATING
-            && status != MissionStatus.UPDATING;
+    boolean deletable = status != MissionStatus.COMPUTING;
+    boolean editableStatus = deletable && !status.isSearchingWindow();
     boolean editable = editableStatus && entry.spec().isPresent();
 
     actions.addChild(
@@ -232,7 +229,7 @@ class MissionRow {
                 "delete",
                 "Delete",
                 FormStyles.DANGER,
-                editableStatus,
+                deletable,
                 () -> listener.onDelete(missionId)),
             HEIGHT));
   }

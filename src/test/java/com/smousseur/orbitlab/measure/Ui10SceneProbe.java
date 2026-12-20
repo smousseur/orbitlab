@@ -350,8 +350,7 @@ class Ui10SceneProbe {
       values.put("LEO_PERIGEE_ALT", 400.0);
       values.put("LEO_APOGEE_ALT", 400.0);
       values.put("LAUNCH_DATE", launch);
-      context.missionContext().setSelectedMissionType(MissionType.LEO);
-      publish(new EventBus.UiNavigationEvent.CreateMission(values));
+      publish(new EventBus.UiNavigationEvent.CreateMission(MissionType.LEO, values));
       publish(new EventBus.UiNavigationEvent.OpenMissionManagement());
     }
 
