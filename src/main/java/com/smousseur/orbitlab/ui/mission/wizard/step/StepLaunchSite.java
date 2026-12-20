@@ -166,6 +166,11 @@ public class StepLaunchSite implements StepValues {
         FormField.LAUNCH_SITE_ALT.key(), numberOrZero(altField));
   }
 
+  @Override
+  public List<String> getTexts() {
+    return List.of(latField.getText(), lonField.getText(), altField.getText());
+  }
+
   private static double numberOrZero(ValueField field) {
     return NumberRule.number(field.getText()).orElse(0d);
   }

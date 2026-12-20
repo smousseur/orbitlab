@@ -342,6 +342,11 @@ public class StepLauncher implements StepValues {
   }
 
   @Override
+  public List<String> getTexts() {
+    return List.of(massField.getText());
+  }
+
+  @Override
   public Map<String, Object> getValues() {
     MissionType type = missionContext.getSelectedMissionType();
     String payloadId =

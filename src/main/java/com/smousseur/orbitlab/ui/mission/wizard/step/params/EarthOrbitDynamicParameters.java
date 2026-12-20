@@ -21,6 +21,7 @@ import com.smousseur.orbitlab.ui.mission.wizard.component.AutoField;
 import com.smousseur.orbitlab.ui.mission.wizard.component.NumberRule;
 import com.smousseur.orbitlab.ui.mission.wizard.step.planning.PlanningInputs;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -382,6 +383,13 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
       values.put(FormField.TARGET_INCLINATION.key(), parsedInclinationDeg());
     }
     return values;
+  }
+
+  @Override
+  public List<String> getTexts() {
+    return apogeeField == null
+        ? List.of(perigeeField.getText(), inclinationField.getText())
+        : List.of(perigeeField.getText(), apogeeField.getText(), inclinationField.getText());
   }
 
   private boolean publishesInclination() {

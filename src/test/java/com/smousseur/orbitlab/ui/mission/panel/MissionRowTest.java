@@ -21,6 +21,7 @@ import com.smousseur.orbitlab.ui.HeadlessInterface;
 import com.smousseur.orbitlab.ui.SimulatedPointer;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
@@ -56,19 +57,7 @@ class MissionRowTest {
 
   @BeforeEach
   void composeAMission() {
-    Map<String, Object> form =
-        Map.of(
-            "MISSION_NAME", "Coastal imager",
-            "LAUNCH_SITE_NAME", "Kourou - French Guiana",
-            "LAUNCH_SITE_LAT", 5.236,
-            "LAUNCH_SITE_LONG", -52.769,
-            "LAUNCH_SITE_ALT", 14d,
-            "LAUNCHER_TYPE", "FALCON_HEAVY",
-            "PAYLOAD_TYPE", "EARTH_OBS_SAT",
-            "PAYLOAD_MASS", 10_000d,
-            "LEO_PERIGEE_ALT", 400d,
-            "LEO_APOGEE_ALT", 400d);
-    mission = new MissionEntry(MissionFactory.specFromWizardValues(form, MissionType.LEO));
+    compose(MissionType.LEO, "EARTH_OBS_SAT", 10_000);
   }
 
   @Test
@@ -82,6 +71,23 @@ class MissionRowTest {
     SimulatedPointer.click(target(row, "icon-action-delete-white"));
 
     assertEquals(List.of("edit", "BALANCED", "compute", "delete"), asked);
+  }
+
+  @Test
+  void showsTheChosenMode() {
+    mission.chooseOptimizationType(OptimizationType.PRECISE);
+
+    assertEquals(FormStyles.WARNING, tint(row(), "mode-precise-white"));
+  }
+
+  @Test
+  void balancedIsGreyOnAMissionItChangesNothingTo() {
+    compose(MissionType.GEO, "GEO_SAT", 2_000);
+    MissionRow row = row();
+    SimulatedPointer.enter(target(row, "mode-fast-white"));
+
+    assertEquals(FormStyles.DISABLED_ICON, tint(row, "mode-balanced-white"));
+    assertEquals(FormStyles.TEXT_SECONDARY, tint(row, "mode-precise-white"));
   }
 
   @Test
@@ -144,6 +150,22 @@ class MissionRowTest {
   @Test
   void aMissionAtRestHasNoSpinner() {
     assertEquals(List.of(), spinners(row()));
+  }
+
+  private void compose(MissionType type, String payload, double mass) {
+    Map<String, Object> form = new HashMap<>();
+    form.put("MISSION_NAME", "Coastal imager");
+    form.put("LAUNCH_SITE_NAME", "Kourou - French Guiana");
+    form.put("LAUNCH_SITE_LAT", 5.236);
+    form.put("LAUNCH_SITE_LONG", -52.769);
+    form.put("LAUNCH_SITE_ALT", 14d);
+    form.put("LAUNCHER_TYPE", "FALCON_HEAVY");
+    form.put("PAYLOAD_TYPE", payload);
+    form.put("PAYLOAD_MASS", mass);
+    form.put("LEO_PERIGEE_ALT", 400d);
+    form.put("LEO_APOGEE_ALT", 400d);
+    form.put("GTO_PARKING_ALT", 300d);
+    mission = new MissionEntry(MissionFactory.specFromWizardValues(form, type));
   }
 
   private MissionRow row() {

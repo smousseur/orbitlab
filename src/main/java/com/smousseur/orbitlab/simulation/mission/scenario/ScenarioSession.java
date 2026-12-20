@@ -165,9 +165,6 @@ public final class ScenarioSession {
       return;
     }
     entry.setPendingSolutions(solutions);
-    // Kept as well, so saving a loaded mission again writes the vehicle that flew rather than the
-    // one PropellantBudget would rebuild from the spec.
-    entry.setFlownLauncherLoads(solution.launcherLoads());
   }
 
   /**
@@ -204,11 +201,15 @@ public final class ScenarioSession {
     }
   }
 
-  /** The solutions to write for this mission, or {@code null} when it never flew. */
+  /**
+   * The solutions to write for this mission: those of its trajectory or, for a mission of a
+   * scenario that is still to be flown again, those it came with. {@code null} when it has neither.
+   */
   private static ScenarioSolution solutionOf(MissionEntry entry) {
     return entry
         .getOptimizerResult()
         .map(result -> MissionSolutions.from(result, entry.getFlownLauncherLoads()))
+        .or(entry::getPendingSolutions)
         .map(solutions -> new ScenarioSolution(solutions.vectors(), solutions.launcherLoads()))
         .orElse(null);
   }

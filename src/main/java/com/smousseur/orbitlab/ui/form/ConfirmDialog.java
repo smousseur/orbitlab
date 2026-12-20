@@ -124,14 +124,12 @@ public class ConfirmDialog implements AutoCloseable {
   }
 
   /**
-   * The same when only a part of what is named is lost.
+   * The same before the trajectory computed for a mission is erased, and the mission kept.
    *
-   * @param verb what confirming does to that part, as in {@code Discard}
-   * @param part what is lost, as it reads before the name: {@code the trajectory of}
-   * @param name the name of what it belongs to
+   * @param mission the name of the mission
    */
-  public static ConfirmDialog forLossOf(String verb, String part, String name) {
-    return asking(verb + " " + part, name, verb);
+  public static ConfirmDialog forLossOfTrajectory(String mission) {
+    return asking("Discard the trajectory of", mission, "Discard");
   }
 
   private static ConfirmDialog asking(String loss, String name, String verb) {

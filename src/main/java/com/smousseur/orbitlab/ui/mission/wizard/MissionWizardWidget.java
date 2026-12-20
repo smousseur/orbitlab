@@ -59,7 +59,11 @@ public class MissionWizardWidget implements AutoCloseable {
   private MissionWizardStep currentStep = MissionWizardStep.MISSION;
   private boolean visible = false;
 
+  /** What the form showed on its first frame, {@code null} until then. */
+  private Shown openedWith;
+
   private Runnable onClose = () -> {};
+  private Runnable onCancel = () -> {};
   private Consumer<Map<String, Object>> onSubmit = values -> {};
 
   /**
@@ -146,6 +150,7 @@ public class MissionWizardWidget implements AutoCloseable {
           stepLauncher.setProfile(profile);
         });
 
+    footer.setOnCancel(() -> onCancel.run());
     footer.setOnNext(this::goNext);
     footer.setOnPrevious(this::goPrevious);
     stepper.setOnStepClicked(this::goToStep);
@@ -185,6 +190,11 @@ public class MissionWizardWidget implements AutoCloseable {
     placement.update(cam.getWidth(), cam.getHeight());
     stepParameters.update(tpf);
     stepLauncher.update();
+    if (openedWith == null) {
+      // Not at construction: the parameters of the mission's card are only put up, and the values
+      // derived from them written, by the two updates above.
+      openedWith = shown();
+    }
   }
 
   public final void showStep(MissionWizardStep step) {
@@ -216,12 +226,18 @@ public class MissionWizardWidget implements AutoCloseable {
   }
 
   /**
-   * Hands the form over, or shows what keeps it from being used.
+   * Hands the form over, or shows what keeps it from being used. The form of an existing mission
+   * that is still as it was opened is not handed over, nor checked: the wizard is left as by its
+   * Cancel button, and nothing of the mission is composed, searched or erased again.
    *
    * <p>Every step is checked, and not only when it is left, because the stepper lets the user jump
    * over it; the first refused one is where the user is taken.
    */
   private void submit() {
+    if (editMode && !isModified()) {
+      onCancel.run();
+      return;
+    }
     List<MissionWizardStep> refused =
         Arrays.stream(MissionWizardStep.values()).filter(this::isRefused).toList();
     if (!refused.isEmpty()) {
@@ -318,6 +334,9 @@ public class MissionWizardWidget implements AutoCloseable {
   }
 
   public void goToStep(MissionWizardStep step) {
+    // A click on the stepper leaves the keyboard where it was, unlike one on a button, and an
+    // altitude is only taken once its field has lost it.
+    GuiGlobals.getInstance().requestFocus(null);
     showStep(step);
   }
 
@@ -348,8 +367,37 @@ public class MissionWizardWidget implements AutoCloseable {
     return MissionProfile.defaultFor(missionContext.getSelectedMissionType());
   }
 
+  /**
+   * Whether the form shows anything else than when the wizard opened. What is compared is what the
+   * form shows, not the mission it was opened on: a value it rounds is not a change, nor is one
+   * changed and put back.
+   */
+  public boolean isModified() {
+    return openedWith != null && !openedWith.equals(shown());
+  }
+
+  private Shown shown() {
+    List<String> texts =
+        Arrays.stream(MissionWizardStep.values())
+            .flatMap(step -> stepValues.get(step).getTexts().stream())
+            .toList();
+    return new Shown(getAllValues(), texts);
+  }
+
+  /**
+   * What the form shows: the values hold its choices and its switches, and the texts what cannot be
+   * read, or is still being typed.
+   */
+  private record Shown(Map<String, Object> values, List<String> texts) {}
+
+  /**
+   * Sets what leaving the wizard without a result does: the Cancel button, and the confirmation
+   * button of a mission that was opened and left as it was.
+   *
+   * @param action the handler, or {@code null} to do nothing
+   */
   public void setOnCancel(Runnable action) {
-    footer.setOnCancel(action);
+    this.onCancel = action != null ? action : () -> {};
   }
 
   /**

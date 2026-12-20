@@ -208,12 +208,18 @@ public class MissionPanelWidget implements AutoCloseable {
 
       @Override
       public void onCompute(MissionId missionId) {
-        eventBus.publishMissionAction(missionId, EventBus.MissionAction.OPTIMIZE);
+        missionContext.findMission(missionId).ifPresent(entry -> compute(entry));
       }
 
       @Override
       public void onSetMode(MissionId missionId, OptimizationType type) {
-        missionContext.findMission(missionId).ifPresent(entry -> chooseMode(entry, type));
+        missionContext
+            .findMission(missionId)
+            .ifPresent(
+                entry -> {
+                  entry.chooseOptimizationType(type);
+                  refresh();
+                });
       }
 
       @Override
@@ -230,21 +236,17 @@ public class MissionPanelWidget implements AutoCloseable {
   }
 
   /**
-   * Puts a mission in another mode, which composes it again and loses its computed trajectory: a
-   * mission that has one is asked about first.
+   * Computes a mission in the chosen mode. Its trajectory is erased as soon as the computation is
+   * launched, so a mission that has one is asked about first.
    */
-  private void chooseMode(MissionEntry entry, OptimizationType type) {
-    Runnable change =
-        () -> {
-          entry.setOptimizationType(type);
-          refresh();
-        };
+  private void compute(MissionEntry entry) {
+    Runnable launch =
+        () -> eventBus.publishMissionAction(entry.id(), EventBus.MissionAction.OPTIMIZE);
     if (entry.getEphemeris().isEmpty()) {
-      change.run();
+      launch.run();
       return;
     }
-    askThen(
-        ConfirmDialog.forLossOf("Discard", "the trajectory of", entry.mission().getName()), change);
+    askThen(ConfirmDialog.forLossOfTrajectory(entry.mission().getName()), launch);
   }
 
   /**
@@ -364,9 +366,9 @@ public class MissionPanelWidget implements AutoCloseable {
     snapshot.add("tel=" + (telemetered == null ? "" : telemetered));
     snapshot.add("screen=" + screen + ":" + (detailMissionId == null ? "" : detailMissionId));
     for (MissionEntry entry : entries) {
-      // Keyed on the id so two homonymous missions produce distinct snapshot lines. The
-      // optimization type is part of the snapshot because the footer's details line shows it: a
-      // mode set outside this panel must still redraw the selection details. The result markers
+      // Keyed on the id so two homonymous missions produce distinct snapshot lines. Both modes are
+      // part of the snapshot because the footer's details line compares them: a mode set outside
+      // this panel must still redraw the selection details. The result markers
       // are there for the same reason at the result line: a FAILED -> FAILED recomputation with a
       // different message, or a result landing while the status is already READY, changes what the
       // footer and the detail view must say without changing the status.
@@ -383,6 +385,8 @@ public class MissionPanelWidget implements AutoCloseable {
               + entry.isVisible()
               + ":"
               + entry.getOptimizationType()
+              + ":"
+              + entry.getChosenOptimizationType()
               + ":"
               + entry.getAchievedOrbit().isPresent()
               + ":"

@@ -115,20 +115,31 @@ public final class MissionWizardAppState extends BaseAppState {
    * quitting the application; closing the wizard without asking would just move the same loss one
    * level down.
    *
-   * <p>The question is asked every time, with no "has anything been typed" tracking: that
-   * bookkeeping would exist only to save one click in the single case where the user opens the
-   * wizard and leaves it untouched. The Cancel button stays immediate — it is already explicit.
+   * <p>A mission opened and left as it was has nothing to lose, so its wizard closes at once; a new
+   * mission is always asked about. The Cancel button stays immediate — it is already explicit.
    */
   private void confirmDiscard() {
     if (widget == null || discardDialog != null) return;
 
+    if (editing && !widget.isModified()) {
+      closeWizard();
+      return;
+    }
     String question = editing ? "Discard changes?" : "Discard this mission?";
-    discardDialog = new ConfirmDialog(question, "Discard", Look.DANGER);
+    askThen(new ConfirmDialog(question, "Discard", Look.DANGER), this::closeWizard);
+  }
+
+  /**
+   * Opens a question above the wizard. Saying no to it, with its Cancel button or with ESC, goes
+   * back to the form as it was typed.
+   */
+  private void askThen(ConfirmDialog dialog, Runnable action) {
+    discardDialog = dialog;
     discardDialog.setOnCancel(this::closeDiscardDialog);
     discardDialog.setOnConfirm(
         () -> {
           closeDiscardDialog();
-          closeWizard();
+          action.run();
         });
     discardDialog.attachTo(context.guiGraph().getModalNode());
     discardDialogHandle =
@@ -171,16 +182,30 @@ public final class MissionWizardAppState extends BaseAppState {
     }
 
     Map<String, Object> initialValues = edited == null ? null : WizardPrefill.fromEntry(edited);
-    MissionId editedId = edited == null ? null : edited.id();
+    MissionEntry entry = edited;
 
-    editing = editedId != null;
+    editing = entry != null;
     widget = new MissionWizardWidget(context, initialValues);
     widget.setOnCancel(this::closeWizard);
     widget.setOnClose(this::confirmDiscard);
-    widget.setOnSubmit(values -> submit(editedId, values));
+    widget.setOnSubmit(
+        entry == null ? values -> submit(null, values) : values -> confirmUpdate(entry, values));
     widget.attachTo(context.guiGraph().getModalNode());
-    logger.info(
-        "Mission Wizard opened{}", editedId == null ? "" : " on [" + editedId.shortForm() + "]");
+    logger.info("Mission Wizard opened{}", editing ? " on [" + entry.id().shortForm() + "]" : "");
+  }
+
+  /**
+   * Updates a mission, whose trajectory is lost with the description it was computed for: one that
+   * has a trajectory is asked about first, under the name the list still shows.
+   */
+  private void confirmUpdate(MissionEntry edited, Map<String, Object> values) {
+    if (edited.getEphemeris().isEmpty()) {
+      submit(edited.id(), values);
+    } else if (discardDialog == null) {
+      askThen(
+          ConfirmDialog.forLossOfTrajectory(edited.mission().getName()),
+          () -> submit(edited.id(), values));
+    }
   }
 
   /**

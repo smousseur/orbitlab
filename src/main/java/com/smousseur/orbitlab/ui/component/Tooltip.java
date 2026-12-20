@@ -33,6 +33,8 @@ import java.util.function.Supplier;
  *
  * <p>Nothing is to be attached to an element that cannot be used: a tooltip listens to the pointer,
  * and Lemur hands it to the first element that does, where a disabled icon leaves it to its row.
+ * The one exception is a grey choice among others that can be made, as in the mode picker: it takes
+ * the pointer anyway, and its card says why it is grey.
  */
 public final class Tooltip extends AbstractControl {
 

@@ -43,7 +43,7 @@ class ModePickerTest {
 
   @Test
   void showsTheCurrentModeAloneUntilThePointerIsOnIt() {
-    ModePicker picker = new ModePicker(BALANCED, true, chosen::add);
+    ModePicker picker = new ModePicker(BALANCED, true, true, chosen::add);
 
     assertEquals(List.of(BALANCED), shown(picker));
     assertEquals(FormStyles.WARNING, tint(picker, BALANCED));
@@ -52,7 +52,7 @@ class ModePickerTest {
 
   @Test
   void offersTheOtherModesToTheRightOfTheCurrentOne() {
-    ModePicker picker = new ModePicker(BALANCED, true, chosen::add);
+    ModePicker picker = new ModePicker(BALANCED, true, true, chosen::add);
 
     SimulatedPointer.enter(cell(picker, BALANCED));
 
@@ -65,7 +65,7 @@ class ModePickerTest {
 
   @Test
   void staysOpenFromOneModeToTheNext() {
-    ModePicker picker = new ModePicker(FAST, true, chosen::add);
+    ModePicker picker = new ModePicker(FAST, true, true, chosen::add);
     Spatial fast = cell(picker, FAST);
     SimulatedPointer.enter(fast);
     Spatial balanced = cell(picker, BALANCED);
@@ -85,7 +85,7 @@ class ModePickerTest {
 
   @Test
   void closesWhenThePointerLeaves() {
-    ModePicker picker = new ModePicker(FAST, true, chosen::add);
+    ModePicker picker = new ModePicker(FAST, true, true, chosen::add);
     Spatial fast = cell(picker, FAST);
 
     SimulatedPointer.enter(fast);
@@ -97,7 +97,7 @@ class ModePickerTest {
 
   @Test
   void saysWhatTheModeThePointerIsOnIsFor() {
-    ModePicker picker = new ModePicker(FAST, true, chosen::add);
+    ModePicker picker = new ModePicker(FAST, true, true, chosen::add);
     SimulatedPointer.enter(cell(picker, FAST));
     Panel balanced = cell(picker, BALANCED);
     Panel precise = cell(picker, PRECISE);
@@ -114,7 +114,7 @@ class ModePickerTest {
 
   @Test
   void tellsTheModeThatIsClicked() {
-    ModePicker picker = new ModePicker(FAST, true, chosen::add);
+    ModePicker picker = new ModePicker(FAST, true, true, chosen::add);
     SimulatedPointer.enter(cell(picker, FAST));
 
     SimulatedPointer.click(cell(picker, PRECISE));
@@ -124,7 +124,7 @@ class ModePickerTest {
 
   @Test
   void keepsAClickOnTheCurrentModeToItselfAndTellsNothing() {
-    ModePicker picker = new ModePicker(FAST, true, chosen::add);
+    ModePicker picker = new ModePicker(FAST, true, true, chosen::add);
 
     assertTrue(SimulatedPointer.click(cell(picker, FAST)));
 
@@ -133,7 +133,7 @@ class ModePickerTest {
 
   @Test
   void isGreyAndLeavesThePointerToTheRowWhenItCannotBeUsed() {
-    ModePicker picker = new ModePicker(PRECISE, false, chosen::add);
+    ModePicker picker = new ModePicker(PRECISE, false, true, chosen::add);
 
     assertEquals(List.of(PRECISE), shown(picker));
     assertEquals(FormStyles.DISABLED_ICON, tint(picker, PRECISE));
@@ -141,8 +141,48 @@ class ModePickerTest {
   }
 
   @Test
+  void greysBalancedWhereItGivesTheResultOfFastAndLetsPreciseBeReached() {
+    ModePicker picker = new ModePicker(FAST, true, false, chosen::add);
+    Spatial fast = cell(picker, FAST);
+    SimulatedPointer.enter(fast);
+    Panel balanced = cell(picker, BALANCED);
+    assertEquals(FormStyles.DISABLED_ICON, tint(picker, BALANCED));
+
+    SimulatedPointer.leave(fast);
+    SimulatedPointer.enter(balanced);
+
+    assertEquals(List.of(FAST, BALANCED, PRECISE), shown(picker));
+    assertEquals(FormStyles.DISABLED_ICON, tint(picker, BALANCED));
+    assertEquals(
+        List.of("Balanced", "Same result as Fast on this mission"), ShownTooltips.saidBy(balanced));
+  }
+
+  @Test
+  void keepsAClickOnAGreyModeToItselfAndTellsNothing() {
+    ModePicker picker = new ModePicker(FAST, true, false, chosen::add);
+    SimulatedPointer.enter(cell(picker, FAST));
+
+    assertTrue(SimulatedPointer.click(cell(picker, BALANCED)));
+
+    assertEquals(List.of(), chosen);
+  }
+
+  @Test
+  void showsAMissionAlreadyInBalancedAsItIsEvenWhereFastGivesTheSame() {
+    ModePicker picker = new ModePicker(BALANCED, true, false, chosen::add);
+
+    assertEquals(FormStyles.WARNING, tint(picker, BALANCED));
+    assertEquals(
+        List.of("Balanced", "Same result as Fast on this mission"),
+        ShownTooltips.saidBy(cell(picker, BALANCED)));
+    SimulatedPointer.enter(cell(picker, BALANCED));
+    SimulatedPointer.click(cell(picker, FAST));
+    assertEquals(List.of(FAST), chosen);
+  }
+
+  @Test
   void takesTheSameRoomOpenOrClosed() {
-    ModePicker picker = new ModePicker(FAST, true, chosen::add);
+    ModePicker picker = new ModePicker(FAST, true, true, chosen::add);
     Vector3f closed = picker.getNode().getPreferredSize().clone();
     assertEquals(ModePicker.WIDTH, closed.x);
 

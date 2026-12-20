@@ -394,6 +394,19 @@ public class StepParameters implements StepValues {
   }
 
   @Override
+  public List<String> getTexts() {
+    List<String> texts =
+        new ArrayList<>(
+            List.of(
+                missionNameField.getText(),
+                launchDateField.getText(),
+                horizonField.getText(),
+                planningPage.getNodeText()));
+    texts.addAll(dynamicParameters.getTexts());
+    return texts;
+  }
+
+  @Override
   public void applyValues(Map<String, Object> values) {
     String name = FormValues.string(values, FormField.MISSION_NAME);
     if (name != null) {

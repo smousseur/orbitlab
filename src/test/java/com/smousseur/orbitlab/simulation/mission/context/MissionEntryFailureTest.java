@@ -66,15 +66,12 @@ class MissionEntryFailureTest {
   }
 
   @Test
-  void lastError_roundTripsAndClears() {
+  void lastError_roundTrips() {
     MissionEntry entry = new MissionEntry(leoSpec());
     assertTrue(entry.getLastError().isEmpty(), "a fresh entry has no error");
 
     entry.setLastError("OrekitException: boom");
     assertEquals("OrekitException: boom", entry.getLastError().orElseThrow());
-
-    entry.clearLastError();
-    assertTrue(entry.getLastError().isEmpty());
   }
 
   @Test

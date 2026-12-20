@@ -1,5 +1,7 @@
 package com.smousseur.orbitlab.ui.mission.panel;
 
+import com.jme3.font.BitmapFont;
+import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.simsilica.lemur.Axis;
 import com.simsilica.lemur.Button;
@@ -7,6 +9,7 @@ import com.simsilica.lemur.Container;
 import com.simsilica.lemur.FillMode;
 import com.simsilica.lemur.Insets3f;
 import com.simsilica.lemur.Label;
+import com.simsilica.lemur.Panel;
 import com.simsilica.lemur.VAlignment;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.InsetsComponent;
@@ -27,13 +30,15 @@ import com.smousseur.orbitlab.ui.mission.MissionResultText;
 import com.smousseur.orbitlab.ui.mission.MissionStatusColor;
 import com.smousseur.orbitlab.ui.mission.MissionTargetOrbit;
 import com.smousseur.orbitlab.ui.mission.component.SpinnerIcon;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
  * Details strip at the bottom of the mission panel, showing the selected mission on two lines:
- * identity (name, status, current optimization mode) then attributes (type, scheduled launch date,
+ * identity (name, status, chosen optimization mode) then attributes (type, scheduled launch date,
  * launch site). Rebuilt from scratch on every selection or roster change — the panel owns the
  * refresh cadence, this view holds no state beyond its containers.
  *
@@ -93,6 +98,7 @@ public class PanelFooter {
    */
   private static final float FOOTER_SPINNER_SIZE = 18f;
 
+  private final float innerWidth;
   private final Container root;
   private final Container summary;
   private Consumer<MissionEntry> onShowDetails = entry -> {};
@@ -106,7 +112,7 @@ public class PanelFooter {
   private float sinceTextRefresh;
 
   public PanelFooter(float width) {
-    float innerWidth = width - 2 * PAD_X;
+    innerWidth = width - 2 * PAD_X;
 
     root = new Container(new BoxLayout(Axis.Y, FillMode.None));
     root.setBackground(FormStyles.footerBg());
@@ -162,24 +168,48 @@ public class PanelFooter {
     sinceTextRefresh = 0f;
   }
 
-  /** Name, status and the optimization mode the mission is currently composed for. */
+  /**
+   * Name, status and chosen optimization mode, and the mode the trajectory comes from when it is
+   * another one. The name is cut when the rest does not leave it enough room.
+   */
   private void addIdentityLine(MissionEntry entry) {
-    Container row = summary.addChild(newRow());
-
-    Label name = row.addChild(new Label(entry.mission().getName(), FormStyles.STYLE));
-    name.setFont(UiKit.sora(13));
-    name.setColor(FormStyles.TEXT_PRIMARY);
-
-    row.addChild(UiKit.hSpacer(ITEM_GAP));
-
     MissionStatus status = entry.mission().getStatus();
-    Label statusLabel = row.addChild(new Label("[ " + status.name() + " ]", FormStyles.STYLE));
-    statusLabel.setInsetsComponent(new InsetsComponent(new Insets3f(2, 8, 2, 8)));
-    statusLabel.setFont(UiKit.ibmPlexMono(11));
-    statusLabel.setColor(MissionStatusColor.forStatus(status));
+    List<Panel> beside = new ArrayList<>();
+    beside.add(tag("[ " + status.name() + " ]", MissionStatusColor.forStatus(status)));
+    beside.add(modeChip(entry.getChosenOptimizationType()));
+    if (entry.getEphemeris().isPresent()
+        && entry.getOptimizationType() != entry.getChosenOptimizationType()) {
+      String mode = ModePicker.title(entry.getOptimizationType());
+      beside.add(tag("Result computed in " + mode, FormStyles.WARNING));
+    }
+    float room = innerWidth;
+    for (Panel element : beside) {
+      room -= ITEM_GAP + element.getPreferredSize().x;
+    }
 
-    row.addChild(UiKit.hSpacer(ITEM_GAP));
-    row.addChild(modeChip(entry.getOptimizationType()));
+    Container row = summary.addChild(newRow());
+    row.addChild(nameLabel(entry.mission().getName(), room));
+    for (Panel element : beside) {
+      row.addChild(UiKit.hSpacer(ITEM_GAP));
+      row.addChild(element);
+    }
+  }
+
+  private static Label nameLabel(String name, float room) {
+    BitmapFont font = UiKit.sora(13);
+    Label label =
+        new Label(MissionResultText.fit(name, room, font::getLineWidth), FormStyles.STYLE);
+    label.setFont(font);
+    label.setColor(FormStyles.TEXT_PRIMARY);
+    return label;
+  }
+
+  private static Label tag(String text, ColorRGBA color) {
+    Label label = new Label(text, FormStyles.STYLE);
+    label.setInsetsComponent(new InsetsComponent(new Insets3f(2, 8, 2, 8)));
+    label.setFont(UiKit.ibmPlexMono(11));
+    label.setColor(color);
+    return label;
   }
 
   /** Mission type, planned launch date and launch site, as dim-key / bright-value pairs. */

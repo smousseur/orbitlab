@@ -198,6 +198,93 @@ class ScenarioSessionTest {
         "the spec keeps the budgeted loads; the flown ones ride in the solution");
   }
 
+  @Test
+  void aComputedMissionIsSavedInTheModeOfItsTrajectory() {
+    MissionEntry saved = entry("First", OptimizationType.BALANCED, ColorRGBA.Cyan);
+    fakeOptimizerResult(saved);
+    saved.chooseOptimizationType(OptimizationType.PRECISE);
+
+    ScenarioMission written = capture(List.of(saved)).missions().getFirst();
+
+    assertEquals("BALANCED", written.optimizationMode());
+    assertVectors(vectorsOf(saved), written);
+  }
+
+  /** The replay waits its turn in the queue, or runs: there is no result to read yet. */
+  @Test
+  void aReopenedMissionIsSavedAgainBeforeItsReplayIsOver() {
+    MissionEntry saved = entry("First", OptimizationType.PRECISE, ColorRGBA.Cyan);
+    fakeOptimizerResult(saved);
+    double[] flown = saved.spec().orElseThrow().configuration().propellantLoads();
+    flown[0] *= 0.9;
+    saved.setFlownLauncherLoads(flown);
+    ScenarioFile original = capture(List.of(saved));
+    MissionEntry reopened = ScenarioSession.restore(original).missions().getFirst();
+
+    assertWrittenAs(original, reopened);
+    reopened.prepareComputation();
+    assertWrittenAs(original, reopened);
+  }
+
+  @Test
+  void aReopenedMissionThatCouldNotBeFlownAgainIsSavedWithoutSolutions() {
+    MissionEntry saved = entry("First", OptimizationType.BALANCED, ColorRGBA.Cyan);
+    fakeOptimizerResult(saved);
+    MissionEntry reopened = ScenarioSession.restore(capture(List.of(saved))).missions().getFirst();
+    reopened.prepareComputation();
+    reopened.computationFailed(new IllegalStateException("the upper stage runs dry"));
+    reopened.chooseOptimizationType(OptimizationType.FAST);
+
+    assertWrittenWithoutSolutions("FAST", reopened);
+  }
+
+  @Test
+  void aMissionWithoutAResultIsSavedInTheChosenMode() {
+    MissionEntry draft = entry("First", OptimizationType.FAST, ColorRGBA.Cyan);
+    draft.chooseOptimizationType(OptimizationType.PRECISE);
+    assertWrittenWithoutSolutions("PRECISE", draft);
+
+    draft.prepareComputation();
+    assertWrittenWithoutSolutions("PRECISE", draft);
+
+    draft.computationFailed(new IllegalStateException("the upper stage runs dry"));
+    assertWrittenWithoutSolutions("PRECISE", draft);
+  }
+
+  @Test
+  void aMissionComputedAgainIsSavedWithoutItsOldSolutions() {
+    MissionEntry computed = entry("First", OptimizationType.BALANCED, ColorRGBA.Cyan);
+    fakeOptimizerResult(computed);
+
+    computed.prepareComputation();
+
+    assertWrittenWithoutSolutions("BALANCED", computed);
+  }
+
+  private static void assertWrittenWithoutSolutions(String mode, MissionEntry entry) {
+    ScenarioMission written = capture(List.of(entry)).missions().getFirst();
+    assertNull(written.solution());
+    assertEquals(mode, written.optimizationMode());
+  }
+
+  private static void assertWrittenAs(ScenarioFile original, MissionEntry entry) {
+    ScenarioMission expected = original.missions().getFirst();
+    ScenarioMission written = capture(List.of(entry)).missions().getFirst();
+    assertEquals(expected.optimizationMode(), written.optimizationMode());
+    assertVectors(expected.solution().vectors(), written);
+    assertArrayEquals(expected.solution().launcherLoads(), written.solution().launcherLoads(), 0.0);
+  }
+
+  private static void assertVectors(Map<String, double[]> expected, ScenarioMission written) {
+    Map<String, double[]> vectors = written.solution().vectors();
+    assertEquals(expected.keySet(), vectors.keySet());
+    expected.forEach((stage, vector) -> assertArrayEquals(vector, vectors.get(stage), 0.0, stage));
+  }
+
+  private static Map<String, double[]> vectorsOf(MissionEntry entry) {
+    return MissionSolutions.from(entry.getOptimizerResult().orElseThrow(), null).vectors();
+  }
+
   /** Outside PRECISE nothing was searched, so nothing is remembered. */
   @Test
   void fixedLoadMission_carriesNoFlownLoads() {

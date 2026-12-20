@@ -274,9 +274,48 @@ class Ui10JourneyProbe {
               verdicts.ask(
                   "07-geo-modes",
                   "can \"Balanced\" be chosen for a geostationary mission?",
-                  entry(RELAY).getOptimizationType() == OptimizationType.BALANCED,
+                  entry(RELAY).getChosenOptimizationType() == OptimizationType.BALANCED,
                   false,
                   "L2"));
+      then(
+          () -> click(row(COMPUTED).orElseThrow()),
+          () -> {
+            String name = "17-result-of-another-mode";
+            capture(name);
+            verdicts.ask(
+                name,
+                "does the footer say which mode the result comes from?",
+                reads(management(), "Result computed in Fast"),
+                true,
+                "L2");
+          });
+      then(() -> click(iconOf(COMPUTED, "icon-action-edit-white").getParent()));
+      then(() -> click(modal(), "PARAMETERS"));
+      then(() -> missionName(COMPUTED).setText(COMPUTED + " II"));
+      then(() -> click(modal(), "LAUNCHER"));
+      then(
+          () -> click(modal(), "Update"),
+          () -> {
+            String name = "18-updated-after-a-change";
+            capture(name);
+            verdicts.ask(
+                name,
+                "does an \"Update\" ask before it erases a trajectory?",
+                reads(guiNode, "Discard the trajectory of \"" + COMPUTED + "\"?")
+                    && entry(COMPUTED).getEphemeris().isPresent(),
+                true,
+                "L2");
+          });
+      then(this::confirmIfAsked);
+      then(
+          () -> await(this::nothingIsUpdating, 60),
+          () ->
+              verdicts.note(
+                  "18-updated-after-a-change",
+                  "once answered: "
+                      + entry(COMPUTED + " II").mission().getStatus()
+                      + " in "
+                      + entry(COMPUTED + " II").getOptimizationType()));
     }
 
     /**
@@ -673,6 +712,13 @@ class Ui10JourneyProbe {
 
     private Spatial modeCell(String mode, String mission) {
       return iconOf(mission, "mode-" + mode + "-white").getParent().getParent();
+    }
+
+    private TextField missionName(String name) {
+      return all(modal(), TextField.class).stream()
+          .filter(field -> name.equals(field.getText()))
+          .findFirst()
+          .orElseThrow();
     }
 
     private TextField launchDate() {

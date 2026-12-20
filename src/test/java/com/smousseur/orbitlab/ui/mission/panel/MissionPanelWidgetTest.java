@@ -18,22 +18,19 @@ import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
 import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.app.ApplicationContext;
+import com.smousseur.orbitlab.engine.events.EventBus;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
-import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
-import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
-import com.smousseur.orbitlab.simulation.mission.ephemeris.TrajectoryArc;
+import com.smousseur.orbitlab.simulation.mission.ephemeris.SyntheticFlight;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
 import com.smousseur.orbitlab.ui.SimulatedPointer;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.DoubleStream;
 import java.util.stream.IntStream;
-import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,8 +38,8 @@ import org.junit.jupiter.api.Test;
 import org.orekit.time.AbsoluteDate;
 
 /**
- * What choosing another mode costs a mission and what is asked before it, and which mission the
- * window has selected and shows.
+ * What is asked before a trajectory is lost and what is not, and which mission the window has
+ * selected and shows.
  */
 class MissionPanelWidgetTest {
 
@@ -75,21 +72,50 @@ class MissionPanelWidgetTest {
   }
 
   @Test
-  void aMissionWithoutATrajectoryChangesModeAtOnce() {
-    MissionEntry draft = mission("Coastal imager");
+  void choosingAModeAsksNothingAndLosesNothing() {
+    MissionEntry computed = computed("Coastal imager");
 
     choose("precise");
 
     assertFalse(asking());
-    assertEquals(PRECISE, draft.getOptimizationType());
+    assertEquals(PRECISE, computed.getChosenOptimizationType());
+    assertKeptAsItWas(computed);
+    assertNothingIsComputed();
+    click("Coastal imager");
+    assertTrue(footer().contains("Result computed in Fast"), () -> "shown: " + footer());
+  }
+
+  @Test
+  void theFooterFollowsTheChosenModeOfTheSelectedMission() {
+    MissionEntry computed = computed("Coastal imager");
+    click("Coastal imager");
+
+    computed.chooseOptimizationType(BALANCED);
+    frame();
+    assertTrue(footer().contains("Result computed in Fast"), () -> "shown: " + footer());
+
+    computed.chooseOptimizationType(FAST);
+    frame();
+    assertFalse(footer().contains("Result computed in Fast"), () -> "shown: " + footer());
+  }
+
+  @Test
+  void aMissionWithoutATrajectoryIsComputedAtOnce() {
+    MissionEntry draft = mission("Coastal imager");
+
+    compute();
+
+    assertFalse(asking());
+    assertComputed(draft);
   }
 
   @Test
   void aTrajectoryIsNotLostBeforeTheQuestionIsAnswered() {
     MissionEntry computed = computed("Coastal imager");
 
-    choose("balanced");
+    compute();
 
+    assertNothingIsComputed();
     assertEquals("Discard the trajectory of \"Coastal imager\"?", question().getText());
     assertEquals(
         FormStyles.DESTRUCTIVE,
@@ -98,38 +124,38 @@ class MissionPanelWidgetTest {
   }
 
   @Test
-  void cancelKeepsTheModeAndTheTrajectory() {
+  void cancelKeepsTheTrajectory() {
     MissionEntry computed = computed("Coastal imager");
-    choose("balanced");
+    compute();
 
     press("Cancel");
 
     assertFalse(asking());
     assertKeptAsItWas(computed);
+    assertNothingIsComputed();
   }
 
   @Test
-  void escapeKeepsTheModeAndTheTrajectory() {
+  void escapeKeepsTheTrajectory() {
     MissionEntry computed = computed("Coastal imager");
-    choose("balanced");
+    compute();
 
     context.hudSurfaces().dismissTopmost();
 
     assertFalse(asking());
     assertKeptAsItWas(computed);
+    assertNothingIsComputed();
   }
 
   @Test
-  void discardChangesTheModeAndLosesTheTrajectory() {
+  void discardComputesTheMissionOnce() {
     MissionEntry computed = computed("Coastal imager");
-    choose("balanced");
+    compute();
 
     press("Discard");
 
     assertFalse(asking());
-    assertEquals(BALANCED, computed.getOptimizationType());
-    assertTrue(computed.getEphemeris().isEmpty());
-    assertNull(context.eventBus().pollMissionAction(), "nothing is computed again by itself");
+    assertComputed(computed);
   }
 
   @Test
@@ -138,7 +164,7 @@ class MissionPanelWidgetTest {
     SimulatedPointer.click(drawing("icon-action-delete-white"));
     int asked = dialogs().getQuantity();
 
-    choose("balanced");
+    compute();
 
     assertEquals(asked, dialogs().getQuantity());
     assertEquals("Delete \"Coastal imager\"?", question().getText());
@@ -148,7 +174,7 @@ class MissionPanelWidgetTest {
   void cutsALongNameAndKeepsTheEndOfTheQuestion() {
     computed("Sun-synchronous observation demonstrator of the northern coasts");
 
-    choose("balanced");
+    compute();
 
     String asked = question().getText();
     assertTrue(asked.startsWith("Discard the trajectory of \"Sun-"), asked);
@@ -356,22 +382,27 @@ class MissionPanelWidgetTest {
 
   private MissionEntry computed(String name) {
     MissionEntry entry = mission(name);
-    entry.setEphemeris(
-        new MissionEphemeris(
-            DoubleStream.of(0, 60).mapToObj(MissionPanelWidgetTest::point).toList()));
+    entry.setEphemeris(SyntheticFlight.overOneMinute());
+    entry.mission().setStatus(MissionStatus.READY);
+    frame();
     return entry;
   }
 
-  private static MissionEphemerisPoint point(double seconds) {
-    return new MissionEphemerisPoint(
-        AbsoluteDate.J2000_EPOCH.shiftedBy(seconds),
-        new Vector3D(6_778_137.0, 7_600.0 * seconds, 0.0),
-        new Vector3D(0.0, 7_600.0, 0.0),
-        "Coasting",
-        false,
-        10_000.0,
-        400_000.0,
-        TrajectoryArc.earth());
+  /** Asks for the only mission to be computed. */
+  private void compute() {
+    SimulatedPointer.click(drawing("icon-action-compute-white"));
+    frame();
+  }
+
+  private void assertComputed(MissionEntry entry) {
+    EventBus.MissionActionRequest request = context.eventBus().pollMissionAction();
+    assertEquals(entry.id(), request.missionId());
+    assertEquals(EventBus.MissionAction.OPTIMIZE, request.action());
+    assertNothingIsComputed();
+  }
+
+  private void assertNothingIsComputed() {
+    assertNull(context.eventBus().pollMissionAction());
   }
 
   private static void assertKeptAsItWas(MissionEntry entry) {
