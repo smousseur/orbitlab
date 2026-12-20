@@ -1,62 +1,65 @@
 package com.smousseur.orbitlab.ui.timeline.components;
 
-import com.jme3.input.MouseInput;
-import com.jme3.input.event.MouseButtonEvent;
-import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector2f;
-import com.jme3.math.Vector3f;
-import com.jme3.scene.Spatial;
-import com.jme3.texture.Texture2D;
 import com.simsilica.lemur.Container;
 import com.simsilica.lemur.HAlignment;
-import com.simsilica.lemur.Label;
-import com.simsilica.lemur.Panel;
 import com.simsilica.lemur.VAlignment;
 import com.simsilica.lemur.component.IconComponent;
-import com.simsilica.lemur.component.QuadBackgroundComponent;
-import com.simsilica.lemur.event.DefaultMouseListener;
 import com.smousseur.orbitlab.app.OrekitTime;
 import com.smousseur.orbitlab.app.SimulationClock;
 import com.smousseur.orbitlab.ui.form.FormStyles;
+import com.smousseur.orbitlab.ui.timeline.TimelineButton;
 import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
 import org.orekit.time.AbsoluteDate;
 
 /**
- * Live indicator cluster: a dot lit only while the clock shows real time, a constant {@code LIVE}
- * label, and a click-to-resynchronise target covering both.
+ * The LIVE button: a light and a label, both green while the clock shows real time. Otherwise it is
+ * a grey button like its neighbours, and a click brings the clock back to real time.
  *
- * <p>The cluster answers one question — is the displayed time the real time now? — and nothing
- * else. Whether the clock is advancing is the play/pause button's answer to give; an indicator that
+ * <p>The light answers one question — is the displayed time the real time now? — and nothing else.
+ * Whether the clock is advancing is the play/pause button's answer to give; an indicator that
  * reported the pause as well left the capsule with two readings of the same state and no way to
  * tell which one spoke about the live feed.
  *
- * <p>Clicking anywhere on the cluster seeks the clock to real UTC now, sets speed to 1× and starts
- * playback. The {@code onLiveReset} callback is invoked so the parent widget can synchronise
- * derived state (speed index, scrubber position).
+ * <p>A click seeks the clock to real UTC now, sets speed to 1× and starts playback. The {@code
+ * onLiveReset} callback is invoked so the parent widget can synchronise derived state (speed index,
+ * scrubber position).
  */
 public class LiveIndicator {
 
-  private static final float DOT_SIZE = 12f;
-  private static final float DOT_LABEL_GAP = 4f;
-  private static final float LABEL_WIDTH = 34f;
-  private static final float LABEL_HEIGHT = 16f;
+  /** Odd, like the 25 pixels of the label it centres: an even one puts it between two columns. */
+  private static final float WIDTH = 55f;
+
+  private static final float HEIGHT = 24f;
+
+  /** How far the frame goes to the left of the cluster, so that the light stays where it starts. */
+  private static final float FRAME_OVERHANG = 5f;
+
+  private static final float LED_SIZE = 16f;
+  private static final float LED_MARGIN = 2f;
   private static final float TRAILING_GAP = 10f;
 
   private static final String LABEL_TEXT = "LIVE";
 
+  /** A dot in its halo. */
+  private static final String LIT_LED = "glyph-live-active.png";
+
+  /** The same dot, fainter and without a halo. */
+  private static final String UNLIT_LED = "glyph-live-muted.png";
+
   /**
-   * Drift tolerated between simulation time and wall-clock UTC before the dot goes dark, in
-   * seconds. The clock never resynchronises on the wall clock — {@link
-   * SimulationClock#update(double)} only shifts by {@code tpf × speed} — so a frame the renderer
-   * misses is lost for good and the two times separate for ever. Two seconds absorbs the frame-time
-   * accumulation of an ordinary session while still catching the stall that genuinely leaves the
-   * display behind.
+   * Distance tolerated between simulation time and wall-clock UTC before the light goes out, in
+   * seconds. The clock adds up the duration of every frame, and stays within a few milliseconds of
+   * real time that way. But a frame only reaches it once it is over: the tolerance keeps the light
+   * on through a frame that takes long to draw.
    */
   private static final double LIVE_TOLERANCE_SECONDS = 2.0;
 
-  private final IconComponent liveDotIcon;
-  private final QuadBackgroundComponent liveDotQuad;
-  private final Label liveLabel;
+  private final TimelineButton button;
+
+  /** Absent when its image is missing: the label then says the state alone. */
+  private final IconComponent led;
+
   private final float rightEdgeX;
 
   public LiveIndicator(
@@ -66,63 +69,26 @@ public class LiveIndicator {
       SimulationClock clock,
       Runnable onLiveReset) {
 
-    float labelX = startX + DOT_SIZE + DOT_LABEL_GAP;
-    float clusterWidth = DOT_SIZE + DOT_LABEL_GAP + LABEL_WIDTH;
-    this.rightEdgeX = labelX + LABEL_WIDTH + TRAILING_GAP;
-
-    Texture2D dotTex = TimelineStyles.tex("glyph-live-active.png");
-    if (dotTex != null) {
-      liveDotIcon = new IconComponent("interface/timeline/glyph-live-active.png");
-      liveDotIcon.setIconSize(new Vector2f(DOT_SIZE, DOT_SIZE));
-      liveDotIcon.setHAlignment(HAlignment.Center);
-      liveDotIcon.setVAlignment(VAlignment.Center);
-      liveDotIcon.setColor(FormStyles.CYAN);
-      liveDotQuad = null;
-      Label holder = new Label("", TimelineStyles.STYLE);
-      holder.setIcon(liveDotIcon);
-      holder.setBackground(null);
-      holder.setPreferredSize(new Vector3f(DOT_SIZE, DOT_SIZE, 0f));
-      holder.setSize(holder.getPreferredSize());
-      place(holder, root, startX, DOT_SIZE, capsuleHeight, 1f);
-    } else {
-      liveDotIcon = null;
-      liveDotQuad = new QuadBackgroundComponent(FormStyles.CYAN);
-      Panel dot = new Panel(DOT_SIZE, DOT_SIZE, TimelineStyles.STYLE);
-      dot.setBackground(liveDotQuad);
-      dot.setSize(dot.getPreferredSize());
-      place(dot, root, startX, DOT_SIZE, capsuleHeight, 1f);
+    button = new TimelineButton(LABEL_TEXT, 12, WIDTH, HEIGHT, FormStyles.TEXT_SECONDARY);
+    // Lemur draws a black copy of a button's text one pixel away. It smears letters this small, and
+    // the pixel it takes from the layout puts them astride two rows of the screen.
+    button.setShadowColor(null);
+    led = makeLed();
+    if (led != null) {
+      button.setGlyph(led);
     }
-
-    liveLabel = new Label(LABEL_TEXT, TimelineStyles.STYLE);
-    liveLabel.setFont(TimelineStyles.mono(12));
-    liveLabel.setFontSize(12f);
-    liveLabel.setColor(FormStyles.CYAN);
-    liveLabel.setBackground(null);
-    liveLabel.setTextVAlignment(VAlignment.Center);
-    liveLabel.setPreferredSize(new Vector3f(LABEL_WIDTH, LABEL_HEIGHT, 0f));
-    liveLabel.setSize(liveLabel.getPreferredSize());
-    place(liveLabel, root, labelX, LABEL_HEIGHT, capsuleHeight, 1f);
-
-    // Transparent pick target over dot and label: the glyphs alone are unreliable to hit, and the
-    // dot has to answer the click too. Same device as ClockDisplay's date box.
-    Panel hitTarget = new Panel(clusterWidth, LABEL_HEIGHT, TimelineStyles.STYLE);
-    hitTarget.setBackground(new QuadBackgroundComponent(new ColorRGBA(0f, 0f, 0f, 0f)));
-    hitTarget.setSize(hitTarget.getPreferredSize());
-    place(hitTarget, root, startX, LABEL_HEIGHT, capsuleHeight, 3f);
-
-    hitTarget.addMouseListener(
-        new DefaultMouseListener() {
-          @Override
-          public void mouseButtonEvent(MouseButtonEvent event, Spatial target, Spatial capture) {
-            if (event.isPressed() && event.getButtonIndex() == MouseInput.BUTTON_LEFT) {
-              clock.seek(OrekitTime.utcNow());
-              clock.setSpeed(1.0);
-              clock.setPlaying(true);
-              onLiveReset.run();
-              event.setConsumed();
-            }
-          }
+    button.addClickCommands(
+        source -> {
+          clock.seek(OrekitTime.utcNow());
+          clock.setSpeed(1.0);
+          clock.setPlaying(true);
+          onLiveReset.run();
         });
+
+    float x = startX - FRAME_OVERHANG;
+    button.setLocalTranslation(x, -(capsuleHeight - HEIGHT) * 0.5f, 1f);
+    root.attachChild(button);
+    this.rightEdgeX = x + WIDTH + TRAILING_GAP;
   }
 
   /**
@@ -139,7 +105,7 @@ public class LiveIndicator {
    * @param speed the clock speed, in simulated seconds per application second
    * @param simTime the simulation time
    * @param wallTime real UTC now
-   * @return {@code true} when the dot should be lit
+   * @return {@code true} when the button should be lit
    */
   public static boolean isLive(
       boolean playing, double speed, AbsoluteDate simTime, AbsoluteDate wallTime) {
@@ -149,18 +115,15 @@ public class LiveIndicator {
   }
 
   /**
-   * Lights or dims the cluster.
+   * Lights the button up, or makes it a button to click again.
    *
    * @param live whether the clock is showing real time now, as decided by {@link #isLive}
    */
   public void refresh(boolean live) {
-    ColorRGBA color = live ? FormStyles.CYAN : FormStyles.TEXT_LO;
-    liveLabel.setColor(color);
-    if (liveDotIcon != null) {
-      liveDotIcon.setColor(color);
-    } else {
-      liveDotQuad.setColor(color);
+    if (led != null) {
+      led.setImageTexture(TimelineStyles.tex(live ? LIT_LED : UNLIT_LED));
     }
+    button.setLit(live);
   }
 
   /** X coordinate of the first free pixel after this cluster (position for the next divider). */
@@ -168,10 +131,15 @@ public class LiveIndicator {
     return rightEdgeX;
   }
 
-  private static void place(
-      Spatial s, Container root, float x, float height, float capsuleHeight, float z) {
-    float y = -(capsuleHeight - height) * 0.5f;
-    s.setLocalTranslation(x, y, z);
-    root.attachChild(s);
+  private static IconComponent makeLed() {
+    if (TimelineStyles.tex(LIT_LED) == null || TimelineStyles.tex(UNLIT_LED) == null) {
+      return null;
+    }
+    IconComponent icon = new IconComponent("interface/timeline/" + UNLIT_LED);
+    icon.setIconSize(new Vector2f(LED_SIZE, LED_SIZE));
+    icon.setMargin(LED_MARGIN, 0f);
+    icon.setHAlignment(HAlignment.Left);
+    icon.setVAlignment(VAlignment.Center);
+    return icon;
   }
 }

@@ -11,8 +11,8 @@ import com.smousseur.orbitlab.ui.form.FormStyles;
 import java.util.Objects;
 
 /**
- * A button of the time controls, in the capsule or in the mission timeline: a short text or a
- * glyph, on a small rounded skin. Both light up under the pointer.
+ * A button of the time controls, in the capsule or in the mission timeline: a short text or a glyph
+ * or both, on a small rounded skin. They light up under the pointer.
  *
  * <p>{@link #resetColors()} is the only place that paints it: Lemur calls it each time the pointer
  * or the keyboard focus comes or goes. The focus shows nowhere, so the last button clicked looks
@@ -25,6 +25,7 @@ public final class TimelineButton extends Button {
 
   private final ColorRGBA rest;
   private IconComponent glyph;
+  private boolean lit;
 
   /**
    * @param text what the button says, or an empty text when it wears a glyph
@@ -51,16 +52,35 @@ public final class TimelineButton extends Button {
     resetColors();
   }
 
+  /**
+   * Lights the button up, or puts it out. Lit, it tells a state that a click would only set again:
+   * its text and its glyph are green, its skin does not show, and the pointer changes nothing.
+   */
+  public void setLit(boolean lit) {
+    this.lit = lit;
+    resetColors();
+  }
+
   @Override
   protected void resetColors() {
-    boolean hovered = isHighlightOn();
-    setColor(hovered ? FormStyles.TEXT_PRIMARY : rest);
-    if (glyph != null) {
-      glyph.setColor(hovered ? ColorRGBA.White : FormStyles.TEXT_SECONDARY);
+    if (lit) {
+      // Hidden and not taken off: the skin holds the text and the glyph where they are.
+      paint(FormStyles.LIVE, FormStyles.LIVE, REST_SKIN, FormStyles.NO_FILL);
+    } else if (isHighlightOn()) {
+      paint(FormStyles.TEXT_PRIMARY, ColorRGBA.White, HOVERED_SKIN, ColorRGBA.White);
+    } else {
+      paint(rest, FormStyles.TEXT_SECONDARY, REST_SKIN, ColorRGBA.White);
     }
-    TbtQuadBackgroundComponent skin =
-        TimelineStyles.buttonBackground(hovered ? HOVERED_SKIN : REST_SKIN);
+  }
+
+  private void paint(ColorRGBA text, ColorRGBA glyphTint, String skinName, ColorRGBA skinTint) {
+    setColor(text);
+    if (glyph != null) {
+      glyph.setColor(glyphTint);
+    }
+    TbtQuadBackgroundComponent skin = TimelineStyles.buttonBackground(skinName);
     if (skin != null) {
+      skin.setColor(skinTint);
       setBackground(skin);
     }
     // No layout sizes a button of the capsule, and Lemur draws nothing of a skin left unsized.

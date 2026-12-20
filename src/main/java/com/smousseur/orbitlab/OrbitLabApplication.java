@@ -144,6 +144,9 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
    * installed.
    */
   private void startSimulation() {
+    // jME resets its timer before simpleInitApp. The clock created here starts at real time, and
+    // the first frame would add to it the loading that came before: seconds it never loses again.
+    timer.reset();
     ApplicationContext applicationContext = new ApplicationContext(this, rootNode, guiNode);
     stateManager.attach(new InitAppState());
     stateManager.attach(new SkyboxAppState(applicationContext));

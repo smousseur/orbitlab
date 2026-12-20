@@ -28,7 +28,7 @@ import org.apache.logging.log4j.Logger;
  * coordinates the five sub-components that own their own Lemur elements.
  *
  * <ul>
- *   <li>{@link LiveIndicator} — LIVE label and its dot, lit only while the clock shows real time
+ *   <li>{@link LiveIndicator} — LIVE button, lit only while the clock shows real time
  *   <li>{@link TransportControls} — step-back, play/pause, step-forward
  *   <li>{@link ClockDisplay} — UTC date label, editable to seek to a typed date
  *   <li>{@link SpeedStepper} — speed ± buttons and label

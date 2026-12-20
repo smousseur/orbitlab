@@ -99,6 +99,12 @@ public final class FormStyles {
   /** Inside of the chosen row of a list, a little darker than a chosen card. */
   public static final ColorRGBA CHOSEN_FILL = srgb(0x0e3a5c);
 
+  /**
+   * The light of the time capsule while it shows real time. Greener than {@link #SUCCESS}, which
+   * comes out turquoise and would pass for the cyan of the date next to it.
+   */
+  public static final ColorRGBA LIVE = srgb(0x4ade80);
+
   /** What lies on the bright blue of a switch that is on. */
   public static final ColorRGBA ON_ACCENT = srgb(0x0d1d30);
 
