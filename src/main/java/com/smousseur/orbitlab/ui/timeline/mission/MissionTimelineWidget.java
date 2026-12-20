@@ -158,7 +158,6 @@ public final class MissionTimelineWidget implements AutoCloseable {
   private static final float Z_PLAYHEAD = 6f;
   private static final float Z_BADGE = 7f;
   private static final float Z_CAPTURE = 9f;
-  private static final float Z_TOOLTIP = 10f;
 
   private final SimulationClock clock;
   private final Node parent;
@@ -307,7 +306,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
 
     phaseBar = new PhaseBar(root, BAR_TOP, RAIL_TOP, Z_RAIL, Z_SEGMENT);
     markers = new PhaseMarkers(root, MARKER_TOP, Z_MARKER);
-    tooltip = new TimelineTooltip(root, Z_TOOLTIP);
+    tooltip = new TimelineTooltip(root);
 
     halo = texturedPanel(HALO_SIZE, HALO_SIZE, "playhead-glow.png", null);
     halo.setLocalTranslation(PAD_X, -HALO_TOP, Z_HALO);

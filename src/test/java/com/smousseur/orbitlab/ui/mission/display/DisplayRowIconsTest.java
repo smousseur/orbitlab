@@ -6,8 +6,10 @@ import com.jme3.math.ColorRGBA;
 import com.simsilica.lemur.Container;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
+import com.smousseur.orbitlab.ui.ShownTooltips;
 import com.smousseur.orbitlab.ui.SimulatedPointer;
 import com.smousseur.orbitlab.ui.form.FormStyles;
+import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -58,6 +60,22 @@ class DisplayRowIconsTest {
     Container telemetry = DisplayRowIcons.telemetryIconButton(false, () -> {});
 
     assertEquals(new Shown("icon-action-telemetry-white", FormStyles.TEXT_LO), shown(telemetry));
+  }
+
+  @Test
+  void eachSwitchSaysWhatAClickDoes() {
+    assertEquals(
+        List.of("Show telemetry"),
+        ShownTooltips.saidBy(DisplayRowIcons.telemetryIconButton(false, () -> {})));
+    assertEquals(
+        List.of("Hide telemetry"),
+        ShownTooltips.saidBy(DisplayRowIcons.telemetryIconButton(true, () -> {})));
+    assertEquals(
+        List.of("Show in scene"),
+        ShownTooltips.saidBy(DisplayRowIcons.visibilityIconButton(false, () -> {})));
+    assertEquals(
+        List.of("Hide from scene"),
+        ShownTooltips.saidBy(DisplayRowIcons.visibilityIconButton(true, () -> {})));
   }
 
   private static Shown shown(Container icon) {

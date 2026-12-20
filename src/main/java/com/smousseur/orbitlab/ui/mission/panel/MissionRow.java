@@ -202,7 +202,11 @@ class MissionRow {
     actions.addChild(
         RowActionIcons.vCenter(
             RowActionIcons.actionIcon(
-                "edit", FormStyles.ACCENT_BRIGHT, editable, () -> listener.onEdit(missionId)),
+                "edit",
+                "Edit",
+                FormStyles.ACCENT_BRIGHT,
+                editable,
+                () -> listener.onEdit(missionId)),
             HEIGHT));
     actions.addChild(UiKit.hSpacer(RowActionIcons.ICON_GAP));
     ModePicker mode =
@@ -216,6 +220,7 @@ class MissionRow {
         RowActionIcons.vCenter(
             RowActionIcons.actionIcon(
                 "compute",
+                "Compute",
                 FormStyles.ACCENT_BRIGHT,
                 editableStatus,
                 () -> listener.onCompute(missionId)),
@@ -224,7 +229,11 @@ class MissionRow {
     actions.addChild(
         RowActionIcons.vCenter(
             RowActionIcons.actionIcon(
-                "delete", FormStyles.DANGER, editableStatus, () -> listener.onDelete(missionId)),
+                "delete",
+                "Delete",
+                FormStyles.DANGER,
+                editableStatus,
+                () -> listener.onDelete(missionId)),
             HEIGHT));
   }
 

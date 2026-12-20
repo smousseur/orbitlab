@@ -65,5 +65,11 @@ public final class UiLayers {
 
   public static final float DIALOG = 401f;
 
+  /**
+   * The tooltips, in front of everything: one belongs to whatever the pointer is on, and may hang
+   * out of its window over another. They never take the pointer, so nothing under them is blocked.
+   */
+  public static final float TOOLTIP = 500f;
+
   private UiLayers() {}
 }

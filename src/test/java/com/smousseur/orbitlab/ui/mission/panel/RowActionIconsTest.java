@@ -6,6 +6,7 @@ import com.jme3.math.ColorRGBA;
 import com.simsilica.lemur.Container;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
+import com.smousseur.orbitlab.ui.ShownTooltips;
 import com.smousseur.orbitlab.ui.SimulatedPointer;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import java.util.List;
@@ -32,7 +33,8 @@ class RowActionIconsTest {
 
   @Test
   void wearsTheColourItIsGivenOnlyUnderThePointer() {
-    Container bin = RowActionIcons.actionIcon("delete", FormStyles.DANGER, true, () -> clicks++);
+    Container bin =
+        RowActionIcons.actionIcon("delete", "Delete", FormStyles.DANGER, true, () -> clicks++);
     assertEquals("icon-action-delete-white", drawing(bin));
     assertEquals(FormStyles.TEXT_SECONDARY, tint(bin));
 
@@ -45,8 +47,7 @@ class RowActionIconsTest {
 
   @Test
   void answersAClickOnce() {
-    Container pencil =
-        RowActionIcons.actionIcon("edit", FormStyles.ACCENT_BRIGHT, true, () -> clicks++);
+    Container pencil = pencil(true);
 
     SimulatedPointer.click(pencil);
 
@@ -54,13 +55,22 @@ class RowActionIconsTest {
   }
 
   @Test
+  void saysWhatItDoes() {
+    assertEquals(List.of("Edit"), ShownTooltips.saidBy(pencil(true)));
+  }
+
+  @Test
   void isGreyAndLeavesThePointerToTheRowWhenItCannotBeUsed() {
-    Container pencil =
-        RowActionIcons.actionIcon("edit", FormStyles.ACCENT_BRIGHT, false, () -> clicks++);
+    Container pencil = pencil(false);
 
     assertEquals("icon-action-edit-white", drawing(pencil));
     assertEquals(FormStyles.DISABLED_ICON, tint(pencil));
     assertEquals(List.of(), SimulatedPointer.targets(pencil));
+  }
+
+  private Container pencil(boolean enabled) {
+    return RowActionIcons.actionIcon(
+        "edit", "Edit", FormStyles.ACCENT_BRIGHT, enabled, () -> clicks++);
   }
 
   private static String drawing(Container icon) {

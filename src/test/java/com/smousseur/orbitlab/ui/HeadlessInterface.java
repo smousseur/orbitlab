@@ -5,10 +5,12 @@ import com.jme3.input.InputManager;
 import com.jme3.input.dummy.DummyKeyInput;
 import com.jme3.input.dummy.DummyMouseInput;
 import com.jme3.scene.threadwarden.SceneGraphThreadWarden;
+import com.jme3.system.AppSettings;
 import com.jme3.system.JmeContext;
 import com.jme3.texture.Texture;
 import com.simsilica.lemur.GuiGlobals;
 import com.simsilica.lemur.event.KeyInterceptState;
+import com.simsilica.lemur.event.PopupState;
 import com.simsilica.lemur.focus.FocusManagerState;
 import com.simsilica.lemur.input.InputMapper;
 import java.lang.reflect.Field;
@@ -27,6 +29,11 @@ import org.apache.logging.log4j.Logger;
  */
 public final class HeadlessInterface extends SimpleApplication {
 
+  /** Size of the screen the interface believes it is drawn on, in pixels. */
+  public static final int SCREEN_WIDTH = 1280;
+
+  public static final int SCREEN_HEIGHT = 720;
+
   private static final Logger logger = LogManager.getLogger(HeadlessInterface.class);
 
   private final CompletableFuture<Void> mounted = new CompletableFuture<>();
@@ -36,6 +43,9 @@ public final class HeadlessInterface extends SimpleApplication {
   /** Mounts the interface, and returns once it is ready. To be {@link #stop stopped} afterwards. */
   public static HeadlessInterface mount() throws Exception {
     HeadlessInterface app = new HeadlessInterface();
+    var settings = new AppSettings(true);
+    settings.setResolution(SCREEN_WIDTH, SCREEN_HEIGHT);
+    app.setSettings(settings);
     app.start(JmeContext.Type.Headless);
     app.mounted.get(60, TimeUnit.SECONDS);
     return app;
@@ -58,6 +68,9 @@ public final class HeadlessInterface extends SimpleApplication {
     give("keyInterceptor", new KeyInterceptState(this));
     InputManager idle = new InputManager(new DummyMouseInput(), new DummyKeyInput(), null, null);
     give("inputMapper", new InputMapper(idle));
+    PopupState popups = new PopupState();
+    popups.initialize(stateManager, this);
+    give("popupState", popups);
     AppStyles.init(assetManager);
     mounted.complete(null);
   }

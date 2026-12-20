@@ -11,8 +11,8 @@ import com.simsilica.lemur.core.GuiComponent;
 import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.Hover;
+import com.smousseur.orbitlab.ui.component.Tooltip;
 import com.smousseur.orbitlab.ui.form.FormStyles;
-import com.smousseur.orbitlab.ui.mission.component.IconTooltip;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -104,7 +104,7 @@ final class ModePicker {
       Hover.inert(painter);
       return;
     }
-    IconTooltip.attach(cell, icon, name, IconTooltip.Placement.ABOVE);
+    Tooltip.on(cell, icon, title(mode), detail(mode));
     Hover.on(
         cell,
         painter,
@@ -113,6 +113,22 @@ final class ModePicker {
             onSelect.accept(mode);
           }
         });
+  }
+
+  private static String title(OptimizationType mode) {
+    return switch (mode) {
+      case FAST -> "Fast";
+      case BALANCED -> "Balanced";
+      case PRECISE -> "Precise";
+    };
+  }
+
+  private static String detail(OptimizationType mode) {
+    return switch (mode) {
+      case FAST -> "Quickest to compute";
+      case BALANCED -> "Optimizes the transfer, low Earth orbits only";
+      case PRECISE -> "Slowest, minimizes the propellant load";
+    };
   }
 
   private ColorRGBA tint(OptimizationType mode, Hover.State state) {

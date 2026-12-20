@@ -1,20 +1,16 @@
 package com.smousseur.orbitlab.ui.timeline.mission;
 
 import com.jme3.font.BitmapFont;
-import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
-import com.simsilica.lemur.Axis;
-import com.simsilica.lemur.Container;
-import com.simsilica.lemur.FillMode;
-import com.simsilica.lemur.Insets3f;
-import com.simsilica.lemur.Label;
-import com.simsilica.lemur.component.BoxLayout;
-import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.smousseur.orbitlab.app.ScreenRect;
+import com.smousseur.orbitlab.ui.UiLayers;
+import com.smousseur.orbitlab.ui.component.TooltipCard;
+import com.smousseur.orbitlab.ui.component.TooltipCard.Line;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -22,44 +18,29 @@ import java.util.List;
  * stage name, the absolute UTC date and the {@code T+} offset under it — or, over a group of
  * markers, every transition the group stands for.
  *
- * <p>Rebuilt only when its text actually changes. A cursor sweeping the track changes the date on
- * every motion event, so the lines are compared before any Lemur element is touched; without that,
- * a hover would allocate a handful of labels per frame.
+ * <p>It opens without the wait of the other tooltips: the track is read by sweeping it, and this
+ * card is the reading.
  */
 final class TimelineTooltip {
 
-  private static final float PAD_X = 8f;
-  private static final float PAD_Y = 5f;
-  private static final float LINE_HEIGHT = 14f;
   private static final float CURSOR_OFFSET_X = 12f;
   private static final float CURSOR_OFFSET_Y = 10f;
 
-  private static final ColorRGBA BACKGROUND = new ColorRGBA(0.016f, 0.039f, 0.071f, 1f);
-
   private final Node parent;
-  private final float z;
-  private final Container root;
-
-  private List<String> current = List.of();
-  private boolean shown;
+  private final TooltipCard card = new TooltipCard();
 
   /**
    * @param parent the widget root the tooltip is attached to while visible
-   * @param z local z of the tooltip, above everything else in the widget
    */
-  TimelineTooltip(Node parent, float z) {
+  TimelineTooltip(Node parent) {
     this.parent = parent;
-    this.z = z;
-    this.root = new Container(new BoxLayout(Axis.Y, FillMode.None), TimelineStyles.STYLE);
-    root.setBackground(new QuadBackgroundComponent(BACKGROUND));
-    root.setInsets(new Insets3f(PAD_Y, PAD_X, PAD_Y, PAD_X));
   }
 
   /**
    * Shows the tooltip with the given lines, beside the cursor and clear of the track's window.
    *
    * <p>The placement is computed here rather than by the caller because the card's height follows
-   * its line count, and that count is only resolved by {@link #rebuild()} below — a caller would
+   * its line count, and that count is only resolved once the lines are written — a caller would
    * have to position the card after showing it, or predict the height it is about to get.
    *
    * @param lines the lines to display, first one being the title; never empty
@@ -72,18 +53,14 @@ final class TimelineTooltip {
       hide();
       return;
     }
-    if (!lines.equals(current)) {
-      current = List.copyOf(lines);
-      rebuild();
+    card.write(styled(lines));
+    if (card.getParent() == null) {
+      parent.attachChild(card);
     }
-    if (!shown) {
-      parent.attachChild(root);
-      shown = true;
-    }
-    Vector3f card = root.getPreferredSize();
-    Vector2f at = place(cursorX, window, new Vector2f(card.x, card.y), screen);
+    Vector3f size = card.getSize();
+    Vector2f at = place(cursorX, window, new Vector2f(size.x, size.y), screen);
     Vector3f origin = parent.getWorldTranslation();
-    root.setLocalTranslation(at.x - origin.x, at.y - origin.y, z);
+    card.setLocalTranslation(at.x - origin.x, at.y - origin.y, UiLayers.TOOLTIP - origin.z);
   }
 
   /**
@@ -114,10 +91,7 @@ final class TimelineTooltip {
 
   /** Sends the tooltip away. */
   void hide() {
-    if (shown) {
-      root.removeFromParent();
-      shown = false;
-    }
+    card.removeFromParent();
   }
 
   /** Detaches the tooltip for good. */
@@ -125,24 +99,14 @@ final class TimelineTooltip {
     hide();
   }
 
-  private void rebuild() {
-    root.clearChildren();
+  private static List<Line> styled(List<String> texts) {
     BitmapFont font = TimelineStyles.mono(12);
-    float widest = 0f;
-    for (int i = 0; i < current.size(); i++) {
-      String line = current.get(i);
-      widest = Math.max(widest, font.getLineWidth(line));
-      Label label = new Label(line, TimelineStyles.STYLE);
-      label.setFont(font);
-      label.setFontSize(12f);
-      label.setColor(i == 0 ? FormStyles.TEXT_PRIMARY : FormStyles.TEXT_SECONDARY);
-      label.setBackground(null);
-      root.addChild(label);
+    List<Line> lines = new ArrayList<>();
+    for (String text : texts) {
+      lines.add(
+          new Line(
+              text, font, lines.isEmpty() ? FormStyles.TEXT_PRIMARY : FormStyles.TEXT_SECONDARY));
     }
-    // Sized from the font rather than from Lemur's own measurement of the card, which would cost a
-    // layout pass per cursor move.
-    root.setPreferredSize(
-        new Vector3f(widest + 2 * PAD_X, current.size() * LINE_HEIGHT + 2 * PAD_Y, 0f));
-    root.setSize(root.getPreferredSize());
+    return lines;
   }
 }

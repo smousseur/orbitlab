@@ -9,11 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Spatial;
-import com.simsilica.lemur.Label;
 import com.simsilica.lemur.Panel;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
+import com.smousseur.orbitlab.ui.ShownTooltips;
 import com.smousseur.orbitlab.ui.SimulatedPointer;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import java.util.ArrayList;
@@ -96,16 +96,20 @@ class ModePickerTest {
   }
 
   @Test
-  void namesTheModeThePointerIsOn() {
+  void saysWhatTheModeThePointerIsOnIsFor() {
     ModePicker picker = new ModePicker(FAST, true, chosen::add);
-    Spatial fast = cell(picker, FAST);
-    assertEquals(List.of(), names(picker));
+    SimulatedPointer.enter(cell(picker, FAST));
+    Panel balanced = cell(picker, BALANCED);
+    Panel precise = cell(picker, PRECISE);
 
-    SimulatedPointer.enter(fast);
-    assertEquals(List.of("fast"), names(picker));
-
-    SimulatedPointer.leave(fast);
-    assertEquals(List.of(), names(picker));
+    assertEquals(List.of("Fast", "Quickest to compute"), ShownTooltips.saidBy(cell(picker, FAST)));
+    assertEquals(
+        List.of("Balanced", "Optimizes the transfer, low Earth orbits only"),
+        ShownTooltips.saidBy(balanced));
+    assertEquals(
+        List.of("Precise", "Slowest, minimizes the propellant load"),
+        ShownTooltips.saidBy(precise));
+    assertEquals(List.of(), ShownTooltips.under(picker.getNode()));
   }
 
   @Test
@@ -156,16 +160,12 @@ class ModePickerTest {
         .toList();
   }
 
-  private static List<String> names(ModePicker picker) {
-    return picker.getNode().descendantMatches(Label.class).stream().map(Label::getText).toList();
-  }
-
   private static ColorRGBA tint(ModePicker picker, OptimizationType mode) {
     return ((QuadBackgroundComponent) icon(picker, mode).getBackground()).getColor();
   }
 
-  private static Spatial cell(ModePicker picker, OptimizationType mode) {
-    return icon(picker, mode).getParent();
+  private static Panel cell(ModePicker picker, OptimizationType mode) {
+    return (Panel) icon(picker, mode).getParent();
   }
 
   private static Panel icon(ModePicker picker, OptimizationType mode) {

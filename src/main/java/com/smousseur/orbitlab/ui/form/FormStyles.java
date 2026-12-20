@@ -102,6 +102,9 @@ public final class FormStyles {
   /** What lies on the bright blue of a switch that is on. */
   public static final ColorRGBA ON_ACCENT = srgb(0x0d1d30);
 
+  /** Inside of a tooltip: dark, so that its card stands out from the window it is drawn over. */
+  public static final ColorRGBA TOOLTIP_FILL = srgb(0x0d1d30);
+
   /** Hides the white skin it tints. */
   public static final ColorRGBA NO_FILL = new ColorRGBA(1f, 1f, 1f, 0f);
 

@@ -24,4 +24,9 @@ class UiLayersTest {
   void theTimeCapsuleStandsBehindTheOpenMenu() {
     assertTrue(UiLayers.TIME_CAPSULE + CAPSULE_DEPTH < UiLayers.MENU_CATCHER);
   }
+
+  @Test
+  void aTooltipStandsInFrontOfADialog() {
+    assertTrue(UiLayers.TOOLTIP > UiLayers.DIALOG);
+  }
 }

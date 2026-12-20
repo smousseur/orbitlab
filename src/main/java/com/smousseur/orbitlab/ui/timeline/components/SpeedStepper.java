@@ -8,6 +8,7 @@ import com.simsilica.lemur.HAlignment;
 import com.simsilica.lemur.Insets3f;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.VAlignment;
+import com.smousseur.orbitlab.ui.component.Tooltip;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.timeline.TimelineButton;
 import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
@@ -37,6 +38,7 @@ public class SpeedStepper {
 
   private final Label speedLabel;
   private final float leftEdgeX;
+  private int speedIndex;
 
   public SpeedStepper(Container root, float capsuleHeight, float rightEnd, IntConsumer onChange) {
     float stepperWidth = BTN_SIZE + GAP + LABEL_WIDTH + GAP + BTN_SIZE;
@@ -45,6 +47,7 @@ public class SpeedStepper {
 
     Button minusBtn = makeButton("-");
     minusBtn.addClickCommands(s -> onChange.accept(-1));
+    Tooltip.on(minusBtn, () -> speedAfter(-1));
     place(minusBtn, root, stepperStart, BTN_SIZE, capsuleHeight, 1f);
 
     speedLabel = new Label(formatSpeedLabel(0), TimelineStyles.STYLE);
@@ -60,6 +63,7 @@ public class SpeedStepper {
 
     Button plusBtn = makeButton("+");
     plusBtn.addClickCommands(s -> onChange.accept(+1));
+    Tooltip.on(plusBtn, () -> speedAfter(+1));
     place(
         plusBtn,
         root,
@@ -69,9 +73,21 @@ public class SpeedStepper {
         1f);
   }
 
-  /** Updates the speed label to reflect the given speed index. */
+  /** Updates the speed label, and what the two buttons announce, to the given speed index. */
   public void refresh(int speedIndex) {
+    this.speedIndex = speedIndex;
     speedLabel.setText(formatSpeedLabel(speedIndex));
+  }
+
+  /**
+   * What a button's tooltip says: the speed a click sets, or the current one at the end of the
+   * table, where a click changes nothing. "Slower" and "faster" would be wrong on either side of
+   * real time, since the minus button also speeds a rewind up.
+   */
+  private String speedAfter(int delta) {
+    int next = Math.clamp(speedIndex + delta, MIN_INDEX, MAX_INDEX);
+    // The font of the tooltips has no multiplication sign, and draws nothing in its place.
+    return "Speed " + formatSpeedLabel(next).replace('×', 'x');
   }
 
   /** X coordinate of the stepper's left edge, used to bound the scrubber track on the right. */

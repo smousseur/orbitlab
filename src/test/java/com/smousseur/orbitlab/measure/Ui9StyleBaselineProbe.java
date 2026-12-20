@@ -78,11 +78,7 @@ class Ui9StyleBaselineProbe {
 
   /** Handlers of the pointer entering an element that do not redraw it. */
   private static final Set<String> HOVERS_WITHOUT_A_LOOK =
-      Set.of(
-          "ModalBackdrop.java",
-          "IconTooltip.java",
-          "SceneHoverSensor.java",
-          "BillboardIconView.java");
+      Set.of("ModalBackdrop.java", "SceneHoverSensor.java", "BillboardIconView.java");
 
   @Test
   void measureTheStyleAndPhotographEveryScreen(@TempDir Path scenarios) throws Exception {
@@ -601,7 +597,7 @@ class Ui9StyleBaselineProbe {
      */
     private static boolean isSymbol(String texture) {
       return texture.matches("(icon|mode|glyph|lbl)-.*|slider-thumb|switch-track")
-          && !texture.matches("icon-(mission|launcher|tooltip).*");
+          && !texture.matches("icon-(mission|launcher).*");
     }
 
     private static String family(BitmapText text) {

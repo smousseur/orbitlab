@@ -9,8 +9,8 @@ import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.Hover;
+import com.smousseur.orbitlab.ui.component.Tooltip;
 import com.smousseur.orbitlab.ui.form.FormStyles;
-import com.smousseur.orbitlab.ui.mission.component.IconTooltip;
 
 final class DisplayRowIcons {
 
@@ -31,24 +31,25 @@ final class DisplayRowIcons {
   }
 
   static Container telemetryIconButton(boolean on, Runnable onClick) {
-    return toggleIcon(on, "telemetry", onClick);
+    return toggleIcon(on, "telemetry", on ? "Hide telemetry" : "Show telemetry", onClick);
   }
 
   static Container visibilityIconButton(boolean on, Runnable onClick) {
-    return toggleIcon(on, "view", onClick);
+    return toggleIcon(on, "view", on ? "Hide from scene" : "Show in scene", onClick);
   }
 
   /**
    * A switch that shows whether it is on, under the pointer too: in colour when it is, from grey to
    * white when it is not.
    *
-   * @param name the drawing's name after {@code icon-action-}, and the tooltip's text
+   * @param name the drawing's name after {@code icon-action-}
+   * @param action what its tooltip says: what a click does, rather than whether it is on
    */
-  private static Container toggleIcon(boolean on, String name, Runnable onClick) {
+  private static Container toggleIcon(boolean on, String name, String action, Runnable onClick) {
     Container icon = new Container();
     icon.setPreferredSize(new Vector3f(ICON_SIZE, ICON_SIZE, 0));
 
-    IconTooltip.attach(icon, name);
+    Tooltip.on(icon, action);
     Hover.on(icon, state -> icon.setBackground(drawing(on, name, state)), onClick);
     return icon;
   }

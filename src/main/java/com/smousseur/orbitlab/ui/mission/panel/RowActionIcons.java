@@ -10,8 +10,8 @@ import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.Hover;
+import com.smousseur.orbitlab.ui.component.Tooltip;
 import com.smousseur.orbitlab.ui.form.FormStyles;
-import com.smousseur.orbitlab.ui.mission.component.IconTooltip;
 import java.util.function.Consumer;
 
 final class RowActionIcons {
@@ -39,13 +39,15 @@ final class RowActionIcons {
   /**
    * An icon that runs an action of the mission it stands beside.
    *
-   * @param name the drawing's name after {@code icon-action-}, and the tooltip's text
+   * @param name the drawing's name after {@code icon-action-}
+   * @param action what its tooltip says
    * @param pointedTint the colour it takes under the pointer
-   * @param enabled whether it can be used; if not, the pointer is left to the row
+   * @param enabled whether it can be used; if not, it has no tooltip and leaves the pointer to the
+   *     row
    * @param onClick run by a click
    */
   static Container actionIcon(
-      String name, ColorRGBA pointedTint, boolean enabled, Runnable onClick) {
+      String name, String action, ColorRGBA pointedTint, boolean enabled, Runnable onClick) {
     QuadBackgroundComponent drawing = UiKit.rosterFlat("icon-action-" + name + "-white");
     Container icon = new Container();
     icon.setPreferredSize(new Vector3f(ICON_SIZE, ICON_SIZE, 0));
@@ -53,7 +55,7 @@ final class RowActionIcons {
 
     Consumer<Hover.State> painter = state -> drawing.setColor(tint(state, pointedTint));
     if (enabled) {
-      IconTooltip.attach(icon, name);
+      Tooltip.on(icon, action);
       Hover.on(icon, painter, onClick);
     } else {
       Hover.inert(painter);

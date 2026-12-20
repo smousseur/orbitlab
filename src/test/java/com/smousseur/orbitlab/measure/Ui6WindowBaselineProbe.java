@@ -7,8 +7,6 @@ import com.jme3.scene.Spatial;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.TextField;
 import com.simsilica.lemur.core.GuiControl;
-import com.simsilica.lemur.event.CursorEventControl;
-import com.simsilica.lemur.event.CursorMotionEvent;
 import com.simsilica.lemur.event.KeyAction;
 import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.app.converters.TimeConverter;
@@ -17,7 +15,6 @@ import com.smousseur.orbitlab.engine.events.ScenarioBrowserMode;
 import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.form.WindowDragHandler;
 import com.smousseur.orbitlab.ui.mission.scenario.ScenarioBrowserWidget;
-import com.smousseur.orbitlab.ui.timeline.mission.MissionTimelineWidget;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -40,7 +37,8 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
  * <p>The surfaces are mounted by the production app states, on synthetic missions, and driven by
  * the events a user would cause, so each one stands where it stands in the application. Depths are
  * read on every geometry, through its world {@code z}: that is what the GUI bucket sorts on. Each
- * surface is read in its most loaded state, tooltips and lists open.
+ * surface is read in its most loaded state, hovered and lists open. The tooltips are left out: they
+ * have a layer of their own in front of every window.
  *
  * <p>The verdict is fixed beforehand, per band of the layer scale to come: a free window and the
  * time capsule have 20 units to themselves, a modal 200. A band that does not hold is
@@ -129,7 +127,7 @@ class Ui6WindowBaselineProbe {
           () -> measure("display panel", "full page", Band.FREE_WINDOW, displayPanel()));
       then(
           () -> hover(displayPanel(), true),
-          () -> measure("display panel", "every tooltip", Band.FREE_WINDOW, displayPanel()));
+          () -> measure("display panel", "all hovered", Band.FREE_WINDOW, displayPanel()));
       then(
           () -> hover(displayPanel(), false),
           () -> measure("telemetry", "followed mission", Band.FREE_WINDOW, telemetry()));
@@ -142,17 +140,9 @@ class Ui6WindowBaselineProbe {
           () -> {},
           () -> measure("mission timeline", "playhead", Band.FREE_WINDOW, missionTimeline()));
       then(
-          this::openLongestTooltip,
-          () -> measure("mission timeline", "tooltip", Band.FREE_WINDOW, missionTimeline()));
-      then(
           () -> context.clock().seek(followed.mission().getInitialDate().shiftedBy(-3600.0)),
-          () ->
-              measure("mission timeline", "tooltip + badge", Band.FREE_WINDOW, missionTimeline()));
-      then(
-          () -> {
-            closeTimelineTooltip();
-            context.clock().seek(followed.mission().getInitialDate().shiftedBy(600.0));
-          });
+          () -> measure("mission timeline", "badge", Band.FREE_WINDOW, missionTimeline()));
+      then(() -> context.clock().seek(followed.mission().getInitialDate().shiftedBy(600.0)));
     }
 
     private void scriptManagementWindow() {
@@ -176,7 +166,7 @@ class Ui6WindowBaselineProbe {
           });
       then(
           () -> hover(management(), true),
-          () -> measure("management", "every tooltip", Band.FREE_WINDOW, management()));
+          () -> measure("management", "all hovered", Band.FREE_WINDOW, management()));
       then(
           () -> {
             hover(management(), false);
@@ -276,44 +266,6 @@ class Ui6WindowBaselineProbe {
       TextField field = dateField();
       field.setText("not a date");
       runKey(field, KeyInput.KEY_RETURN);
-    }
-
-    /** Sweeps the track and stops where the tooltip lists the most transitions. */
-    private void openLongestTooltip() {
-      Spatial track = track();
-      float left = track.getWorldTranslation().x;
-      float busiest = left;
-      int mostLabels = 0;
-      for (int offset = 0; offset < MissionTimelineWidget.TRACK_WIDTH; offset += 2) {
-        float x = left + offset;
-        moveCursor(track, x);
-        int labels = all(missionTimeline(), Label.class).size();
-        if (labels > mostLabels) {
-          mostLabels = labels;
-          busiest = x;
-        }
-      }
-      moveCursor(track, busiest);
-    }
-
-    private void closeTimelineTooltip() {
-      Spatial track = track();
-      track
-          .getControl(CursorEventControl.class)
-          .cursorExited(new CursorMotionEvent(guiViewPort, track, 0f, 0f, 0, 0, null), track, null);
-    }
-
-    private void moveCursor(Spatial track, float x) {
-      track
-          .getControl(CursorEventControl.class)
-          .cursorMoved(new CursorMotionEvent(guiViewPort, track, x, 0f, 0, 0, null), track, null);
-    }
-
-    private Spatial track() {
-      return all(missionTimeline(), Spatial.class).stream()
-          .filter(spatial -> spatial.getControl(CursorEventControl.class) != null)
-          .findFirst()
-          .orElseThrow();
     }
 
     private void openScenarios(ScenarioBrowserMode mode) {

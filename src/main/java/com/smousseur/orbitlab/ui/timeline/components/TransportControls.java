@@ -9,6 +9,7 @@ import com.simsilica.lemur.HAlignment;
 import com.simsilica.lemur.VAlignment;
 import com.simsilica.lemur.component.IconComponent;
 import com.smousseur.orbitlab.app.SimulationClock;
+import com.smousseur.orbitlab.ui.component.Tooltip;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.timeline.TimelineButton;
 import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
@@ -38,15 +39,18 @@ public class TransportControls {
 
     Button stepBack = makeButton("glyph-step-bw.png", "<<");
     stepBack.addClickCommands(s -> clock.seek(clock.now().shiftedBy(-STEP_SECONDS)));
+    Tooltip.on(stepBack, "Back 1 min");
     place(stepBack, root, startX, BUTTON_SIZE, capsuleHeight, 1f);
 
     playPauseButton = makeButton("glyph-pause.png", ">");
     playPauseButton.addClickCommands(s -> clock.setPlaying(!clock.isPlaying()));
+    Tooltip.on(playPauseButton, () -> clock.isPlaying() ? "Pause" : "Play");
     place(playPauseButton, root, startX + BUTTON_SIZE + BUTTON_GAP, BUTTON_SIZE, capsuleHeight, 1f);
     playPauseIcon = (playPauseButton.getIcon() instanceof IconComponent ic) ? ic : null;
 
     Button stepForward = makeButton("glyph-step-fw.png", ">>");
     stepForward.addClickCommands(s -> clock.seek(clock.now().shiftedBy(STEP_SECONDS)));
+    Tooltip.on(stepForward, "Forward 1 min");
     place(
         stepForward, root, startX + (BUTTON_SIZE + BUTTON_GAP) * 2, BUTTON_SIZE, capsuleHeight, 1f);
   }
