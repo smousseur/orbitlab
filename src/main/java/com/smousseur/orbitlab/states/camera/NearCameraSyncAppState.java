@@ -6,6 +6,7 @@ import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.smousseur.orbitlab.app.ApplicationContext;
+import com.smousseur.orbitlab.app.view.FocusView;
 import com.smousseur.orbitlab.app.view.RenderContext;
 import com.smousseur.orbitlab.app.view.ViewMode;
 import java.util.Objects;
@@ -94,6 +95,26 @@ public final class NearCameraSyncAppState extends BaseAppState {
   private static final float SPACECRAFT_NEAR_MAX = 1f;
 
   /**
+   * How near the plane comes to a satellite flying alone, in km units: thirty metres from the
+   * camera, or ten metres short of the satellite when the camera is nearer than that. Its solar
+   * arrays and its antennas hold in those ten metres.
+   *
+   * <p>The launchers are framed from 350 m, a satellite from 40 m: a fifth of that is a plane at 8
+   * m, where a depth step at the Earth's distance from a geostationary orbit is wider than the
+   * Earth is deep, and its far side shows through the near one.
+   */
+  private static final float SATELLITE_NEAR = 0.030f;
+
+  private static final float SATELLITE_CLEARANCE = 0.010f;
+
+  /**
+   * How near the plane comes to the ground, as a part of the camera's height over it. The ground
+   * right under a camera that looks down is met at that height, and in the corners of the widest
+   * field of view at two thirds of it.
+   */
+  private static final float GROUND_NEAR_FACTOR = 0.5f;
+
+  /**
    * Near-plane factor everywhere else. Deliberately far more conservative than {@link
    * #SPACECRAFT_NEAR_FACTOR}, because the assumption that licenses that one does not hold here: in
    * planet view the origin is the body's <em>centre</em> and the closest content is its surface, a
@@ -139,9 +160,25 @@ public final class NearCameraSyncAppState extends BaseAppState {
     float aspect = (float) nearCam.getWidth() / Math.max(1, nearCam.getHeight());
 
     float distToOrigin = nearCam.getLocation().length();
-    float near = nearPlane(context.focusView().getMode(), distToOrigin);
+    // The mode of the frame and not of the focus: a flight brings the camera down to an object
+    // before the focus is on it.
+    FocusView view = context.focusView();
+    float near =
+        view.renderCentreMode() != ViewMode.SPACECRAFT
+            ? nearPlane(view.renderCentreMode(), distToOrigin)
+            : FollowedSight.of(context, view.renderCentreObject())
+                .map(sight -> nearPlaneAround(sight, farPos, distToOrigin))
+                .orElseGet(() -> nearPlane(ViewMode.SPACECRAFT, distToOrigin));
     float far = FastMath.clamp(distToOrigin * 10f, FAR_MIN, FAR_MAX);
     nearCam.setFrustumPerspective(fovYDeg, aspect, near, far);
+  }
+
+  private static float nearPlaneAround(FollowedSight sight, Vector3f farPos, float distToOrigin) {
+    float toTheObject =
+        sight.framing().inEmptySpace()
+            ? nearPlaneToASatellite(distToOrigin)
+            : nearPlane(ViewMode.SPACECRAFT, distToOrigin);
+    return nearPlaneOverTheGround(toTheObject, sight.heightOverTheGround(farPos) / 1000.0);
   }
 
   /**
@@ -158,6 +195,33 @@ public final class NearCameraSyncAppState extends BaseAppState {
       return FastMath.clamp(distToOrigin * SPACECRAFT_NEAR_FACTOR, NEAR_MIN, SPACECRAFT_NEAR_MAX);
     }
     return FastMath.clamp(distToOrigin * DEFAULT_NEAR_FACTOR, NEAR_MIN, NEAR_MAX);
+  }
+
+  /**
+   * The near clip plane to use around a satellite alone in empty space, where nothing is drawn
+   * nearer than the satellite itself: no launcher stage beside it, no plasma.
+   *
+   * @param distToOrigin the camera's distance to the satellite, in km units
+   * @return the near plane distance, in km units
+   */
+  static float nearPlaneToASatellite(float distToOrigin) {
+    return Math.max(
+        nearPlane(ViewMode.SPACECRAFT, distToOrigin),
+        Math.min(distToOrigin - SATELLITE_CLEARANCE, SATELLITE_NEAR));
+  }
+
+  /**
+   * The near clip plane to use over the ground: a camera that rests on it has it nearer than what
+   * it looks at, and would see through it.
+   *
+   * @param near the plane what is looked at asks for, in km units
+   * @param heightKm the camera's height over the drawn ground; {@code NaN} while it is not known
+   * @return the near plane distance, in km units
+   */
+  static float nearPlaneOverTheGround(float near, double heightKm) {
+    return heightKm > 0.0
+        ? Math.max(NEAR_MIN, Math.min(near, (float) heightKm * GROUND_NEAR_FACTOR))
+        : near;
   }
 
   @Override

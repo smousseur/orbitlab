@@ -67,6 +67,33 @@ class NearFrustumDepthTest {
                 + " km)");
   }
 
+  /** Forty metres from a satellite alone, a fifth of the way leaves too little to the Earth. */
+  @Test
+  void spacecraftView_theNearPlaneMovesUpToASatelliteAlone() {
+    assertEquals(0.030f, NearCameraSyncAppState.nearPlaneToASatellite(0.040f), 1e-6f);
+    assertEquals(0.070f, NearCameraSyncAppState.nearPlaneToASatellite(0.350f), 1e-6f);
+    assertEquals(1f, NearCameraSyncAppState.nearPlaneToASatellite(5_000f), 1e-6f);
+  }
+
+  @Test
+  void spacecraftView_theNearPlaneNeverReachesTheSatelliteItself() {
+    // Nearer still, the floor every view has decides.
+    for (int step = 0; step < 45; step++) {
+      float distance = (float) (0.015 * Math.pow(1.1, step));
+      float near = NearCameraSyncAppState.nearPlaneToASatellite(distance);
+      assertTrue(near <= distance - 0.0099f, "near " + near + " km from " + distance + " km");
+    }
+  }
+
+  @Test
+  void overTheGround_theNearPlaneComesNoNearerThanHalfTheCameraHeight() {
+    assertEquals(0.010f, NearCameraSyncAppState.nearPlaneOverTheGround(0.070f, 0.020), 1e-6f);
+    assertEquals(
+        0.005f, NearCameraSyncAppState.nearPlaneOverTheGround(0.070f, 0.004), 1e-6f, "the floor");
+    assertEquals(0.070f, NearCameraSyncAppState.nearPlaneOverTheGround(0.070f, 1.0), 1e-6f);
+    assertEquals(0.070f, NearCameraSyncAppState.nearPlaneOverTheGround(0.070f, Double.NaN), 1e-6f);
+  }
+
   @Test
   void spacecraftView_theNearPlaneStaysWellInFrontOfTheSpacecraftModel() {
     float near = NearCameraSyncAppState.nearPlane(ViewMode.SPACECRAFT, SPACECRAFT_FOCUS_KM);

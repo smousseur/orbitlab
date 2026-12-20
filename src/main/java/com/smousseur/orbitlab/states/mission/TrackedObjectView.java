@@ -25,6 +25,7 @@ import com.smousseur.orbitlab.engine.scene.spacecraft.SpacecraftPresenter;
 import com.smousseur.orbitlab.engine.view.JmeVectorAdapter;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.TrajectoryPolyline;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.orekit.time.AbsoluteDate;
@@ -113,11 +114,20 @@ final class TrackedObjectView {
    */
   private double turn;
 
+  /** Whether the last pose laid this object on the ground; only a piece is told. */
+  private boolean lying;
+
   /**
    * The last mesh's nose, base and axis, measured off the render thread as it loads; {@code null}
-   * until the first one has. The turn pivots about its middle.
+   * until the first one has. The turn pivots about its middle, and the camera aims at it.
    */
-  private volatile PieceGeometry piece;
+  private volatile Measured piece;
+
+  /**
+   * A mesh's measure, with the path it was loaded from: a mesh is swapped asynchronously, so the
+   * one measured may not be the one the date calls for yet.
+   */
+  private record Measured(String path, PieceGeometry geometry) {}
 
   private TrackedObjectView(
       SpacecraftPresenter presenter,
@@ -242,7 +252,7 @@ final class TrackedObjectView {
    */
   private Spatial measured(String path, Spatial model) {
     PieceGeometry measured = PieceGeometry.measure(model);
-    piece = measured;
+    piece = new Measured(path, measured);
     volume.setPieceGeometry(measured);
     if (plume != null) {
       plume.setMesh(path, model.getLocalScale().y);
@@ -330,8 +340,53 @@ final class TrackedObjectView {
    * about. The origin until a mesh has been measured.
    */
   private Vector3f pivot() {
-    PieceGeometry measured = piece;
-    return measured == null ? new Vector3f() : pivotOf(measured);
+    Measured measured = piece;
+    return measured == null ? new Vector3f() : pivotOf(measured.geometry());
+  }
+
+  /**
+   * The middle of this object's mesh as it was last posed: its attitude, its seat and its turn over
+   * for a retrograde burn all count.
+   *
+   * @return the middle, from the point the object is drawn at, in the world's axes, in km; empty
+   *     until a mesh has been measured
+   */
+  Optional<Vector3f> middle() {
+    return Optional.ofNullable(piece).map(this::middleOf);
+  }
+
+  /**
+   * {@link #middle()}, provided the mesh it would be read off is the one expected.
+   *
+   * @param path the asset path of the mesh the date calls for
+   * @return the middle, empty while another mesh is still there
+   */
+  Optional<Vector3f> middleOf(String path) {
+    return Optional.ofNullable(piece)
+        .filter(measured -> measured.path().equals(path))
+        .map(this::middleOf);
+  }
+
+  private Vector3f middleOf(Measured measured) {
+    Node bucket = view.getModel3dView().getModelBucket();
+    return bucket
+        .getLocalRotation()
+        .mult(pivotOf(measured.geometry()))
+        .addLocal(bucket.getLocalTranslation());
+  }
+
+  /**
+   * Tells whether the pose to come lays this object on the ground.
+   *
+   * @param lying whether it lies there
+   */
+  void setLying(boolean lying) {
+    this.lying = lying;
+  }
+
+  /** Whether it lay on the ground as last posed, which {@link #middle()} is read off. */
+  boolean isLying() {
+    return lying;
   }
 
   /**

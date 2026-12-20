@@ -8,15 +8,13 @@ import com.jme3.scene.Spatial;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.view.FocusView;
 import com.smousseur.orbitlab.app.view.RenderContext;
+import com.smousseur.orbitlab.app.view.ViewMode;
 import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.engine.scene.graph.SceneGraph;
 import com.smousseur.orbitlab.engine.view.JmeVectorAdapter;
-import com.smousseur.orbitlab.simulation.mission.FollowedObject;
-import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.states.mission.MissionRenderer;
 import java.util.Objects;
-import org.orekit.time.AbsoluteDate;
 
 /**
  * Application state that implements a floating-origin technique to prevent floating-point precision
@@ -96,15 +94,23 @@ public class FloatingOriginAppState extends BaseAppState {
         // One point, read once, and everything below derives from it: the body the scene is
         // centred on and the offset that puts the spacecraft on the origin cannot disagree
         // because they are two readings of the same object.
-        MissionEphemerisPoint point = displayPoint(view.getFocusedObject());
+        MissionEphemerisPoint point =
+            FollowedSight.of(context, view.renderCentreObject())
+                .map(sight -> sight.framing().point())
+                .orElse(null);
         SolarSystemBody renderBody =
-            point == null ? view.getBody() : MissionRenderer.renderBodyOf(point, view);
+            point == null ? view.renderCentreBody() : MissionRenderer.renderBodyOf(point, view);
+        if (view.getMode() == ViewMode.SPACECRAFT) {
+          view.setBody(renderBody);
+        }
 
         // The near viewport holds exactly one globe, parked on the origin of nearBodiesNode, and
         // it has to be the body the spacecraft's coordinates are about — otherwise the Earth is
         // drawn where the Moon should be, 1 837 km from a spacecraft at perilune. That constraint
-        // is also the mechanism: the
-        // globe then lands at |p| from the spacecraft, which is exactly where it belongs.
+        // is also the mechanism: the globe then lands at |p| from the spacecraft, which is exactly
+        // where it belongs. The focus has just followed it to that body, so that whatever asks for
+        // the centre of the view — the only globe allowed a 3D model, the missions drawn around
+        // it — gets that same one.
         sceneGraph.showBodySpatial(renderBody);
 
         // Keep the far root centered on that same body — the projection camera used by
@@ -155,9 +161,9 @@ public class FloatingOriginAppState extends BaseAppState {
    *
    * <p>So this state no longer consumes the graph: it derives the offset from the same ephemeris
    * the orchestrator will read, and runs <em>before</em> it (see the attach order in {@code
-   * OrbitLabApplication}). Both go through {@link MissionRenderer#renderedPointOf} at the same date
-   * and {@link JmeVectorAdapter#toJmeBodyRelativePosition} with the same context, so the offset and
-   * the anchor stay bit-for-bit opposite and cancel exactly.
+   * OrbitLabApplication}). Both go through the point the renderer draws the object at, the same
+   * date and {@link JmeVectorAdapter#toJmeBodyRelativePosition} with the same context, so the
+   * offset and the anchor stay bit-for-bit opposite and cancel exactly.
    *
    * @param point the focused mission's sample at the current instant, may be {@code null}
    * @param renderBody the body the near scene is centred on, derived from that same point
@@ -174,41 +180,6 @@ public class FloatingOriginAppState extends BaseAppState {
                 MissionRenderer.renderPositionOf(point, renderBody),
                 RenderContext.planet(renderBody))
             .negateLocal());
-  }
-
-  /**
-   * The followed object's sample at the current instant, or {@code null} when there is no object or
-   * its trajectory is being recomputed.
-   *
-   * <p>Read here rather than inside {@link #nearFrameOffset} because the body the scene is centred
-   * on is derived from the same sample: two lookups could, on the frame a trajectory is replaced,
-   * return points from different arcs and centre the scene on one body while offsetting it by the
-   * other's coordinates.
-   *
-   * @param object the followed object, may be {@code null}
-   * @return the sample, or {@code null}
-   */
-  private MissionEphemerisPoint displayPoint(FollowedObject object) {
-    MissionEphemeris ephemeris =
-        object == null ? null : context.missionContext().ephemerisOf(object).orElse(null);
-    if (ephemeris == null) {
-      return null;
-    }
-    AbsoluteDate now = context.clock().now();
-    // Both kinds of object are centred on where they are *drawn*, so the frame offset cancels that
-    // position bit-for-bit (SEL-1 / L2). An object that has landed — a debris, or a deorbited
-    // payload — is carried into the globe's current drawn rotation, exactly as MissionRenderer
-    // draws it, so it neither jitters nor drifts as the Earth turns (approach A).
-    MissionEphemerisPoint raw = MissionRenderer.renderedPointOf(ephemeris, now);
-    if (object instanceof FollowedObject.Debris) {
-      return raw;
-    }
-    // The primary is centred on its seated point too — the sample lifted by the render-only stack
-    // seat the renderer bakes into the very anchor it draws — so once the stack has shed down to a
-    // bare payload the near frame frames the payload, not the empty centre of mass the seat lifts
-    // it off. Falls back to the raw sample if the renderer is not registered.
-    MissionRenderer renderer = context.getMissionRenderer(object.mission());
-    return renderer == null ? raw : renderer.renderedPrimaryPoint(ephemeris, raw, now);
   }
 
   @Override

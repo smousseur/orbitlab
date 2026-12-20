@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.jme3.math.FastMath;
+import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
 import com.smousseur.orbitlab.app.view.TransitionTarget;
 import com.smousseur.orbitlab.core.SolarSystemBody;
@@ -97,6 +98,27 @@ class CameraTransitionTest {
     assertEquals(1f, t.easedProgress(), TOLERANCE);
   }
 
+  /** In fast motion a low orbit turns by tens of degrees while the view turns to the rocket. */
+  @Test
+  void theViewNeverGoesRoundTheOtherWayWhileTheRocketTurns() {
+    CameraTransition t =
+        orienting(new Vector3f(), 1f, 1f, Easing.LINEAR, new CameraOrientation(2.9f, -0.3f), FLAT);
+
+    Vector3f last = null;
+    for (int degrees = 0; degrees <= 60; degrees++) {
+      LocalHorizon horizon =
+          new LocalHorizon(
+              new Quaternion().fromAngleAxis(-degrees * FastMath.DEG_TO_RAD, Vector3f.UNIT_Y));
+      t.advance(DURATION * LEAD / 61f);
+      Vector3f place = horizon.toWorld(t.currentOrientation(horizon).offsetDirection());
+      if (last != null) {
+        double step = Math.toDegrees(place.angleBetween(last));
+        assertTrue(step < 6.0, "a step of " + step + " degrees at " + degrees);
+      }
+      last = place;
+    }
+  }
+
   @Test
   void pivotIsTheDestinationFromTheFirstFrame() {
     Vector3f destination = new Vector3f(6f, 8f, 4f);
@@ -140,8 +162,9 @@ class CameraTransitionTest {
     // Nothing may move on the frame the transition starts: the approach station is the camera's
     // own position restated about the destination, so distance and bearing are already correct.
     assertEquals(4669f, t.currentDistance(), TOLERANCE);
-    assertEquals(approach.yawRad(), t.currentOrientation().yawRad(), TOLERANCE);
-    assertEquals(approach.pitchRad(), t.currentOrientation().pitchRad(), TOLERANCE);
+    assertEquals(approach.yawRad(), t.currentOrientation(LocalHorizon.WORLD).yawRad(), TOLERANCE);
+    assertEquals(
+        approach.pitchRad(), t.currentOrientation(LocalHorizon.WORLD).pitchRad(), TOLERANCE);
   }
 
   @Test
@@ -175,12 +198,12 @@ class CameraTransitionTest {
     t.advance(DURATION * LEAD);
     assertEquals(1f, t.orientationProgress(), TOLERANCE);
     assertEquals(LEAD, t.easedProgress(), TOLERANCE);
-    assertEquals(1f, t.currentOrientation().yawRad(), TOLERANCE);
+    assertEquals(1f, t.currentOrientation(LocalHorizon.WORLD).yawRad(), TOLERANCE);
 
     // And it holds there rather than overshooting for the rest of the transition.
     t.advance(DURATION / 2f);
     assertEquals(1f, t.orientationProgress(), TOLERANCE);
-    assertEquals(1f, t.currentOrientation().yawRad(), TOLERANCE);
+    assertEquals(1f, t.currentOrientation(LocalHorizon.WORLD).yawRad(), TOLERANCE);
   }
 
   @Test
@@ -207,7 +230,7 @@ class CameraTransitionTest {
             new CameraOrientation(-3f, 0f));
 
     t.advance(DURATION * LEAD / 2f);
-    float yaw = t.currentOrientation().yawRad();
+    float yaw = t.currentOrientation(LocalHorizon.WORLD).yawRad();
 
     assertEquals(3f + (FastMath.TWO_PI - 6f) / 2f, yaw, TOLERANCE);
     assertTrue(yaw > 3f, "the short way round goes up through pi, not down through zero");
@@ -225,7 +248,7 @@ class CameraTransitionTest {
             new CameraOrientation(0f, 1f));
 
     t.advance(DURATION * LEAD / 2f);
-    assertEquals(0f, t.currentOrientation().pitchRad(), TOLERANCE);
+    assertEquals(0f, t.currentOrientation(LocalHorizon.WORLD).pitchRad(), TOLERANCE);
   }
 
   @Test

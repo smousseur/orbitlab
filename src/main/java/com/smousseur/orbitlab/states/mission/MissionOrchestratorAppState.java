@@ -96,17 +96,11 @@ public final class MissionOrchestratorAppState extends BaseAppState {
         renderer = createRenderer(entry, eph);
       }
 
-      // Visibility rules
-      if (now.compareTo(eph.startDate()) < 0) {
-        // clock before ephemeris → hide everything
-        renderer.setVisible(false);
-        continue;
-      }
-
       // Within the ephemeris the point is interpolated and the trail stops at the current instant;
-      // past its end the mission is over, so both settle on the last sample. The trail itself is
-      // the same shared, pre-decimated polyline in both cases — nothing is allocated here, where
-      // the previous code built a fresh list of up to 86 400 positions per frame and per mission.
+      // before its start the rocket waits on its pad and the renderer draws no trail; past its end
+      // the mission is over, so both settle on the last sample. The trail itself is the same
+      // shared, pre-decimated polyline in every case — nothing is allocated here, where the
+      // previous code built a fresh list of up to 86 400 positions per frame and per mission.
       TrajectoryPolyline trail = eph.displayTrail();
 
       // A mission can be drawn about any body one of its arcs is centred on — L5 converts its

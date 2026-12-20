@@ -149,7 +149,6 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     timer.reset();
     ApplicationContext applicationContext = new ApplicationContext(this, rootNode, guiNode);
     stateManager.attach(new InitAppState());
-    stateManager.attach(new SkyboxAppState(applicationContext));
     stateManager.attach(new SimulationClockAppState(applicationContext));
     stateManager.attach(new EphemerisAppState(applicationContext));
     stateManager.attach(new PlanetPoseAppState(applicationContext));
@@ -177,6 +176,9 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
             hudInputRelay::isRightButtonDown);
     applicationContext.setOrbitCamera(orbitCam);
     stateManager.attach(orbitCam);
+    // After the camera whose attitude it copies: the stars would otherwise lag a frame behind the
+    // scene, which shows as soon as the view turns with a rocket in fast motion.
+    stateManager.attach(new SkyboxAppState(applicationContext));
     // After the camera it projects through, before the mission icons and the planet markers it
     // sets the hover freeze and intensities for.
     stateManager.attach(new HoverAppState(applicationContext));

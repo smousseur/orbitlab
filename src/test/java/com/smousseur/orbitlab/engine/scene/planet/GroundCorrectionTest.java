@@ -78,6 +78,18 @@ class GroundCorrectionTest {
   }
 
   @Test
+  void theHeightIsCountedFromTheDrawnFacet() {
+    for (Quaternion q : List.of(Quaternion.IDENTITY, TURNED)) {
+      GroundCorrection correction = GroundCorrection.withDrawnRotation(q);
+      Vector3D onTheEllipsoid = icrf(q, 5.23, -52.77, 0.0);
+      double depth = GLOBE.facetDepth(5.23, -52.77) * A;
+      assertEquals(depth, correction.heightAbove(onTheEllipsoid), 1e-3);
+      assertEquals(0.0, correction.heightAbove(correction.correct(onTheEllipsoid)), 1e-3);
+      assertEquals(depth - 40.0, correction.heightAbove(icrf(q, 5.23, -52.77, -40.0)), 1e-3);
+    }
+  }
+
+  @Test
   void mayReachIsANormTest() {
     assertTrue(GroundCorrection.mayReach(new Vector3D(A + 4_999.0, 0.0, 0.0)));
     assertFalse(GroundCorrection.mayReach(new Vector3D(0.0, 0.0, A + 5_001.0)));

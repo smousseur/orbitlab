@@ -17,12 +17,12 @@ import com.smousseur.orbitlab.engine.OrbitCameraConfig;
  *
  * <p>The camera did exactly that on a wheel event: the wheel branch wrote {@code near} through the
  * frustum update and returned, and the field of view was only put back in agreement by the next
- * {@code update()}. Between the two, {@code SkyboxAppState} — attached first, and recomputing its
- * own field of view from that couple every frame — rendered the sky at the wrong scale for one
- * frame. Measured: <b>5.52° too wide</b> for a single wheel tick in solar view, <b>41.8 px</b> of
- * jump for a star at the edge of a 720p screen, and up to 31° when five ticks land in the same
- * frame. In planet view the near plane sits on a clamp and does not move, which is why the defect
- * was only ever seen from the solar view.
+ * {@code update()}. Between the two, {@code SkyboxAppState} — attached first at the time, and
+ * recomputing its own field of view from that couple every frame — rendered the sky at the wrong
+ * scale for one frame. Measured: <b>5.52° too wide</b> for a single wheel tick in solar view,
+ * <b>41.8 px</b> of jump for a star at the edge of a 720p screen, and up to 31° when five ticks
+ * land in the same frame. In planet view the near plane sits on a clamp and does not move, which is
+ * why the defect was only ever seen from the solar view.
  *
  * <p>The invariant this record exists to pose: <b>the far camera is never observable with a {@code
  * near} that has lost its {@code top}.</b> Every write goes through {@link #applyTo}, which ends on
