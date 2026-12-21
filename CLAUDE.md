@@ -145,7 +145,7 @@ src/
 │   │   │       ├── component/        # Reusable widgets (Badge, PopupList, ProgressBar, …)
 │   │   │       └── step/             # Wizard steps (mission type, launcher, site, parameters)
 │   │   │           ├── params/       # Per-mission-type dynamic parameter fields (LEO, GEO)
-│   │   │           └── planning/     # Launch-window planning page (timeline, zoom scale)
+│   │   │           └── planning/     # Launch-window search model (inputs, state, model)
 │   │   ├── telemetry/                # Telemetry widget
 │   │   └── timeline/                 # Timeline widget
 │   │       └── components/           # Clock display, scrubber, transport controls, speed stepper

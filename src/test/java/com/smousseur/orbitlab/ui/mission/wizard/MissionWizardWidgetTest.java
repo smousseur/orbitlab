@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
-import com.simsilica.lemur.Button;
 import com.simsilica.lemur.GuiGlobals;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.TextField;
@@ -42,7 +41,7 @@ class MissionWizardWidgetTest {
   private static final String SITE = "LAUNCH SITE";
   private static final String PARAMETERS = "PARAMETERS LEO";
   private static final String LAUNCHER = "LAUNCHER & PAYLOAD";
-  private static final String WINDOW_BUTTON = "Launch window >";
+  private static final String WINDOW_LIST = "Later";
 
   private static HeadlessInterface app;
 
@@ -176,9 +175,10 @@ class MissionWizardWidgetTest {
     }
     wizard.goToStep(MissionWizardStep.PARAMETERS);
     frame();
-    if (shows(WINDOW_BUTTON)) {
-      ((Button) label(WINDOW_BUTTON)).click();
+    if (shows(WINDOW_LIST)) {
+      SimulatedPointer.click(label(WINDOW_LIST).getParent());
       frame();
+      assertTrue(labels().size() > 1, "the list is open");
       assertFalse(wizard.isModified(), "the launch windows have been looked at");
     }
   }
@@ -364,7 +364,7 @@ class MissionWizardWidgetTest {
     cancelled = 0;
     submitted.clear();
     screen = new Node("screen");
-    wizard = new MissionWizardWidget(context, initialValues);
+    wizard = new MissionWizardWidget(context, initialValues, Runnable::run);
     wizard.setOnSubmit(submitted::add);
     wizard.setOnCancel(() -> cancelled++);
     wizard.attachTo(screen);

@@ -34,6 +34,13 @@ public final class MissionWizardAppState extends BaseAppState {
   private ExecutorService creationExecutor;
   private MissionCreation creation;
 
+  /**
+   * Where the open wizard searches the launch windows of the mission it describes. Its own thread
+   * and not the creation's: a search answers a keystroke, and must not queue behind a creation that
+   * flies a lunar mission for a minute or more.
+   */
+  private ExecutorService windowSearchExecutor;
+
   /** True while the open wizard is editing an existing mission, which changes what we ask. */
   private boolean editing;
 
@@ -56,19 +63,21 @@ public final class MissionWizardAppState extends BaseAppState {
                     UiLayers.MODAL,
                     this::isWizardVisible,
                     this::confirmDiscard));
-    creationExecutor =
-        Executors.newSingleThreadExecutor(
-            r -> {
-              Thread t = new Thread(r, "mission-creator");
-              t.setDaemon(true);
-              return t;
-            });
+    creationExecutor = Executors.newSingleThreadExecutor(r -> daemon(r, "mission-creator"));
+    windowSearchExecutor =
+        Executors.newSingleThreadExecutor(r -> daemon(r, "launch-window-search"));
     creation =
         new MissionCreation(
             context.missionContext(),
             MissionScheduler::schedule,
             creationExecutor,
             context.eventBus());
+  }
+
+  private static Thread daemon(Runnable task, String name) {
+    Thread thread = new Thread(task, name);
+    thread.setDaemon(true);
+    return thread;
   }
 
   @Override
@@ -81,6 +90,10 @@ public final class MissionWizardAppState extends BaseAppState {
       creationExecutor.shutdownNow();
       creationExecutor = null;
       creation = null;
+    }
+    if (windowSearchExecutor != null) {
+      windowSearchExecutor.shutdownNow();
+      windowSearchExecutor = null;
     }
   }
 
@@ -189,7 +202,7 @@ public final class MissionWizardAppState extends BaseAppState {
     MissionEntry entry = edited;
 
     editing = entry != null;
-    widget = new MissionWizardWidget(context, initialValues);
+    widget = new MissionWizardWidget(context, initialValues, windowSearchExecutor);
     widget.setOnCancel(this::closeWizard);
     widget.setOnClose(this::confirmDiscard);
     widget.setOnSubmit(

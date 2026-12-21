@@ -11,6 +11,7 @@ import com.smousseur.orbitlab.ui.component.Hover;
 import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
@@ -36,6 +37,9 @@ public class PopupList {
   private boolean open = false;
   private String selectedValue;
   private Consumer<String> onSelectListener;
+
+  /** What the box always reads, {@code null} while it reads the chosen value. */
+  private String fixedLabel;
 
   /**
    * @param width the width of the box, and of the choices under it, in pixels
@@ -115,7 +119,22 @@ public class PopupList {
     closePopup();
     buildOptions(options);
     this.selectedValue = selectedValue;
-    valueLabel.setText(selectedValue);
+    showOnTrigger(selectedValue);
+  }
+
+  /**
+   * Makes the box read a fixed text rather than the chosen value: for a list whose choice is
+   * written elsewhere, as the launch windows are into the launch date. Off by default.
+   *
+   * @param label what the box reads from now on, whatever is chosen
+   */
+  public void fixLabel(String label) {
+    fixedLabel = Objects.requireNonNull(label, "label");
+    valueLabel.setText(label);
+  }
+
+  private void showOnTrigger(String value) {
+    valueLabel.setText(fixedLabel != null ? fixedLabel : value);
   }
 
   /**
@@ -127,7 +146,7 @@ public class PopupList {
    */
   public void setSelectedValue(String value) {
     this.selectedValue = value;
-    valueLabel.setText(value);
+    showOnTrigger(value);
   }
 
   private void buildOptions(List<String> options) {
@@ -154,7 +173,7 @@ public class PopupList {
 
   private void choose(String option) {
     selectedValue = option;
-    valueLabel.setText(option);
+    showOnTrigger(option);
 
     if (onSelectListener != null) {
       onSelectListener.accept(option);

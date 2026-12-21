@@ -83,7 +83,7 @@ class WindowHeadersTest {
     WIZARD("NEW MISSION") {
       @Override
       AutoCloseable open(ApplicationContext context) {
-        MissionWizardWidget widget = new MissionWizardWidget(context, null);
+        MissionWizardWidget widget = new MissionWizardWidget(context, null, Runnable::run);
         widget.attachTo(context.guiGraph().getModalNode());
         widget.update(0.016f, SCREEN);
         return widget;

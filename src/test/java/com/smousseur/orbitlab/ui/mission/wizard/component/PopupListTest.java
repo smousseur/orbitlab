@@ -12,6 +12,7 @@ import com.smousseur.orbitlab.ui.HeadlessInterface;
 import com.smousseur.orbitlab.ui.SimulatedPointer;
 import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.form.FormStyles;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -103,6 +104,44 @@ class PopupListTest {
     Spatial choice = SimulatedPointer.targets(list.getNode()).getLast();
 
     assertEquals(textLeft(box), textLeft(choice));
+  }
+
+  @Test
+  void aFixedLabelStaysOnTheBoxWhateverIsChosenOrSet() {
+    list.fixLabel("Later");
+    assertEquals(List.of("Later"), boxTexts());
+
+    list.setOptions(List.of("Toulouse", "Kiruna"), "Kiruna");
+    assertEquals(List.of("Later"), boxTexts());
+
+    list.setSelectedValue("Toulouse");
+    assertEquals(List.of("Later"), boxTexts());
+
+    open();
+    Spatial choice = SimulatedPointer.targets(list.getNode()).getLast();
+    SimulatedPointer.click(choice);
+
+    assertEquals("Kiruna", list.getSelectedValue());
+    assertEquals(List.of("Later"), boxTexts());
+  }
+
+  @Test
+  void withoutAFixedLabelTheBoxReadsTheChoice() {
+    open();
+    SimulatedPointer.click(SimulatedPointer.targets(list.getNode()).getLast());
+
+    assertEquals(List.of("Canaveral"), boxTexts());
+  }
+
+  private List<String> boxTexts() {
+    List<String> texts = new ArrayList<>();
+    box.depthFirstTraversal(
+        child -> {
+          if (child instanceof BitmapText text && !text.getText().isBlank()) {
+            texts.add(text.getText());
+          }
+        });
+    return texts;
   }
 
   private static float textLeft(Spatial element) {
