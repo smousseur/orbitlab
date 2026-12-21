@@ -40,8 +40,8 @@ class AppMenuBarTest {
   /** Top of the band's lower edge, which no title and no closed menu may go below. */
   private static final float BAND_BOTTOM = SCREEN_HEIGHT - AppStyles.BREADCRUMB_BAND_HEIGHT_PX;
 
-  /** The tallest open menu the design allows: ORBITLAB, four entries and a rule. */
-  private static final float TALLEST_MENU = 157f;
+  /** The tallest open menu: WINDOWS, five entries, no rule. */
+  private static final float TALLEST_MENU = 176f;
 
   /** SHOW with its four boxes, as the design measures it: four entries, no rule. */
   private static final float SHOW_HEIGHT = 144f;
@@ -148,12 +148,10 @@ class AppMenuBarTest {
   }
 
   @Test
-  void showIsAsTallAsWindowsWithItsFourBoxes() {
-    float windows = bar.dropdown(AppMenuBarAppState.MENUS.get(1).id()).getPreferredSize().y;
+  void showHoldsItsFourBoxes() {
     float show = bar.dropdown(AppMenuBarAppState.MENUS.getLast().id()).getPreferredSize().y;
 
     assertEquals(SHOW_HEIGHT, show, EPS);
-    assertEquals(windows, show, EPS);
   }
 
   @Test
@@ -164,7 +162,7 @@ class AppMenuBarTest {
     assertEquals(
         List.of(
             List.of("New mission...", "Open scenario...", "Save scenario...", "Quit"),
-            List.of("Missions", "Mission management", "Telemetry", "Mission timeline"),
+            List.of("Missions", "Mission management", "Telemetry", "Timeline", "Mission timeline"),
             List.of("Orbits", "Trajectories", "Debris", "Labels")),
         AppMenuBarAppState.MENUS.stream()
             .map(menu -> menu.items().stream().map(AppMenuItem::label).toList())

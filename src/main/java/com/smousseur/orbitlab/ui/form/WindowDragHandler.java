@@ -7,11 +7,10 @@ import com.simsilica.lemur.core.GuiControl;
 import com.simsilica.lemur.event.CursorMotionEvent;
 import com.simsilica.lemur.event.DragHandler;
 import com.smousseur.orbitlab.ui.AppStyles;
-import com.smousseur.orbitlab.ui.timeline.TimelineWidget;
 import java.util.Objects;
 
 /**
- * Drags a window and keeps its header on screen, above the time capsule.
+ * Drags a window and keeps its header on screen.
  *
  * <p>Lemur's {@link DragHandler} already does the moving, including the 1:1 mapping the GUI bucket
  * needs, and its draggable locator is what lets a grab on a part move the whole window. What it
@@ -124,9 +123,10 @@ public final class WindowDragHandler extends DragHandler {
    * placed and when the render surface is resized under a window already sitting near an edge.
    *
    * <p>Sideways the whole window stays on screen. Vertically only its header does, between the top
-   * bound and the top edge of the time capsule at the bottom: the capsule stands in front of every
-   * free window, so a header under it would take the closing cross out of reach. The height of the
-   * body plays no part, which leaves even the tallest window room to move.
+   * bound and the bottom of the screen: nothing stands in front of every window, so a header on
+   * screen keeps the closing cross within reach. The height of the body plays no part, which leaves
+   * even the tallest window room to move. A window with no body, the time capsule, passes its whole
+   * height as its header and stays whole on screen.
    *
    * <p>Lemur's GUI convention puts the translation at the element's top-left corner, so {@code y}
    * is the top edge and grows upwards.
@@ -154,7 +154,7 @@ public final class WindowDragHandler extends DragHandler {
     float maxX = Math.max(0f, screenWidth - size.x);
 
     float maxY = Math.max(headerHeight, screenHeight - top.reserve());
-    float minY = Math.min(TimelineWidget.CAPSULE_TOP_PX + headerHeight, maxY);
+    float minY = Math.min(headerHeight, maxY);
 
     window.setLocalTranslation(
         FastMath.clamp(position.x, 0f, maxX), FastMath.clamp(position.y, minY, maxY), position.z);

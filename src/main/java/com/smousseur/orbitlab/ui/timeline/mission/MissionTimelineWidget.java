@@ -75,7 +75,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
   /** Height of the capsule: header, rail, markers and graduations. */
   public static final float HEIGHT = 72f;
 
-  /** Height kept above the time capsule when the window is moved: the header line. */
+  /** Height kept on screen when the window is moved: the header line. */
   public static final float HEADER_BAND = 24f;
 
   /** Lateral margin, the time capsule's own. */

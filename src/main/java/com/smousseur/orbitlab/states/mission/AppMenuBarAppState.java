@@ -50,7 +50,7 @@ public final class AppMenuBarAppState extends BaseAppState {
 
   /**
    * Opens the MISSIONS panel, brings it to the front when another window covers it, and closes it
-   * otherwise; carries a check mark, like the three entries below.
+   * otherwise; carries a check mark, like the four entries below.
    */
   private static final String ITEM_MISSION_PANEL = "missionPanel";
 
@@ -62,6 +62,12 @@ public final class AppMenuBarAppState extends BaseAppState {
    * followed, since there is nothing to show; opening it turns the preference back on.
    */
   private static final String ITEM_TELEMETRY = "telemetry";
+
+  /**
+   * Same rule as {@link #ITEM_MISSION_PANEL}, for the time capsule. Never greyed: the clock always
+   * has something to show; opening it turns the preference back on.
+   */
+  private static final String ITEM_TIMELINE = "timeline";
 
   /**
    * Same rule as {@link #ITEM_TELEMETRY}, for the mission timeline window. Greyed while there is no
@@ -119,6 +125,7 @@ public final class AppMenuBarAppState extends BaseAppState {
                   AppMenuItem.toggle(
                       ITEM_MANAGE_MISSIONS, "Mission management", "missions/icon-action-manage"),
                   AppMenuItem.toggle(ITEM_TELEMETRY, "Telemetry", "missions/icon-action-telemetry"),
+                  AppMenuItem.toggle(ITEM_TIMELINE, "Timeline", "missions/icon-action-clock"),
                   AppMenuItem.toggle(
                       ITEM_MISSION_TIMELINE, "Mission timeline", "missions/icon-action-timeline"))),
           AppMenuSpec.of(
@@ -214,6 +221,7 @@ public final class AppMenuBarAppState extends BaseAppState {
       case ITEM_MISSION_PANEL -> activatePanel();
       case ITEM_MANAGE_MISSIONS -> activateManagement();
       case ITEM_TELEMETRY -> activateTelemetry();
+      case ITEM_TIMELINE -> activateTimeline();
       case ITEM_MISSION_TIMELINE -> activateMissionTimeline();
       case ITEM_SHOW_ORBITS -> toggleOrbits();
       case ITEM_SHOW_TRAJECTORIES -> toggleTrajectories();
@@ -225,7 +233,7 @@ public final class AppMenuBarAppState extends BaseAppState {
   }
 
   /**
-   * Pushes the model's state onto the bar. The check marks of the four windows are read from the
+   * Pushes the model's state onto the bar. The check marks of the five windows are read from the
    * window list, which every window registers in; asking the states that own them directly is
    * forbidden by {@code CLAUDE.md}. <i>Telemetry</i> is enabled only while an object is followed,
    * and <i>Mission timeline</i> only while that object's mission has a track to show.
@@ -241,6 +249,7 @@ public final class AppMenuBarAppState extends BaseAppState {
         ITEM_MANAGE_MISSIONS, context.hudWindows().isOpen(HudWindow.MISSION_MANAGEMENT));
     model.setChecked(ITEM_TELEMETRY, context.hudWindows().isOpen(HudWindow.TELEMETRY));
     model.setEnabled(ITEM_TELEMETRY, context.missionContext().getTelemetryFocus() != null);
+    model.setChecked(ITEM_TIMELINE, context.hudWindows().isOpen(HudWindow.TIMELINE));
     model.setChecked(
         ITEM_MISSION_TIMELINE, context.hudWindows().isOpen(HudWindow.MISSION_TIMELINE));
     model.setEnabled(
@@ -285,6 +294,14 @@ public final class AppMenuBarAppState extends BaseAppState {
         .hudWindows()
         .activateFromMenu(
             HudWindow.TELEMETRY, () -> context.displaySettings().setTelemetryVisible(true));
+  }
+
+  /** Turns the preference back on; {@code TimelineWidgetAppState} shows the capsule from it. */
+  private void activateTimeline() {
+    context
+        .hudWindows()
+        .activateFromMenu(
+            HudWindow.TIMELINE, () -> context.displaySettings().setTimelineVisible(true));
   }
 
   /** Turns the preference back on; {@code MissionTimelineAppState} shows the window from it. */

@@ -18,7 +18,6 @@ import com.simsilica.lemur.event.CursorMotionEvent;
 import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiLayers;
-import com.smousseur.orbitlab.ui.timeline.TimelineWidget;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -109,13 +108,13 @@ class ModalPlacementTest {
   }
 
   @Test
-  void keepsItsHeaderAboveTheTimeCapsule() {
+  void keepsItsHeaderOnScreen() {
     frame();
 
     press(true, 640f, 690f);
     move(640f, -2000f);
 
-    assertAt(200f, TimelineWidget.CAPSULE_TOP_PX + HEADER);
+    assertAt(200f, HEADER);
   }
 
   /** A free window is raised and dragged with ALT by the input relay; a modal must not be. */

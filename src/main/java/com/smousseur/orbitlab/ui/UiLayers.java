@@ -27,21 +27,14 @@ public final class UiLayers {
 
   /**
    * Depth of the free window at the back; the others follow every {@link #WINDOW_STEP}. The free
-   * windows (mission management, mission panel, telemetry, mission timeline) are not fixed here:
-   * {@code HudWindows} ranks them by focus and hands each one its depth. Their step is defined
-   * there, and only mirrored here, because {@code app/} does not depend on {@code ui/}.
+   * windows (mission management, mission panel, telemetry, mission timeline, time capsule) are not
+   * fixed here: {@code HudWindows} ranks them by focus and hands each one its depth. Their step is
+   * defined there, and only mirrored here, because {@code app/} does not depend on {@code ui/}.
    */
   public static final float WINDOW = HudWindows.BASE_DEPTH;
 
   /** Depth between two consecutive ranks of the free windows. */
   public static final float WINDOW_STEP = HudWindows.DEPTH_STEP;
-
-  /**
-   * The time capsule, in front of the free windows: they can be moved down over its place, and the
-   * controls of the clock must stay readable and clickable under any of them. It stacks its own
-   * components up to a local {@code z} of 5, which stays under the open menu.
-   */
-  public static final float TIME_CAPSULE = 100f;
 
   /**
    * Full-screen click catcher of the open menu. Deliberately below the titles, so that clicking a

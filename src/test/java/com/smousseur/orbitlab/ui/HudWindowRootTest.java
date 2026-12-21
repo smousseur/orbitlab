@@ -17,7 +17,6 @@ import com.simsilica.lemur.event.CursorButtonEvent;
 import com.simsilica.lemur.event.CursorEventControl;
 import com.simsilica.lemur.event.CursorMotionEvent;
 import com.smousseur.orbitlab.app.ScreenRect;
-import com.smousseur.orbitlab.ui.timeline.TimelineWidget;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -109,13 +108,13 @@ class HudWindowRootTest {
   }
 
   @Test
-  void theDragStopsItsHeaderOnTopOfTheCapsule() {
+  void theDragStopsWithItsHeaderOnScreen() {
     Node root = marked(50f, 600f);
 
     press(root, true, 200f, 450f);
     move(root, 200f, -400f);
 
-    assertEquals(TimelineWidget.CAPSULE_TOP_PX + HEADER, root.getLocalTranslation().y, EPS);
+    assertEquals(HEADER, root.getLocalTranslation().y, EPS);
   }
 
   @Test
