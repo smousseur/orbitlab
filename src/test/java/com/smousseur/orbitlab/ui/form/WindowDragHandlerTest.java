@@ -54,7 +54,7 @@ class WindowDragHandlerTest {
   /** What the top bound of a modal reserves: it passes in front of the band. */
   private static final float MODAL_TOP_RESERVE = AppStyles.HUD_MARGIN_PX;
 
-  /** Top edge of the time capsule, which stands in front of every free window. */
+  /** Top edge of the time capsule where it first opens, above which management is centred. */
   private static final float CAPSULE_TOP = TimelineWidget.CAPSULE_TOP_PX;
 
   // ---------------------------------------------------------------------------
@@ -80,13 +80,13 @@ class WindowDragHandlerTest {
   }
 
   @Test
-  void bottomBoundStopsTheHeaderOnTopOfTheCapsule() {
+  void bottomBoundStopsTheHeaderAtTheScreenEdge() {
     Node window = laidOutWindow(300f, -500f);
 
     WindowDragHandler.clamp(window, APP_WIDTH, APP_HEIGHT, HEADER);
 
     // y is the top edge and grows upwards, so the header spans [y - HEADER, y].
-    assertEquals(CAPSULE_TOP + HEADER, window.getLocalTranslation().y, EPS);
+    assertEquals(HEADER, window.getLocalTranslation().y, EPS);
   }
 
   @Test
@@ -168,13 +168,29 @@ class WindowDragHandlerTest {
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("windows")
-  void everyWindowKeepsItsHeaderAboveTheCapsule(
-      String name, float width, float height, float band) {
+  void everyWindowKeepsItsHeaderOnScreen(String name, float width, float height, float band) {
     Node window = sizedWindow(width, height, 300f, -5000f);
 
     WindowDragHandler.clamp(window, APP_WIDTH, APP_HEIGHT, band);
 
-    assertEquals(CAPSULE_TOP, window.getLocalTranslation().y - band, EPS, "header bottom");
+    assertEquals(0f, window.getLocalTranslation().y - band, EPS, "header bottom");
+  }
+
+  /** The time capsule has no body: its whole height is its header, so all of it stays on screen. */
+  @Test
+  void theTimeCapsuleStaysWholeOnScreen() {
+    float width = TimelineWidget.CAPSULE_WIDTH;
+    float height = TimelineWidget.CAPSULE_HEIGHT;
+    Node low = sizedWindow(width, height, -5000f, -5000f);
+    Node high = sizedWindow(width, height, 5000f, 5000f);
+
+    WindowDragHandler.clamp(low, APP_WIDTH, APP_HEIGHT, height);
+    WindowDragHandler.clamp(high, APP_WIDTH, APP_HEIGHT, height);
+
+    assertEquals(0f, low.getLocalTranslation().x, EPS, "left edge");
+    assertEquals(0f, low.getLocalTranslation().y - height, EPS, "bottom edge");
+    assertEquals(APP_WIDTH, high.getLocalTranslation().x + width, EPS, "right edge");
+    assertEquals(APP_HEIGHT - TOP_RESERVE, high.getLocalTranslation().y, EPS, "top edge");
   }
 
   @ParameterizedTest(name = "{0}")
@@ -191,20 +207,22 @@ class WindowDragHandlerTest {
     WindowDragHandler.clamp(small, APP_WIDTH, APP_HEIGHT, HEADER);
     WindowDragHandler.clamp(tall, APP_WIDTH, APP_HEIGHT, HEADER);
 
-    assertEquals(CAPSULE_TOP + HEADER, small.getLocalTranslation().y, EPS);
-    assertEquals(CAPSULE_TOP + HEADER, tall.getLocalTranslation().y, EPS);
+    assertEquals(HEADER, small.getLocalTranslation().y, EPS);
+    assertEquals(HEADER, tall.getLocalTranslation().y, EPS);
   }
 
+  /** On a screen shorter than the band and the header, the header wins over the top bound. */
   @Test
-  void aScreenTooShortForTheCapsuleAndTheHeaderKeepsTheHeaderUnderTheTopMargin() {
-    Node window = laidOutWindow(300f, -500f);
-    Node modal = laidOutWindow(300f, -500f);
+  void aScreenTooShortForTheBandAndTheHeaderKeepsTheHeaderOnScreen() {
+    int screenHeight = Math.round(TOP_RESERVE + HEADER) - 10;
+    Node window = laidOutWindow(300f, 5000f);
+    Node modal = laidOutWindow(300f, 5000f);
 
-    WindowDragHandler.clamp(window, APP_WIDTH, 100, HEADER);
-    WindowDragHandler.clamp(modal, APP_WIDTH, 100, HEADER, TopBound.MODAL);
+    WindowDragHandler.clamp(window, APP_WIDTH, screenHeight, HEADER);
+    WindowDragHandler.clamp(modal, APP_WIDTH, screenHeight, HEADER, TopBound.MODAL);
 
-    assertEquals(100 - TOP_RESERVE, window.getLocalTranslation().y, EPS);
-    assertEquals(100 - MODAL_TOP_RESERVE, modal.getLocalTranslation().y, EPS);
+    assertEquals(HEADER, window.getLocalTranslation().y, EPS);
+    assertEquals(screenHeight - MODAL_TOP_RESERVE, modal.getLocalTranslation().y, EPS);
   }
 
   // ---------------------------------------------------------------------------
@@ -258,7 +276,10 @@ class WindowDragHandlerTest {
     Node atTop = laidOutWindow(300f, 5000f);
     WindowDragHandler.clamp(atTop, APP_WIDTH, APP_HEIGHT, HEADER);
 
-    assertEquals(570f, atTop.getLocalTranslation().y - atBottom.getLocalTranslation().y, EPS);
+    assertEquals(
+        APP_HEIGHT - TOP_RESERVE - HEADER,
+        atTop.getLocalTranslation().y - atBottom.getLocalTranslation().y,
+        EPS);
   }
 
   @Test

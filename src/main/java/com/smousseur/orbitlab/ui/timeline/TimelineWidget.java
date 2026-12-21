@@ -10,22 +10,29 @@ import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HudSurfaces;
+import com.smousseur.orbitlab.app.HudWindow;
 import com.smousseur.orbitlab.app.OrekitTime;
+import com.smousseur.orbitlab.app.ScreenRect;
 import com.smousseur.orbitlab.app.SimulationClock;
 import com.smousseur.orbitlab.ui.AppStyles;
+import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiKit;
-import com.smousseur.orbitlab.ui.UiLayers;
+import com.smousseur.orbitlab.ui.form.CloseCross;
 import com.smousseur.orbitlab.ui.form.FormStyles;
+import com.smousseur.orbitlab.ui.form.WindowDragHandler;
 import com.smousseur.orbitlab.ui.timeline.components.*;
 import java.util.Objects;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 /**
- * Lemur-based "Capsule console" timeline rendered at the bottom of the HUD.
+ * Lemur-based "Capsule console" timeline, a free window that opens at the bottom of the HUD.
  *
- * <p>This class is the orchestrator: it owns the root container, positions dividers, and
- * coordinates the five sub-components that own their own Lemur elements.
+ * <p>This class is the orchestrator: it owns the root container, positions dividers and the closing
+ * cross, and coordinates the five sub-components that own their own Lemur elements.
+ *
+ * <p>The capsule has no title bar: every spot of it that does nothing else moves it, and its whole
+ * height counts as its header, so it stays whole on screen when it is dragged.
  *
  * <ul>
  *   <li>{@link LiveIndicator} — LIVE button, lit only while the clock shows real time
@@ -40,11 +47,11 @@ public class TimelineWidget implements AutoCloseable {
   private static final Logger logger = LogManager.getLogger(TimelineWidget.class);
 
   /**
-   * Geometry of the time capsule, public because it is the anchor every widget stacked above it
-   * measures from — the mission timeline sits {@code BOTTOM_MARGIN_PX + CAPSULE_HEIGHT +
-   * HUD_STACK_GAP_PX} up and shares this width and centring. Re-deriving these numbers at the other
-   * end would let a resize of the capsule silently desynchronise whatever is stacked on it, with no
-   * signal from the compiler.
+   * Geometry of the time capsule where it first opens, public because it is the anchor the windows
+   * opened above it measure from — the mission timeline sits {@code BOTTOM_MARGIN_PX +
+   * CAPSULE_HEIGHT + HUD_STACK_GAP_PX} up and shares this width and centring. Re-deriving these
+   * numbers at the other end would let a resize of the capsule silently desynchronise whatever
+   * opens on it, with no signal from the compiler.
    */
   public static final float CAPSULE_WIDTH = 600f;
 
@@ -53,15 +60,19 @@ public class TimelineWidget implements AutoCloseable {
   public static final float BOTTOM_MARGIN_PX = AppStyles.HUD_MARGIN_PX + 10f;
 
   /**
-   * The y of the capsule's top edge. The mission timeline opens above it, and no free window lets
-   * its header go under it.
+   * The y of the capsule's top edge where it first opens. The mission timeline opens above it, and
+   * the mission management window is centred between it and the band.
    */
   public static final float CAPSULE_TOP_PX = BOTTOM_MARGIN_PX + CAPSULE_HEIGHT;
 
   private static final float CAPSULE_PAD_X = 14f;
   private static final float DIVIDER_HEIGHT = CAPSULE_HEIGHT - 20f;
 
+  /** What the closing cross takes at the right end: its icon and the gap before it. */
+  private static final float CLOSE_ROOM = CloseCross.ICON_SIZE + 10f;
+
   private final SimulationClock clock;
+  private final Node parent;
   private final Container root;
 
   private final LiveIndicator liveIndicator;
@@ -74,16 +85,20 @@ public class TimelineWidget implements AutoCloseable {
   private int speedIndex = 0;
   private boolean live;
   private boolean playing;
+  private boolean visible;
+  private float topBound;
 
   /**
-   * Creates and attaches the capsule timeline widget to the GUI scene graph.
+   * Builds the capsule. Nothing is on screen until {@link #setVisible} is called: the root is not
+   * attached to the GUI node here.
    *
    * @param context the application context providing the simulation clock and GUI scene graph
+   * @param onClose run when the closing cross is clicked
    */
-  public TimelineWidget(ApplicationContext context) {
+  public TimelineWidget(ApplicationContext context, Runnable onClose) {
     this.clock = Objects.requireNonNull(context, "context must not be null").clock();
-
-    Node timelineNode = context.guiGraph().getTimelineNode();
+    Objects.requireNonNull(onClose, "onClose");
+    this.parent = context.guiGraph().getTimelineNode();
 
     root = new Container(TimelineStyles.STYLE);
     applyCapsuleBackground(root);
@@ -91,7 +106,7 @@ public class TimelineWidget implements AutoCloseable {
     root.setPreferredSize(capsuleSize);
     root.setSize(capsuleSize);
     UiKit.shield(root);
-    timelineNode.attachChild(root);
+    HudWindowRoot.mark(root, HudWindow.TIMELINE, CAPSULE_HEIGHT);
 
     // Live indicator — leftmost cluster
     liveIndicator =
@@ -109,9 +124,16 @@ public class TimelineWidget implements AutoCloseable {
     float divider2X = transportControls.rightEdge();
     placeDivider(divider2X);
 
-    // Clock display — anchored to the right edge
-    float rightEnd = CAPSULE_WIDTH - CAPSULE_PAD_X;
-    clockDisplay = new ClockDisplay(root, CAPSULE_HEIGHT, rightEnd, clock);
+    CloseCross.attach(
+        root,
+        CAPSULE_WIDTH - CAPSULE_PAD_X - CloseCross.ICON_SIZE,
+        -(CAPSULE_HEIGHT - CloseCross.ICON_SIZE) / 2f,
+        2f,
+        onClose);
+
+    // Clock display — anchored left of the closing cross
+    float rightEnd = CAPSULE_WIDTH - CAPSULE_PAD_X - CLOSE_ROOM;
+    clockDisplay = new ClockDisplay(root, CAPSULE_WIDTH, CAPSULE_HEIGHT, rightEnd, clock);
 
     // Divider 3 (left of clock display)
     float divider3X = clockDisplay.leftEdge() - 10f - 1f;
@@ -176,26 +198,71 @@ public class TimelineWidget implements AutoCloseable {
    * @param tpf time per frame in seconds (unused, follows JME3 convention)
    */
   public void update(float tpf) {
-    clockDisplay.update(clock.now());
+    clockDisplay.update(clock.now(), topBound - root.getLocalTranslation().y);
     refreshPlaybackState();
   }
 
   /**
-   * Positions the widget at the bottom centre of the screen.
+   * Places the widget where it first opens: at the bottom centre of the screen.
    *
    * @param screenWidth the current screen width in pixels
+   * @param screenHeight the current screen height in pixels
    */
-  public void layoutBottomCenter(int screenWidth) {
+  public void layoutBottomCenter(int screenWidth, int screenHeight) {
     Vector3f size = root.getPreferredSize();
     float x = (screenWidth - size.x) * 0.5f;
     float y = BOTTOM_MARGIN_PX + size.y;
-    root.setLocalTranslation(x, y, UiLayers.TIME_CAPSULE);
+    root.setLocalTranslation(x, y, root.getLocalTranslation().z);
+    topBound = screenHeight - WindowDragHandler.TopBound.FREE_WINDOW.reserve();
+  }
+
+  /**
+   * Attaches or detaches the whole widget. It reopens where it was left: the root keeps its place
+   * while detached. Closing it ends a date entry in progress.
+   *
+   * @param value whether the capsule is on screen
+   */
+  public void setVisible(boolean value) {
+    if (value == visible) {
+      return;
+    }
+    visible = value;
+    if (visible) {
+      parent.attachChild(root);
+    } else {
+      clockDisplay.cancelEdit();
+      root.removeFromParent();
+    }
+  }
+
+  /**
+   * @return {@code true} while the capsule is on screen
+   */
+  public boolean isVisible() {
+    return visible;
+  }
+
+  /**
+   * Draws the widget at the depth the window list assigned to it.
+   *
+   * @param z the depth
+   */
+  public void setDepth(float z) {
+    HudWindowRoot.setDepth(root, z);
+  }
+
+  /**
+   * @return the rectangle the widget draws on, as it is now; empty while it is hidden
+   */
+  public ScreenRect drawnArea() {
+    return visible ? HudWindowRoot.drawnArea(root) : ScreenRect.EMPTY;
   }
 
   @Override
   public void close() {
     HudSurfaces.closeQuietly(speedSubscription, logger);
     root.removeFromParent();
+    visible = false;
   }
 
   /**

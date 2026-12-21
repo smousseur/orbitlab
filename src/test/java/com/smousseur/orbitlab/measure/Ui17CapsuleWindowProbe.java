@@ -70,6 +70,20 @@ class Ui17CapsuleWindowProbe {
   /** The room the cross takes from the track. */
   private static final float CROSS_ROOM = 24f;
 
+  /** Where each root opened before the capsule became a window, as this probe first read it. */
+  private static final Map<String, InterfaceProbeApp.Rect> L0_PLACES =
+      Map.of(
+          "capsule",
+          new InterfaceProbeApp.Rect(340f, 26f, 940f, 78f),
+          HudWindow.MISSION_PANEL,
+          new InterfaceProbeApp.Rect(16f, 444f, 366f, 676f),
+          HudWindow.MISSION_MANAGEMENT,
+          new InterfaceProbeApp.Rect(280f, 87f, 1000f, 675f),
+          HudWindow.TELEMETRY,
+          new InterfaceProbeApp.Rect(996f, 413f, 1264f, 676f),
+          HudWindow.MISSION_TIMELINE,
+          new InterfaceProbeApp.Rect(340f, 86f, 940f, 158f));
+
   /** Spacing of the grab grid, in pixels. */
   private static final int GRID = 4;
 
@@ -150,7 +164,7 @@ class Ui17CapsuleWindowProbe {
       track = Rect.drawn(geometryWearing(capsule, "scrubber-track"));
       Spatial dateTarget =
           listeners(capsule).stream()
-              .filter(s -> !(s instanceof Button) && s != capsule)
+              .filter(s -> !(s instanceof Button) && s != capsule && crossOf(s) == null)
               .filter(s -> Rect.laidOut(s).left() > track.right())
               .findFirst()
               .orElseThrow();
@@ -168,6 +182,16 @@ class Ui17CapsuleWindowProbe {
                       yesNo(isShown(root)),
                       Rect.laidOut(root),
                       root.getWorldTranslation().z)));
+      long unchanged =
+          roots.entrySet().stream()
+              .filter(root -> Rect.laidOut(root.getValue()).equals(L0_PLACES.get(root.getKey())))
+              .count();
+      verdicts.ask(
+          "default",
+          "13. every root opens where it opened in L0 (x and y)",
+          unchanged + " of " + L0_PLACES.size(),
+          L0_PLACES.size() + " of " + L0_PLACES.size(),
+          LOT);
 
       String name = windowName(capsule);
       verdicts.ask(
@@ -243,7 +267,7 @@ class Ui17CapsuleWindowProbe {
       measures.add("Points per element: " + counts);
       measures.add(
           "Map, top row first ('#' root, L LIVE, T transport, P playhead, + speed, D date,"
-              + " ? other, . nothing of the capsule):");
+              + " X cross, ? other, . nothing of the capsule):");
       for (char[] row : grab.map) {
         measures.add("  " + new String(row));
       }
@@ -310,6 +334,7 @@ class Ui17CapsuleWindowProbe {
           "top",
           () -> Rect.laidOut(capsule).top() == HEIGHT - AppStyles.BREADCRUMB_BAND_HEIGHT_PX,
           edges);
+      scriptRefusalUnderTheBand();
       pushCapsule(0f, -PUSH, "bottom", () -> Rect.laidOut(capsule).bottom() == 0f, edges);
       then(
           () -> {},
@@ -320,6 +345,35 @@ class Ui17CapsuleWindowProbe {
                   edges[0] + " of 4",
                   "4 of 4",
                   LOT));
+    }
+
+    /**
+     * A date refused while the capsule is pushed against the band: its explanation must be drawn
+     * whole on screen, under the band and within the capsule's width.
+     */
+    private void scriptRefusalUnderTheBand() {
+      then(this::enterDate);
+      then(
+          this::rejectDate,
+          () -> {
+            Rect box = Rect.laidOut(capsule);
+            ScreenRect drawn = HudWindowRoot.drawnArea(capsule);
+            verdicts.note(
+                "refusal", "capsule " + box + ", drawn with the refusal card " + describe(drawn));
+            boolean shown = drawn.top() > box.top() || drawn.bottom() < box.bottom();
+            boolean whole =
+                drawn.left() >= box.left()
+                    && drawn.right() <= box.right()
+                    && drawn.bottom() >= 0f
+                    && drawn.top() <= HEIGHT - AppStyles.BREADCRUMB_BAND_HEIGHT_PX;
+            verdicts.ask(
+                "refusal",
+                "14. against the band, the refusal card is whole on screen within the capsule",
+                shown && whole,
+                true,
+                LOT);
+          });
+      then(() -> runKey(dateField(), KeyInput.KEY_ESCAPE));
     }
 
     private void pushCapsule(
@@ -921,6 +975,9 @@ class Ui17CapsuleWindowProbe {
         }
         if (element.getControl(MouseEventControl.class) == null) {
           return 'P';
+        }
+        if (crossOf(element) != null) {
+          return 'X';
         }
         Rect box = Rect.drawn(element);
         float centre = (box.left() + box.right()) / 2f;

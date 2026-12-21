@@ -362,12 +362,8 @@ abstract class InterfaceProbeApp extends SimpleApplication {
     return windowRoot(context.guiGraph().getTelemetryNode(), HudWindow.TELEMETRY);
   }
 
-  /** The capsule shares its node with the mission timeline, which alone is marked as a window. */
   Spatial capsule() {
-    return context.guiGraph().getTimelineNode().getChildren().stream()
-        .filter(child -> HudWindowRoot.containing(child).isEmpty())
-        .findFirst()
-        .orElseThrow();
+    return windowRoot(context.guiGraph().getTimelineNode(), HudWindow.TIMELINE);
   }
 
   Spatial missionTimeline() {

@@ -47,6 +47,12 @@ public final class DisplaySettings {
   private boolean missionTimelineVisible = true;
 
   /**
+   * Whether the time capsule is shown. On by default: it holds the clock's controls. Off, the
+   * clock's keyboard shortcuts still work.
+   */
+  private boolean timelineVisible = true;
+
+  /**
    * @return whether the debris' secondary display (far-range icon and ground track) is on
    */
   public boolean isDebrisVisible() {
@@ -128,5 +134,19 @@ public final class DisplaySettings {
    */
   public void setMissionTimelineVisible(boolean missionTimelineVisible) {
     this.missionTimelineVisible = missionTimelineVisible;
+  }
+
+  /**
+   * @return whether the time capsule is shown
+   */
+  public boolean isTimelineVisible() {
+    return timelineVisible;
+  }
+
+  /**
+   * @param timelineVisible whether to show the time capsule
+   */
+  public void setTimelineVisible(boolean timelineVisible) {
+    this.timelineVisible = timelineVisible;
   }
 }

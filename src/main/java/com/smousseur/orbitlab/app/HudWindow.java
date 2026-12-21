@@ -33,6 +33,9 @@ public record HudWindow(
   /** Name of the mission timeline window. */
   public static final String MISSION_TIMELINE = "missionTimeline";
 
+  /** Name of the time capsule: LIVE, playback, speed and date. */
+  public static final String TIMELINE = "timeline";
+
   /** Receives the depth assigned to a window. */
   @FunctionalInterface
   public interface DepthSink {

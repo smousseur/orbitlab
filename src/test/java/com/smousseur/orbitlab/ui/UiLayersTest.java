@@ -7,22 +7,25 @@ import org.junit.jupiter.api.Test;
 /** The order of the layers that the free windows live between. */
 class UiLayersTest {
 
-  /** Mission management, mission panel, telemetry and mission timeline. */
-  private static final int FREE_WINDOWS = 4;
+  /** Mission management, mission panel, telemetry, mission timeline and time capsule. */
+  private static final int FREE_WINDOWS = 5;
 
-  /** Highest local depth of the time capsule's own components. */
-  private static final float CAPSULE_DEPTH = 5f;
+  /**
+   * Highest local depth of a free window's own parts: the capture strip of the mission timeline's
+   * track.
+   */
+  private static final float WINDOW_PART_DEPTH = 9f;
 
   @Test
-  void theTimeCapsuleStandsInFrontOfEveryFreeWindow() {
-    float frontWindowRoom = UiLayers.WINDOW + FREE_WINDOWS * UiLayers.WINDOW_STEP;
-
-    assertTrue(UiLayers.TIME_CAPSULE >= frontWindowRoom);
+  void aWindowsPartsStayUnderTheNextWindow() {
+    assertTrue(WINDOW_PART_DEPTH < UiLayers.WINDOW_STEP);
   }
 
   @Test
-  void theTimeCapsuleStandsBehindTheOpenMenu() {
-    assertTrue(UiLayers.TIME_CAPSULE + CAPSULE_DEPTH < UiLayers.MENU_CATCHER);
+  void theFrontWindowStandsBehindTheOpenMenu() {
+    float frontWindow = UiLayers.WINDOW + (FREE_WINDOWS - 1) * UiLayers.WINDOW_STEP;
+
+    assertTrue(frontWindow + WINDOW_PART_DEPTH < UiLayers.MENU_CATCHER);
   }
 
   @Test

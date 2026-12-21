@@ -36,8 +36,12 @@ import org.orekit.time.AbsoluteDate;
  * Enter} seeks the clock to the entered date, {@code Escape} and focus loss cancel. Label and field
  * share the same text origin, font and box, so entering edit mode moves nothing on screen.
  *
- * <p>Call {@link #update(AbsoluteDate)} each frame: it refreshes the date text, and freezes that
- * refresh while editing so the per-frame clock value cannot overwrite what is being typed.
+ * <p>Call {@link #update(AbsoluteDate, float)} each frame: it refreshes the date text, and freezes
+ * that refresh while editing so the per-frame clock value cannot overwrite what is being typed.
+ *
+ * <p>A refused entry is explained by a card outside the capsule, since there is no room inside it
+ * for a date range. The capsule is a window the user moves anywhere, so the card stays within its
+ * width and goes under it when the screen has no room for it above.
  */
 public class ClockDisplay {
 
@@ -79,14 +83,32 @@ public class ClockDisplay {
   private final Label hintTitle;
   private final Label hintDetail;
   private final float leftEdgeX;
+  private final float capsuleHeight;
+  private final float hintX;
 
   private boolean editing = false;
   private boolean hintVisible = false;
+  private boolean hintAbove = true;
   private String rejectedText = null;
 
-  public ClockDisplay(Container root, float capsuleHeight, float rightEnd, SimulationClock clock) {
+  /**
+   * Builds the cluster and attaches it to the capsule.
+   *
+   * @param root the capsule
+   * @param capsuleWidth width of the capsule, which the refusal card stays within
+   * @param capsuleHeight height of the capsule
+   * @param rightEnd x of the cluster's right edge
+   * @param clock the clock shown and sought
+   */
+  public ClockDisplay(
+      Container root,
+      float capsuleWidth,
+      float capsuleHeight,
+      float rightEnd,
+      SimulationClock clock) {
     this.root = root;
     this.clock = clock;
+    this.capsuleHeight = capsuleHeight;
 
     float utcX = rightEnd - UTC_LABEL_WIDTH;
     float boxX = utcX - DATE_UTC_GAP - BOX_WIDTH;
@@ -170,25 +192,20 @@ public class ClockDisplay {
           }
         });
 
-    // Rejection hint, parked above the capsule: there is no room inside it for a date range.
-    float hintX = boxX + BOX_WIDTH - (HINT_WIDTH + DATE_TEXT_WIDTH) / 2;
-    float hintTopY = HINT_GAP + HINT_HEIGHT;
+    hintX =
+        Math.min(boxX + BOX_WIDTH - (HINT_WIDTH + DATE_TEXT_WIDTH) / 2, capsuleWidth - HINT_WIDTH);
     hintBorder = new Panel(HINT_WIDTH, HINT_HEIGHT, TimelineStyles.STYLE);
     hintBorder.setBackground(
         new QuadBackgroundComponent(FormStyles.withAlpha(FormStyles.DANGER, 0.55f)));
     hintBorder.setSize(hintBorder.getPreferredSize());
-    hintBorder.setLocalTranslation(hintX, hintTopY, 4f);
 
     hintFill = new Panel(HINT_WIDTH - 2f, HINT_HEIGHT - 2f, TimelineStyles.STYLE);
     hintFill.setBackground(new QuadBackgroundComponent(new ColorRGBA(0.06f, 0.14f, 0.22f, 0.96f)));
     hintFill.setSize(hintFill.getPreferredSize());
-    hintFill.setLocalTranslation(hintX + 1f, hintTopY - 1f, 4.5f);
 
     hintTitle = hintLabel(FormStyles.DANGER);
-    hintTitle.setLocalTranslation(hintX + HINT_PAD, hintTopY - HINT_PAD, 5f);
-
     hintDetail = hintLabel(FormStyles.TEXT_SECONDARY);
-    hintDetail.setLocalTranslation(hintX + HINT_PAD, hintTopY - HINT_PAD - MONO_12_LINE_HEIGHT, 5f);
+    placeHint();
   }
 
   /**
@@ -196,8 +213,17 @@ public class ClockDisplay {
    *
    * <p>While editing, the label is left untouched — refreshing it would fight the keyboard — and
    * the call is used instead to clear a rejection state as soon as the entry is edited again.
+   *
+   * @param now the date to show
+   * @param roomAbove free height between the top of the capsule and the top bound of the screen,
+   *     which decides on which side of the capsule the refusal card goes
    */
-  public void update(AbsoluteDate now) {
+  public void update(AbsoluteDate now, float roomAbove) {
+    boolean above = roomAbove >= HINT_GAP + HINT_HEIGHT;
+    if (above != hintAbove) {
+      hintAbove = above;
+      placeHint();
+    }
     if (editing) {
       if (rejectedText != null && !rejectedText.equals(dateField.getText())) {
         clearRejection();
@@ -210,6 +236,22 @@ public class ClockDisplay {
   /** X coordinate of the cluster's left edge, used to position divider 3 to its left. */
   public float leftEdge() {
     return leftEdgeX;
+  }
+
+  /**
+   * Leaves edit mode without seeking, as {@code Escape} would. Called when the capsule closes: a
+   * field left focused off screen would take the keys of the clock's shortcuts.
+   */
+  public void cancelEdit() {
+    endEdit();
+  }
+
+  private void placeHint() {
+    float top = hintAbove ? HINT_GAP + HINT_HEIGHT : -(capsuleHeight + HINT_GAP);
+    hintBorder.setLocalTranslation(hintX, top, 4f);
+    hintFill.setLocalTranslation(hintX + 1f, top - 1f, 4.5f);
+    hintTitle.setLocalTranslation(hintX + HINT_PAD, top - HINT_PAD, 5f);
+    hintDetail.setLocalTranslation(hintX + HINT_PAD, top - HINT_PAD - MONO_12_LINE_HEIGHT, 5f);
   }
 
   private void beginEdit() {
