@@ -38,9 +38,9 @@ import java.util.function.Consumer;
  *
  * <p>Placement and skinning only, and it does not even hold the model: which row is selected,
  * whether the confirm button is live and whether confirming would overwrite something are decided
- * by {@code ScenarioBrowserModel} and <b>pushed in</b> by the app state, the way {@code AppMenu} is
- * driven by {@code AppMenuModel}. That is what keeps the rules in a class a test can reach without
- * a render loop — and what keeps the {@code ui} package from depending on {@code states}.
+ * by {@code ScenarioBrowserModel} and <b>pushed in</b> by the app state, the way {@code AppMenuBar}
+ * is driven by {@code AppMenuModel}. That is what keeps the rules in a class a test can reach
+ * without a render loop — and what keeps the {@code ui} package from depending on {@code states}.
  *
  * <p>It is modal, unlike the mission management window: replacing the session is not something to
  * do with half an eye on a list that keeps moving underneath. The backdrop shields the scene and

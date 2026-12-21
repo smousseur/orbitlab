@@ -1,0 +1,296 @@
+package com.smousseur.orbitlab.states.mission;
+
+import com.jme3.app.Application;
+import com.jme3.app.state.BaseAppState;
+import com.smousseur.orbitlab.app.ApplicationContext;
+import com.smousseur.orbitlab.app.DisplaySettings;
+import com.smousseur.orbitlab.app.HudSurface;
+import com.smousseur.orbitlab.app.HudSurfaces;
+import com.smousseur.orbitlab.app.HudWindow;
+import com.smousseur.orbitlab.engine.events.EventBus;
+import com.smousseur.orbitlab.engine.events.ScenarioBrowserMode;
+import com.smousseur.orbitlab.states.time.MissionTimelineVisibility;
+import com.smousseur.orbitlab.ui.UiLayers;
+import com.smousseur.orbitlab.ui.menu.AppMenuBar;
+import com.smousseur.orbitlab.ui.menu.AppMenuItem;
+import com.smousseur.orbitlab.ui.menu.AppMenuSpec;
+import java.util.List;
+import java.util.Objects;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+/**
+ * Owns the menu bar at the left of the band at the top of the screen: what its three menus hold,
+ * which one is open, and what each entry does.
+ *
+ * <p>The entries open nothing themselves. The four free windows go through the window list, which
+ * decides between opening, raising and closing; the windows owned by other states are asked for by
+ * an {@link EventBus} event, and the display settings are flipped in place, their renderers reading
+ * them every frame.
+ */
+public final class AppMenuBarAppState extends BaseAppState {
+
+  private static final Logger logger = LogManager.getLogger(AppMenuBarAppState.class);
+
+  private static final String MENU_ORBITLAB = "orbitlab";
+  private static final String MENU_WINDOWS = "windows";
+  private static final String MENU_SHOW = "show";
+
+  /** Opens the mission creation wizard. */
+  private static final String ITEM_NEW_MISSION = "newMission";
+
+  /** Opens the scenario browser to read a saved session. */
+  private static final String ITEM_OPEN_SCENARIO = "openScenario";
+
+  /** Opens the scenario browser to write the current session. */
+  private static final String ITEM_SAVE_SCENARIO = "saveScenario";
+
+  /** Quits the application, behind a confirmation. */
+  private static final String ITEM_QUIT = "quit";
+
+  /**
+   * Opens the MISSIONS panel, brings it to the front when another window covers it, and closes it
+   * otherwise; carries a check mark, like the three entries below.
+   */
+  private static final String ITEM_MISSION_PANEL = "missionPanel";
+
+  /** Same rule as {@link #ITEM_MISSION_PANEL}, for the mission management window. */
+  private static final String ITEM_MANAGE_MISSIONS = "manageMissions";
+
+  /**
+   * Same rule as {@link #ITEM_MISSION_PANEL}, for the telemetry window. Greyed while no object is
+   * followed, since there is nothing to show; opening it turns the preference back on.
+   */
+  private static final String ITEM_TELEMETRY = "telemetry";
+
+  /**
+   * Same rule as {@link #ITEM_TELEMETRY}, for the mission timeline window. Greyed while there is no
+   * computed, visible mission to follow.
+   */
+  private static final String ITEM_MISSION_TIMELINE = "missionTimeline";
+
+  /**
+   * Toggles whether mission trajectory ribbons are drawn at all — every mission, the followed
+   * object included. Global, on by default.
+   */
+  private static final String ITEM_SHOW_TRAJECTORIES = "showTrajectories";
+
+  /**
+   * Toggles whether jettisoned debris are shown beyond their close-range 3D mesh (far-range icon
+   * and ground track). Global, off by default.
+   */
+  private static final String ITEM_SHOW_DEBRIS = "showDebris";
+
+  /**
+   * The three menus, in the order their titles read from the left. Public so that the tests of the
+   * bar lay out the menus the application really shows.
+   */
+  public static final List<AppMenuSpec> MENUS =
+      List.of(
+          AppMenuSpec.of(
+                  MENU_ORBITLAB,
+                  "ORBITLAB",
+                  List.of(
+                      AppMenuItem.action(ITEM_NEW_MISSION, "New mission...", "wizard/icon-plus"),
+                      AppMenuItem.action(
+                          ITEM_OPEN_SCENARIO, "Open scenario...", "scenario/icon-open"),
+                      AppMenuItem.action(
+                          ITEM_SAVE_SCENARIO, "Save scenario...", "scenario/icon-save"),
+                      AppMenuItem.action(ITEM_QUIT, "Quit", "common/icon-close")
+                          .withSeparatorBefore()))
+              .withIcon("wizard/icon-brand-globe"),
+          AppMenuSpec.of(
+              MENU_WINDOWS,
+              "WINDOWS",
+              List.of(
+                  AppMenuItem.toggle(ITEM_MISSION_PANEL, "Missions", "missions/icon-action-view"),
+                  AppMenuItem.toggle(
+                      ITEM_MANAGE_MISSIONS, "Mission management", "missions/icon-action-manage"),
+                  AppMenuItem.toggle(ITEM_TELEMETRY, "Telemetry", "missions/icon-action-telemetry"),
+                  AppMenuItem.toggle(
+                      ITEM_MISSION_TIMELINE, "Mission timeline", "missions/icon-action-timeline"))),
+          AppMenuSpec.of(
+                  MENU_SHOW,
+                  "SHOW",
+                  List.of(
+                      AppMenuItem.toggle(ITEM_SHOW_TRAJECTORIES, "Trajectories"),
+                      AppMenuItem.toggle(ITEM_SHOW_DEBRIS, "Debris")))
+              .staysOpenAfterAChoice());
+
+  private final ApplicationContext context;
+  private final AppMenuModel model = new AppMenuModel(MENUS);
+
+  private AppMenuBar bar;
+  private AutoCloseable surfaceHandle;
+
+  public AppMenuBarAppState(ApplicationContext context) {
+    this.context = Objects.requireNonNull(context, "context");
+  }
+
+  @Override
+  protected void initialize(Application app) {
+    bar = new AppMenuBar(context.guiGraph().getMissionPanelNode(), MENUS);
+    bar.layout(app.getCamera().getHeight());
+    bar.setOnTitleClicked(
+        menuId -> {
+          model.clickTitle(menuId);
+          syncMenu();
+        });
+    bar.setOnTitleEntered(
+        menuId -> {
+          if (model.isOpen()) {
+            model.hoverTitle(menuId);
+            syncMenu();
+          }
+        });
+    bar.setOnDismiss(
+        () -> {
+          model.close();
+          syncMenu();
+        });
+    bar.setOnItemClicked(id -> model.select(id).ifPresent(this::runMenuAction));
+
+    surfaceHandle =
+        context
+            .hudSurfaces()
+            .register(
+                new HudSurface(
+                    HudSurface.APP_MENU,
+                    UiLayers.MENU_DROPDOWN,
+                    model::isOpen,
+                    () -> {
+                      model.close();
+                      syncMenu();
+                    }));
+    syncMenu();
+  }
+
+  @Override
+  public void update(float tpf) {
+    if (bar != null) {
+      bar.update(getApplication().getCamera());
+    }
+  }
+
+  @Override
+  protected void cleanup(Application app) {
+    HudSurfaces.closeQuietly(surfaceHandle, logger);
+    surfaceHandle = null;
+    if (bar != null) {
+      bar.close();
+      bar = null;
+    }
+  }
+
+  @Override
+  protected void onEnable() {}
+
+  @Override
+  protected void onDisable() {}
+
+  /** Runs the action an enabled entry stands for. The model has already closed its menu, or not. */
+  private void runMenuAction(String itemId) {
+    switch (itemId) {
+      case ITEM_NEW_MISSION -> publish(new EventBus.UiNavigationEvent.OpenMissionWizard());
+      case ITEM_OPEN_SCENARIO ->
+          publish(new EventBus.UiNavigationEvent.OpenScenarioBrowser(ScenarioBrowserMode.OPEN));
+      case ITEM_SAVE_SCENARIO ->
+          publish(new EventBus.UiNavigationEvent.OpenScenarioBrowser(ScenarioBrowserMode.SAVE));
+      case ITEM_QUIT -> publish(new EventBus.UiNavigationEvent.QuitApplication());
+      case ITEM_MISSION_PANEL -> activatePanel();
+      case ITEM_MANAGE_MISSIONS -> activateManagement();
+      case ITEM_TELEMETRY -> activateTelemetry();
+      case ITEM_MISSION_TIMELINE -> activateMissionTimeline();
+      case ITEM_SHOW_TRAJECTORIES -> toggleTrajectories();
+      case ITEM_SHOW_DEBRIS -> toggleDebris();
+      default -> throw new IllegalStateException("Unwired menu item: " + itemId);
+    }
+    syncMenu();
+  }
+
+  /**
+   * Pushes the model's state onto the bar. The check marks of the four windows are read from the
+   * window list, which every window registers in; asking the states that own them directly is
+   * forbidden by {@code CLAUDE.md}. <i>Telemetry</i> is enabled only while an object is followed,
+   * and <i>Mission timeline</i> only while that object's mission has a track to show.
+   *
+   * <p>{@code syncMenu()} runs only on interactions with the bar, so the marks and the enabled
+   * state are correct every time a menu opens — the only moment they are visible. A window asked
+   * for by an event opens on the next frame, after this ran: its mark is set at the next opening.
+   */
+  private void syncMenu() {
+    if (bar == null) return;
+    model.setChecked(ITEM_MISSION_PANEL, context.hudWindows().isOpen(HudWindow.MISSION_PANEL));
+    model.setChecked(
+        ITEM_MANAGE_MISSIONS, context.hudWindows().isOpen(HudWindow.MISSION_MANAGEMENT));
+    model.setChecked(ITEM_TELEMETRY, context.hudWindows().isOpen(HudWindow.TELEMETRY));
+    model.setEnabled(ITEM_TELEMETRY, context.missionContext().getTelemetryFocus() != null);
+    model.setChecked(
+        ITEM_MISSION_TIMELINE, context.hudWindows().isOpen(HudWindow.MISSION_TIMELINE));
+    model.setEnabled(
+        ITEM_MISSION_TIMELINE, MissionTimelineVisibility.isAvailable(context.missionContext()));
+    model.setChecked(ITEM_SHOW_TRAJECTORIES, context.displaySettings().isTrajectoriesVisible());
+    model.setChecked(ITEM_SHOW_DEBRIS, context.displaySettings().isDebrisVisible());
+    bar.setOpenMenu(model.openMenu().orElse(null));
+    for (AppMenuItem item : model.items()) {
+      bar.setEnabled(item.id(), model.isEnabled(item.id()));
+      if (item.isToggle()) {
+        bar.setChecked(item.id(), model.isChecked(item.id()));
+      }
+    }
+  }
+
+  /**
+   * Opens the MISSIONS panel by an event its state reads on its next update; the window list
+   * accepts the panel being raised before it is on screen.
+   */
+  private void activatePanel() {
+    context
+        .hudWindows()
+        .activateFromMenu(
+            HudWindow.MISSION_PANEL,
+            () -> publish(new EventBus.UiNavigationEvent.OpenMissionDisplay()));
+  }
+
+  /** Same as {@link #activatePanel()}, by the event the <i>Manage</i> button publishes. */
+  private void activateManagement() {
+    context
+        .hudWindows()
+        .activateFromMenu(
+            HudWindow.MISSION_MANAGEMENT,
+            () -> publish(new EventBus.UiNavigationEvent.OpenMissionManagement()));
+  }
+
+  /** Turns the preference back on; {@code TelemetryWidgetAppState} shows the window from it. */
+  private void activateTelemetry() {
+    context
+        .hudWindows()
+        .activateFromMenu(
+            HudWindow.TELEMETRY, () -> context.displaySettings().setTelemetryVisible(true));
+  }
+
+  /** Turns the preference back on; {@code MissionTimelineAppState} shows the window from it. */
+  private void activateMissionTimeline() {
+    context
+        .hudWindows()
+        .activateFromMenu(
+            HudWindow.MISSION_TIMELINE,
+            () -> context.displaySettings().setMissionTimelineVisible(true));
+  }
+
+  /** Flips the global "show trajectories" preference; the renderers read it each frame. */
+  private void toggleTrajectories() {
+    DisplaySettings settings = context.displaySettings();
+    settings.setTrajectoriesVisible(!settings.isTrajectoriesVisible());
+  }
+
+  /** Flips the global "show debris" preference; the renderers read it each frame. */
+  private void toggleDebris() {
+    DisplaySettings settings = context.displaySettings();
+    settings.setDebrisVisible(!settings.isDebrisVisible());
+  }
+
+  private void publish(EventBus.UiNavigationEvent event) {
+    context.eventBus().publishUiNavigation(event);
+  }
+}

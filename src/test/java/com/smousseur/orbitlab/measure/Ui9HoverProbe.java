@@ -155,6 +155,8 @@ class Ui9HoverProbe {
     private void scriptMenu() {
       then(() -> click(context.guiGraph().getMissionPanelNode(), "ORBITLAB"));
       lights("menu, entry", () -> written(menu(), "Quit"));
+      then(() -> context.hudSurfaces().dismissTopmost());
+      then(() -> click(context.guiGraph().getMissionPanelNode(), "WINDOWS"));
       lights("menu, entry ticked", () -> written(menu(), "Missions"));
       then(() -> context.hudSurfaces().dismissTopmost());
     }

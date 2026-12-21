@@ -14,8 +14,9 @@ import java.util.Objects;
  * drags it.
  *
  * <p>A modal is dragged the way a free window is, by any spot of it that does nothing else, and
- * within the same bounds. It is nonetheless not a free window and must not be marked as one: the
- * input relay would then raise it among them, and drag it under ALT through its own controls.
+ * within the same bounds but one: it may go up in front of the band at the top of the screen. It is
+ * nonetheless not a free window and must not be marked as one: the input relay would then raise it
+ * among them, and drag it under ALT through its own controls.
  *
  * <p>The position is not kept from one opening to the next. A modal is opened to be dealt with at
  * once, and one left low would come back with its buttons off screen.
@@ -37,7 +38,8 @@ public final class ModalPlacement {
    */
   public ModalPlacement(Spatial root, float headerHeight) {
     this.root = Objects.requireNonNull(root, "root");
-    CursorEventControl.addListenersToSpatial(root, new WindowDragHandler(root, headerHeight));
+    CursorEventControl.addListenersToSpatial(
+        root, new WindowDragHandler(root, headerHeight, WindowDragHandler.TopBound.MODAL));
     // Lemur's default listener consumes every button, which is all that is asked of it here.
     MouseEventControl.addListenersToSpatial(root, new DefaultMouseListener());
   }

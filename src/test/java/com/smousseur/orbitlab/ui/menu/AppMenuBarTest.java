@@ -1,0 +1,181 @@
+package com.smousseur.orbitlab.ui.menu;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.jme3.math.Vector3f;
+import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
+import com.simsilica.lemur.Button;
+import com.simsilica.lemur.Container;
+import com.simsilica.lemur.Panel;
+import com.smousseur.orbitlab.states.mission.AppMenuBarAppState;
+import com.smousseur.orbitlab.ui.AppStyles;
+import com.smousseur.orbitlab.ui.HeadlessInterface;
+import com.smousseur.orbitlab.ui.UiLayers;
+import java.util.List;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Where the menu bar stands in the band at the top of the screen, and where its menus open, with
+ * the menus the application really shows.
+ */
+class AppMenuBarTest {
+
+  private static final int SCREEN_HEIGHT = HeadlessInterface.SCREEN_HEIGHT;
+
+  /** Top of the band's lower edge, which no title and no closed menu may go below. */
+  private static final float BAND_BOTTOM = SCREEN_HEIGHT - AppStyles.BREADCRUMB_BAND_HEIGHT_PX;
+
+  /** The tallest open menu the design allows: ORBITLAB, four entries and a rule. */
+  private static final float TALLEST_MENU = 157f;
+
+  private static final float EPS = 0.5f;
+
+  private static HeadlessInterface app;
+
+  private Node parent;
+  private AppMenuBar bar;
+
+  @BeforeAll
+  static void mountTheInterface() throws Exception {
+    app = HeadlessInterface.mount();
+  }
+
+  @AfterAll
+  static void unmountTheInterface() {
+    app.stop(true);
+  }
+
+  @BeforeEach
+  void buildTheBar() {
+    parent = new Node("menus");
+    bar = new AppMenuBar(parent, AppMenuBarAppState.MENUS);
+    bar.layout(SCREEN_HEIGHT);
+  }
+
+  @AfterEach
+  void closeTheBar() {
+    bar.close();
+  }
+
+  @Test
+  void theBreadcrumbStartsWhereTheBarEnds() {
+    assertEquals(AppStyles.BREADCRUMB_START_X_PX, bar.rightEdge(), EPS);
+  }
+
+  @Test
+  void everyTitleStandsInsideTheBand() {
+    for (AppMenuSpec menu : AppMenuBarAppState.MENUS) {
+      Button title = bar.title(menu.id());
+      Vector3f at = title.getLocalTranslation();
+      Vector3f size = title.getSize();
+      assertTrue(at.y <= SCREEN_HEIGHT + EPS, menu.title() + " top");
+      assertTrue(at.y - size.y >= BAND_BOTTOM - EPS, menu.title() + " bottom");
+      assertEquals(UiLayers.MENU_TITLE, at.z, EPS, menu.title() + " layer");
+    }
+  }
+
+  @Test
+  void theTitlesReadLeftToRightWithoutOverlapping() {
+    float right = AppStyles.HUD_MARGIN_PX;
+    for (AppMenuSpec menu : AppMenuBarAppState.MENUS) {
+      Button title = bar.title(menu.id());
+      assertEquals(right, title.getLocalTranslation().x, EPS, menu.title() + " left");
+      right = title.getLocalTranslation().x + title.getSize().x;
+    }
+    assertTrue(right < bar.rightEdge(), "the divider comes after the last title");
+  }
+
+  @Test
+  void nothingButTheTitlesIsOnScreenWhileEveryMenuIsClosed() {
+    for (Spatial child : parent.getChildren()) {
+      assertTrue(
+          child.getLocalTranslation().y - sizeOf(child).y >= BAND_BOTTOM - EPS,
+          "a closed bar keeps out of the room under the band: " + child);
+    }
+  }
+
+  @Test
+  void eachMenuOpensUnderItsOwnTitleAndAloneOnScreen() {
+    for (AppMenuSpec menu : AppMenuBarAppState.MENUS) {
+      bar.setOpenMenu(menu.id());
+
+      List<Spatial> dropdowns =
+          parent.getChildren().stream()
+              .filter(child -> child.getLocalTranslation().z == UiLayers.MENU_DROPDOWN)
+              .toList();
+      assertEquals(1, dropdowns.size(), menu.title() + ": one menu on screen");
+      Container dropdown = bar.dropdown(menu.id());
+      assertSame(dropdown, dropdowns.getFirst(), menu.title());
+      assertEquals(
+          bar.title(menu.id()).getLocalTranslation().x,
+          dropdown.getLocalTranslation().x,
+          EPS,
+          menu.title() + " opens under its title");
+      assertTrue(
+          dropdown.getLocalTranslation().y <= BAND_BOTTOM, menu.title() + " opens under the band");
+    }
+    bar.setOpenMenu(null);
+    assertFalse(
+        parent.getChildren().stream()
+            .anyMatch(child -> child.getLocalTranslation().z == UiLayers.MENU_DROPDOWN),
+        "closing leaves no menu on screen");
+  }
+
+  @Test
+  void noMenuIsTallerThanTheDesignAllows() {
+    for (AppMenuSpec menu : AppMenuBarAppState.MENUS) {
+      float height = bar.dropdown(menu.id()).getPreferredSize().y;
+      assertTrue(height <= TALLEST_MENU + EPS, menu.title() + " is " + height + " px tall");
+    }
+  }
+
+  @Test
+  void theBarHoldsTheMenusOfTheDesign() {
+    assertEquals(
+        List.of("ORBITLAB", "WINDOWS", "SHOW"),
+        AppMenuBarAppState.MENUS.stream().map(AppMenuSpec::title).toList());
+    assertEquals(
+        List.of(
+            List.of("New mission...", "Open scenario...", "Save scenario...", "Quit"),
+            List.of("Missions", "Mission management", "Telemetry", "Mission timeline"),
+            List.of("Trajectories", "Debris")),
+        AppMenuBarAppState.MENUS.stream()
+            .map(menu -> menu.items().stream().map(AppMenuItem::label).toList())
+            .toList());
+  }
+
+  @Test
+  void showTicksBoxesWithoutIconsAndStaysOpen() {
+    AppMenuSpec show = AppMenuBarAppState.MENUS.getLast();
+
+    assertTrue(show.staysOpen());
+    assertTrue(show.items().stream().allMatch(AppMenuItem::isToggle));
+    assertTrue(show.items().stream().noneMatch(AppMenuItem::hasIcon));
+    assertTrue(
+        AppMenuBarAppState.MENUS.stream()
+            .filter(menu -> menu != show)
+            .noneMatch(AppMenuSpec::staysOpen),
+        "every other menu closes after a choice");
+  }
+
+  @Test
+  void quitStandsApartBehindARule() {
+    List<AppMenuItem> orbitlab = AppMenuBarAppState.MENUS.getFirst().items();
+
+    assertTrue(orbitlab.getLast().separatorBefore());
+    assertTrue(
+        orbitlab.subList(0, orbitlab.size() - 1).stream().noneMatch(AppMenuItem::separatorBefore));
+  }
+
+  private static Vector3f sizeOf(Spatial child) {
+    return child instanceof Panel panel ? panel.getSize() : Vector3f.ZERO;
+  }
+}

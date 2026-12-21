@@ -340,11 +340,11 @@ class Ui9StyleBaselineProbe {
       then(() -> context.missionContext().setTelemetryFocusMissionId(null));
       screen(
           "menu-nothing-followed",
-          this::openMenu,
+          () -> click(context.guiGraph().getMissionPanelNode(), "WINDOWS"),
           () -> List.of(menu()),
           () -> {
             text(menu(), "menu entry, disabled", "Telemetry");
-            text(menu(), "menu entry, enabled", "Quit");
+            text(menu(), "menu entry, enabled", "Mission management");
           });
       then(() -> context.hudSurfaces().dismissTopmost());
     }
