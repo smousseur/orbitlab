@@ -65,6 +65,12 @@ final class TrackedObjectView {
   private boolean secondaryDisplay = true;
 
   /**
+   * Whether the name of this object's icon is drawn while the icon is not hovered, from the global
+   * "show labels" setting; a hovered icon shows its name all the same.
+   */
+  private boolean labelShownAtRest = true;
+
+  /**
    * Whether this object may draw its inertial trajectory ribbon, decided per frame by {@link
    * MissionRenderer}: on while the object flies or orbits, faded out after a touchdown, and for a
    * debris also off when it is hidden. The ribbon is drawn only while the object is not shown in 3D
@@ -505,6 +511,7 @@ final class TrackedObjectView {
             .addLocal(presenter.flipCompensation(pivot())));
     this.view.setIconFallbackEnabled(secondaryDisplay);
     // Before the screen update, which places the icon from its size.
+    this.view.setLabelShownAtRest(labelShownAtRest);
     this.view.setHoverIntensity(iconHover.advance(hoverState.isFrozen(), tpf));
     this.view.updateScreen(cam, true);
     Model3dView model = this.view.getModel3dView();
@@ -552,6 +559,16 @@ final class TrackedObjectView {
    */
   void setSecondaryDisplay(boolean on) {
     this.secondaryDisplay = on;
+  }
+
+  /**
+   * Sets whether the name of this object's icon is drawn while the icon is not hovered. Applied on
+   * the next {@link #updateFromPoint}, before the icon is placed.
+   *
+   * @param shown {@code true} to draw the name at rest, {@code false} to draw it only while hovered
+   */
+  void setLabelShownAtRest(boolean shown) {
+    this.labelShownAtRest = shown;
   }
 
   /**

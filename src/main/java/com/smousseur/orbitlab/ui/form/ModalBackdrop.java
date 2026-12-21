@@ -15,6 +15,10 @@ import com.smousseur.orbitlab.ui.UiLayers;
 /**
  * Semi-transparent overlay rendered behind a modal dialog. Consumes mouse events so they never
  * reach the world below. Optionally invokes a click callback (e.g. to close the modal).
+ *
+ * <p>Button events are left to Lemur's {@link DefaultMouseListener}, which consumes them and turns
+ * a press and a release at the same place into {@code click}. Overriding its {@code
+ * mouseButtonEvent} would swallow the click with them, and the callback would never run.
  */
 public class ModalBackdrop {
 
@@ -62,11 +66,6 @@ public class ModalBackdrop {
             if (onClick != null) {
               onClick.run();
             }
-          }
-
-          @Override
-          public void mouseButtonEvent(MouseButtonEvent event, Spatial target, Spatial capture) {
-            event.setConsumed();
           }
 
           @Override

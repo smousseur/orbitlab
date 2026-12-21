@@ -23,6 +23,7 @@ import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionContext;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
+import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.form.ConfirmDialog;
@@ -454,10 +455,10 @@ public class MissionPanelWidget implements AutoCloseable {
    * whatever surface the window was last closed on, and resizing while the window is closed changes
    * the bounds without this method ever seeing the resize — {@code lastWidth} and {@code
    * lastHeight} are seeded on the first call, so the resize branch never fires for it. The other
-   * position is centred in the room above the time capsule, which is in front of this window and
-   * would hide its footer. It needs the clamp too: on a screen shorter than the window and the
-   * capsule together it lands above the top bound, and the first pixel of the first drag would then
-   * snap the window away from the cursor.
+   * position is centred in the room between the band at the top of the screen and the time capsule,
+   * which is in front of this window and would hide its footer. It needs the clamp too: on a screen
+   * shorter than the window, the band and the capsule together it lands above the top bound, and
+   * the first pixel of the first drag would then snap the window away from the cursor.
    */
   private void place(int screenWidth, int screenHeight) {
     if (!placed) {
@@ -472,7 +473,12 @@ public class MissionPanelWidget implements AutoCloseable {
       } else {
         root.setLocalTranslation(
             Math.round((screenWidth - WINDOW_WIDTH) / 2f),
-            Math.round((TimelineWidget.CAPSULE_TOP_PX + screenHeight + WINDOW_HEIGHT) / 2f),
+            Math.round(
+                (TimelineWidget.CAPSULE_TOP_PX
+                        + screenHeight
+                        - AppStyles.BREADCRUMB_BAND_HEIGHT_PX
+                        + WINDOW_HEIGHT)
+                    / 2f),
             z);
       }
       WindowDragHandler.clamp(root, screenWidth, screenHeight, WindowHeader.HEIGHT);

@@ -49,4 +49,25 @@ class DisplaySettingsTest {
     settings.setMissionTimelineVisible(true);
     assertTrue(settings.isMissionTimelineVisible());
   }
+
+  @Test
+  void orbitsAndLabelsAreShownByDefault() {
+    DisplaySettings settings = new DisplaySettings();
+    assertTrue(settings.isOrbitsVisible(), "nothing changes until the user asks");
+    assertTrue(settings.isLabelsVisible(), "nothing changes until the user asks");
+  }
+
+  @Test
+  void orbitsAndLabelsToggleOnTheirOwn() {
+    DisplaySettings settings = new DisplaySettings();
+    settings.setOrbitsVisible(false);
+    assertFalse(settings.isOrbitsVisible());
+    assertTrue(settings.isLabelsVisible(), "hiding the orbits leaves the names");
+    assertTrue(settings.isTrajectoriesVisible(), "hiding the orbits leaves the trajectories");
+    settings.setLabelsVisible(false);
+    assertFalse(settings.isLabelsVisible());
+    settings.setOrbitsVisible(true);
+    assertTrue(settings.isOrbitsVisible());
+    assertFalse(settings.isLabelsVisible(), "showing the orbits leaves the names hidden");
+  }
 }

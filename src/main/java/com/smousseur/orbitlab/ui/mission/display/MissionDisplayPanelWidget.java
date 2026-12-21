@@ -208,16 +208,15 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
   }
 
   /**
-   * Positions the panel top-left, directly under the application menu it is opened from. The three
-   * numbers are shared with the menu rather than guessed here: the panel used to sit 11 px to the
-   * left of the button above it, on a trigger height that matched nothing on screen.
+   * Positions the panel top-left, under the band at the top of the screen, the way the telemetry
+   * window stands in the other corner.
    *
    * @param screenHeight height of the render surface in pixels
-   * @param topOffset pixels between the top of the screen and the top of the menu's title button
+   * @param topOffset pixels between the top of the screen and the top of the panel
    */
   public void layoutTopLeft(int screenHeight, float topOffset) {
-    float y = screenHeight - topOffset - AppStyles.HUD_MENU_HEIGHT_PX - AppStyles.HUD_STACK_GAP_PX;
-    root.setLocalTranslation(AppStyles.HUD_MARGIN_PX, y, root.getLocalTranslation().z);
+    root.setLocalTranslation(
+        AppStyles.HUD_MARGIN_PX, screenHeight - topOffset, root.getLocalTranslation().z);
   }
 
   /**

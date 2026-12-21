@@ -38,10 +38,12 @@ public final class AppStyles {
   public static final float BREADCRUMB_BAND_HEIGHT_PX = 36f;
 
   /**
-   * Height in pixels of the top-left application menu's title button — the second link of the HUD
-   * anchoring chain, which every widget stacked under it measures from.
+   * Where the breadcrumb's first segment starts in the band: right of the menu bar, its divider and
+   * the room after it. A constant rather than a value passed from the bar, so that the breadcrumb
+   * never moves; {@code AppMenuBarTest} checks that the bar ends exactly here, and fails when a
+   * title or a font change makes it wider or narrower.
    */
-  public static final float HUD_MENU_HEIGHT_PX = 54f;
+  public static final float BREADCRUMB_START_X_PX = 321f;
 
   /** Vertical gap in pixels between two HUD widgets stacked in the same corner. */
   public static final float HUD_STACK_GAP_PX = 8f;

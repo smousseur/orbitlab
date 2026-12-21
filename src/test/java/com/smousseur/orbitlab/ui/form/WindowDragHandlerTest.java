@@ -10,6 +10,7 @@ import com.simsilica.lemur.core.GuiComponent;
 import com.simsilica.lemur.core.GuiControl;
 import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.UiLayers;
+import com.smousseur.orbitlab.ui.form.WindowDragHandler.TopBound;
 import com.smousseur.orbitlab.ui.mission.display.MissionDisplayPanelWidget;
 import com.smousseur.orbitlab.ui.telemetry.TelemetryWidget;
 import com.smousseur.orbitlab.ui.timeline.TimelineWidget;
@@ -44,10 +45,14 @@ class WindowDragHandlerTest {
   private static final float EPS = 1e-4f;
 
   /**
-   * What the top bound reserves. Derived from the constant rather than written out, so moving it
-   * moves the expectations with it.
+   * What the top bound of a free window reserves: the band at the top of the screen, where the
+   * menus are. Derived from the constant rather than written out, so moving it moves the
+   * expectations with it.
    */
-  private static final float TOP_RESERVE = AppStyles.HUD_MARGIN_PX;
+  private static final float TOP_RESERVE = AppStyles.BREADCRUMB_BAND_HEIGHT_PX;
+
+  /** What the top bound of a modal reserves: it passes in front of the band. */
+  private static final float MODAL_TOP_RESERVE = AppStyles.HUD_MARGIN_PX;
 
   /** Top edge of the time capsule, which stands in front of every free window. */
   private static final float CAPSULE_TOP = TimelineWidget.CAPSULE_TOP_PX;
@@ -85,12 +90,32 @@ class WindowDragHandlerTest {
   }
 
   @Test
-  void topBoundReservesOnlyTheHudMargin() {
+  void topBoundStopsAFreeWindowUnderTheBand() {
     Node window = laidOutWindow(300f, 5000f);
 
     WindowDragHandler.clamp(window, APP_WIDTH, APP_HEIGHT, HEADER);
 
     assertEquals(APP_HEIGHT - TOP_RESERVE, window.getLocalTranslation().y, EPS);
+  }
+
+  @Test
+  void topBoundOfAModalReservesOnlyTheHudMargin() {
+    Node window = laidOutWindow(300f, 5000f);
+
+    WindowDragHandler.clamp(window, APP_WIDTH, APP_HEIGHT, HEADER, TopBound.MODAL);
+
+    assertEquals(APP_HEIGHT - MODAL_TOP_RESERVE, window.getLocalTranslation().y, EPS);
+  }
+
+  @Test
+  void theFreeWindowBoundIsTheDefault() {
+    Node implicit = laidOutWindow(300f, 5000f);
+    Node explicit = laidOutWindow(300f, 5000f);
+
+    WindowDragHandler.clamp(implicit, APP_WIDTH, APP_HEIGHT, HEADER);
+    WindowDragHandler.clamp(explicit, APP_WIDTH, APP_HEIGHT, HEADER, TopBound.FREE_WINDOW);
+
+    assertEquals(explicit.getLocalTranslation().y, implicit.getLocalTranslation().y, EPS);
   }
 
   @Test
@@ -109,15 +134,36 @@ class WindowDragHandlerTest {
   // The vertical guarantee: the header, never the body
   // ---------------------------------------------------------------------------
 
-  /** The free windows, then the modals: width, height, and the band each keeps on screen. */
-  static Stream<Arguments> windows() {
+  /** The free windows: width, height, and the band each keeps on screen. */
+  static Stream<Arguments> freeWindows() {
     return Stream.of(
         Arguments.of("management", WINDOW_WIDTH, WINDOW_HEIGHT, WindowHeader.HEIGHT),
         Arguments.of("mission panel", 350f, 232f, MissionDisplayPanelWidget.HEADER_BAND),
         Arguments.of("telemetry", 268f, 263f, TelemetryWidget.HEADER_BAND),
-        Arguments.of("mission timeline", 600f, 72f, MissionTimelineWidget.HEADER_BAND),
-        Arguments.of("mission wizard", 880f, 680f, WindowHeader.HEIGHT),
-        Arguments.of("scenario browser", 620f, 464f, WindowHeader.HEIGHT));
+        Arguments.of("mission timeline", 600f, 72f, MissionTimelineWidget.HEADER_BAND));
+  }
+
+  /** The free windows, then the modals. */
+  static Stream<Arguments> windows() {
+    return Stream.concat(
+        freeWindows(),
+        Stream.of(
+            Arguments.of("mission wizard", 880f, 680f, WindowHeader.HEIGHT),
+            Arguments.of("scenario browser", 620f, 464f, WindowHeader.HEIGHT)));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("freeWindows")
+  void noFreeWindowEntersTheBand(String name, float width, float height, float band) {
+    Node window = sizedWindow(width, height, 0f, 5000f);
+
+    WindowDragHandler.clamp(window, APP_WIDTH, APP_HEIGHT, band);
+
+    assertEquals(
+        APP_HEIGHT - AppStyles.BREADCRUMB_BAND_HEIGHT_PX,
+        window.getLocalTranslation().y,
+        EPS,
+        "top edge");
   }
 
   @ParameterizedTest(name = "{0}")
@@ -152,10 +198,13 @@ class WindowDragHandlerTest {
   @Test
   void aScreenTooShortForTheCapsuleAndTheHeaderKeepsTheHeaderUnderTheTopMargin() {
     Node window = laidOutWindow(300f, -500f);
+    Node modal = laidOutWindow(300f, -500f);
 
     WindowDragHandler.clamp(window, APP_WIDTH, 100, HEADER);
+    WindowDragHandler.clamp(modal, APP_WIDTH, 100, HEADER, TopBound.MODAL);
 
     assertEquals(100 - TOP_RESERVE, window.getLocalTranslation().y, EPS);
+    assertEquals(100 - MODAL_TOP_RESERVE, modal.getLocalTranslation().y, EPS);
   }
 
   // ---------------------------------------------------------------------------
@@ -209,14 +258,17 @@ class WindowDragHandlerTest {
     Node atTop = laidOutWindow(300f, 5000f);
     WindowDragHandler.clamp(atTop, APP_WIDTH, APP_HEIGHT, HEADER);
 
-    assertEquals(590f, atTop.getLocalTranslation().y - atBottom.getLocalTranslation().y, EPS);
+    assertEquals(570f, atTop.getLocalTranslation().y - atBottom.getLocalTranslation().y, EPS);
   }
 
   @Test
   void theCentredFirstPlacementIsLegalAndSitsInsideTheTravel() {
-    // MissionPanelWidget.place() centres with these two expressions, then clamps.
+    // MissionPanelWidget.place() centres with these two expressions, between the band and the
+    // capsule, then clamps.
     float centredX = Math.round((APP_WIDTH - WINDOW_WIDTH) / 2f);
-    float centredY = Math.round((APP_HEIGHT + CAPSULE_TOP + WINDOW_HEIGHT) / 2f);
+    float centredY =
+        Math.round(
+            (APP_HEIGHT - AppStyles.BREADCRUMB_BAND_HEIGHT_PX + CAPSULE_TOP + WINDOW_HEIGHT) / 2f);
 
     Node window = laidOutWindow(centredX, centredY);
     WindowDragHandler.clamp(window, APP_WIDTH, APP_HEIGHT, HEADER);
@@ -249,6 +301,12 @@ class WindowDragHandlerTest {
   void aNegativeHeaderHeightIsRejectedAtConstruction() {
     Node window = laidOutWindow(0f, 0f);
     assertThrows(IllegalArgumentException.class, () -> new WindowDragHandler(window, -1f));
+  }
+
+  @Test
+  void aNullTopBoundIsRejectedAtConstruction() {
+    Node window = laidOutWindow(0f, 0f);
+    assertThrows(NullPointerException.class, () -> new WindowDragHandler(window, HEADER, null));
   }
 
   // ---------------------------------------------------------------------------

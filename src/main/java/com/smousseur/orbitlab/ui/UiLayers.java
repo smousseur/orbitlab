@@ -44,15 +44,16 @@ public final class UiLayers {
   public static final float TIME_CAPSULE = 100f;
 
   /**
-   * Full-screen click catcher of the open application menu. Deliberately below the title button, so
-   * clicking the title while the menu is open toggles it instead of being swallowed.
+   * Full-screen click catcher of the open menu. Deliberately below the titles, so that clicking a
+   * title while a menu is open toggles it instead of being swallowed, and that passing over another
+   * title switches menus.
    */
   public static final float MENU_CATCHER = 120f;
 
-  /** The menu's title button, permanently on screen. */
+  /** The titles of the menu bar and its divider, permanently on screen in the band. */
   public static final float MENU_TITLE = 130f;
 
-  /** The menu's dropdown. */
+  /** The open menu. */
   public static final float MENU_DROPDOWN = 140f;
 
   /** Backdrop of a modal surface, and the surface itself one unit in front. */

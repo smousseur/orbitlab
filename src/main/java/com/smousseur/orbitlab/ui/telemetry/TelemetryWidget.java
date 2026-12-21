@@ -375,7 +375,7 @@ public class TelemetryWidget implements AutoCloseable {
     var size = root.getPreferredSize();
     float x = screenWidth - size.x - MARGIN_PX;
     // The breadcrumb band owns the top of the screen across its full width, so the top-right corner
-    // anchors under it exactly as the application menu does on the other side.
+    // anchors under it exactly as the MISSIONS panel does on the other side.
     float y = screenHeight - AppStyles.HUD_TOP_OFFSET_PX;
     root.setLocalTranslation(x, y, root.getLocalTranslation().z);
   }

@@ -33,12 +33,7 @@ public final class FormStyles {
    */
   public static final float CONTENT_HEIGHT = 468f;
 
-  /**
-   * Horizontal inset of a form button. Public because it is also where such a button's skin
-   * <i>starts</i>: the {@code form} style draws backgrounds inside the insets, so the visible left
-   * edge of the application menu's chip stands this far in from the element's own origin. The
-   * breadcrumb reads it to line its segments up with that edge without measuring pixels.
-   */
+  /** Horizontal inset of a form button. */
   public static final float BUTTON_INSET_X = 22f;
 
   /** Vertical inset of a form button. */
@@ -238,19 +233,14 @@ public final class FormStyles {
     b.set(
         INSETS_ATTR, new Insets3f(BUTTON_INSET_Y, BUTTON_INSET_X, BUTTON_INSET_Y, BUTTON_INSET_X));
 
-    // Top-left application menu. The title button needs nothing of its own: it is a plain
-    // Button(FormStyles.STYLE) and takes btn-ghost, Sora 13 and TEXT_PRIMARY from the selector
-    // above. Only the dropdown and its entries are a look the form style did not already carry —
-    // "s'il lui faut une autre allure, c'est un sélecteur de plus", never an override at
-    // construction.
-    // Title chip: the shape of any form button — same insets, same font, same text colour, all
-    // inherited from the "button" selector above — except that the HUD's one permanently visible
-    // entry point is never a ghost. It wears the hover skin at rest, and answers the mouse with its
-    // label alone: a chip that appeared and disappeared under the cursor would read as a widget
-    // that comes and goes.
+    // Menu bar in the band at the top of the screen. A title keeps the font and the text colour of
+    // the "button" selector above, but not its chip: it sits in the band like a breadcrumb segment,
+    // on a row skin that stays invisible until the pointer or the open menu tints it, and its
+    // horizontal insets are the only room around its text.
     Attributes menuTitle = styles.getSelector("menu.title.button", STYLE);
-    menuTitle.set(BACKGROUND_ATTR, UiKit.wizardBg9("btn-ghost-hover", 8));
+    menuTitle.set(BACKGROUND_ATTR, UiKit.rowBg());
     menuTitle.set(HIGHLIGHT_ATTR, ACCENT_BRIGHT);
+    menuTitle.set(INSETS_ATTR, new Insets3f(0, 12, 0, 12));
 
     Attributes menu = styles.getSelector("menu", STYLE);
     // The shell's 9-slice carries a 16-pixel margin of its own, which would push the entries that

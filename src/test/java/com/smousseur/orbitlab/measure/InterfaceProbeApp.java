@@ -38,6 +38,7 @@ import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Payloads;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.PayloadModel;
+import com.smousseur.orbitlab.states.mission.AppMenuBarAppState;
 import com.smousseur.orbitlab.states.mission.MissionDisplayPanelAppState;
 import com.smousseur.orbitlab.states.mission.MissionPanelWidgetAppState;
 import com.smousseur.orbitlab.states.mission.MissionWatchAppState;
@@ -234,6 +235,7 @@ abstract class InterfaceProbeApp extends SimpleApplication {
         new TimelineWidgetAppState(context),
         new TelemetryWidgetAppState(context),
         new MissionTimelineAppState(context),
+        new AppMenuBarAppState(context),
         new MissionDisplayPanelAppState(context),
         new MissionPanelWidgetAppState(context),
         new MissionWatchAppState(context),
@@ -279,15 +281,15 @@ abstract class InterfaceProbeApp extends SimpleApplication {
   }
 
   /**
-   * Opens the MISSIONS panel the way the user does, by the entry of the menu: the menu on one step,
-   * its entry on the next. Nothing is clicked while the panel is open, since the entry would close
-   * a panel in front.
+   * Opens the MISSIONS panel the way the user does, by the entry of the WINDOWS menu: the menu on
+   * one step, its entry on the next. Nothing is clicked while the panel is open, since the entry
+   * would close a panel in front.
    */
   final void openMissionPanel() {
     then(
         () -> {
           if (!context.hudWindows().isOpen(HudWindow.MISSION_PANEL)) {
-            click(context.guiGraph().getMissionPanelNode(), "ORBITLAB");
+            click(context.guiGraph().getMissionPanelNode(), "WINDOWS");
           }
         });
     then(

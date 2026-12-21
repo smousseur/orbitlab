@@ -28,8 +28,11 @@ import java.util.function.Consumer;
  *
  * <p><b>The band's height never depends on what it shows.</b> It is {@link
  * AppStyles#BREADCRUMB_BAND_HEIGHT_PX}, whatever the depth of the hierarchy displayed, because the
- * whole top-left HUD anchors under it: a band that grew with the focus would move the application
- * menu, and the mission panel under it, every time the camera changed body.
+ * whole HUD anchors under it: a band that grew with the focus would move the windows stacked under
+ * it every time the camera changed body.
+ *
+ * <p>The band is shared: the menu bar stands at its left, and the chain starts after it, at {@link
+ * AppStyles#BREADCRUMB_START_X_PX}.
  *
  * <p>Segments are measured and placed by hand rather than handed to a layout, the way the time
  * capsule places its own clusters. A layout would size the band to its content; here the band is a
@@ -155,17 +158,12 @@ public final class BreadcrumbWidget implements AutoCloseable {
   /**
    * Lays the row end to end from the left, vertically centred in the band.
    *
-   * <p>Left-aligned rather than centred, so the chain starts on the same vertical as the
-   * application menu right below it and stays put as segments come and go — a centred row slides
-   * sideways on every focus change, and reads as a different widget each time.
+   * <p>Left-aligned rather than centred, so the chain starts right after the menu bar and stays put
+   * as segments come and go — a centred row slides sideways on every focus change, and reads as a
+   * different widget each time.
    */
   private void placeElements() {
-    // What has to line up is the first segment's text, not its frame, so the row starts one segment
-    // padding to the left of that vertical. The vertical itself is the menu chip's visible left
-    // edge: the chip sits at the HUD margin and the form style draws its skin inside the button
-    // insets, which is what puts its border — and its label with it — that far in. Derived from the
-    // menu's own two constants rather than measured, so moving either one moves both widgets.
-    float x = AppStyles.HUD_MARGIN_PX + FormStyles.BUTTON_INSET_X - BreadcrumbStyles.SEGMENT_PAD_X;
+    float x = AppStyles.BREADCRUMB_START_X_PX;
     for (Panel element : elements) {
       Vector3f size = element.getSize();
       float y = -(AppStyles.BREADCRUMB_BAND_HEIGHT_PX - size.y) * 0.5f;

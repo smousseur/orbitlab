@@ -27,10 +27,40 @@ import java.util.Objects;
  */
 public final class WindowDragHandler extends DragHandler {
 
+  /** How high a window may go: under the band at the top of the screen, or in front of it. */
+  public enum TopBound {
+    /**
+     * A free window stops under the band, where the menus are: the menu titles stand in front of
+     * every window, and a window pushed into a top corner would otherwise have its header, and the
+     * cross of a narrow one, hidden under them.
+     */
+    FREE_WINDOW(AppStyles.BREADCRUMB_BAND_HEIGHT_PX),
+
+    /**
+     * A modal passes in front of the band, which nothing can be clicked in while it is up, and
+     * keeps only the HUD margin.
+     */
+    MODAL(AppStyles.HUD_MARGIN_PX);
+
+    private final float reserve;
+
+    TopBound(float reserve) {
+      this.reserve = reserve;
+    }
+
+    /** Pixels kept free between the top of the screen and the top of the window. */
+    public float reserve() {
+      return reserve;
+    }
+  }
+
   private final Spatial window;
   private final float headerHeight;
+  private final TopBound top;
 
   /**
+   * Drags a free window, which stops under the band.
+   *
    * @param window the spatial actually moved — the window root, not the header grabbed
    * @param headerHeight height of the header, kept fully on screen at all times
    * @throws NullPointerException if {@code window} is null
@@ -38,7 +68,20 @@ public final class WindowDragHandler extends DragHandler {
    *     header itself leave the bottom of the screen
    */
   public WindowDragHandler(Spatial window, float headerHeight) {
+    this(window, headerHeight, TopBound.FREE_WINDOW);
+  }
+
+  /**
+   * @param window the spatial actually moved — the window root, not the header grabbed
+   * @param headerHeight height of the header, kept fully on screen at all times
+   * @param top how high the window may go
+   * @throws NullPointerException if {@code window} or {@code top} is null
+   * @throws IllegalArgumentException if {@code headerHeight} is negative, which would let the
+   *     header itself leave the bottom of the screen
+   */
+  public WindowDragHandler(Spatial window, float headerHeight, TopBound top) {
     this.window = Objects.requireNonNull(window, "window");
+    this.top = Objects.requireNonNull(top, "top");
     if (headerHeight < 0f) {
       throw new IllegalArgumentException("headerHeight cannot be negative: " + headerHeight);
     }
@@ -59,17 +102,31 @@ public final class WindowDragHandler extends DragHandler {
         findDraggable(capture),
         event.getViewPort().getCamera().getWidth(),
         event.getViewPort().getCamera().getHeight(),
-        headerHeight);
+        headerHeight,
+        top);
+  }
+
+  /**
+   * Pulls a free window back inside its bounds: {@link #clamp(Spatial, int, int, float, TopBound)}
+   * with {@link TopBound#FREE_WINDOW}.
+   *
+   * @param window the window root
+   * @param screenWidth width of the render surface in pixels
+   * @param screenHeight height of the render surface in pixels
+   * @param headerHeight height of the header that must stay on screen
+   */
+  public static void clamp(Spatial window, int screenWidth, int screenHeight, float headerHeight) {
+    clamp(window, screenWidth, screenHeight, headerHeight, TopBound.FREE_WINDOW);
   }
 
   /**
    * Pulls a window back inside its bounds. Shared with the window itself, which calls it when it is
    * placed and when the render surface is resized under a window already sitting near an edge.
    *
-   * <p>Sideways the whole window stays on screen. Vertically only its header does, between the HUD
-   * margin at the top and the top edge of the time capsule at the bottom: the capsule stands in
-   * front of every free window, so a header under it would take the closing cross out of reach. The
-   * height of the body plays no part, which leaves even the tallest window room to move.
+   * <p>Sideways the whole window stays on screen. Vertically only its header does, between the top
+   * bound and the top edge of the time capsule at the bottom: the capsule stands in front of every
+   * free window, so a header under it would take the closing cross out of reach. The height of the
+   * body plays no part, which leaves even the tallest window room to move.
    *
    * <p>Lemur's GUI convention puts the translation at the element's top-left corner, so {@code y}
    * is the top edge and grows upwards.
@@ -78,8 +135,10 @@ public final class WindowDragHandler extends DragHandler {
    * @param screenWidth width of the render surface in pixels
    * @param screenHeight height of the render surface in pixels
    * @param headerHeight height of the header that must stay on screen
+   * @param top how high the window may go
    */
-  public static void clamp(Spatial window, int screenWidth, int screenHeight, float headerHeight) {
+  public static void clamp(
+      Spatial window, int screenWidth, int screenHeight, float headerHeight, TopBound top) {
     GuiControl control = window.getControl(GuiControl.class);
     // The rendered size, except on the very first frame of a window: Lemur lays out during the GUI
     // node's logical-state update, which runs after the app states, so a window placed on the frame
@@ -94,9 +153,7 @@ public final class WindowDragHandler extends DragHandler {
 
     float maxX = Math.max(0f, screenWidth - size.x);
 
-    // The application menu's title button is in front of every window and is not reserved here: it
-    // can cover the left corner of a header pushed against the top, never the cross on the right.
-    float maxY = Math.max(headerHeight, screenHeight - AppStyles.HUD_MARGIN_PX);
+    float maxY = Math.max(headerHeight, screenHeight - top.reserve());
     float minY = Math.min(TimelineWidget.CAPSULE_TOP_PX + headerHeight, maxY);
 
     window.setLocalTranslation(

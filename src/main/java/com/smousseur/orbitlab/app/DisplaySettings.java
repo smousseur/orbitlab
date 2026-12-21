@@ -22,6 +22,19 @@ public final class DisplaySettings {
   private boolean trajectoriesVisible = true;
 
   /**
+   * Whether the orbits of the planets and of the Moon are drawn. On by default. Off, their points
+   * stay drawn and clickable; mission trajectories have their own setting and are not affected.
+   */
+  private boolean orbitsVisible = true;
+
+  /**
+   * Whether the names of the planets, the missions and the debris are drawn beside their points. On
+   * by default. Off, a point shows its name only while it is hovered, and stays in place and
+   * clickable.
+   */
+  private boolean labelsVisible = true;
+
+  /**
    * Whether the telemetry window is shown. On by default: it is the readout of the followed
    * mission, and the user closes it, rather than opens it, when it is in the way.
    */
@@ -59,6 +72,34 @@ public final class DisplaySettings {
    */
   public void setTrajectoriesVisible(boolean trajectoriesVisible) {
     this.trajectoriesVisible = trajectoriesVisible;
+  }
+
+  /**
+   * @return whether the orbits of the planets and of the Moon are drawn
+   */
+  public boolean isOrbitsVisible() {
+    return orbitsVisible;
+  }
+
+  /**
+   * @param orbitsVisible whether to draw the orbits of the planets and of the Moon
+   */
+  public void setOrbitsVisible(boolean orbitsVisible) {
+    this.orbitsVisible = orbitsVisible;
+  }
+
+  /**
+   * @return whether the names of the points are drawn while they are not hovered
+   */
+  public boolean isLabelsVisible() {
+    return labelsVisible;
+  }
+
+  /**
+   * @param labelsVisible whether to draw the names of the points while they are not hovered
+   */
+  public void setLabelsVisible(boolean labelsVisible) {
+    this.labelsVisible = labelsVisible;
   }
 
   /**

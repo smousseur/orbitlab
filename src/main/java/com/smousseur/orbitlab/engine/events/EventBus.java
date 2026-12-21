@@ -68,9 +68,11 @@ public final class EventBus {
    */
   public sealed interface UiNavigationEvent
       permits UiNavigationEvent.CreateMission,
+          UiNavigationEvent.OpenMissionDisplay,
           UiNavigationEvent.OpenMissionManagement,
           UiNavigationEvent.OpenMissionWizard,
           UiNavigationEvent.OpenScenarioBrowser,
+          UiNavigationEvent.QuitApplication,
           UiNavigationEvent.UpdateMission,
           UiNavigationEvent.WatchMission {
 
@@ -133,6 +135,15 @@ public final class EventBus {
     record OpenMissionManagement() implements UiNavigationEvent {}
 
     /**
+     * Request to open the MISSIONS panel, or to bring it to the front when it is already open. It
+     * never closes it.
+     */
+    record OpenMissionDisplay() implements UiNavigationEvent {}
+
+    /** Request to quit the application, which asks for a confirmation first. */
+    record QuitApplication() implements UiNavigationEvent {}
+
+    /**
      * Request to open the scenario browser, in one of its two modes.
      *
      * <p>The mode travels with the event rather than being asked of the window afterwards: the two
@@ -172,6 +183,9 @@ public final class EventBus {
       new ConcurrentLinkedQueue<>();
   private final Queue<UiNavigationEvent.WatchMission> watchMissionQueue =
       new ConcurrentLinkedQueue<>();
+  private final Queue<UiNavigationEvent.OpenMissionDisplay> openMissionDisplayQueue =
+      new ConcurrentLinkedQueue<>();
+  private final Queue<UiNavigationEvent.QuitApplication> quitQueue = new ConcurrentLinkedQueue<>();
 
   /**
    * Publishes a UI navigation event. Routes to the per-type queue. Can be called from any thread.
@@ -187,6 +201,8 @@ public final class EventBus {
       case UiNavigationEvent.OpenMissionManagement m -> openManagementQueue.add(m);
       case UiNavigationEvent.OpenScenarioBrowser s -> openScenarioQueue.add(s);
       case UiNavigationEvent.WatchMission w -> watchMissionQueue.add(w);
+      case UiNavigationEvent.OpenMissionDisplay d -> openMissionDisplayQueue.add(d);
+      case UiNavigationEvent.QuitApplication q -> quitQueue.add(q);
     }
   }
 
@@ -218,6 +234,16 @@ public final class EventBus {
   /** Poll one watch-mission request; returns null if none. */
   public UiNavigationEvent.WatchMission pollWatchMission() {
     return watchMissionQueue.poll();
+  }
+
+  /** Poll one open-mission-display request; returns null if none. */
+  public UiNavigationEvent.OpenMissionDisplay pollOpenMissionDisplay() {
+    return openMissionDisplayQueue.poll();
+  }
+
+  /** Poll one quit request; returns null if none. */
+  public UiNavigationEvent.QuitApplication pollQuitApplication() {
+    return quitQueue.poll();
   }
 
   // -------------------------------------------------------------------------

@@ -242,7 +242,6 @@ class Ui7TooltipProbe {
           });
       tooltip("edge, delete", () -> inManagement("icon-action-delete-white", SHOWN));
       tooltipOfAnOfferedMode("edge, mode balanced", "balanced");
-      // The menu stands over the icons of the first row there.
       tooltip("edge, scene", () -> inPanel("icon-action-view-white", NOT_SHOWN));
       tooltip("edge, telemetry", () -> inPanel("icon-action-telemetry-white", NOT_SHOWN));
     }

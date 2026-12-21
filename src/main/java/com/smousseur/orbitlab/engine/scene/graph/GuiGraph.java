@@ -75,9 +75,8 @@ public class GuiGraph {
    * Returns the node designated for the breadcrumb band at the top of the screen.
    *
    * <p>Attached early, so everything transitory renders in front of it: the band is permanent
-   * chrome and reserves its own height, but the application menu's dropdown opens downwards from
-   * just under it and must win if it ever reaches back up. {@code modalNode} stays topmost
-   * regardless.
+   * chrome and reserves its own height, but the menu bar stands in it and its menus open downwards
+   * from just under it. {@code modalNode} stays topmost regardless.
    *
    * @return the breadcrumb node
    */

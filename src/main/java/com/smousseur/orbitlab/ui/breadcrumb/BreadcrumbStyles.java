@@ -46,11 +46,8 @@ public final class BreadcrumbStyles {
   /**
    * Horizontal padding of a segment. It is also what separates a segment from the {@code >} next to
    * it, since the elements are laid end to end with no gap of their own.
-   *
-   * <p>Public because the widget has to back the row out by exactly this much to put the first
-   * segment's <i>text</i>, rather than its frame, on the intended vertical.
    */
-  public static final float SEGMENT_PAD_X = 8f;
+  private static final float SEGMENT_PAD_X = 8f;
 
   private static final float SEPARATOR_PAD_X = 2f;
 

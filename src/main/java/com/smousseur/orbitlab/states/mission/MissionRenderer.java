@@ -521,6 +521,7 @@ public final class MissionRenderer {
     primary.setInertialTrail(trailDisplay.visible());
     primary.setTrailOpacity(trailDisplay.opacity());
     primary.setTrailTipFrozen(trailDisplay.tipFrozen());
+    primary.setLabelShownAtRest(context.displaySettings().isLabelsVisible());
     ReentryHeatProfile heat = heatProfiles.primaryProfile(builtDebris, ephemeris);
     primary.setHeat(
         heat.intensityAt(now), heat.axisAt(now), heat.speedAt(now), heat.altitudeAt(now));
@@ -772,6 +773,7 @@ public final class MissionRenderer {
       boolean trajectoriesVisible) {
     syncDebrisViews();
     boolean debrisVisible = context.displaySettings().isDebrisVisible();
+    boolean labelsVisible = context.displaySettings().isLabelsVisible();
     double clockRate = clockRate();
     for (int i = 0; i < debrisViews.size(); i++) {
       TrackedObjectView debrisView = debrisViews.get(i);
@@ -829,6 +831,7 @@ public final class MissionRenderer {
       debrisView.setTrailOpacity(trailDisplay.opacity());
       debrisView.setTrailTipFrozen(trailDisplay.tipFrozen());
       debrisView.setSecondaryDisplay(debrisVisible);
+      debrisView.setLabelShownAtRest(labelsVisible);
       debrisView.setLying(landed);
       Vector3D noseAxis = landed ? pt.velocity() : flightAxis;
       debrisView.updateFromPoint(

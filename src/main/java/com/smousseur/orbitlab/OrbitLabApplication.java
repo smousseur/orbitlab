@@ -32,6 +32,7 @@ import com.smousseur.orbitlab.states.camera.ViewModeAppState;
 import com.smousseur.orbitlab.states.ephemeris.EphemerisAppState;
 import com.smousseur.orbitlab.states.fx.LightningAppState;
 import com.smousseur.orbitlab.states.fx.PostFxAppState;
+import com.smousseur.orbitlab.states.mission.AppMenuBarAppState;
 import com.smousseur.orbitlab.states.mission.MissionDisplayPanelAppState;
 import com.smousseur.orbitlab.states.mission.MissionOrchestratorAppState;
 import com.smousseur.orbitlab.states.mission.MissionPanelWidgetAppState;
@@ -196,6 +197,7 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     stateManager.attach(new BreadcrumbWidgetAppState(applicationContext));
     stateManager.attach(new TelemetryWidgetAppState(applicationContext));
     stateManager.attach(new MissionTimelineAppState(applicationContext));
+    stateManager.attach(new AppMenuBarAppState(applicationContext));
     stateManager.attach(new MissionDisplayPanelAppState(applicationContext));
     stateManager.attach(new MissionPanelWidgetAppState(applicationContext));
     stateManager.attach(new ScenarioAppState(applicationContext));
