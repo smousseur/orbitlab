@@ -1,14 +1,14 @@
-package com.smousseur.orbitlab.simulation.mission.scenario;
+package com.smousseur.orbitlab.simulation.mission.workspace;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
-import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioFile;
-import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioMission;
-import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioSite;
-import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioSolution;
-import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioVehicle;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceFile;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceMission;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceSite;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceSolution;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceVehicle;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -21,28 +21,28 @@ import org.junit.jupiter.api.Test;
  * write: the deorbit toggle and the lunar plane were added without moving the version on the
  * strength of it.
  */
-class ScenarioCodecTest {
+class WorkspaceCodecTest {
 
-  private static ScenarioSite site() {
-    return new ScenarioSite("Kourou - French Guiana", 5.236, -52.769, 14.0);
+  private static WorkspaceSite site() {
+    return new WorkspaceSite("Kourou - French Guiana", 5.236, -52.769, 14.0);
   }
 
-  private static ScenarioVehicle vehicle() {
-    return new ScenarioVehicle("FALCON_HEAVY", "EARTH_OBS_SAT", 8_000.0);
+  private static WorkspaceVehicle vehicle() {
+    return new WorkspaceVehicle("FALCON_HEAVY", "EARTH_OBS_SAT", 8_000.0);
   }
 
-  private static ScenarioMission.EarthOrbit leo(
-      Double horizonDays, Double inclinationDeg, Double raanDeg, ScenarioSolution solution) {
+  private static WorkspaceMission.EarthOrbit leo(
+      Double horizonDays, Double inclinationDeg, Double raanDeg, WorkspaceSolution solution) {
     return leo(horizonDays, inclinationDeg, raanDeg, solution, null);
   }
 
-  private static ScenarioMission.EarthOrbit leo(
+  private static WorkspaceMission.EarthOrbit leo(
       Double horizonDays,
       Double inclinationDeg,
       Double raanDeg,
-      ScenarioSolution solution,
+      WorkspaceSolution solution,
       Boolean deorbit) {
-    return new ScenarioMission.EarthOrbit(
+    return new WorkspaceMission.EarthOrbit(
         MissionType.LEO,
         "LEO 400",
         "2030-03-01T12:00:00Z",
@@ -61,9 +61,9 @@ class ScenarioCodecTest {
         deorbit);
   }
 
-  private static ScenarioFile fileOf(ScenarioMission... missions) {
-    return new ScenarioFile(
-        ScenarioFile.CURRENT_FORMAT_VERSION,
+  private static WorkspaceFile fileOf(WorkspaceMission... missions) {
+    return new WorkspaceFile(
+        WorkspaceFile.CURRENT_FORMAT_VERSION,
         "2026-08-21T14:32:10Z",
         "2030-03-01T05:30:00Z",
         List.of(missions));
@@ -71,24 +71,24 @@ class ScenarioCodecTest {
 
   @Test
   void earthOrbitMission_survivesTheJson() {
-    ScenarioMission.EarthOrbit original = leo(4.5, 51.6, 120.0, null);
+    WorkspaceMission.EarthOrbit original = leo(4.5, 51.6, 120.0, null);
 
-    ScenarioMission.EarthOrbit read =
-        (ScenarioMission.EarthOrbit)
-            ScenarioCodec.read(ScenarioCodec.write(fileOf(original))).missions().getFirst();
+    WorkspaceMission.EarthOrbit read =
+        (WorkspaceMission.EarthOrbit)
+            WorkspaceCodec.read(WorkspaceCodec.write(fileOf(original))).missions().getFirst();
 
     assertEquals(original, read);
   }
 
   @Test
   void geoMission_survivesTheJson() {
-    ScenarioMission.Geo original =
-        new ScenarioMission.Geo(
+    WorkspaceMission.Geo original =
+        new WorkspaceMission.Geo(
             MissionType.GEO,
             "GEO sat",
             "2030-03-01T12:00:00Z",
             site(),
-            new ScenarioVehicle("FALCON_HEAVY", "GEO_SAT", 2_000.0),
+            new WorkspaceVehicle("FALCON_HEAVY", "GEO_SAT", 2_000.0),
             null,
             "NONE",
             "FAST",
@@ -97,7 +97,7 @@ class ScenarioCodecTest {
             null,
             300.0);
 
-    ScenarioFile read = ScenarioCodec.read(ScenarioCodec.write(fileOf(original)));
+    WorkspaceFile read = WorkspaceCodec.read(WorkspaceCodec.write(fileOf(original)));
 
     assertEquals(original, read.missions().getFirst());
   }
@@ -105,12 +105,12 @@ class ScenarioCodecTest {
   /** The two branches of the sealed hierarchy are told apart by the {@code type} they carry. */
   @Test
   void bothBranches_areReadBackAsThemselves() {
-    ScenarioFile read =
-        ScenarioCodec.read(
-            ScenarioCodec.write(
+    WorkspaceFile read =
+        WorkspaceCodec.read(
+            WorkspaceCodec.write(
                 fileOf(
                     leo(null, null, null, null),
-                    new ScenarioMission.Geo(
+                    new WorkspaceMission.Geo(
                         MissionType.GEO,
                         "GEO sat",
                         null,
@@ -124,14 +124,14 @@ class ScenarioCodecTest {
                         null,
                         300.0))));
 
-    assertInstanceOf(ScenarioMission.EarthOrbit.class, read.missions().get(0));
-    assertInstanceOf(ScenarioMission.Geo.class, read.missions().get(1));
+    assertInstanceOf(WorkspaceMission.EarthOrbit.class, read.missions().get(0));
+    assertInstanceOf(WorkspaceMission.Geo.class, read.missions().get(1));
   }
 
   /** An absence is written as an absence: no key at all, never a derived value and never a null. */
   @Test
   void absentValues_areOmittedFromTheText() {
-    String json = ScenarioCodec.write(fileOf(leo(null, null, null, null)));
+    String json = WorkspaceCodec.write(fileOf(leo(null, null, null, null)));
 
     assertFalse(json.contains("horizonDays"), json);
     assertFalse(json.contains("inclinationDeg"), json);
@@ -143,9 +143,9 @@ class ScenarioCodecTest {
 
   @Test
   void absentValues_comeBackAbsent() {
-    ScenarioMission.EarthOrbit read =
-        (ScenarioMission.EarthOrbit)
-            ScenarioCodec.read(ScenarioCodec.write(fileOf(leo(null, null, null, null))))
+    WorkspaceMission.EarthOrbit read =
+        (WorkspaceMission.EarthOrbit)
+            WorkspaceCodec.read(WorkspaceCodec.write(fileOf(leo(null, null, null, null))))
                 .missions()
                 .getFirst();
 
@@ -158,11 +158,11 @@ class ScenarioCodecTest {
 
   @Test
   void deorbitFlag_writesAPropertyAndReadsBackTrue() {
-    String json = ScenarioCodec.write(fileOf(leo(null, null, null, null, Boolean.TRUE)));
+    String json = WorkspaceCodec.write(fileOf(leo(null, null, null, null, Boolean.TRUE)));
     assertTrue(json.contains("\"deorbit\""), json);
 
-    ScenarioMission.EarthOrbit read =
-        (ScenarioMission.EarthOrbit) ScenarioCodec.read(json).missions().getFirst();
+    WorkspaceMission.EarthOrbit read =
+        (WorkspaceMission.EarthOrbit) WorkspaceCodec.read(json).missions().getFirst();
     assertEquals(Boolean.TRUE, read.deorbit());
   }
 
@@ -205,8 +205,8 @@ class ScenarioCodecTest {
         }
         """;
 
-    ScenarioMission.EarthOrbit read =
-        (ScenarioMission.EarthOrbit) ScenarioCodec.read(json).missions().getFirst();
+    WorkspaceMission.EarthOrbit read =
+        (WorkspaceMission.EarthOrbit) WorkspaceCodec.read(json).missions().getFirst();
     assertNull(read.deorbit());
   }
 
@@ -250,22 +250,22 @@ class ScenarioCodecTest {
         }
         """;
 
-    ScenarioMission read = ScenarioCodec.read(json).missions().getFirst();
+    WorkspaceMission read = WorkspaceCodec.read(json).missions().getFirst();
 
     assertEquals(leo(null, null, null, null), read);
-    String rewritten = ScenarioCodec.write(fileOf(read));
+    String rewritten = WorkspaceCodec.write(fileOf(read));
     assertFalse(rewritten.contains("fieldOfALaterBuild"), rewritten);
   }
 
   @Test
   void solution_survivesTheJson() {
-    ScenarioSolution solution =
-        new ScenarioSolution(
+    WorkspaceSolution solution =
+        new WorkspaceSolution(
             Map.of("Gravity turn (S1)", new double[] {0.31, 12.4, 148.0}),
             new double[] {320_000.0, 90_000.0});
 
-    ScenarioSolution read =
-        ScenarioCodec.read(ScenarioCodec.write(fileOf(leo(null, null, null, solution))))
+    WorkspaceSolution read =
+        WorkspaceCodec.read(WorkspaceCodec.write(fileOf(leo(null, null, null, solution))))
             .missions()
             .getFirst()
             .solution();
@@ -278,13 +278,13 @@ class ScenarioCodecTest {
   /** Outside PRECISE the loads are derived, so the file carries none — and says so by omission. */
   @Test
   void solutionWithoutFlownLoads_omitsThem() {
-    ScenarioSolution solution =
-        new ScenarioSolution(Map.of("Gravity turn (S1)", new double[] {0.31}), null);
-    String json = ScenarioCodec.write(fileOf(leo(null, null, null, solution)));
+    WorkspaceSolution solution =
+        new WorkspaceSolution(Map.of("Gravity turn (S1)", new double[] {0.31}), null);
+    String json = WorkspaceCodec.write(fileOf(leo(null, null, null, solution)));
 
     assertFalse(json.contains("launcherLoads"), json);
     assertNull(
-        ScenarioCodec.read(json).missions().getFirst().solution().launcherLoads(),
+        WorkspaceCodec.read(json).missions().getFirst().solution().launcherLoads(),
         "no flown loads read back either");
   }
 
@@ -292,18 +292,18 @@ class ScenarioCodecTest {
   @Test
   void futureFormatVersion_isRefusedWithItsNumber() {
     String json =
-        ScenarioCodec.write(fileOf(leo(null, null, null, null)))
+        WorkspaceCodec.write(fileOf(leo(null, null, null, null)))
             .replace(
-                "\"formatVersion\" : " + ScenarioFile.CURRENT_FORMAT_VERSION,
+                "\"formatVersion\" : " + WorkspaceFile.CURRENT_FORMAT_VERSION,
                 "\"formatVersion\" : 99");
 
     OrbitlabException failure =
-        assertThrows(OrbitlabException.class, () -> ScenarioCodec.read(json));
+        assertThrows(OrbitlabException.class, () -> WorkspaceCodec.read(json));
     assertTrue(failure.getMessage().contains("99"), failure.getMessage());
   }
 
   @Test
   void malformedText_isRefused() {
-    assertThrows(OrbitlabException.class, () -> ScenarioCodec.read("{ not json"));
+    assertThrows(OrbitlabException.class, () -> WorkspaceCodec.read("{ not json"));
   }
 }

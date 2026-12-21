@@ -6,20 +6,20 @@ import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HudSurface;
 import com.smousseur.orbitlab.app.HudSurfaces;
 import com.smousseur.orbitlab.engine.events.EventBus;
-import com.smousseur.orbitlab.engine.events.ScenarioBrowserMode;
+import com.smousseur.orbitlab.engine.events.WorkspaceBrowserMode;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
 import com.smousseur.orbitlab.simulation.mission.context.MissionContext;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
-import com.smousseur.orbitlab.simulation.mission.scenario.ScenarioCapture;
-import com.smousseur.orbitlab.simulation.mission.scenario.ScenarioLoadReport;
-import com.smousseur.orbitlab.simulation.mission.scenario.ScenarioSession;
-import com.smousseur.orbitlab.simulation.mission.scenario.ScenarioStore;
-import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioFile;
+import com.smousseur.orbitlab.simulation.mission.workspace.WorkspaceCapture;
+import com.smousseur.orbitlab.simulation.mission.workspace.WorkspaceLoadReport;
+import com.smousseur.orbitlab.simulation.mission.workspace.WorkspaceSession;
+import com.smousseur.orbitlab.simulation.mission.workspace.WorkspaceStore;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceFile;
 import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.component.ActionButton.Look;
 import com.smousseur.orbitlab.ui.form.ConfirmDialog;
-import com.smousseur.orbitlab.ui.mission.scenario.ScenarioBrowserWidget;
 import com.smousseur.orbitlab.ui.mission.wizard.WizardPrefill;
+import com.smousseur.orbitlab.ui.mission.workspace.WorkspaceBrowserWidget;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -29,38 +29,38 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 /**
- * Owner of the scenario browser, and the only place a session is swapped.
+ * Owner of the workspace browser, and the only place a session is swapped.
  *
  * <p>It knows nothing of the menu that opens it and the menu knows nothing of it: the two speak
  * through {@link EventBus} and {@link ApplicationContext}, and the project rule against {@code
  * getState()} admits no exception here.
  *
  * <p><b>The file is entirely converted before a single current mission is destroyed.</b> {@link
- * ScenarioSession#restore} has already returned its entries by the time anything is removed, so a
+ * WorkspaceSession#restore} has already returned its entries by the time anything is removed, so a
  * corrupt or half-readable file costs a message and nothing else — never the session on screen.
  */
-public final class ScenarioAppState extends BaseAppState {
+public final class WorkspaceAppState extends BaseAppState {
 
-  private static final Logger logger = LogManager.getLogger(ScenarioAppState.class);
+  private static final Logger logger = LogManager.getLogger(WorkspaceAppState.class);
 
   private final ApplicationContext context;
-  private final ScenarioStore store;
+  private final WorkspaceStore store;
 
-  private ScenarioBrowserModel model;
-  private ScenarioBrowserWidget browser;
+  private WorkspaceBrowserModel model;
+  private WorkspaceBrowserWidget browser;
   private AutoCloseable surfaceHandle;
   private ConfirmDialog confirmDialog;
   private AutoCloseable confirmDialogHandle;
 
-  public ScenarioAppState(ApplicationContext context) {
-    this(context, ScenarioStore.inUserHome());
+  public WorkspaceAppState(ApplicationContext context) {
+    this(context, WorkspaceStore.inUserHome());
   }
 
   /**
    * @param context the application context
-   * @param store where scenarios are read and written
+   * @param store where workspaces are read and written
    */
-  public ScenarioAppState(ApplicationContext context, ScenarioStore store) {
+  public WorkspaceAppState(ApplicationContext context, WorkspaceStore store) {
     this.context = Objects.requireNonNull(context, "context");
     this.store = Objects.requireNonNull(store, "store");
   }
@@ -72,7 +72,7 @@ public final class ScenarioAppState extends BaseAppState {
             .hudSurfaces()
             .register(
                 new HudSurface(
-                    HudSurface.SCENARIO_BROWSER,
+                    HudSurface.WORKSPACE_BROWSER,
                     UiLayers.MODAL,
                     this::isBrowserVisible,
                     this::closeBrowser));
@@ -94,8 +94,8 @@ public final class ScenarioAppState extends BaseAppState {
 
   @Override
   public void update(float tpf) {
-    EventBus.UiNavigationEvent.OpenScenarioBrowser open =
-        context.eventBus().pollOpenScenarioBrowser();
+    EventBus.UiNavigationEvent.OpenWorkspaceBrowser open =
+        context.eventBus().pollOpenWorkspaceBrowser();
     if (open != null) {
       openBrowser(open.mode());
     }
@@ -115,14 +115,14 @@ public final class ScenarioAppState extends BaseAppState {
    * Opens the browser in the requested mode, rebuilding both model and window.
    *
    * <p>Neither survives a closing: the mode is fixed for the life of a window, and the listing is
-   * read from disk each time — a scenario saved by another instance since the last opening has to
+   * read from disk each time — a workspace saved by another instance since the last opening has to
    * show up.
    */
-  private void openBrowser(ScenarioBrowserMode mode) {
+  private void openBrowser(WorkspaceBrowserMode mode) {
     closeBrowser();
 
     model = listing(mode);
-    browser = new ScenarioBrowserWidget(mode);
+    browser = new WorkspaceBrowserWidget(mode);
     browser.setOnCancel(this::closeBrowser);
     browser.setOnConfirm(this::confirmSelection);
     browser.setOnRowClicked(
@@ -145,9 +145,9 @@ public final class ScenarioAppState extends BaseAppState {
    */
   private void syncBrowser() {
     if (browser == null || model == null) return;
-    List<ScenarioBrowserWidget.Row> rows = new ArrayList<>();
-    for (ScenarioBrowserModel.Entry entry : model.entries()) {
-      rows.add(new ScenarioBrowserWidget.Row(entry.name(), entry.savedAt(), entry.missionCount()));
+    List<WorkspaceBrowserWidget.Row> rows = new ArrayList<>();
+    for (WorkspaceBrowserModel.Entry entry : model.entries()) {
+      rows.add(new WorkspaceBrowserWidget.Row(entry.name(), entry.savedAt(), entry.missionCount()));
     }
     browser.setFolderError(model.folderError().orElse(null));
     browser.setRows(rows, model.selectedName().orElse(null));
@@ -163,7 +163,7 @@ public final class ScenarioAppState extends BaseAppState {
   }
 
   /**
-   * Reads what the list can say about each scenario without opening it.
+   * Reads what the list can say about each workspace without opening it.
    *
    * <p>A file that cannot be parsed is <b>still listed</b>, with no date and no count. Hiding it
    * would leave the user staring at a name that exists on disk and nowhere on screen; listed, it
@@ -172,26 +172,26 @@ public final class ScenarioAppState extends BaseAppState {
    * <p>A folder that cannot be listed leaves the list empty and says why, in the list itself: the
    * window is on screen when the reading fails, and a word anywhere else would be read after it.
    */
-  private ScenarioBrowserModel listing(ScenarioBrowserMode mode) {
+  private WorkspaceBrowserModel listing(WorkspaceBrowserMode mode) {
     List<String> names;
     try {
       names = store.list();
     } catch (RuntimeException e) {
-      logger.error("Scenario folder {} cannot be listed", store.directory(), e);
-      return ScenarioBrowserModel.unreadable(mode, MissionEntry.describeFailure(e));
+      logger.error("Workspace folder {} cannot be listed", store.directory(), e);
+      return WorkspaceBrowserModel.unreadable(mode, MissionEntry.describeFailure(e));
     }
 
-    List<ScenarioBrowserModel.Entry> entries = new ArrayList<>();
+    List<WorkspaceBrowserModel.Entry> entries = new ArrayList<>();
     for (String name : names) {
       try {
-        ScenarioFile file = store.read(name);
-        entries.add(new ScenarioBrowserModel.Entry(name, file.savedAt(), file.missions().size()));
+        WorkspaceFile file = store.read(name);
+        entries.add(new WorkspaceBrowserModel.Entry(name, file.savedAt(), file.missions().size()));
       } catch (RuntimeException e) {
-        logger.warn("Scenario '{}' cannot be read: {}", name, e.getMessage());
-        entries.add(new ScenarioBrowserModel.Entry(name, null, 0));
+        logger.warn("Workspace '{}' cannot be read: {}", name, e.getMessage());
+        entries.add(new WorkspaceBrowserModel.Entry(name, null, 0));
       }
     }
-    return new ScenarioBrowserModel(mode, entries);
+    return new WorkspaceBrowserModel(mode, entries);
   }
 
   /**
@@ -206,20 +206,20 @@ public final class ScenarioAppState extends BaseAppState {
     String name = model.targetName().orElse(null);
     if (name == null) return;
 
-    if (model.mode() == ScenarioBrowserMode.SAVE) {
+    if (model.mode() == WorkspaceBrowserMode.SAVE) {
       if (model.wouldOverwrite()) {
-        askThen(ConfirmDialog.forLossOf("Overwrite", name), () -> saveScenario(name));
+        askThen(ConfirmDialog.forLossOf("Overwrite", name), () -> saveWorkspace(name));
       } else {
-        saveScenario(name);
+        saveWorkspace(name);
       }
       return;
     }
     if (context.missionContext().getMissions().isEmpty()) {
-      openScenario(name);
+      openWorkspace(name);
     } else {
       askThen(
           new ConfirmDialog("Replace the current missions?", "Replace", Look.DANGER),
-          () -> openScenario(name));
+          () -> openWorkspace(name));
     }
   }
 
@@ -241,7 +241,7 @@ public final class ScenarioAppState extends BaseAppState {
             .hudSurfaces()
             .register(
                 new HudSurface(
-                    HudSurface.SCENARIO_DIALOG,
+                    HudSurface.WORKSPACE_DIALOG,
                     UiLayers.DIALOG,
                     confirmDialog::isVisible,
                     this::closeConfirmDialog));
@@ -256,16 +256,16 @@ public final class ScenarioAppState extends BaseAppState {
     confirmDialogHandle = null;
   }
 
-  private void saveScenario(String name) {
+  private void saveWorkspace(String name) {
     try {
-      ScenarioCapture captured =
-          ScenarioSession.capture(
+      WorkspaceCapture captured =
+          WorkspaceSession.capture(
               context.missionContext().getMissions(),
               WizardPrefill::fromEntry,
               context.clock().now());
-      ScenarioFile file = captured.file();
+      WorkspaceFile file = captured.file();
       store.write(name, file);
-      logger.info("Scenario '{}' saved with {} mission(s)", name, file.missions().size());
+      logger.info("Workspace '{}' saved with {} mission(s)", name, file.missions().size());
       if (!captured.leftOut().isEmpty()) {
         context.eventBus().publishNotice(leftOut(name, captured.leftOut()));
       }
@@ -274,7 +274,7 @@ public final class ScenarioAppState extends BaseAppState {
       // Caught wide, and on purpose: this runs on the render thread, where an escaping exception
       // takes the frame loop with it. The window stays open on a failure — the user still has the
       // name they typed, and closing would leave them with a card and nothing to try again with.
-      logger.error("Scenario '{}' could not be saved", name, e);
+      logger.error("Workspace '{}' could not be saved", name, e);
       context
           .eventBus()
           .publishNotice(
@@ -286,26 +286,26 @@ public final class ScenarioAppState extends BaseAppState {
   /**
    * The card of the missions a save had to leave out: one for all of them, a line each.
    *
-   * @param scenario the name the scenario was saved under
+   * @param workspace the name the workspace was saved under
    * @param leftOut the missions it does not hold
    * @return the card to publish
    */
-  static EventBus.Notice leftOut(String scenario, List<ScenarioCapture.LeftOut> leftOut) {
+  static EventBus.Notice leftOut(String workspace, List<WorkspaceCapture.LeftOut> leftOut) {
     return new EventBus.Notice(
         missions(leftOut.size()) + " left out of \"",
-        scenario,
+        workspace,
         "\"",
         lines(leftOut.stream().map(out -> out.missionName() + ": " + out.reason()).toList()));
   }
 
   /**
-   * The card of the missions an opened scenario could not restore: one for all of them, a line
+   * The card of the missions an opened workspace could not restore: one for all of them, a line
    * each.
    *
    * @param rejections the missions not restored
    * @return the card to publish
    */
-  static EventBus.Notice notRestored(List<ScenarioLoadReport.Rejection> rejections) {
+  static EventBus.Notice notRestored(List<WorkspaceLoadReport.Rejection> rejections) {
     return new EventBus.Notice(
         missions(rejections.size()) + " not restored",
         "",
@@ -330,18 +330,18 @@ public final class ScenarioAppState extends BaseAppState {
    * <p>The order is the invariant of §6.3 and not a matter of taste: the file is read and converted
    * <b>first</b>, and only a report in hand authorises destroying anything. The clock follows,
    * because the orchestrator hides a mission whose ephemeris starts after the current instant — a
-   * scenario launching in six months would otherwise restore into a black screen.
+   * workspace whose missions launch in six months would otherwise restore into a black screen.
    */
-  private void openScenario(String name) {
-    ScenarioLoadReport report;
+  private void openWorkspace(String name) {
+    WorkspaceLoadReport report;
     EventBus eventBus = context.eventBus();
     eventBus.publishUiNavigation(new EventBus.UiNavigationEvent.OpenMissionManagement());
     try {
-      report = ScenarioSession.restore(store.read(name));
+      report = WorkspaceSession.restore(store.read(name));
     } catch (RuntimeException e) {
       // Nothing has been destroyed at this point, and nothing will be: a file that cannot be read
       // costs a card and leaves the session exactly as it was.
-      logger.error("Scenario '{}' could not be opened", name, e);
+      logger.error("Workspace '{}' could not be opened", name, e);
       eventBus.publishNotice(
           new EventBus.Notice("Could not open \"", name, "\"", MissionEntry.describeFailure(e)));
       return;
@@ -376,11 +376,11 @@ public final class ScenarioAppState extends BaseAppState {
     }
 
     logger.info(
-        "Scenario '{}' opened: {} mission(s) restored, {} rejected",
+        "Workspace '{}' opened: {} mission(s) restored, {} rejected",
         name,
         report.missions().size(),
         report.rejections().size());
-    for (ScenarioLoadReport.Rejection rejection : report.rejections()) {
+    for (WorkspaceLoadReport.Rejection rejection : report.rejections()) {
       logger.warn("Mission '{}' was not restored: {}", rejection.missionName(), rejection.reason());
     }
     if (report.hasRejections()) {

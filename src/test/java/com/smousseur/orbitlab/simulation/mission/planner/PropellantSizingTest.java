@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
 /**
- * The one multiplication the scenario format depends on: budgeted loads × resolved λ = the loads
+ * The one multiplication the workspace format depends on: budgeted loads × resolved λ = the loads
  * that actually flew, in kilograms.
  */
 class PropellantSizingTest {

@@ -23,7 +23,7 @@ import java.util.Set;
  * again with the same words is told again, while one read twice is told once. A success is a
  * trajectory of a ready mission, other than the last one announced, compared by identity. What a
  * mission already holds when it is first seen gives nothing, which is what a mission opened from a
- * scenario holds.
+ * workspace holds.
  *
  * <p>Read on the render thread while the computations write from theirs. The count of failures, the
  * reason, the trajectory and the mission are written after the status they come with, the count
@@ -66,7 +66,7 @@ final class MissionNotices {
   private final Set<MissionId> relaunched = new HashSet<>();
 
   /**
-   * Marks missions an opened scenario computes again by itself: their next trajectory gives no
+   * Marks missions an opened workspace computes again by itself: their next trajectory gives no
    * card, their failure does, and either ends the mark.
    *
    * @param missionIds the missions computed again

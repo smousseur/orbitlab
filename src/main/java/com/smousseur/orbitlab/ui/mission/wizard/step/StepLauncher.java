@@ -367,7 +367,7 @@ public class StepLauncher implements StepValues {
    * Whether {@link #getValues()} should publish {@link FormField#DEORBIT}. Absence means no
    * deorbit, so this is {@code false} — never a published {@code FALSE} — whenever the toggle is
    * off, the profile does not offer it, or none is known yet: a LEO mission left unchecked, and one
-   * switched away from a profile that offered the toggle, must look identical to an old scenario
+   * switched away from a profile that offered the toggle, must look identical to an old workspace
    * that never had the key at all.
    *
    * <p>Package-private and static so it is verifiable without the Lemur widgets {@link

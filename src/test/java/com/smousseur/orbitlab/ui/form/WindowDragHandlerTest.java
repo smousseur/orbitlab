@@ -149,7 +149,7 @@ class WindowDragHandlerTest {
         freeWindows(),
         Stream.of(
             Arguments.of("mission wizard", 880f, 680f, WindowHeader.HEIGHT),
-            Arguments.of("scenario browser", 620f, 464f, WindowHeader.HEIGHT)));
+            Arguments.of("workspace browser", 620f, 464f, WindowHeader.HEIGHT)));
   }
 
   @ParameterizedTest(name = "{0}")

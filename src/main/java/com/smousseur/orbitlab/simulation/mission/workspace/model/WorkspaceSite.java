@@ -1,4 +1,4 @@
-package com.smousseur.orbitlab.simulation.mission.scenario.model;
+package com.smousseur.orbitlab.simulation.mission.workspace.model;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -6,7 +6,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * The launch site as the wizard holds it: a display name and the three coordinates the model
  * actually reads.
  *
- * <p>The site is written by value rather than by catalog id on purpose — a scenario must keep
+ * <p>The site is written by value rather than by catalog id on purpose — a workspace must keep
  * describing the pad it flew from even if the catalog moves under it, and the geometry is what the
  * ascent consumes.
  *
@@ -17,5 +17,5 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  *     because the form field is not either
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record ScenarioSite(
+public record WorkspaceSite(
     String name, double latitudeDeg, double longitudeDeg, double altitudeM) {}

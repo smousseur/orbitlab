@@ -1,4 +1,4 @@
-package com.smousseur.orbitlab.simulation.mission.scenario;
+package com.smousseur.orbitlab.simulation.mission.workspace;
 
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import java.util.List;
@@ -6,10 +6,10 @@ import java.util.Objects;
 import org.orekit.time.AbsoluteDate;
 
 /**
- * What reading a scenario produced: the missions that came back, the clock they were saved with,
+ * What reading a workspace produced: the missions that came back, the clock they were saved with,
  * and the ones that did not come back, each with its reason.
  *
- * <p>Rejection is <b>per mission</b>: a scenario of six missions with one broken brings back five,
+ * <p>Rejection is <b>per mission</b>: a workspace of six missions with one broken brings back five,
  * not zero. The only whole-file refusal is a format version this build does not know, and that one
  * is an exception rather than a report — there is nothing partial to salvage from a file whose
  * shape is unknown.
@@ -24,10 +24,10 @@ import org.orekit.time.AbsoluteDate;
  *     build could read — the caller then keeps the clock it has
  * @param rejections the missions that could not be rebuilt
  */
-public record ScenarioLoadReport(
+public record WorkspaceLoadReport(
     List<MissionEntry> missions, AbsoluteDate clockDate, List<Rejection> rejections) {
 
-  public ScenarioLoadReport {
+  public WorkspaceLoadReport {
     Objects.requireNonNull(missions, "missions");
     Objects.requireNonNull(rejections, "rejections");
     missions = List.copyOf(missions);

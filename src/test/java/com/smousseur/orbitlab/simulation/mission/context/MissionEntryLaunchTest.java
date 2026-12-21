@@ -121,7 +121,7 @@ class MissionEntryLaunchTest {
   }
 
   @Test
-  void aLaunchInTheSameModeStillFliesTheSolutionsOfAScenario() {
+  void aLaunchInTheSameModeStillFliesTheSolutionsOfAWorkspace() {
     MissionEntry entry = new MissionEntry(spec(MissionType.LEO));
     MissionSolutions solutions = new MissionSolutions(Map.of("stage", new double[] {1}), null);
     entry.setPendingSolutions(solutions);

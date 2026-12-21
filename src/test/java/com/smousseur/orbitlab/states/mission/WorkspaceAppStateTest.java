@@ -3,18 +3,18 @@ package com.smousseur.orbitlab.states.mission;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.smousseur.orbitlab.engine.events.EventBus;
-import com.smousseur.orbitlab.simulation.mission.scenario.ScenarioCapture.LeftOut;
-import com.smousseur.orbitlab.simulation.mission.scenario.ScenarioLoadReport.Rejection;
+import com.smousseur.orbitlab.simulation.mission.workspace.WorkspaceCapture.LeftOut;
+import com.smousseur.orbitlab.simulation.mission.workspace.WorkspaceLoadReport.Rejection;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** The cards a scenario gives for the missions it could not take: one card for all of them. */
-class ScenarioAppStateTest {
+/** The cards a workspace gives for the missions it could not take: one card for all of them. */
+class WorkspaceAppStateTest {
 
   @Test
   void theMissionsNotRestoredAreToldOnOneCardOneLineEach() {
     EventBus.Notice notice =
-        ScenarioAppState.notRestored(
+        WorkspaceAppState.notRestored(
             List.of(
                 new Rejection("Radar mapper", "Unknown launcher id: SATURN_V"),
                 new Rejection("Relay", "Unknown atmosphere model: MARS")));
@@ -28,16 +28,16 @@ class ScenarioAppStateTest {
   @Test
   void oneMissionNotRestoredIsSaidInTheSingular() {
     EventBus.Notice notice =
-        ScenarioAppState.notRestored(List.of(new Rejection("Radar mapper", "Unknown launcher")));
+        WorkspaceAppState.notRestored(List.of(new Rejection("Radar mapper", "Unknown launcher")));
 
     assertEquals("1 mission not restored", title(notice));
   }
 
-  /** The name of the scenario is what gives way when the title is too long. */
+  /** The name of the workspace is what gives way when the title is too long. */
   @Test
-  void theMissionsLeftOutAreToldWithTheScenarioTheyAreMissingFrom() {
+  void theMissionsLeftOutAreToldWithTheWorkspaceTheyAreMissingFrom() {
     EventBus.Notice notice =
-        ScenarioAppState.leftOut(
+        WorkspaceAppState.leftOut(
             "Tuesday", List.of(new LeftOut("Radar mapper", "carries no spec to prefill from")));
 
     assertEquals("1 mission left out of \"Tuesday\"", title(notice));
@@ -48,7 +48,7 @@ class ScenarioAppStateTest {
   @Test
   void twoMissionsLeftOutAreSaidInThePlural() {
     EventBus.Notice notice =
-        ScenarioAppState.leftOut(
+        WorkspaceAppState.leftOut(
             "Tuesday", List.of(new LeftOut("Alpha", "no spec"), new LeftOut("Bravo", "no spec")));
 
     assertEquals("2 missions left out of \"Tuesday\"", title(notice));

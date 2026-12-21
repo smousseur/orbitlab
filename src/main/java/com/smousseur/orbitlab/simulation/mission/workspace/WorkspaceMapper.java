@@ -1,4 +1,4 @@
-package com.smousseur.orbitlab.simulation.mission.scenario;
+package com.smousseur.orbitlab.simulation.mission.workspace;
 
 import com.jme3.math.ColorRGBA;
 import com.smousseur.orbitlab.app.converters.TimeConverter;
@@ -7,16 +7,16 @@ import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
-import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioMission;
-import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioSite;
-import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioSolution;
-import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioVehicle;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceMission;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceSite;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceSolution;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceVehicle;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
 /**
- * Translates between the scenario DTO and the <b>wizard values map</b> — never between the DTO and
+ * Translates between the workspace DTO and the <b>wizard values map</b> — never between the DTO and
  * a {@code MissionSpec}.
  *
  * <p>That is the whole point of the class. {@code WizardPrefill.fromEntry} and {@code
@@ -34,11 +34,11 @@ import java.util.Map;
  * anyway. Dates are normalised to ISO UTC on the way out and back to the display format on the way
  * in, both through {@code TimeConverter}, which parses either.
  */
-public final class ScenarioMapper {
+public final class WorkspaceMapper {
 
   private static final int HEX_DIGITS = 6;
 
-  private ScenarioMapper() {}
+  private WorkspaceMapper() {}
 
   /**
    * Builds the DTO for one mission.
@@ -54,17 +54,17 @@ public final class ScenarioMapper {
    * @return the mission as the file carries it
    * @throws OrbitlabException if a required value is missing or unreadable
    */
-  public static ScenarioMission toScenarioMission(
-      MissionEntry entry, Map<String, Object> values, ScenarioSolution solution) {
+  public static WorkspaceMission toWorkspaceMission(
+      MissionEntry entry, Map<String, Object> values, WorkspaceSolution solution) {
     MissionType type = missionType(values);
-    ScenarioSite site =
-        new ScenarioSite(
+    WorkspaceSite site =
+        new WorkspaceSite(
             stringOrNull(values, "LAUNCH_SITE_NAME"),
             doubleValue(values, "LAUNCH_SITE_LAT"),
             doubleValue(values, "LAUNCH_SITE_LONG"),
             doubleValue(values, "LAUNCH_SITE_ALT"));
-    ScenarioVehicle vehicle =
-        new ScenarioVehicle(
+    WorkspaceVehicle vehicle =
+        new WorkspaceVehicle(
             requiredString(values, "LAUNCHER_TYPE"),
             stringOrNull(values, "PAYLOAD_TYPE"),
             doubleValue(values, "PAYLOAD_MASS"));
@@ -81,7 +81,7 @@ public final class ScenarioMapper {
 
     return switch (type) {
       case LEO ->
-          new ScenarioMission.EarthOrbit(
+          new WorkspaceMission.EarthOrbit(
               type,
               name,
               launchDate,
@@ -99,7 +99,7 @@ public final class ScenarioMapper {
               doubleOrNull(values, "TARGET_RAAN"),
               deorbitOrNull(values));
       case GEO ->
-          new ScenarioMission.Geo(
+          new WorkspaceMission.Geo(
               type,
               name,
               launchDate,
@@ -115,7 +115,7 @@ public final class ScenarioMapper {
       // MIS-4 / L5 §6.2. The parking altitude is absent on purpose: it is the mission's own
       // constant, no wizard field carries it, and the factory reads it back from there.
       case LUNAR_FLYBY ->
-          new ScenarioMission.Lunar(
+          new WorkspaceMission.Lunar(
               type,
               name,
               launchDate,
@@ -131,7 +131,7 @@ public final class ScenarioMapper {
               doubleOrNull(values, "LUNAR_PLANE_INCLINATION"),
               stringOrNull(values, "LUNAR_PLANE_BRANCH"));
       case LUNAR_ORBIT ->
-          new ScenarioMission.LunarOrbit(
+          new WorkspaceMission.LunarOrbit(
               type,
               name,
               launchDate,
@@ -153,7 +153,7 @@ public final class ScenarioMapper {
    * Rebuilds the wizard values a mission was created from, ready for {@code
    * MissionFactory.specFromWizardValues}.
    *
-   * <p>Exactly symmetric to {@link #toScenarioMission(MissionEntry, Map, ScenarioSolution)} on
+   * <p>Exactly symmetric to {@link #toWorkspaceMission(MissionEntry, Map, WorkspaceSolution)} on
    * everything the map owns, with one deliberate asymmetry: {@code MISSION_PROFILE} is not
    * reproduced. It is derived — {@code MissionProfile.of(spec)} rebuilds it — and the factory
    * ignores the key entirely; persisting it would create a second truth about the mission.
@@ -162,19 +162,19 @@ public final class ScenarioMapper {
    * @return the wizard values, keyed as {@code FormField} keys them
    * @throws OrbitlabException if the launch date cannot be read
    */
-  public static Map<String, Object> toMissionValues(ScenarioMission mission) {
+  public static Map<String, Object> toMissionValues(WorkspaceMission mission) {
     Map<String, Object> values = new LinkedHashMap<>();
     values.put("MISSION_TYPE", mission.type().name());
     values.put("MISSION_NAME", mission.name());
     putIfPresent(values, "LAUNCH_DATE", toDisplayDate(mission.launchDate()));
 
-    ScenarioSite site = mission.site();
+    WorkspaceSite site = mission.site();
     putIfPresent(values, "LAUNCH_SITE_NAME", site.name());
     values.put("LAUNCH_SITE_LAT", site.latitudeDeg());
     values.put("LAUNCH_SITE_LONG", site.longitudeDeg());
     values.put("LAUNCH_SITE_ALT", site.altitudeM());
 
-    ScenarioVehicle vehicle = mission.vehicle();
+    WorkspaceVehicle vehicle = mission.vehicle();
     values.put("LAUNCHER_TYPE", vehicle.launcherId());
     putIfPresent(values, "PAYLOAD_TYPE", vehicle.payloadId());
     values.put("PAYLOAD_MASS", vehicle.payloadDryMassKg());
@@ -182,7 +182,7 @@ public final class ScenarioMapper {
     putIfPresent(values, "MISSION_HORIZON_DAYS", mission.horizonDays());
 
     switch (mission) {
-      case ScenarioMission.EarthOrbit earthOrbit -> {
+      case WorkspaceMission.EarthOrbit earthOrbit -> {
         values.put("LEO_PERIGEE_ALT", earthOrbit.perigeeKm());
         values.put("LEO_APOGEE_ALT", earthOrbit.apogeeKm());
         putIfPresent(values, "TARGET_INCLINATION", earthOrbit.inclinationDeg());
@@ -191,13 +191,13 @@ public final class ScenarioMapper {
           values.put("DEORBIT", Boolean.TRUE);
         }
       }
-      case ScenarioMission.Geo geo -> values.put("GTO_PARKING_ALT", geo.parkingKm());
-      case ScenarioMission.Lunar lunar -> {
+      case WorkspaceMission.Geo geo -> values.put("GTO_PARKING_ALT", geo.parkingKm());
+      case WorkspaceMission.Lunar lunar -> {
         values.put("LUNAR_PERILUNE_ALT", lunar.periluneKm());
         putIfPresent(values, "LUNAR_PLANE_INCLINATION", lunar.planeInclinationDeg());
         putIfPresent(values, "LUNAR_PLANE_BRANCH", lunar.planeBranch());
       }
-      case ScenarioMission.LunarOrbit lunarOrbit -> {
+      case WorkspaceMission.LunarOrbit lunarOrbit -> {
         values.put("LUNAR_ORBIT_ALT", lunarOrbit.orbitAltitudeKm());
         putIfPresent(values, "LUNAR_PLANE_INCLINATION", lunarOrbit.planeInclinationDeg());
         putIfPresent(values, "LUNAR_PLANE_BRANCH", lunarOrbit.planeBranch());

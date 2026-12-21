@@ -1,4 +1,4 @@
-package com.smousseur.orbitlab.simulation.mission.scenario;
+package com.smousseur.orbitlab.simulation.mission.workspace;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -10,9 +10,9 @@ import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.operation.LaunchPlane;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
-import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioFile;
-import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioMission;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceFile;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceMission;
 import com.smousseur.orbitlab.ui.mission.wizard.WizardPrefill;
 import java.util.HashMap;
 import java.util.List;
@@ -22,8 +22,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * The test that counts: {@code MissionEntry → WizardPrefill → ScenarioMapper → JSON →
- * ScenarioMapper → MissionFactory → MissionSpec}, compared to the spec it started from, <b>down to
+ * The test that counts: {@code MissionEntry → WizardPrefill → WorkspaceMapper → JSON →
+ * WorkspaceMapper → MissionFactory → MissionSpec}, compared to the spec it started from, <b>down to
  * the propellant loads</b>.
  *
  * <p>The loads are the assertion that matters. They are downstream of every subtlety of the wizard
@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Test;
  * lost or rounded on the way shows up there, whereas an assertion on the targets alone would pass
  * with a mission sized for another trajectory.
  */
-class ScenarioRoundTripTest {
+class WorkspaceRoundTripTest {
 
   private static final String LAUNCH_DATE = "2030-03-01 12:00:00";
 
@@ -95,17 +95,17 @@ class ScenarioRoundTripTest {
     MissionEntry entry = new MissionEntry(MissionFactory.specFromWizardValues(values, type));
     entry.setScheduledDate(TimeConverter.parseUtcDate(LAUNCH_DATE).orElseThrow());
 
-    ScenarioMission dto =
-        ScenarioMapper.toScenarioMission(entry, WizardPrefill.fromEntry(entry), null);
-    ScenarioFile file =
-        new ScenarioFile(
-            ScenarioFile.CURRENT_FORMAT_VERSION,
+    WorkspaceMission dto =
+        WorkspaceMapper.toWorkspaceMission(entry, WizardPrefill.fromEntry(entry), null);
+    WorkspaceFile file =
+        new WorkspaceFile(
+            WorkspaceFile.CURRENT_FORMAT_VERSION,
             "2026-08-21T14:32:10Z",
             "2030-03-01T05:30:00Z",
             List.of(dto));
 
-    ScenarioMission read = ScenarioCodec.read(ScenarioCodec.write(file)).missions().getFirst();
-    return MissionFactory.specFromWizardValues(ScenarioMapper.toMissionValues(read), read.type());
+    WorkspaceMission read = WorkspaceCodec.read(WorkspaceCodec.write(file)).missions().getFirst();
+    return MissionFactory.specFromWizardValues(WorkspaceMapper.toMissionValues(read), read.type());
   }
 
   private static void assertSameVehicle(MissionSpec expected, MissionSpec actual) {
@@ -260,13 +260,13 @@ class ScenarioRoundTripTest {
         new MissionEntry(
             MissionFactory.specFromWizardValues(lunarOrbitValues(), MissionType.LUNAR_ORBIT));
     String json =
-        ScenarioCodec.write(
-            new ScenarioFile(
-                ScenarioFile.CURRENT_FORMAT_VERSION,
+        WorkspaceCodec.write(
+            new WorkspaceFile(
+                WorkspaceFile.CURRENT_FORMAT_VERSION,
                 "2026-08-21T14:32:10Z",
                 "2030-03-01T05:30:00Z",
                 List.of(
-                    ScenarioMapper.toScenarioMission(
+                    WorkspaceMapper.toWorkspaceMission(
                         entry, WizardPrefill.fromEntry(entry), null))));
     assertFalse(json.contains("planeInclinationDeg"), json);
     assertFalse(json.contains("planeBranch"), json);

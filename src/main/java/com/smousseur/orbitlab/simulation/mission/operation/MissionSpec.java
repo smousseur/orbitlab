@@ -112,7 +112,7 @@ public sealed interface MissionSpec
    * Returns a copy of this spec flown against the given atmosphere, everything else unchanged.
    *
    * <p>Symmetric with {@link #withLauncherLoads(double[])}, and the seam REL-22 restores through:
-   * the atmosphere is not a wizard field, so a spec rebuilt from a scenario file ({@code
+   * the atmosphere is not a wizard field, so a spec rebuilt from a workspace file ({@code
    * MissionFactory.specFromWizardValues}) carries the production default until this method
    * re-applies the value the file saved. {@code null} normalises to {@link AtmosphereModel#NONE},
    * as the constructors do.
@@ -547,8 +547,8 @@ public sealed interface MissionSpec
    * flies due east, {@code i = φ}, whenever the launch window finds a date there; where due east
    * has none — Kourou, most of a lunation — the window picks the plane that contains the Moon at
    * arrival instead, and that plane has to travel with the mission: the budget sizes the ascent on
-   * its azimuth, the chain flies it, and a saved scenario must reopen on it. {@code null} means due
-   * east, which is what every spec built before the free azimuth existed carries; {@link
+   * its azimuth, the chain flies it, and a saved workspace must reopen on it. {@code null} means
+   * due east, which is what every spec built before the free azimuth existed carries; {@link
    * #launchPlane()} resolves it.
    *
    * <p><b>No tolerance component either</b>. The ± band on the flown perilune is not a caller's
@@ -719,7 +719,7 @@ public sealed interface MissionSpec
    * <p><b>The launch plane is a component</b>, on {@link Lunar}'s reasoning: due east when the
    * window found a date there ({@code null}), the plane containing the Moon at arrival when it did
    * not — chosen by the window, never by the user, and carried so that the budget, the chain and a
-   * saved scenario all fly the same one.
+   * saved workspace all fly the same one.
    *
    * <p><b>Nothing else is validated</b> beyond the null checks and the two normalisations, exactly
    * as on {@link Lunar}. The refusal that matters is {@code PropellantBudget.loadsForLunarOrbit}'s,

@@ -1,13 +1,13 @@
-package com.smousseur.orbitlab.simulation.mission.scenario;
+package com.smousseur.orbitlab.simulation.mission.workspace;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
-import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioFile;
-import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioMission;
-import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioSite;
-import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioVehicle;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceFile;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceMission;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceSite;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceVehicle;
 import java.io.IOException;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.FileAlreadyExistsException;
@@ -20,22 +20,22 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** The disk layer on a temporary folder: what it writes it reads back, and what it refuses. */
-class ScenarioStoreTest {
+class WorkspaceStoreTest {
 
   @TempDir Path directory;
 
-  private static ScenarioFile fileNamed(String missionName) {
-    return new ScenarioFile(
-        ScenarioFile.CURRENT_FORMAT_VERSION,
+  private static WorkspaceFile fileNamed(String missionName) {
+    return new WorkspaceFile(
+        WorkspaceFile.CURRENT_FORMAT_VERSION,
         "2026-08-21T14:32:10Z",
         "2030-03-01T05:30:00Z",
         List.of(
-            new ScenarioMission.Geo(
+            new WorkspaceMission.Geo(
                 MissionType.GEO,
                 missionName,
                 "2030-03-01T12:00:00Z",
-                new ScenarioSite("Kourou - French Guiana", 5.236, -52.769, 14.0),
-                new ScenarioVehicle("FALCON_HEAVY", "GEO_SAT", 2_000.0),
+                new WorkspaceSite("Kourou - French Guiana", 5.236, -52.769, 14.0),
+                new WorkspaceVehicle("FALCON_HEAVY", "GEO_SAT", 2_000.0),
                 null,
                 "NONE",
                 "FAST",
@@ -47,18 +47,18 @@ class ScenarioStoreTest {
 
   @Test
   void writesThenReadsBack() {
-    ScenarioStore store = new ScenarioStore(directory);
+    WorkspaceStore store = new WorkspaceStore(directory);
 
-    store.write("My scenario", fileNamed("GEO sat"));
+    store.write("My workspace", fileNamed("GEO sat"));
 
-    assertTrue(store.exists("My scenario"));
-    assertEquals("GEO sat", store.read("My scenario").missions().getFirst().name());
+    assertTrue(store.exists("My workspace"));
+    assertEquals("GEO sat", store.read("My workspace").missions().getFirst().name());
   }
 
   @Test
   void writeCreatesTheFolderOnDemand() {
-    Path nested = directory.resolve("orbitlab").resolve("scenarios");
-    new ScenarioStore(nested).write("first", fileNamed("GEO sat"));
+    Path nested = directory.resolve("orbitlab").resolve("workspaces");
+    new WorkspaceStore(nested).write("first", fileNamed("GEO sat"));
 
     assertTrue(Files.isRegularFile(nested.resolve("first.json")));
   }
@@ -69,7 +69,7 @@ class ScenarioStoreTest {
   @Test
   void listsNothingWhenTheFolderDoesNotExist() {
     Path missing = directory.resolve("never-created");
-    ScenarioStore store = new ScenarioStore(missing);
+    WorkspaceStore store = new WorkspaceStore(missing);
 
     assertEquals(List.of(), store.list());
     assertFalse(store.exists("anything"));
@@ -78,7 +78,7 @@ class ScenarioStoreTest {
 
   @Test
   void listsNamesSortedAndWithoutTheirExtension() {
-    ScenarioStore store = new ScenarioStore(directory);
+    WorkspaceStore store = new WorkspaceStore(directory);
     store.write("charlie", fileNamed("c"));
     store.write("alpha", fileNamed("a"));
     store.write("bravo", fileNamed("b"));
@@ -87,21 +87,21 @@ class ScenarioStoreTest {
   }
 
   @Test
-  void ignoresFilesThatAreNotScenarios() throws Exception {
-    ScenarioStore store = new ScenarioStore(directory);
+  void ignoresFilesThatAreNotWorkspaces() throws Exception {
+    WorkspaceStore store = new WorkspaceStore(directory);
     store.write("alpha", fileNamed("a"));
-    Files.writeString(directory.resolve("notes.txt"), "not a scenario");
+    Files.writeString(directory.resolve("notes.txt"), "not a workspace");
 
     assertEquals(List.of("alpha"), store.list());
   }
 
   /**
-   * Refused, never sanitised: quietly turning a traversal into a bare name would save the scenario
+   * Refused, never sanitised: quietly turning a traversal into a bare name would save the workspace
    * somewhere the user did not ask for, and would make {@code exists} answer about another file.
    */
   @Test
   void refusesANameOutsideTheAllowedSet() {
-    ScenarioStore store = new ScenarioStore(directory);
+    WorkspaceStore store = new WorkspaceStore(directory);
 
     for (String name :
         List.of("../escape", "with/slash", "with\\backslash", "dots.in.name", "", "   ")) {
@@ -114,7 +114,7 @@ class ScenarioStoreTest {
 
   @Test
   void acceptsLettersDigitsSpacesUnderscoresAndDashes() {
-    ScenarioStore store = new ScenarioStore(directory);
+    WorkspaceStore store = new WorkspaceStore(directory);
 
     store.write("LEO 400 - run_2", fileNamed("GEO sat"));
 
@@ -122,15 +122,15 @@ class ScenarioStoreTest {
   }
 
   @Test
-  void readingAMissingScenarioFails() {
-    assertThrows(OrbitlabException.class, () -> new ScenarioStore(directory).read("absent"));
+  void readingAMissingWorkspaceFails() {
+    assertThrows(OrbitlabException.class, () -> new WorkspaceStore(directory).read("absent"));
   }
 
   @Test
-  void readingSomethingThatIsNotAScenarioFails() throws Exception {
+  void readingSomethingThatIsNotAWorkspaceFails() throws Exception {
     Files.writeString(directory.resolve("broken.json"), "{ not json");
 
-    assertThrows(OrbitlabException.class, () -> new ScenarioStore(directory).read("broken"));
+    assertThrows(OrbitlabException.class, () -> new WorkspaceStore(directory).read("broken"));
   }
 
   /**
@@ -138,11 +138,11 @@ class ScenarioStoreTest {
    * leave the cause to their class, which no one reads on screen.
    */
   @Test
-  void aMissingScenarioIsSaidToBeMissing() {
+  void aMissingWorkspaceIsSaidToBeMissing() {
     OrbitlabException failure =
-        assertThrows(OrbitlabException.class, () -> new ScenarioStore(directory).read("absent"));
+        assertThrows(OrbitlabException.class, () -> new WorkspaceStore(directory).read("absent"));
 
-    assertEquals("Cannot read scenario 'absent': not found", failure.getMessage());
+    assertEquals("Cannot read workspace 'absent': not found", failure.getMessage());
   }
 
   @Test
@@ -152,23 +152,30 @@ class ScenarioStoreTest {
     OrbitlabException failure =
         assertThrows(
             OrbitlabException.class,
-            () -> new ScenarioStore(blocked).write("Tuesday", fileNamed("x")));
+            () -> new WorkspaceStore(blocked).write("Tuesday", fileNamed("x")));
 
     assertEquals(
-        "Cannot write scenario 'Tuesday': a file is in the way: " + blocked, failure.getMessage());
+        "Cannot write workspace 'Tuesday': a file is in the way: " + blocked, failure.getMessage());
+  }
+
+  @Test
+  void theApplicationStoreLivesInTheWorkspacesFolder() {
+    assertEquals(
+        Path.of(System.getProperty("user.home"), ".orbitlab", "workspaces"),
+        WorkspaceStore.inUserHome().directory());
   }
 
   @Test
   void theCauseOfAFileSystemFailureIsPutInWords() {
-    assertEquals("access denied", ScenarioStore.cause(new AccessDeniedException("C:/x")));
-    assertEquals("not found", ScenarioStore.cause(new NoSuchFileException("C:/x")));
+    assertEquals("access denied", WorkspaceStore.cause(new AccessDeniedException("C:/x")));
+    assertEquals("not found", WorkspaceStore.cause(new NoSuchFileException("C:/x")));
     assertEquals(
-        "a file is in the way: C:/x", ScenarioStore.cause(new FileAlreadyExistsException("C:/x")));
+        "a file is in the way: C:/x", WorkspaceStore.cause(new FileAlreadyExistsException("C:/x")));
     assertEquals(
         "the disk is full",
-        ScenarioStore.cause(new FileSystemException("C:/x", null, "the disk is full")));
+        WorkspaceStore.cause(new FileSystemException("C:/x", null, "the disk is full")));
     assertEquals(
-        "the disk is on fire", ScenarioStore.cause(new IOException("the disk is on fire")));
-    assertEquals("IOException", ScenarioStore.cause(new IOException()));
+        "the disk is on fire", WorkspaceStore.cause(new IOException("the disk is on fire")));
+    assertEquals("IOException", WorkspaceStore.cause(new IOException()));
   }
 }

@@ -8,7 +8,7 @@ import com.smousseur.orbitlab.app.HudSurface;
 import com.smousseur.orbitlab.app.HudSurfaces;
 import com.smousseur.orbitlab.app.HudWindow;
 import com.smousseur.orbitlab.engine.events.EventBus;
-import com.smousseur.orbitlab.engine.events.ScenarioBrowserMode;
+import com.smousseur.orbitlab.engine.events.WorkspaceBrowserMode;
 import com.smousseur.orbitlab.states.time.MissionTimelineVisibility;
 import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.menu.AppMenuBar;
@@ -39,11 +39,11 @@ public final class AppMenuBarAppState extends BaseAppState {
   /** Opens the mission creation wizard. */
   private static final String ITEM_NEW_MISSION = "newMission";
 
-  /** Opens the scenario browser to read a saved session. */
-  private static final String ITEM_OPEN_SCENARIO = "openScenario";
+  /** Opens the workspace browser to read a saved session. */
+  private static final String ITEM_OPEN_WORKSPACE = "openWorkspace";
 
-  /** Opens the scenario browser to write the current session. */
-  private static final String ITEM_SAVE_SCENARIO = "saveScenario";
+  /** Opens the workspace browser to write the current session. */
+  private static final String ITEM_SAVE_WORKSPACE = "saveWorkspace";
 
   /** Quits the application, behind a confirmation. */
   private static final String ITEM_QUIT = "quit";
@@ -111,9 +111,9 @@ public final class AppMenuBarAppState extends BaseAppState {
                   List.of(
                       AppMenuItem.action(ITEM_NEW_MISSION, "New mission...", "wizard/icon-plus"),
                       AppMenuItem.action(
-                          ITEM_OPEN_SCENARIO, "Open scenario...", "scenario/icon-open"),
+                          ITEM_OPEN_WORKSPACE, "Open workspace...", "workspace/icon-open"),
                       AppMenuItem.action(
-                          ITEM_SAVE_SCENARIO, "Save scenario...", "scenario/icon-save"),
+                          ITEM_SAVE_WORKSPACE, "Save workspace...", "workspace/icon-save"),
                       AppMenuItem.action(ITEM_QUIT, "Quit", "common/icon-close")
                           .withSeparatorBefore()))
               .withIcon("wizard/icon-brand-globe"),
@@ -213,10 +213,10 @@ public final class AppMenuBarAppState extends BaseAppState {
   private void runMenuAction(String itemId) {
     switch (itemId) {
       case ITEM_NEW_MISSION -> publish(new EventBus.UiNavigationEvent.OpenMissionWizard());
-      case ITEM_OPEN_SCENARIO ->
-          publish(new EventBus.UiNavigationEvent.OpenScenarioBrowser(ScenarioBrowserMode.OPEN));
-      case ITEM_SAVE_SCENARIO ->
-          publish(new EventBus.UiNavigationEvent.OpenScenarioBrowser(ScenarioBrowserMode.SAVE));
+      case ITEM_OPEN_WORKSPACE ->
+          publish(new EventBus.UiNavigationEvent.OpenWorkspaceBrowser(WorkspaceBrowserMode.OPEN));
+      case ITEM_SAVE_WORKSPACE ->
+          publish(new EventBus.UiNavigationEvent.OpenWorkspaceBrowser(WorkspaceBrowserMode.SAVE));
       case ITEM_QUIT -> publish(new EventBus.UiNavigationEvent.QuitApplication());
       case ITEM_MISSION_PANEL -> activatePanel();
       case ITEM_MANAGE_MISSIONS -> activateManagement();

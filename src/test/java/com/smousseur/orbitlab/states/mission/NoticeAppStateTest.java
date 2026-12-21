@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Where the notice cards give way to the two windows that reach their corner: the wizard puts them
- * away, and the scenario browser greys their "Watch".
+ * away, and the workspace browser greys their "Watch".
  */
 class NoticeAppStateTest {
 
@@ -72,7 +72,7 @@ class NoticeAppStateTest {
         .hudSurfaces()
         .register(
             new HudSurface(
-                HudSurface.SCENARIO_BROWSER,
+                HudSurface.WORKSPACE_BROWSER,
                 UiLayers.MODAL,
                 browserOpen::get,
                 () -> browserOpen.set(false)));
@@ -105,7 +105,7 @@ class NoticeAppStateTest {
   }
 
   @Test
-  void watchIsGreyedWhileTheScenarioBrowserIsOpen() {
+  void watchIsGreyedWhileTheWorkspaceBrowserIsOpen() {
     computed();
     browserOpen.set(true);
     state.update(FRAME);

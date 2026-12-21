@@ -12,9 +12,9 @@ import java.util.stream.Collectors;
  * What an optimization found, in the only form a replay needs: one solved vector per stage key,
  * plus the launcher loads that were <em>searched</em> rather than derived.
  *
- * <p>This is the domain twin of {@code ScenarioSolution}, which carries the same pair. The
+ * <p>This is the domain twin of {@code WorkspaceSolution}, which carries the same pair. The
  * duplication is deliberate and not redundancy: one is a file format that must not break, the other
- * is a type the optimization core owns. {@code ScenarioSession} is the single place that puts them
+ * is a type the optimization core owns. {@code WorkspaceSession} is the single place that puts them
  * face to face.
  *
  * @param vectors the solved variables per {@link OptimizableMissionStage#optimizationKey()}

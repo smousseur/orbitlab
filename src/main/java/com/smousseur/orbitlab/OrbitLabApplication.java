@@ -37,8 +37,8 @@ import com.smousseur.orbitlab.states.mission.MissionPanelWidgetAppState;
 import com.smousseur.orbitlab.states.mission.MissionWatchAppState;
 import com.smousseur.orbitlab.states.mission.MissionWizardAppState;
 import com.smousseur.orbitlab.states.mission.NoticeAppState;
-import com.smousseur.orbitlab.states.mission.ScenarioAppState;
 import com.smousseur.orbitlab.states.mission.TelemetryWidgetAppState;
+import com.smousseur.orbitlab.states.mission.WorkspaceAppState;
 import com.smousseur.orbitlab.states.orbits.OrbitInitAppState;
 import com.smousseur.orbitlab.states.orbits.OrbitRuntimeAppState;
 import com.smousseur.orbitlab.states.scene.BreadcrumbWidgetAppState;
@@ -194,10 +194,10 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     stateManager.attach(new AppMenuBarAppState(applicationContext));
     stateManager.attach(new MissionDisplayPanelAppState(applicationContext));
     stateManager.attach(new MissionPanelWidgetAppState(applicationContext));
-    stateManager.attach(new ScenarioAppState(applicationContext));
+    stateManager.attach(new WorkspaceAppState(applicationContext));
     stateManager.attach(new LightningAppState(applicationContext));
     stateManager.attach(wizardState);
-    // Last: after the scenario state, which publishes the missions an opened scenario computes
+    // Last: after the workspace state, which publishes the missions an opened workspace computes
     // again before the first frame this one sees them, and after the wizard, which opens in its
     // own update and must not find the cards over its buttons on that frame.
     stateManager.attach(new NoticeAppState(applicationContext));

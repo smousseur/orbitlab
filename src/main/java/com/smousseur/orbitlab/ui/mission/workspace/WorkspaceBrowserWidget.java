@@ -1,4 +1,4 @@
-package com.smousseur.orbitlab.ui.mission.scenario;
+package com.smousseur.orbitlab.ui.mission.workspace;
 
 import com.jme3.font.BitmapFont;
 import com.jme3.math.ColorRGBA;
@@ -17,7 +17,7 @@ import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.InsetsComponent;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
-import com.smousseur.orbitlab.engine.events.ScenarioBrowserMode;
+import com.smousseur.orbitlab.engine.events.WorkspaceBrowserMode;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.ActionButton;
 import com.smousseur.orbitlab.ui.component.ActionButton.Look;
@@ -34,20 +34,21 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
- * The scenario browser: one modal window in two modes.
+ * The workspace browser: one modal window in two modes.
  *
  * <p>Placement and skinning only, and it does not even hold the model: which row is selected,
  * whether the confirm button is live and whether confirming would overwrite something are decided
- * by {@code ScenarioBrowserModel} and <b>pushed in</b> by the app state, the way {@code AppMenuBar}
- * is driven by {@code AppMenuModel}. That is what keeps the rules in a class a test can reach
- * without a render loop — and what keeps the {@code ui} package from depending on {@code states}.
+ * by {@code WorkspaceBrowserModel} and <b>pushed in</b> by the app state, the way {@code
+ * AppMenuBar} is driven by {@code AppMenuModel}. That is what keeps the rules in a class a test can
+ * reach without a render loop — and what keeps the {@code ui} package from depending on {@code
+ * states}.
  *
  * <p>It is modal, unlike the mission management window: replacing the session is not something to
  * do with half an eye on a list that keeps moving underneath. The backdrop shields the scene and
  * the window can still be dragged, so it can be moved off whatever the user wants to look at before
  * confirming.
  */
-public class ScenarioBrowserWidget implements AutoCloseable {
+public class WorkspaceBrowserWidget implements AutoCloseable {
 
   private static final float WIDTH = 620f;
   private static final float HEIGHT = 464f;
@@ -92,7 +93,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
   private final float innerWidth;
   private final int pageSize;
 
-  /** Null in {@link ScenarioBrowserMode#OPEN}, where there is no name to type. */
+  /** Null in {@link WorkspaceBrowserMode#OPEN}, where there is no name to type. */
   private final ValueField nameField;
 
   private Runnable onCancel = () -> {};
@@ -114,7 +115,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
    * One line of the list. The window draws it and reports clicks by name; what a name means is the
    * app state's business.
    *
-   * @param name the scenario name, without extension
+   * @param name the workspace name, without extension
    * @param savedAt when it was written, or {@code null} when the file says nothing
    * @param missionCount how many missions it holds
    */
@@ -127,7 +128,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
   /**
    * @param mode which mode the window opens in; it never changes afterwards
    */
-  public ScenarioBrowserWidget(ScenarioBrowserMode mode) {
+  public WorkspaceBrowserWidget(WorkspaceBrowserMode mode) {
     Objects.requireNonNull(mode, "mode");
     this.innerWidth = WIDTH - 2 * PAD_X;
     this.pageSize = pageSizeFor(mode);
@@ -145,7 +146,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
 
     WindowHeader header =
         new WindowHeader(
-            mode == ScenarioBrowserMode.OPEN ? "OPEN SCENARIO" : "SAVE SCENARIO",
+            mode == WorkspaceBrowserMode.OPEN ? "OPEN WORKSPACE" : "SAVE WORKSPACE",
             WIDTH,
             () -> onCancel.run());
     root.addChild(header.getNode());
@@ -168,9 +169,9 @@ public class ScenarioBrowserWidget implements AutoCloseable {
     // up an otherwise empty window.
     listContainer.setPreferredSize(new Vector3f(innerWidth, pageSize * ROW_HEIGHT, 0));
 
-    if (mode == ScenarioBrowserMode.SAVE) {
+    if (mode == WorkspaceBrowserMode.SAVE) {
       body.addChild(UiKit.vSpacer(FIELD_BLOCK_GAP));
-      body.addChild(UiKit.fieldLabelRow("SCENARIO NAME", "lbl-edit"));
+      body.addChild(UiKit.fieldLabelRow("WORKSPACE NAME", "lbl-edit"));
       body.addChild(UiKit.vSpacer(GAP));
       nameField = new ValueField(innerWidth, null, null);
       body.addChild(nameField.getNode());
@@ -216,7 +217,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
     footer.addChild(UiKit.hSpacer(BUTTON_GAP));
     confirmButton =
         footer.addChild(
-            new ActionButton(mode == ScenarioBrowserMode.OPEN ? "Open" : "Save", Look.PRIMARY));
+            new ActionButton(mode == WorkspaceBrowserMode.OPEN ? "Open" : "Save", Look.PRIMARY));
     confirmButton.addClickCommands(src -> onConfirm.run());
     confirmButton.setEnabled(false);
 
@@ -232,11 +233,11 @@ public class ScenarioBrowserWidget implements AutoCloseable {
    * of padding — is what makes that impossible to get wrong later. Save mode gives up the room the
    * name field and its label take, which is worth about two rows.
    */
-  private static int pageSizeFor(ScenarioBrowserMode mode) {
+  private static int pageSizeFor(WorkspaceBrowserMode mode) {
     float bodyInner = HEIGHT - WindowHeader.HEIGHT - FOOTER_HEIGHT - BODY_PAD_TOP - BODY_PAD_BOTTOM;
     float aboveList = COLUMN_HEADER_HEIGHT + GAP + DIVIDER_HEIGHT + GAP;
     float belowList =
-        mode == ScenarioBrowserMode.SAVE
+        mode == WorkspaceBrowserMode.SAVE
             ? FIELD_BLOCK_GAP + FIELD_LABEL_HEIGHT + GAP + ValueField.HEIGHT
             : 0f;
     return (int) ((bodyInner - aboveList - belowList) / ROW_HEIGHT);
@@ -286,7 +287,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
   /**
    * Replaces the list and the highlighted row.
    *
-   * @param rows the scenarios to draw, in listing order
+   * @param rows the workspaces to draw, in listing order
    * @param selectedName the highlighted row, or {@code null} when none is
    */
   public void setRows(List<Row> rows, String selectedName) {
@@ -370,7 +371,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
       return;
     }
     if (total == 0) {
-      Label empty = listContainer.addChild(new Label("No saved scenario", FormStyles.STYLE));
+      Label empty = listContainer.addChild(new Label("No saved workspace", FormStyles.STYLE));
       empty.setFont(UiKit.sora(13));
       empty.setColor(FormStyles.TEXT_LO);
       empty.setTextHAlignment(HAlignment.Center);
@@ -396,7 +397,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
   private Container unreadableFolder() {
     BitmapFont reasonFont = UiKit.ibmPlexMono(11);
     Label title =
-        centred("Cannot read the scenario folder", UiKit.sora(13), FormStyles.TEXT_PRIMARY);
+        centred("Cannot read the workspace folder", UiKit.sora(13), FormStyles.TEXT_PRIMARY);
     List<Label> reason =
         TextFit.wrap(folderError, innerWidth, REASON_LINES, reasonFont::getLineWidth).stream()
             .map(line -> centred(line, reasonFont, FormStyles.TEXT_SECONDARY))

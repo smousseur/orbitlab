@@ -72,10 +72,10 @@ class MissionEntryFailureTest {
   @Test
   void describeFailure_collapsesEveryRunOfWhitespace() {
     assertEquals(
-        "Cannot read the scenario: Unrecognized token 'not' at [Source: line 1]",
+        "Cannot read the workspace: Unrecognized token 'not' at [Source: line 1]",
         MissionEntry.describeFailure(
             new IllegalStateException(
-                "  Cannot read the scenario:\tUnrecognized token 'not'\n at [Source:  line 1]\n")));
+                "  Cannot read the workspace:\tUnrecognized token 'not'\n at [Source:  line 1]\n")));
   }
 
   /**

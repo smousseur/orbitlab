@@ -570,7 +570,7 @@ class MissionFactoryTest {
     assertTrue(earthOrbitSpec(values).deorbits());
   }
 
-  /** The three readers of this key (wizard, factory, scenario mapper) must agree on whitespace. */
+  /** The three readers of this key (wizard, factory, workspace mapper) must agree on whitespace. */
   @Test
   void deorbitGivenAsPaddedText_behavesAsTrue() {
     Map<String, Object> values = baseValues();
