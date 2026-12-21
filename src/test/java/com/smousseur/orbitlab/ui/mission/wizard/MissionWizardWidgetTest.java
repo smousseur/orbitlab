@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
-import com.simsilica.lemur.Button;
 import com.simsilica.lemur.GuiGlobals;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.TextField;
@@ -42,6 +41,7 @@ class MissionWizardWidgetTest {
   private static final String SITE = "LAUNCH SITE";
   private static final String PARAMETERS = "PARAMETERS LEO";
   private static final String LAUNCHER = "LAUNCHER & PAYLOAD";
+  private static final String WINDOW_LIST = "Later";
 
   private static HeadlessInterface app;
 
@@ -87,7 +87,7 @@ class MissionWizardWidgetTest {
   }
 
   @Test
-  void nextStaysOnTheParametersAndShowsThePageOfTheRefusedOne() {
+  void nextStaysOnTheParametersWithTheNodeMarked() {
     open(Map.of(FormField.TARGET_RAAN.key(), "north"));
     wizard.goToStep(MissionWizardStep.PARAMETERS);
 
@@ -123,7 +123,7 @@ class MissionWizardWidgetTest {
   }
 
   @Test
-  void createGoesBackToTheParametersOnThePageOfTheRefusedOne() {
+  void createGoesBackToTheParametersWithTheNodeMarked() {
     open(Map.of(FormField.TARGET_RAAN.key(), "north"));
     wizard.goToStep(MissionWizardStep.LAUNCHER);
     type("10000", "heavy");
@@ -174,9 +174,11 @@ class MissionWizardWidgetTest {
       assertFalse(wizard.isModified(), step::name);
     }
     wizard.goToStep(MissionWizardStep.PARAMETERS);
-    if (profile != MissionProfile.GEO) {
-      ((Button) label("Launch window >")).click();
+    frame();
+    if (shows(WINDOW_LIST)) {
+      SimulatedPointer.click(label(WINDOW_LIST).getParent());
       frame();
+      assertTrue(labels().size() > 1, "the list is open");
       assertFalse(wizard.isModified(), "the launch windows have been looked at");
     }
   }
@@ -212,7 +214,7 @@ class MissionWizardWidgetTest {
   @EnumSource(MissionProfile.class)
   void anythingTypedInAnyFieldIsAChangeEvenWhenItCannotBeRead(MissionProfile profile) {
     open(WizardPrefill.fromEntry(mission(profile)), profile.missionType());
-    Set<TextField> fields = fieldsOfEveryPage(profile);
+    Set<TextField> fields = fieldsOfEveryStep();
     assertTrue(fields.size() >= 8, () -> fields.size() + " fields have been found");
 
     for (TextField field : fields) {
@@ -226,17 +228,14 @@ class MissionWizardWidgetTest {
     }
   }
 
-  /** Those a pointer can reach: the others are read only, and follow what is typed elsewhere. */
-  private Set<TextField> fieldsOfEveryPage(MissionProfile profile) {
+  /**
+   * Those a pointer can reach: the others are read only, and follow what is typed elsewhere. The
+   * launch window page holds none, its date being an echo of the one on the fields page.
+   */
+  private Set<TextField> fieldsOfEveryStep() {
     Set<TextField> fields = new LinkedHashSet<>();
     for (MissionWizardStep step : MissionWizardStep.values()) {
       wizard.goToStep(step);
-      frame();
-      fields.addAll(screen.descendantMatches(TextField.class));
-    }
-    if (profile != MissionProfile.GEO) {
-      wizard.goToStep(MissionWizardStep.PARAMETERS);
-      ((Button) label("Launch window >")).click();
       frame();
       fields.addAll(screen.descendantMatches(TextField.class));
     }
@@ -365,7 +364,7 @@ class MissionWizardWidgetTest {
     cancelled = 0;
     submitted.clear();
     screen = new Node("screen");
-    wizard = new MissionWizardWidget(context, initialValues);
+    wizard = new MissionWizardWidget(context, initialValues, Runnable::run);
     wizard.setOnSubmit(submitted::add);
     wizard.setOnCancel(() -> cancelled++);
     wizard.attachTo(screen);

@@ -25,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -78,8 +79,11 @@ public class MissionWizardWidget implements AutoCloseable {
    *
    * @param context the application context
    * @param initialValues values to prefill the steps with, or {@code null} to open blank
+   * @param windowSearch where the launch windows are searched, off the render thread; {@code
+   *     Runnable::run} searches them on the caller's
    */
-  public MissionWizardWidget(ApplicationContext context, Map<String, Object> initialValues) {
+  public MissionWizardWidget(
+      ApplicationContext context, Map<String, Object> initialValues, Executor windowSearch) {
     this.editMode = initialValues != null;
     backdrop = new ModalBackdrop();
 
@@ -128,7 +132,10 @@ public class MissionWizardWidget implements AutoCloseable {
     // follow them.
     stepParameters =
         new StepParameters(
-            missionContext, stepLaunchSite::currentLatitude, stepLaunchSite::currentSite);
+            missionContext,
+            stepLaunchSite::currentLatitude,
+            stepLaunchSite::currentSite,
+            windowSearch);
     stepPanels.put(MissionWizardStep.PARAMETERS, stepParameters.getNode());
     stepMissionType =
         new StepMissionType(
@@ -202,9 +209,6 @@ public class MissionWizardWidget implements AutoCloseable {
     content.clearChildren();
     Container panel = stepPanels.get(step);
     if (panel != null) content.addChild(panel);
-    if (step == MissionWizardStep.PARAMETERS) {
-      stepParameters.onStepEntered();
-    }
     stepper.setActiveStep(step);
     footer.setStep(step);
     logger.debug("Wizard: showing step {}", step);
@@ -217,9 +221,7 @@ public class MissionWizardWidget implements AutoCloseable {
   public void goNext() {
     if (currentStep == MissionWizardStep.LAUNCHER) {
       submit();
-    } else if (isRefused(currentStep)) {
-      revealRefusal(currentStep);
-    } else {
+    } else if (!isRefused(currentStep)) {
       MissionWizardStep next = currentStep.next();
       if (next != null) showStep(next);
     }
@@ -245,7 +247,6 @@ public class MissionWizardWidget implements AutoCloseable {
       if (first != currentStep) {
         showStep(first);
       }
-      revealRefusal(first);
       return;
     }
     Map<String, Object> values = getAllValues();
@@ -265,20 +266,6 @@ public class MissionWizardWidget implements AutoCloseable {
       logger.info("Wizard: value refused at step {} ({})", step, reason);
     }
     return !reasons.isEmpty();
-  }
-
-  /**
-   * Brings the refused field of a step on display into view.
-   *
-   * <p>Marking is not enough to be seen on the parameters step: it has two pages and mounts one at
-   * a time, so refusing a field of one while the other is up would leave nothing on screen changed
-   * and the Next button looking dead. To be called once the step is on display and not before:
-   * entering it opens it on its fields page.
-   */
-  private void revealRefusal(MissionWizardStep step) {
-    if (step == MissionWizardStep.PARAMETERS) {
-      stepParameters.revealRefusal();
-    }
   }
 
   /**

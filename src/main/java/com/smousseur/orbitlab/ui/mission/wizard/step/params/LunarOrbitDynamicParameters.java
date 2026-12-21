@@ -91,7 +91,7 @@ public class LunarOrbitDynamicParameters extends DynamicParameters {
    * confirming that number would create a mission that ends before reaching the Moon.
    *
    * <p>Static and package-private so the arithmetic can be pinned without an initialised {@code
-   * AssetManager}, the same split {@code RefusedPage} takes out of its own step.
+   * AssetManager}.
    *
    * @param altitudeMeters the circular lunar orbit altitude, in metres above the lunar surface
    * @return the derived mission duration in days

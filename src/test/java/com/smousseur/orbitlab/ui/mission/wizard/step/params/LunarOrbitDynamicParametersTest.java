@@ -10,8 +10,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * MIS-5 / L7 §6 — the one decision the lunar orbit panel makes, taken out of the panel so it can be
- * exercised without an initialised {@code AssetManager}. The same split {@code RefusedPage} takes
- * out of its own step.
+ * exercised without an initialised {@code AssetManager}.
  *
  * <p>What it guards is not a display detail. The wizard's duration field writes a {@code
  * MissionHorizon.FixedDuration}, whose contract is a <em>total</em> measured from lift-off; a panel

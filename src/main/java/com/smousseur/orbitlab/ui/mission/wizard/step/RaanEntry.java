@@ -1,14 +1,13 @@
-package com.smousseur.orbitlab.ui.mission.wizard.step.planning;
+package com.smousseur.orbitlab.ui.mission.wizard.step;
 
 import com.smousseur.orbitlab.ui.mission.wizard.component.NumberRule;
 import java.util.Optional;
 
 /**
- * What the target-node field accepts, with no widget attached.
+ * What the target-plane field accepts, with no widget attached.
  *
- * <p>Extracted from {@link PlanningPage} so the contract can be exercised without an initialised
- * {@code AssetManager} — the page itself cannot be built headless, and this is the only part of it
- * with a decision in it. The same split as {@code MissionDisplayPanelRules}.
+ * <p>Kept apart from {@link StepParameters}, which owns the field, so the contract is exercised by
+ * a plain unit test, with no interface mounted. The same split as {@code MissionDisplayPanelRules}.
  *
  * <p><b>Blank and unreadable are different answers.</b> Blank is the mission saying it waits for no
  * plane, and it is the state of every mission that meets nothing in orbit; unreadable is an

@@ -84,6 +84,9 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
    */
   private final AutoField autoInclination;
 
+  /** The second column of the inclination row, which the step fills with its target-plane field. */
+  private final Container nodeSlot;
+
   /** The launch latitude of the last frame, which a refused inclination was refused for. */
   private double lastLatitudeDeg = Double.NaN;
 
@@ -125,6 +128,8 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
                 inclinationField, () -> proposedInclination(launchLatitudeDeg.getAsDouble()))
             : null;
 
+    nodeSlot = new Container(new BoxLayout(Axis.Y, FillMode.None));
+    nodeSlot.setBackground(null);
     this.container = createContainer();
     initialiseInclination();
     updateInclination();
@@ -158,13 +163,32 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
     return parameters;
   }
 
+  /**
+   * The inclination and, in a second column, the slot of the target plane.
+   *
+   * <p>The inclination column is as wide as the launch-date column, so the target plane stands
+   * under the mission duration. Its width is held by a spacer of no height rather than a preferred
+   * size, which would freeze the column's height before the help below the field is first written.
+   * The widest help, a refusal at Cape Canaveral, takes 53 glyphs of 7 px: 371 of the 380.
+   */
   private Container buildInclinationBlock() {
+    Container column = new Container(new BoxLayout(Axis.Y, FillMode.None));
+    column.setBackground(null);
+    column.addChild(
+        fieldLabelRow("TARGET INCLINATION", "lbl-globe", LABEL_ICON_SIZE, LABEL_FIELD_GAP));
+    column.addChild(UiKit.vSpacer(LABEL_FIELD_GAP));
+    column.addChild(inclinationField.getNode());
+    column.addChild(UiKit.hSpacer(DATE_COLUMN_W));
+
+    Container row = new Container(new BoxLayout(Axis.X, FillMode.None));
+    row.setBackground(null);
+    row.addChild(column);
+    row.addChild(UiKit.hSpacer(COLUMN_GAP));
+    row.addChild(nodeSlot);
+
     Container block = new Container(new BoxLayout(Axis.Y, FillMode.None));
     block.setBackground(null);
-    block.addChild(
-        fieldLabelRow("TARGET INCLINATION", "lbl-globe", LABEL_ICON_SIZE, LABEL_FIELD_GAP));
-    block.addChild(UiKit.vSpacer(LABEL_FIELD_GAP));
-    block.addChild(inclinationField.getNode());
+    block.addChild(row);
     block.addChild(UiKit.vSpacer(ROW_GAP));
     return block;
   }
@@ -192,10 +216,14 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
     updateInclination();
   }
 
-  /** Keeps the inclination in step with what derives it, and says below it where it comes from. */
+  /**
+   * Keeps the inclination in step with what derives it, says below it where it comes from, and
+   * marks it as soon as the launch site leaves it out of reach.
+   */
   private void updateInclination() {
     double latitudeDeg = launchLatitudeDeg.getAsDouble();
-    if (latitudeDeg != lastLatitudeDeg) {
+    boolean siteChanged = latitudeDeg != lastLatitudeDeg;
+    if (siteChanged) {
       lastLatitudeDeg = latitudeDeg;
       inclinationField.accept();
     }
@@ -208,6 +236,34 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
       }
       case EXPLICIT -> inclinationField.setHelp(reachableHelp());
     }
+    if (siteChanged) {
+      refuseOutOfReach(latitudeDeg);
+    }
+  }
+
+  /**
+   * Marks an inclination the new site cannot reach, without waiting for Next: a value that was
+   * reachable from the old site would otherwise turn unusable in silence.
+   *
+   * <p>Run after the proposal has followed the site, so an inclination still on Auto is checked at
+   * its new value, which the site reaches by construction. An unreadable entry is left to Next:
+   * changing the site does not change whether it reads.
+   *
+   * @param latitudeDeg the new launch latitude
+   */
+  private void refuseOutOfReach(double latitudeDeg) {
+    MissionProfile.InclinationMode mode = profile.inclinationMode();
+    if (mode != MissionProfile.InclinationMode.AUTO
+        && mode != MissionProfile.InclinationMode.EXPLICIT) {
+      return;
+    }
+    NumberRule.number(inclinationField.getText())
+        .filter(inclination -> !reaches(latitudeDeg, inclination))
+        .ifPresent(inclination -> inclinationField.refuse(unreachable(latitudeDeg)));
+  }
+
+  private static String unreachable(double latitudeDeg) {
+    return "unreachable - this site reaches " + reachableBand(latitudeDeg);
   }
 
   /** Writes the inclination the altitude decides. */
@@ -288,7 +344,7 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
     try {
       LaunchPlane.ofDegrees(inclination.get()).requireReachableFrom(latitude);
     } catch (OrbitlabException e) {
-      inclinationField.refuse("unreachable - this site reaches " + reachableBand(latitude));
+      inclinationField.refuse(unreachable(latitude));
       return Optional.of(e.getMessage());
     }
     inclinationField.accept();
@@ -322,7 +378,7 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
 
   /**
    * The plane of the inclination field and the semi-major axis of the two sliders, waiting for the
-   * node the planning page holds.
+   * node the step's target-plane field holds.
    */
   @Override
   public PlanningInputs windowInputs(SiteCoordinates site, Double raanDeg) {
@@ -344,8 +400,8 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
   }
 
   @Override
-  public boolean hasRejection() {
-    return inclinationField.isRefused();
+  public Optional<Container> targetNodeSlot() {
+    return Optional.of(nodeSlot);
   }
 
   /** The altitude the sun-synchronous inclination is derived from, in meters. */

@@ -3,52 +3,49 @@ package com.smousseur.orbitlab.ui.mission.wizard.step.planning;
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.mission.window.LaunchWindow;
 import java.util.List;
-import java.util.Objects;
-import org.orekit.time.AbsoluteDate;
 
 /**
- * What the planning page has to draw. Three cases and no fourth, which is what makes the page's
- * rendering a switch rather than a chain of null checks.
+ * What the line below the launch date, and the list of windows beside it, have to show. Five cases
+ * and no sixth, which is what makes their rendering a switch rather than a chain of null checks.
  */
 public sealed interface PlanningState {
 
-  /**
-   * No target node: the common case, and not an error. The frames are drawn empty rather than
-   * hidden, so the page fills in when a node is typed instead of reorganising itself.
-   */
+  /** No target node: the common case, and not an error. The mission leaves at its date. */
   record Idle() implements PlanningState {}
 
   /**
-   * A node was asked for but no window can be shown, and the page says why: an unreadable pad, an
-   * unreadable floor, a plane the site cannot reach, or a search that came back empty.
+   * A search runs for the card on display, and nothing found for that card can stand in for its
+   * answer meanwhile.
+   */
+  record Searching() implements PlanningState {}
+
+  /**
+   * A window was asked for and none can be shown, for a reason the user can act on: an unreadable
+   * pad, an unreadable node, a plane the site cannot reach, or a search that came back empty.
    *
-   * @param reason the line shown in place of the axis
+   * @param reason the line shown below the launch date
    */
   record Unavailable(String reason) implements PlanningState {}
 
   /**
-   * The opportunities found, in chronological order.
-   *
-   * @param floor the date the user asked for, which the opportunities are at or after
-   * @param windows the slots, never empty
-   * @param selected the index of the one the zoom pane shows
+   * The search itself broke. Not the same news as a search that found nothing, which would send the
+   * user to the target plane for a fault that is not theirs.
    */
-  record Windows(AbsoluteDate floor, List<LaunchWindow> windows, int selected)
-      implements PlanningState {
+  record Failed() implements PlanningState {}
+
+  /**
+   * The opportunities found, in chronological order. The mission leaves at the first one: it is the
+   * next window after the launch date, and the date is where the user moves it.
+   *
+   * @param windows the slots, never empty
+   */
+  record Windows(List<LaunchWindow> windows) implements PlanningState {
 
     public Windows {
-      Objects.requireNonNull(floor, "floor");
       windows = List.copyOf(windows);
       if (windows.isEmpty()) {
         throw new OrbitlabException("an empty window list is Unavailable, not Windows");
       }
-      if (selected < 0 || selected >= windows.size()) {
-        throw new OrbitlabException("selected out of range: " + selected);
-      }
-    }
-
-    public LaunchWindow current() {
-      return windows.get(selected);
     }
   }
 }

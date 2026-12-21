@@ -1,6 +1,7 @@
 package com.smousseur.orbitlab.simulation.mission.window.problem;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.smousseur.orbitlab.simulation.OrekitService;
@@ -36,6 +37,12 @@ class EarthLaunchWindowPlannerTest {
   private static final double KOUROU_LATITUDE = 5.23;
   private static final double KOUROU_LONGITUDE = -52.77;
   private static final double SIDEREAL_DAY = 86_164.0905;
+
+  /** One requested date every six minutes: a slot lasts about four, so some dates land in one. */
+  private static final double SWEEP_STEP = 360.0;
+
+  /** As many windows as the wizard's list asks for, {@code PlanningModel.OPPORTUNITIES_SHOWN}. */
+  private static final int LISTED_WINDOWS = 3;
 
   @BeforeAll
   static void init() {
@@ -186,5 +193,69 @@ class EarthLaunchWindowPlannerTest {
 
     assertTrue(again.isPresent());
     assertEquals(0.0, again.get().date().durationFrom(chosen), 2.0);
+  }
+
+  /**
+   * The wizard lists the next windows through {@code nextOpportunities}, and the mission is created
+   * on {@code nextOpportunity}: two searches over two spans, which must still agree on the first
+   * date, or the launch date the wizard announces is not the one the mission flies.
+   *
+   * <p>Swept every six minutes over a sidereal day, so some requested dates fall inside an open
+   * slot, one of them past its optimum; two pads and the wizard's LEO and MEO defaults. Identical
+   * to the second on all 960 dates when measured through the real wizard.
+   */
+  @Test
+  @DisplayName("Over a sidereal day, the first window listed is the date the mission is created on")
+  void theFirstListedWindowIsTheDateTheCreationKeeps() {
+    AbsoluteDate start = new AbsoluteDate(2026, 12, 20, 10, 0, 0.0, TimeScalesFactory.getUTC());
+    List<Pad> missions =
+        List.of(
+            new Pad("LEO Kourou", onPad(400_000.0, 51.6, "Kourou", 5.236, -52.769, 14.0)),
+            new Pad("LEO Canaveral", onPad(400_000.0, 51.6, "Canaveral", 28.562, -80.577, 3.0)),
+            new Pad("MEO Kourou", onPad(20_200_000.0, 55.0, "Kourou", 5.236, -52.769, 14.0)),
+            new Pad("MEO Canaveral", onPad(20_200_000.0, 55.0, "Canaveral", 28.562, -80.577, 3.0)));
+    int dates = (int) Math.floor(SIDEREAL_DAY / SWEEP_STEP) + 1;
+
+    for (Pad pad : missions) {
+      EarthLaunchWindowRequest request = EarthLaunchWindowRequest.from(pad.mission());
+      for (int i = 0; i < dates; i++) {
+        AbsoluteDate requested = start.shiftedBy(i * SWEEP_STEP);
+        AbsoluteDate created =
+            EarthLaunchWindowPlanner.nextOpportunity(pad.mission(), requested).orElseThrow().date();
+        List<LaunchWindow> listed =
+            EarthLaunchWindowPlanner.nextOpportunities(request, requested, LISTED_WINDOWS);
+
+        assertFalse(listed.isEmpty(), pad.label() + " from " + requested + ": nothing listed");
+        assertEquals(
+            0.0,
+            listed.getFirst().date().durationFrom(created),
+            2.0,
+            () -> pad.label() + " from " + requested + ": listed and created dates differ");
+      }
+    }
+  }
+
+  private record Pad(String label, MissionSpec.EarthOrbit mission) {}
+
+  private static MissionSpec.EarthOrbit onPad(
+      double altitude,
+      double inclinationDeg,
+      String site,
+      double latitude,
+      double longitude,
+      double padAltitude) {
+    return new MissionSpec.EarthOrbit(
+        "UI-11",
+        LaunchConfiguration.fullyLoaded(Launchers.FALCON_HEAVY, Spacecraft.LEGACY),
+        altitude,
+        altitude,
+        FastMath.toRadians(inclinationDeg),
+        NodeBranch.ASCENDING,
+        120.0,
+        site,
+        latitude,
+        longitude,
+        padAltitude,
+        null);
   }
 }

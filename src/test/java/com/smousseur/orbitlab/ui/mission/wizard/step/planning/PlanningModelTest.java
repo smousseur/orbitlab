@@ -11,10 +11,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.operation.LaunchPlane;
 import com.smousseur.orbitlab.simulation.mission.operation.NodeBranch;
+import com.smousseur.orbitlab.simulation.mission.window.LaunchWindow;
 import com.smousseur.orbitlab.simulation.mission.window.LaunchWindowCandidate;
 import com.smousseur.orbitlab.simulation.mission.window.problem.EarthLaunchWindowRequest;
+import com.smousseur.orbitlab.simulation.mission.window.problem.LaunchWindowRequest;
 import com.smousseur.orbitlab.simulation.mission.window.problem.LunarLaunchWindowProblem;
 import com.smousseur.orbitlab.simulation.mission.window.problem.LunarLaunchWindowRequest;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.concurrent.Executor;
 import org.hipparchus.util.FastMath;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -23,7 +30,7 @@ import org.orekit.time.AbsoluteDate;
 import org.orekit.time.TimeScalesFactory;
 import org.orekit.utils.Constants;
 
-/** The planning page's display decision, exercised without the JME lifecycle. */
+/** What the wizard says about the launch window, exercised without the JME lifecycle. */
 class PlanningModelTest {
 
   @BeforeAll
@@ -50,37 +57,72 @@ class PlanningModelTest {
     return PlanningInputs.missing(gap);
   }
 
-  /** Canaveral, 400 km parking, 100 km perilune — the reference geometry of the chantier. */
+  /** Canaveral, 400 km parking, 100 km perilune — the reference geometry of the lunar window. */
   private static PlanningInputs lunar(double periluneAltitude) {
     return PlanningInputs.of(
         new LunarLaunchWindowRequest(28.562, -80.577, 3.0, 400_000.0, periluneAltitude));
   }
 
+  /** A model that searches on the caller's thread, as the wizard's tests do. */
+  private static PlanningModel synchronous() {
+    return new PlanningModel(Runnable::run);
+  }
+
+  /** One window per request, an hour after the floor, recording what it was asked for. */
+  private static final class Recorder implements PlanningModel.Search {
+
+    final List<LaunchWindowRequest> asked = new ArrayList<>();
+
+    @Override
+    public List<LaunchWindow> next(LaunchWindowRequest request, AbsoluteDate floor) {
+      asked.add(request);
+      AbsoluteDate best = floor.shiftedBy(3_600.0);
+      return List.of(
+          new LaunchWindow(
+              best.shiftedBy(-120.0), LaunchWindowCandidate.of(best, 0.0), best.shiftedBy(120.0)));
+    }
+  }
+
+  /** An executor whose tasks wait until the test runs them, standing for the search thread. */
+  private static final class HeldExecutor implements Executor {
+
+    final Deque<Runnable> held = new ArrayDeque<>();
+
+    @Override
+    public void execute(Runnable task) {
+      held.add(task);
+    }
+
+    void runAll() {
+      while (!held.isEmpty()) {
+        held.poll().run();
+      }
+    }
+  }
+
   @Test
   @DisplayName("No node asked for means idle, and idle is not an error")
   void withoutANodeTheModelIsIdle() {
-    PlanningModel model = new PlanningModel();
+    PlanningModel model = synchronous();
     model.refresh(missing(PlanningInputs.Gap.NO_NODE), epoch());
     assertInstanceOf(PlanningState.Idle.class, model.state());
   }
 
   @Test
-  @DisplayName("An unreadable node erases the axis and says so, rather than claiming idleness")
+  @DisplayName("An unreadable node is its own reason, rather than a claim of idleness")
   void anUnreadableNodeIsItsOwnReason() {
-    PlanningModel model = new PlanningModel();
+    PlanningModel model = synchronous();
     model.refresh(missing(PlanningInputs.Gap.UNREADABLE_NODE), epoch());
 
     PlanningState.Unavailable state =
         assertInstanceOf(PlanningState.Unavailable.class, model.state());
-    // The field is painted red in the same breath, so an axis announcing "no plane is being waited
-    // for" underneath it would have the two controls contradicting each other.
     assertTrue(state.reason().contains("target node"), state.reason());
   }
 
   @Test
   @DisplayName("A pad that cannot be read names the pad")
   void anUnreadableSiteIsUnavailable() {
-    PlanningModel model = new PlanningModel();
+    PlanningModel model = synchronous();
     model.refresh(missing(PlanningInputs.Gap.NO_SITE), epoch());
 
     PlanningState.Unavailable state =
@@ -91,7 +133,7 @@ class PlanningModelTest {
   @Test
   @DisplayName("A target orbit the form cannot describe names the plane, not the launch site")
   void anUndescribableTargetIsNotBlamedOnTheSite() {
-    PlanningModel model = new PlanningModel();
+    PlanningModel model = synchronous();
     model.refresh(missing(PlanningInputs.Gap.NO_TARGET), epoch());
     PlanningState.Unavailable target =
         assertInstanceOf(PlanningState.Unavailable.class, model.state());
@@ -107,64 +149,51 @@ class PlanningModelTest {
   }
 
   @Test
-  @DisplayName("The reasons stay inside the caption the axis draws them in")
-  void everyReasonFitsTheTrack() {
-    PlanningModel model = new PlanningModel();
+  @DisplayName("The reasons are ASCII, which is all the bundled font draws")
+  void everyReasonIsAscii() {
+    PlanningModel model = synchronous();
     for (PlanningInputs.Gap gap : PlanningInputs.Gap.values()) {
       if (gap == PlanningInputs.Gap.NONE || gap == PlanningInputs.Gap.NO_NODE) {
         continue;
       }
       model.refresh(missing(gap), epoch());
       String reason = assertInstanceOf(PlanningState.Unavailable.class, model.state()).reason();
-      // The caption is monospaced ibmPlexMono(10) at 6 px per character across a 752 px track, and
-      // it clips rather than wraps; the same font carries no glyph past 127, where a miss draws
-      // nothing at all and reports nothing.
-      assertTrue(reason.length() <= 125, gap + ": " + reason);
       assertTrue(reason.chars().allMatch(c -> c >= 0x20 && c < 0x7F), gap + ": " + reason);
     }
   }
 
   @Test
-  @DisplayName("An unreadable floor is stated, not guessed at")
-  void withoutAFloorTheModelIsUnavailable() {
-    PlanningModel model = new PlanningModel();
-    model.refresh(kourou(120.0), null);
-    assertInstanceOf(PlanningState.Unavailable.class, model.state());
-  }
-
-  @Test
-  @DisplayName("A request and a floor produce the opportunities, the first one selected")
+  @DisplayName("A request and a floor produce the opportunities, in order, after the floor")
   void aRequestProducesWindows() {
-    PlanningModel model = new PlanningModel();
+    PlanningModel model = synchronous();
     model.refresh(kourou(120.0), epoch());
 
     PlanningState.Windows windows = assertInstanceOf(PlanningState.Windows.class, model.state());
     assertEquals(PlanningModel.OPPORTUNITIES_SHOWN, windows.windows().size());
-    assertEquals(0, windows.selected());
     assertTrue(windows.windows().getFirst().date().durationFrom(epoch()) >= 0.0);
   }
 
   @Test
-  @DisplayName("Refreshing on unchanged inputs does not recompute")
+  @DisplayName("Refreshing on unchanged inputs does not search again")
   void theModelMemoisesOnItsInputs() {
-    PlanningModel model = new PlanningModel();
+    Recorder search = new Recorder();
+    PlanningModel model = new PlanningModel(Runnable::run, search);
     model.refresh(kourou(120.0), epoch());
     PlanningState first = model.state();
     model.refresh(kourou(120.0), epoch());
 
     assertSame(first, model.state());
+    assertEquals(1, search.asked.size());
   }
 
   @Test
-  @DisplayName("A changed node is a changed request, and the model recomputes")
+  @DisplayName("A changed node is a changed request, and the model searches again")
   void theModelRecomputesWhenTheRequestChanges() {
-    PlanningModel model = new PlanningModel();
+    PlanningModel model = synchronous();
     model.refresh(kourou(120.0), epoch());
     PlanningState first = model.state();
     model.refresh(kourou(150.0), epoch());
 
-    // Proves the memoisation test above is testing memoisation and not a fixed answer: with a
-    // genuinely different request the state is a fresh instance, not the one already held.
     assertNotSame(first, model.state());
     assertInstanceOf(PlanningState.Windows.class, model.state());
   }
@@ -172,7 +201,7 @@ class PlanningModelTest {
   @Test
   @DisplayName("A plane the pad cannot reach is a stated reason, not a crash")
   void anUnreachablePlaneIsReported() {
-    PlanningModel model = new PlanningModel();
+    PlanningModel model = synchronous();
     // Assembled here rather than by the step, which filters this case into Gap.NO_TARGET before a
     // request exists: this is the planner's own precondition, and the guard that answers it.
     PlanningInputs impossible =
@@ -188,56 +217,13 @@ class PlanningModelTest {
 
     PlanningState.Unavailable state =
         assertInstanceOf(PlanningState.Unavailable.class, model.state());
-    // The model's own short line, not the exception's 155-character sentence with four degree
-    // signs — none of which the bundled ibmPlexMono would draw.
-    assertTrue(state.reason().length() <= 125, state.reason());
+    assertTrue(state.reason().contains("target plane"), state.reason());
   }
 
   @Test
-  @DisplayName("select moves the zoom to another opportunity")
-  void selectMovesTheZoom() {
-    PlanningModel model = new PlanningModel();
-    model.refresh(kourou(120.0), epoch());
-
-    model.select(1);
-
-    PlanningState.Windows windows = assertInstanceOf(PlanningState.Windows.class, model.state());
-    assertEquals(1, windows.selected());
-  }
-
-  @Test
-  @DisplayName("select keeps the requested date, which the axis draws its origin from")
-  void selectKeepsTheFloor() {
-    PlanningModel model = new PlanningModel();
-    model.refresh(kourou(120.0), epoch());
-
-    model.select(2);
-
-    PlanningState.Windows windows = assertInstanceOf(PlanningState.Windows.class, model.state());
-    assertEquals(epoch(), windows.floor());
-  }
-
-  @Test
-  @DisplayName("select out of range is ignored")
-  void selectOutOfRangeIsIgnored() {
-    PlanningModel model = new PlanningModel();
-    model.refresh(kourou(120.0), epoch());
-
-    model.select(PlanningModel.OPPORTUNITIES_SHOWN);
-    model.select(-1);
-
-    PlanningState.Windows windows = assertInstanceOf(PlanningState.Windows.class, model.state());
-    assertEquals(0, windows.selected());
-  }
-
-  /**
-   * MIS-4 / L5 §4.1 — the axis draws a lunar criterion through the same model, and the request
-   * being a record is what keeps the memoisation biting on a page redrawn every frame.
-   */
-  @Test
-  @DisplayName("A lunar request produces opportunities on the same axis")
+  @DisplayName("A lunar request is searched through the same model, and memoised the same way")
   void aLunarRequestIsPlannedToo() {
-    PlanningModel model = new PlanningModel();
+    PlanningModel model = synchronous();
     model.refresh(lunar(100_000.0), epoch());
 
     PlanningState.Windows windows = assertInstanceOf(PlanningState.Windows.class, model.state());
@@ -251,9 +237,8 @@ class PlanningModelTest {
   }
 
   /**
-   * MIS-4 / L5 §4.1 — what keeps the page at its terrestrial cost. Confirming a candidate flies the
-   * aim: 4.5 s apiece, on the render thread, in a loop polled every frame. The screening problem
-   * carries no vehicle and hands the candidate straight back.
+   * What keeps a lunar search at a screening's cost. Confirming a candidate flies the aim, 4.5 s
+   * apiece; the screening problem carries no vehicle and hands the candidate straight back.
    */
   @Test
   @DisplayName("The screening problem never confirms")
@@ -266,13 +251,111 @@ class PlanningModelTest {
   }
 
   @Test
-  @DisplayName("select is ignored when the state is not Windows, so a caller need not test first")
-  void selectIsIgnoredOutsideWindows() {
-    PlanningModel model = new PlanningModel();
-    model.refresh(missing(PlanningInputs.Gap.NO_NODE), epoch());
+  @DisplayName("While a search runs, the latest request waits and the ones before it are dropped")
+  void theLatestRequestWins() {
+    HeldExecutor thread = new HeldExecutor();
+    List<LaunchWindowRequest> asked = new ArrayList<>();
+    PlanningModel[] model = new PlanningModel[1];
+    Recorder windows = new Recorder();
+    model[0] =
+        new PlanningModel(
+            thread,
+            (request, floor) -> {
+              asked.add(request);
+              if (asked.size() == 1) {
+                // Two keystrokes land while the first search runs.
+                model[0].refresh(kourou(121.0), epoch());
+                model[0].refresh(kourou(122.0), epoch());
+              }
+              return windows.next(request, floor);
+            });
 
-    model.select(0);
+    model[0].refresh(kourou(120.0), epoch());
+    thread.runAll();
 
-    assertInstanceOf(PlanningState.Idle.class, model.state());
+    assertEquals(
+        List.of(kourou(120.0).request(), kourou(122.0).request()),
+        asked,
+        "the search in between was never run");
+    model[0].refresh(kourou(122.0), epoch());
+    assertInstanceOf(PlanningState.Windows.class, model[0].state());
+  }
+
+  @Test
+  @DisplayName("An answer to a request the form no longer describes is dropped")
+  void aStaleAnswerIsDropped() {
+    HeldExecutor thread = new HeldExecutor();
+    PlanningModel model = new PlanningModel(thread, new Recorder());
+    model.refresh(kourou(120.0), epoch());
+    thread.runAll();
+
+    model.refresh(kourou(150.0), epoch());
+
+    assertInstanceOf(PlanningState.Searching.class, model.state(), "the 120 answer is not 150's");
+  }
+
+  @Test
+  @DisplayName("The previous answer stays on screen while the next one is searched")
+  void thePreviousAnswerStaysWhileTheNextIsSearched() {
+    HeldExecutor thread = new HeldExecutor();
+    PlanningModel model = new PlanningModel(thread, new Recorder());
+    model.refresh(kourou(120.0), epoch());
+    thread.runAll();
+    model.refresh(kourou(120.0), epoch());
+    PlanningState first = assertInstanceOf(PlanningState.Windows.class, model.state());
+
+    model.refresh(kourou(150.0), epoch());
+    assertSame(first, model.state(), "no flicker while 150 is searched");
+
+    thread.runAll();
+    model.refresh(kourou(150.0), epoch());
+    assertNotSame(first, model.state(), "150's own answer, once found");
+  }
+
+  @Test
+  @DisplayName("After a card switch, the line says a search runs until the new card's answer")
+  void aCardSwitchSearchesAfresh() {
+    HeldExecutor thread = new HeldExecutor();
+    PlanningModel model = new PlanningModel(thread, new Recorder());
+    model.refresh(kourou(120.0), epoch());
+    thread.runAll();
+    model.refresh(kourou(120.0), epoch());
+
+    model.forget();
+    model.refresh(lunar(100_000.0), epoch());
+
+    assertInstanceOf(PlanningState.Searching.class, model.state());
+  }
+
+  @Test
+  @DisplayName("A search that breaks says so, and the next one still runs")
+  void aBrokenSearchIsAFailure() {
+    PlanningModel model =
+        new PlanningModel(
+            Runnable::run,
+            (request, floor) -> {
+              if (request.equals(kourou(120.0).request())) {
+                throw new IllegalStateException("staged");
+              }
+              return new Recorder().next(request, floor);
+            });
+
+    model.refresh(kourou(120.0), epoch());
+    assertInstanceOf(PlanningState.Failed.class, model.state());
+
+    model.refresh(kourou(150.0), epoch());
+    assertInstanceOf(PlanningState.Windows.class, model.state());
+  }
+
+  @Test
+  @DisplayName("A search that finds nothing sends the user to the target plane")
+  void anEmptySearchIsUnavailable() {
+    PlanningModel model = new PlanningModel(Runnable::run, (request, floor) -> List.of());
+
+    model.refresh(kourou(120.0), epoch());
+
+    PlanningState.Unavailable state =
+        assertInstanceOf(PlanningState.Unavailable.class, model.state());
+    assertTrue(state.reason().startsWith("no opportunity found"), state.reason());
   }
 }
