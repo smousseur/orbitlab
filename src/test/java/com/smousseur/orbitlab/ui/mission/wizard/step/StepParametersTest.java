@@ -37,6 +37,9 @@ class StepParametersTest {
   private static final String AT_THE_DATE = "the mission leaves at this date";
   private static final String NEXT_WINDOW = "earliest date - leaves at the next launch window";
   private static final String CHOSEN_WINDOW = "best instant of the chosen launch window";
+  private static final String DATE_REFUSAL = "expected: yyyy-MM-dd HH:mm:ss";
+  private static final String WINDOW_BUTTON = "Launch window >";
+  private static final String TARGET_PLANE = "TARGET PLANE (RAAN)";
 
   private static HeadlessInterface app;
 
@@ -91,7 +94,7 @@ class StepParametersTest {
     show(MissionProfile.GEO);
 
     assertTrue(texts().contains(AT_THE_DATE), texts().toString());
-    assertTrue(buttons("Launch window >").isEmpty());
+    assertTrue(buttons(WINDOW_BUTTON).isEmpty());
   }
 
   @Test
@@ -133,20 +136,97 @@ class StepParametersTest {
 
     assertEquals(4, step.validate().size());
     frame();
-    assertTrue(texts().contains("expected: yyyy-MM-dd HH:mm:ss"), texts().toString());
+    assertTrue(texts().contains(DATE_REFUSAL), texts().toString());
     assertTrue(texts().contains("expected: 1 minute to 30 days"), texts().toString());
     assertTrue(
         texts().contains("unreachable - this site reaches 28.563 to 151.437 deg"),
         texts().toString());
+    assertTrue(texts().contains("expected: a number of degrees"), texts().toString());
   }
 
   @Test
-  void aRefusedNodeAloneOpensThePageThatHoldsIt() {
-    step.applyValues(Map.of(FormField.TARGET_RAAN.key(), "east"));
+  void aRefusalBringsTheLaunchWindowPageBackToTheFields() {
+    step.applyValues(
+        Map.of(FormField.TARGET_RAAN.key(), 45.0, FormField.LAUNCH_DATE.key(), "tomorrow"));
+    frame();
+    SimulatedPointer.click(buttons(WINDOW_BUTTON).getFirst());
+    frame();
 
     assertEquals(1, step.validate().size());
+    assertFalse(texts().contains(DATE_REFUSAL), texts().toString());
     step.revealRefusal();
-    assertTrue(texts().contains("expected: a number of degrees"), texts().toString());
+
+    assertTrue(texts().contains(DATE_REFUSAL), texts().toString());
+  }
+
+  @Test
+  void theWayToTheWindowsIsShownOnlyWhenTheMissionWaitsForOne() {
+    assertTrue(buttons(WINDOW_BUTTON).isEmpty(), "no node");
+
+    step.applyValues(Map.of(FormField.TARGET_RAAN.key(), 45.0));
+    frame();
+    assertEquals(1, buttons(WINDOW_BUTTON).size(), "a node");
+
+    step.applyValues(Map.of(FormField.TARGET_RAAN.key(), "east"));
+    frame();
+    assertTrue(buttons(WINDOW_BUTTON).isEmpty(), "a node that cannot be read");
+
+    show(MissionProfile.LUNAR);
+    assertEquals(1, buttons(WINDOW_BUTTON).size(), "the Moon");
+  }
+
+  @ParameterizedTest
+  @EnumSource(MissionProfile.class)
+  void theTargetPlaneStandsOnTheEarthCardsOnly(MissionProfile profile) {
+    show(profile);
+
+    assertEquals(
+        MissionProfile.earthOrbitProfiles().contains(profile),
+        texts().contains(TARGET_PLANE),
+        texts().toString());
+  }
+
+  @Test
+  void aNodeTypedOnOneEarthCardIsStillThereOnTheNext() {
+    step.applyValues(Map.of(FormField.TARGET_RAAN.key(), 120.0));
+    frame();
+
+    show(MissionProfile.POLAR);
+
+    assertEquals(120.0, step.getValues().get(FormField.TARGET_RAAN.key()));
+    assertTrue(fields().contains("120.0"), fields().toString());
+  }
+
+  @Test
+  void theTargetPlaneStandsUnderTheMissionDuration() {
+    step.applyValues(Map.of(FormField.TARGET_RAAN.key(), 120.0));
+    frame();
+    step.getNode().updateGeometricState();
+
+    List<TextField> typed = all(TextField.class);
+    TextField node = field("120.0");
+    TextField duration = typed.getLast();
+
+    assertEquals(
+        duration.getWorldTranslation().x, node.getWorldTranslation().x, 0.5f, "x of the node");
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = MissionProfile.class,
+      names = {"LEO", "MEO"})
+  void anInclinationTheNewSiteCannotReachIsMarkedWithoutWaitingForNext(MissionProfile profile) {
+    show(profile);
+    step.applyValues(Map.of(FormField.TARGET_INCLINATION.key(), "30"));
+    frame();
+    assertTrue(texts().stream().noneMatch(text -> text.startsWith("unreachable")));
+
+    latitude = 45.965;
+    frame();
+
+    assertTrue(
+        texts().contains("unreachable - this site reaches 45.965 to 134.035 deg"),
+        texts().toString());
   }
 
   @ParameterizedTest
@@ -198,8 +278,10 @@ class StepParametersTest {
 
   @Test
   void theLaunchWindowPagePromisesNothingWithoutADate() {
-    step.applyValues(Map.of(FormField.LAUNCH_DATE.key(), "tomorrow"));
-    SimulatedPointer.click(buttons("Launch window >").getFirst());
+    step.applyValues(
+        Map.of(FormField.TARGET_RAAN.key(), 45.0, FormField.LAUNCH_DATE.key(), "tomorrow"));
+    frame();
+    SimulatedPointer.click(buttons(WINDOW_BUTTON).getFirst());
     frame();
 
     assertTrue(fields().contains("--"), fields().toString());
@@ -242,7 +324,7 @@ class StepParametersTest {
   private void chooseTheSecondWindow() {
     step.applyValues(Map.of(FormField.TARGET_RAAN.key(), 45.0));
     frame();
-    SimulatedPointer.click(buttons("Launch window >").getFirst());
+    SimulatedPointer.click(buttons(WINDOW_BUTTON).getFirst());
     frame();
     List<Spatial> targets = SimulatedPointer.targets(step.getNode());
     List<Spatial> windows =

@@ -51,9 +51,8 @@ package com.smousseur.orbitlab.ui.mission.wizard.step.planning;
  *
  * <p>Extracted from the widget so that property can be exercised at all: a Lemur container cannot
  * be built without an initialised {@code AssetManager}, and the arithmetic below is the whole of
- * the decision. The same split as {@code RaanEntry} and {@code RefusedPage}. The widget lays its
- * captions out from the spans this class returns rather than recomputing them, so the test drives
- * the code that draws.
+ * the decision. The same split as {@code RaanEntry}. The widget lays its captions out from the
+ * spans this class returns rather than recomputing them, so the test drives the code that draws.
  */
 final class ZoomScale {
 

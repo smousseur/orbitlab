@@ -1,4 +1,4 @@
-package com.smousseur.orbitlab.ui.mission.wizard.step.planning;
+package com.smousseur.orbitlab.ui.mission.wizard.step;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -10,10 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/**
- * The target-node field's parse policy — the part of {@code PlanningPage} that can be exercised
- * without an initialised {@code AssetManager}.
- */
+/** The target-plane field's parse policy, without the interface of the step that owns the field. */
 class RaanEntryTest {
 
   @Test

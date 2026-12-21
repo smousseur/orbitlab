@@ -5,13 +5,11 @@ import static com.smousseur.orbitlab.ui.mission.wizard.step.StepParameters.*;
 
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
-import com.jme3.scene.Node;
 import com.simsilica.lemur.Axis;
 import com.simsilica.lemur.Button;
 import com.simsilica.lemur.Container;
 import com.simsilica.lemur.FillMode;
 import com.simsilica.lemur.HAlignment;
-import com.simsilica.lemur.Insets3f;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.Panel;
 import com.simsilica.lemur.VAlignment;
@@ -23,55 +21,33 @@ import com.smousseur.orbitlab.ui.component.ActionButton;
 import com.smousseur.orbitlab.ui.component.ActionButton.Look;
 import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.form.FormStyles;
-import com.smousseur.orbitlab.ui.mission.wizard.FormField;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 import java.util.function.Consumer;
 import org.orekit.time.AbsoluteDate;
 
 /**
- * The parameters step's second page: what decides <em>when</em> the mission leaves.
+ * The parameters step's second page: the launch opportunities that follow the launch date, for a
+ * mission that waits for one.
  *
- * <p>It owns the target node, which used to sit on the inclination row, and it is the only producer
- * of {@link FormField#TARGET_RAAN} — {@code StepParameters} merges what this page publishes exactly
- * as it merges the dynamic parameters' own map, so the wizard's duplicate-key guard stays
- * satisfied.
- *
- * <p>The page exists because the parameters step has no vertical room left: its root is pinned to
- * {@link FormStyles#CONTENT_HEIGHT} and nothing in this wizard clips, so an overflow lands on the
- * footer.
+ * <p>It holds no value of its own. The target node it searches for is typed on the fields page,
+ * beside the inclination, and a chosen opportunity is written into the launch date field there: the
+ * step reads both and hands this page what to draw.
  */
 public final class PlanningPage {
 
-  private static final float RAAN_FIELD_W = 80f;
   private static final float BACK_BTN_W = 60f;
   private static final float BACK_BTN_H = 22f;
 
   /** Room for the 19 characters of {@code yyyy-MM-dd HH:mm:ss}, and air. */
   private static final float DATE_ECHO_W = 160f;
 
-  private static final String RAAN_HELP = "leave empty to launch at the date below";
-  private static final String RAAN_REFUSAL = "expected: a number of degrees";
-
   /** Shown when the floor does not parse; the axis says why on its own line. */
   private static final String NO_DATE = "--";
 
   private final Container root;
-  private final Container nodeBlock;
-  private final List<Node> nodeWidgets;
-  private final ValueField raanField;
   private final LaunchWindowTimeline timeline;
   private final ValueField dateEcho;
 
   private final PlanningModel model = new PlanningModel();
-
-  /**
-   * Whether the card on screen carries a target node. True until told otherwise: every profile but
-   * the lunar one has one, and the page is built before any card is selected.
-   */
-  private boolean nodeShown = true;
 
   private Runnable onBack = () -> {};
   private Consumer<AbsoluteDate> onDateChosen = date -> {};
@@ -84,27 +60,11 @@ public final class PlanningPage {
     root.addChild(buildHeader());
     root.addChild(UiKit.vSpacer(6));
 
-    Label subtitle = root.addChild(new Label("// target node and opportunities", FormStyles.STYLE));
+    Label subtitle = root.addChild(new Label("// launch opportunities", FormStyles.STYLE));
     subtitle.setFont(UiKit.ibmPlexMono(11));
     subtitle.setColor(FormStyles.TEXT_SECONDARY);
 
     root.addChild(UiKit.vSpacer(ROW_GAP));
-
-    // One container rather than five children of the root, so setNodeShown() can empty the node in
-    // a single gesture. Its own insets are zeroed: emptied, it must take no room at all.
-    nodeBlock = new Container(new BoxLayout(Axis.Y, FillMode.None));
-    nodeBlock.setBackground(null);
-    nodeBlock.setInsets(new Insets3f(0, 0, 0, 0));
-    nodeBlock.addChild(
-        fieldLabelRow("TARGET NODE (RAAN)", "lbl-globe", LABEL_ICON_SIZE, LABEL_FIELD_GAP));
-    nodeBlock.addChild(UiKit.vSpacer(LABEL_FIELD_GAP));
-
-    raanField = new ValueField(RAAN_FIELD_W, "deg", RAAN_HELP);
-    nodeBlock.addChild(raanField.getNode());
-    nodeBlock.addChild(UiKit.vSpacer(ROW_GAP));
-
-    root.addChild(nodeBlock);
-    nodeWidgets = List.copyOf(nodeBlock.getLayout().getChildren());
 
     timeline = new LaunchWindowTimeline();
     timeline.setOnSelected(this::onWindowSelected);
@@ -175,35 +135,6 @@ public final class PlanningPage {
     return root;
   }
 
-  /**
-   * Shows or hides the target node, which is not a preference but a property of the card on screen:
-   * <b>a lunar mission has a launch window without having a node to wait for</b>.
-   *
-   * <p>Three consequences, and they are one statement — there is no node here. The field leaves the
-   * page; {@link #withNodeGap} stops substituting, without which a blank field would report {@link
-   * PlanningInputs.Gap#NO_NODE} and the lunar timeline would stay dark for ever; and the node is
-   * neither validated nor published, so no entry left over from another card can refuse a mission
-   * over a field that is not on screen.
-   *
-   * @param shown whether the card on screen carries a target node
-   */
-  public void setNodeShown(boolean shown) {
-    if (shown == nodeShown) {
-      return;
-    }
-    nodeShown = shown;
-    // The block is emptied and refilled rather than detached from the root: Lemur's addChild
-    // appends and its box layout takes no index, so a re-attached block would come back below the
-    // timeline instead of above it.
-    if (shown) {
-      nodeWidgets.forEach(nodeBlock::addChild);
-    } else {
-      nodeBlock.clearChildren();
-      // A mark must not outlive the field able to show it.
-      clearRejection();
-    }
-  }
-
   public void setOnBack(Runnable action) {
     this.onBack = action != null ? action : () -> {};
   }
@@ -226,126 +157,9 @@ public final class PlanningPage {
    * @param dateHelp when the mission leaves, in the words of the fields page
    */
   public void refresh(PlanningInputs inputs, AbsoluteDate floor, String dateHelp) {
-    model.refresh(withNodeGap(inputs), floor);
+    model.refresh(inputs, floor);
     timeline.render(model.state());
     dateEcho.setText(floor != null ? TimeConverter.formatDate(floor) : NO_DATE);
     dateEcho.setHelp(floor != null ? dateHelp : "");
-  }
-
-  /**
-   * Substitutes the node's own gap when the field cannot serve one, because this page owns that
-   * field and the step cannot tell the two ways it fails apart — {@code parsedRaanDeg()} declines a
-   * blank entry and an unreadable one alike.
-   *
-   * <p><b>The node outranks whatever else is missing.</b> Blank is the quiet common case and must
-   * stay quiet even when the pad is mid-keystroke; unreadable is refused elsewhere in the same
-   * breath, so the axis has to erase and say so rather than announce that no plane is being waited
-   * for under a field painted red.
-   *
-   * @param inputs what the step assembled
-   * @return the same inputs, or the node's absence in their place
-   */
-  private PlanningInputs withNodeGap(PlanningInputs inputs) {
-    if (!nodeShown) {
-      return inputs;
-    }
-    String text = raanField.getText();
-    if (RaanEntry.refusal(text).isPresent()) {
-      return PlanningInputs.missing(PlanningInputs.Gap.UNREADABLE_NODE);
-    }
-    return RaanEntry.parse(text).isPresent()
-        ? inputs
-        : PlanningInputs.missing(PlanningInputs.Gap.NO_NODE);
-  }
-
-  /**
-   * Publishes the node, and only when it reads as a number.
-   *
-   * <p>Absent when blank, and that absence is the mission saying it waits for no plane. Publishing
-   * a default here would make every mission sit through a launch window it never asked for.
-   *
-   * <p><b>Barely scoped to a profile.</b> This page is shared by every card; a card with no node
-   * publishes nothing here, but a GEO submit still can, and the key then stays inert only because
-   * {@code MissionFactory.specFromWizardValues} reads it in its {@code case LEO} branch alone and
-   * {@code MissionSpec.Geo} has no node component. That scoping is the factory's, not this page's —
-   * a node field added elsewhere would not inherit it.
-   *
-   * @return the values this page owns
-   */
-  public Map<String, Object> getValues() {
-    Map<String, Object> values = new HashMap<>();
-    if (nodeShown) {
-      parsedRaanDeg().ifPresent(raan -> values.put(FormField.TARGET_RAAN.key(), raan));
-    }
-    return values;
-  }
-
-  /** What is written in the field of the node, whether or not it can be read. */
-  public String getNodeText() {
-    return raanField.getText();
-  }
-
-  /**
-   * Restores the node. The key's absence means the mission waits for no plane, so the field goes
-   * back to blank rather than keeping whatever the previous edit showed.
-   *
-   * @param values the raw wizard values
-   */
-  public void applyValues(Map<String, Object> values) {
-    Object raan = values.get(FormField.TARGET_RAAN.key());
-    raanField.setText(raan == null ? "" : raan.toString().trim());
-    clearRejection();
-  }
-
-  /**
-   * Refuses a node that is not a number. Blank passes: it is how the field says "no plane to wait
-   * for", and it is the default state of every mission that does not meet something in orbit.
-   *
-   * <p>Refused rather than ignored, unlike the inclination's unreadable case, because there is no
-   * value to fall back on: an inclination has a derived default, a node does not, so degrading
-   * would silently turn "meet this plane" into "launch whenever".
-   *
-   * <p>What counts as usable is {@link RaanEntry}'s to say; this only paints the answer.
-   *
-   * @return the reason the node was refused, or empty when it is usable
-   */
-  public Optional<String> validateTargetNode() {
-    if (!nodeShown) {
-      clearRejection();
-      return Optional.empty();
-    }
-    Optional<String> refusal = RaanEntry.refusal(raanField.getText());
-    if (refusal.isPresent()) {
-      raanField.refuse(RAAN_REFUSAL);
-    } else {
-      clearRejection();
-    }
-    return refusal;
-  }
-
-  /**
-   * @return the node the field holds, or empty when it is blank or unreadable — {@link
-   *     #validateTargetNode()} is what refuses the unreadable case, this only declines to publish
-   *     it
-   */
-  public Optional<Double> parsedRaanDeg() {
-    return RaanEntry.parse(raanField.getText());
-  }
-
-  /**
-   * @return whether the node currently carries a refusal, so the step can mount the page holding it
-   *     without running the check a second time
-   */
-  public boolean hasRejection() {
-    return raanField.isRefused();
-  }
-
-  /**
-   * Takes the refusal off the node. Public because the node does not exist on every card: the step
-   * skips the check where there is no node to check, and a mark left standing from another card
-   * would outlive the field able to show it.
-   */
-  public void clearRejection() {
-    raanField.accept();
   }
 }

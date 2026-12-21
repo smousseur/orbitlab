@@ -137,16 +137,19 @@ public abstract class DynamicParameters {
   }
 
   /**
-   * Whether a field of this panel currently carries a refusal, so the step can mount the page
-   * holding it without running the checks a second time.
+   * Where this panel stands the step's target-plane field, beside its inclination.
    *
-   * <p>False by default, on the same reasoning as {@link #validateTargetPlane()}: a panel with
-   * nothing refusable has nothing standing.
+   * <p>The step owns that field and lends it to the panel on screen, so a node typed on one Earth
+   * card is still there on the next. The slot is part of the panel from its construction: Lemur's
+   * box layout only appends, so a column added to the row later would land after whatever follows
+   * it.
    *
-   * @return whether a field of this panel is marked as refused
+   * <p>Empty by default: a panel whose profile has no node to wait for has no room for one.
+   *
+   * @return the container the step fills with its node column, or empty
    */
-  public boolean hasRejection() {
-    return false;
+  public Optional<Container> targetNodeSlot() {
+    return Optional.empty();
   }
 
   /**

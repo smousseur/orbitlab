@@ -271,9 +271,9 @@ public class MissionWizardWidget implements AutoCloseable {
    * Brings the refused field of a step on display into view.
    *
    * <p>Marking is not enough to be seen on the parameters step: it has two pages and mounts one at
-   * a time, so refusing a field of one while the other is up would leave nothing on screen changed
-   * and the Next button looking dead. To be called once the step is on display and not before:
-   * entering it opens it on its fields page.
+   * a time, so refusing one of its fields while its planning page is up would leave nothing on
+   * screen changed and the Next button looking dead. To be called once the step is on display and
+   * not before: entering it opens it on its fields page.
    */
   private void revealRefusal(MissionWizardStep step) {
     if (step == MissionWizardStep.PARAMETERS) {
