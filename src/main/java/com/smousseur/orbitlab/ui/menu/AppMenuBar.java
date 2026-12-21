@@ -367,6 +367,9 @@ public final class AppMenuBar implements AutoCloseable {
       titleHover = Hover.on(title, this::paintTitle);
 
       dropdown = new Container(new BoxLayout(Axis.Y, FillMode.None), MENU_ID, FormStyles.STYLE);
+      // Lemur hands a click on a part that does not listen to whatever is behind it: without this,
+      // a click on the frame or on a rule would reach the outside-click catcher and close the menu.
+      MouseEventControl.addListenersToSpatial(dropdown, new DefaultMouseListener());
       orderMenuLayers(dropdown);
       float labelWidth = 0f;
       boolean anyToggle = false;

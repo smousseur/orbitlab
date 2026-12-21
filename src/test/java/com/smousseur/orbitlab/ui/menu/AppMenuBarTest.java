@@ -5,16 +5,23 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.jme3.input.MouseInput;
+import com.jme3.input.event.MouseButtonEvent;
 import com.jme3.math.Vector3f;
+import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
+import com.jme3.scene.control.AbstractControl;
 import com.simsilica.lemur.Button;
 import com.simsilica.lemur.Container;
 import com.simsilica.lemur.Panel;
+import com.simsilica.lemur.event.CursorEventControl;
+import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.states.mission.AppMenuBarAppState;
 import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
 import com.smousseur.orbitlab.ui.UiLayers;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -185,6 +192,78 @@ class AppMenuBarTest {
     assertTrue(orbitlab.getLast().separatorBefore());
     assertTrue(
         orbitlab.subList(0, orbitlab.size() - 1).stream().noneMatch(AppMenuItem::separatorBefore));
+  }
+
+  @Test
+  void aClickOutsideTheOpenMenuClosesIt() {
+    int[] dismissals = {0};
+    bar.setOnDismiss(() -> dismissals[0]++);
+    bar.setOpenMenu(AppMenuBarAppState.MENUS.getLast().id());
+
+    click(catcher());
+
+    assertEquals(1, dismissals[0]);
+  }
+
+  @Test
+  void aClickInTheMenuBesideItsEntriesLeavesItOpen() {
+    int[] dismissals = {0};
+    bar.setOnDismiss(() -> dismissals[0]++);
+    String orbitlab = AppMenuBarAppState.MENUS.getFirst().id();
+    bar.setOpenMenu(orbitlab);
+    // Lemur builds a panel's geometry when it lays it out, as the first frame would.
+    parent.updateLogicalState(0f);
+    parent.updateGeometricState();
+    List<Geometry> besideTheEntries = new ArrayList<>();
+    bar.dropdown(orbitlab)
+        .depthFirstTraversal(
+            spatial -> {
+              if (spatial instanceof Geometry geometry && !(hitBy(geometry) instanceof Button)) {
+                besideTheEntries.add(geometry);
+              }
+            });
+    assertFalse(besideTheEntries.isEmpty(), "the menu has a frame and a rule beside its entries");
+
+    for (Geometry geometry : besideTheEntries) {
+      click(hitBy(geometry));
+    }
+
+    assertEquals(0, dismissals[0]);
+  }
+
+  /** The outside-click catcher, laid behind the open menu. */
+  private Spatial catcher() {
+    return parent.getChildren().stream()
+        .filter(child -> child.getLocalTranslation().z == UiLayers.MENU_CATCHER)
+        .findFirst()
+        .orElseThrow();
+  }
+
+  /**
+   * What a click on this geometry reaches, by Lemur's own rule: its first ancestor that listens to
+   * the mouse or the cursor, or else whatever is drawn behind it, here the catcher.
+   */
+  private Spatial hitBy(Geometry geometry) {
+    for (Spatial spatial = geometry; spatial != null; spatial = spatial.getParent()) {
+      if (listensTo(spatial.getControl(MouseEventControl.class))
+          || listensTo(spatial.getControl(CursorEventControl.class))) {
+        return spatial;
+      }
+    }
+    return catcher();
+  }
+
+  private static boolean listensTo(AbstractControl control) {
+    return control != null && control.isEnabled();
+  }
+
+  /** A press and a release at the same place, handed to the target's mouse control. */
+  private static void click(Spatial target) {
+    MouseEventControl control = target.getControl(MouseEventControl.class);
+    for (boolean pressed : new boolean[] {true, false}) {
+      control.mouseButtonEvent(
+          new MouseButtonEvent(MouseInput.BUTTON_LEFT, pressed, 0, 0), target, target);
+    }
   }
 
   private static Vector3f sizeOf(Spatial child) {

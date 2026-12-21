@@ -1,10 +1,14 @@
 package com.smousseur.orbitlab.measure;
 
 import com.jme3.math.Vector3f;
+import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
+import com.jme3.scene.control.AbstractControl;
 import com.simsilica.lemur.Button;
 import com.simsilica.lemur.Label;
+import com.simsilica.lemur.event.CursorEventControl;
+import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.app.HudWindow;
 import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.engine.events.EventBus;
@@ -14,6 +18,7 @@ import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.form.WindowDragHandler;
 import com.smousseur.orbitlab.ui.form.WindowHeader;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
@@ -64,6 +69,7 @@ class Ui16MenuBarProbe {
       scriptShowStaysOpen();
       scriptBreadcrumb();
       scriptWindows();
+      scriptClickOutside();
     }
 
     @Override
@@ -269,9 +275,59 @@ class Ui16MenuBarProbe {
           });
     }
 
+    private void scriptClickOutside() {
+      then(() -> clickTitle("SHOW"));
+      then(
+          () -> {
+            if (isMenuOpen()) {
+              click(catcher());
+            }
+          },
+          () -> {
+            String name = "11-after-a-click-outside";
+            capture(name);
+            verdicts.ask(
+                name, "does a click outside the open menu close it?", !isMenuOpen(), true, "UI-16");
+          });
+      then(this::dismissMenu);
+      then(() -> clickTitle("ORBITLAB"));
+      then(
+          () -> {
+            for (Geometry geometry : besideTheEntries()) {
+              click(hitBy(geometry));
+            }
+          },
+          () ->
+              verdicts.ask(
+                  "11-after-a-click-outside",
+                  "does a click in the menu beside its entries leave it open?",
+                  isMenuOpen(),
+                  true,
+                  "UI-16"));
+      then(this::dismissMenu);
+    }
+
     // -------------------------------------------------------------------------------------------
     // Gestures
     // -------------------------------------------------------------------------------------------
+
+    /**
+     * What a click on this geometry reaches, by Lemur's own rule: its first ancestor that listens
+     * to the mouse or the cursor, or else whatever is drawn behind it, here the catcher.
+     */
+    private Spatial hitBy(Geometry geometry) {
+      for (Spatial spatial = geometry; spatial != null; spatial = spatial.getParent()) {
+        if (listensTo(spatial.getControl(MouseEventControl.class))
+            || listensTo(spatial.getControl(CursorEventControl.class))) {
+          return spatial;
+        }
+      }
+      return catcher();
+    }
+
+    private static boolean listensTo(AbstractControl control) {
+      return control != null && control.isEnabled();
+    }
 
     private void clickTitle(String text) {
       Button title = titleNamed(text);
@@ -319,6 +375,30 @@ class Ui16MenuBarProbe {
     // -------------------------------------------------------------------------------------------
     // Readings
     // -------------------------------------------------------------------------------------------
+
+    /** The outside-click catcher, laid behind an open menu. */
+    private Spatial catcher() {
+      return context.guiGraph().getMissionPanelNode().getChildren().stream()
+          .filter(child -> child.getLocalTranslation().z == UiLayers.MENU_CATCHER)
+          .findFirst()
+          .orElseThrow();
+    }
+
+    /** The parts of the open menu that are not an entry: its frame and its rules. */
+    private List<Geometry> besideTheEntries() {
+      List<Geometry> beside = new ArrayList<>();
+      if (isMenuOpen()) {
+        menu()
+            .depthFirstTraversal(
+                spatial -> {
+                  if (spatial instanceof Geometry geometry
+                      && !(hitBy(geometry) instanceof Button)) {
+                    beside.add(geometry);
+                  }
+                });
+      }
+      return beside;
+    }
 
     private List<Button> titles() {
       return all(context.guiGraph().getMissionPanelNode(), Button.class).stream()
