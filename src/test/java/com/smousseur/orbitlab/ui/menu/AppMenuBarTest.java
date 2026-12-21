@@ -36,6 +36,9 @@ class AppMenuBarTest {
   /** The tallest open menu the design allows: ORBITLAB, four entries and a rule. */
   private static final float TALLEST_MENU = 157f;
 
+  /** SHOW with its four boxes, as the design measures it: four entries, no rule. */
+  private static final float SHOW_HEIGHT = 144f;
+
   private static final float EPS = 0.5f;
 
   private static HeadlessInterface app;
@@ -138,6 +141,15 @@ class AppMenuBarTest {
   }
 
   @Test
+  void showIsAsTallAsWindowsWithItsFourBoxes() {
+    float windows = bar.dropdown(AppMenuBarAppState.MENUS.get(1).id()).getPreferredSize().y;
+    float show = bar.dropdown(AppMenuBarAppState.MENUS.getLast().id()).getPreferredSize().y;
+
+    assertEquals(SHOW_HEIGHT, show, EPS);
+    assertEquals(windows, show, EPS);
+  }
+
+  @Test
   void theBarHoldsTheMenusOfTheDesign() {
     assertEquals(
         List.of("ORBITLAB", "WINDOWS", "SHOW"),
@@ -146,7 +158,7 @@ class AppMenuBarTest {
         List.of(
             List.of("New mission...", "Open scenario...", "Save scenario...", "Quit"),
             List.of("Missions", "Mission management", "Telemetry", "Mission timeline"),
-            List.of("Trajectories", "Debris")),
+            List.of("Orbits", "Trajectories", "Debris", "Labels")),
         AppMenuBarAppState.MENUS.stream()
             .map(menu -> menu.items().stream().map(AppMenuItem::label).toList())
             .toList());

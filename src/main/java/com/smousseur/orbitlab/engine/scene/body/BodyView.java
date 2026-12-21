@@ -119,6 +119,15 @@ public interface BodyView {
   default void setHoverDim(float dim) {}
 
   /**
+   * Sets whether this body's name is drawn while its icon is not hovered; a hovered icon shows it
+   * all the same. To be called before {@link #updateScreen}, which places the icon from its size.
+   * Default implementation is a no-op, for views without an icon.
+   *
+   * @param shown {@code true} to draw the name at rest, {@code false} to draw it only while hovered
+   */
+  default void setLabelShownAtRest(boolean shown) {}
+
+  /**
    * Sets the occulter used by this body's per-fragment eclipse shading . {@code
    * occluderPositionWorld} and {@code occluderRadiusWorld} are in this body's own world space —
    * world units, relative to this body's own anchor. {@code sunDirectionWorld} is a unit vector in

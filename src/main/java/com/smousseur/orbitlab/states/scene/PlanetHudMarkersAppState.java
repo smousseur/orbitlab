@@ -4,6 +4,7 @@ import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
 import com.jme3.renderer.Camera;
 import com.smousseur.orbitlab.app.ApplicationContext;
+import com.smousseur.orbitlab.app.DisplaySettings;
 import com.smousseur.orbitlab.app.view.FocusView;
 import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.engine.scene.body.BodyView;
@@ -21,9 +22,13 @@ import java.util.Map;
  * <p>When the main camera's frustum far plane is too small (e.g. in planet view), a temporary
  * projection camera with an extended far plane is used so distant planets still project to valid
  * screen coordinates.
+ *
+ * <p>Whether a planet's name is drawn at rest follows the display settings, read each frame and
+ * applied before the icon is placed, since the icon is placed from its size.
  */
 public class PlanetHudMarkersAppState extends BaseAppState {
   private final FocusView focusView;
+  private final DisplaySettings displaySettings;
   private Camera camera;
 
   /** Dedicated camera clone used only for screen-space projection of distant icons. */
@@ -38,6 +43,7 @@ public class PlanetHudMarkersAppState extends BaseAppState {
    */
   public PlanetHudMarkersAppState(ApplicationContext context) {
     focusView = context.focusView();
+    displaySettings = context.displaySettings();
     planets = context.getPlanets();
   }
 
@@ -61,9 +67,11 @@ public class PlanetHudMarkersAppState extends BaseAppState {
     // Use a far plane large enough to encompass the whole solar system for projection
     projectionCam.setFrustumFar(Math.max(camera.getFrustumFar(), 50_000f));
 
+    boolean labelsVisible = displaySettings.isLabelsVisible();
     for (PlanetPresenter presenter : planets.values()) {
       SolarSystemBody body = presenter.body();
       BodyView view = presenter.view();
+      view.setLabelShownAtRest(labelsVisible);
       if (!body.isSatellite() || focusView.isSatelliteVisible(body)) {
         // Only the body the scene is centred on may take the near viewport, so it is the only one
         // allowed a 3D model — and during a transition that centre hands over to the destination

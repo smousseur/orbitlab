@@ -70,6 +70,12 @@ public final class AppMenuBarAppState extends BaseAppState {
   private static final String ITEM_MISSION_TIMELINE = "missionTimeline";
 
   /**
+   * Toggles whether the orbits of the planets and of the Moon are drawn; their points stay. Global,
+   * on by default.
+   */
+  private static final String ITEM_SHOW_ORBITS = "showOrbits";
+
+  /**
    * Toggles whether mission trajectory ribbons are drawn at all — every mission, the followed
    * object included. Global, on by default.
    */
@@ -80,6 +86,12 @@ public final class AppMenuBarAppState extends BaseAppState {
    * and ground track). Global, off by default.
    */
   private static final String ITEM_SHOW_DEBRIS = "showDebris";
+
+  /**
+   * Toggles whether the names of the planets, the missions and the debris are drawn; a hovered
+   * point shows its name all the same. Global, on by default.
+   */
+  private static final String ITEM_SHOW_LABELS = "showLabels";
 
   /**
    * The three menus, in the order their titles read from the left. Public so that the tests of the
@@ -113,8 +125,10 @@ public final class AppMenuBarAppState extends BaseAppState {
                   MENU_SHOW,
                   "SHOW",
                   List.of(
+                      AppMenuItem.toggle(ITEM_SHOW_ORBITS, "Orbits"),
                       AppMenuItem.toggle(ITEM_SHOW_TRAJECTORIES, "Trajectories"),
-                      AppMenuItem.toggle(ITEM_SHOW_DEBRIS, "Debris")))
+                      AppMenuItem.toggle(ITEM_SHOW_DEBRIS, "Debris"),
+                      AppMenuItem.toggle(ITEM_SHOW_LABELS, "Labels")))
               .staysOpenAfterAChoice());
 
   private final ApplicationContext context;
@@ -201,8 +215,10 @@ public final class AppMenuBarAppState extends BaseAppState {
       case ITEM_MANAGE_MISSIONS -> activateManagement();
       case ITEM_TELEMETRY -> activateTelemetry();
       case ITEM_MISSION_TIMELINE -> activateMissionTimeline();
+      case ITEM_SHOW_ORBITS -> toggleOrbits();
       case ITEM_SHOW_TRAJECTORIES -> toggleTrajectories();
       case ITEM_SHOW_DEBRIS -> toggleDebris();
+      case ITEM_SHOW_LABELS -> toggleLabels();
       default -> throw new IllegalStateException("Unwired menu item: " + itemId);
     }
     syncMenu();
@@ -229,8 +245,10 @@ public final class AppMenuBarAppState extends BaseAppState {
         ITEM_MISSION_TIMELINE, context.hudWindows().isOpen(HudWindow.MISSION_TIMELINE));
     model.setEnabled(
         ITEM_MISSION_TIMELINE, MissionTimelineVisibility.isAvailable(context.missionContext()));
+    model.setChecked(ITEM_SHOW_ORBITS, context.displaySettings().isOrbitsVisible());
     model.setChecked(ITEM_SHOW_TRAJECTORIES, context.displaySettings().isTrajectoriesVisible());
     model.setChecked(ITEM_SHOW_DEBRIS, context.displaySettings().isDebrisVisible());
+    model.setChecked(ITEM_SHOW_LABELS, context.displaySettings().isLabelsVisible());
     bar.setOpenMenu(model.openMenu().orElse(null));
     for (AppMenuItem item : model.items()) {
       bar.setEnabled(item.id(), model.isEnabled(item.id()));
@@ -276,6 +294,18 @@ public final class AppMenuBarAppState extends BaseAppState {
         .activateFromMenu(
             HudWindow.MISSION_TIMELINE,
             () -> context.displaySettings().setMissionTimelineVisible(true));
+  }
+
+  /** Flips the global "show orbits" preference; the scene state reads it each frame. */
+  private void toggleOrbits() {
+    DisplaySettings settings = context.displaySettings();
+    settings.setOrbitsVisible(!settings.isOrbitsVisible());
+  }
+
+  /** Flips the global "show labels" preference; the icons are given it each frame. */
+  private void toggleLabels() {
+    DisplaySettings settings = context.displaySettings();
+    settings.setLabelsVisible(!settings.isLabelsVisible());
   }
 
   /** Flips the global "show trajectories" preference; the renderers read it each frame. */

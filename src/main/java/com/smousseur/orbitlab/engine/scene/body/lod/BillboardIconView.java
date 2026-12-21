@@ -30,12 +30,17 @@ import java.util.function.Consumer;
  *
  * <p>A hidden icon is neither hoverable nor clickable, although Lemur still picks it — see {@link
  * IconHoverGuard}.
+ *
+ * <p>The name can be hidden on its own, see {@link #setLabelShownAtRest}: the dot stays where it is
+ * and answers the mouse, and the name comes back while the icon is lit by a hover.
  */
 public class BillboardIconView {
 
   private final Container container;
   private boolean visible = true;
 
+  private final String name;
+  private boolean labelShownAtRest = true;
   private final Label label;
   private final Label labelIcon;
   private final IconComponent dotIcon;
@@ -67,7 +72,8 @@ public class BillboardIconView {
     container.setLayout(new BoxLayout(Axis.Y, FillMode.None));
     dotIconColor = config.color();
 
-    label = new Label(config.displayName());
+    name = config.displayName();
+    label = new Label(name);
     label.setColor(dotIconColor);
     container.addChild(label);
 
@@ -113,6 +119,7 @@ public class BillboardIconView {
       return;
     }
     hoverIntensity = intensity;
+    showName();
     IconHoverLook look = look();
     // Lemur 1.16.0's IconComponent builds a new quad on every resize and attaches it without
     // detaching the previous one: resized in place, each frame of a fade would leave a ring drawn
@@ -137,6 +144,33 @@ public class BillboardIconView {
     }
     hoverDim = dim;
     recolor(look());
+  }
+
+  /**
+   * Sets whether the name is drawn while the icon is not hovered. A lit icon shows its name all the
+   * same, from the first frame of its hover to the last of its fade, so that a point without a name
+   * can still be told apart. To be called before {@link #updateScreenPosition}, which places the
+   * icon from its size.
+   *
+   * <p>The text is emptied rather than the label hidden. Made transparent or culled, the label is
+   * still picked by Lemur and keeps answering the mouse where the name was; taken out of the
+   * layout, it moves the dot.
+   *
+   * @param shown {@code true} to draw the name at rest, {@code false} to draw it only while lit
+   */
+  public void setLabelShownAtRest(boolean shown) {
+    if (shown == labelShownAtRest) {
+      return;
+    }
+    labelShownAtRest = shown;
+    showName();
+  }
+
+  private void showName() {
+    String text = labelShownAtRest || hoverIntensity > 0f ? name : "";
+    if (!text.equals(label.getText())) {
+      label.setText(text);
+    }
   }
 
   private IconHoverLook look() {

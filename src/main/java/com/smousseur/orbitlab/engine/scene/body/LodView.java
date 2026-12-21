@@ -111,6 +111,11 @@ public final class LodView implements BodyView {
     iconView.setHoverDim(dim);
   }
 
+  @Override
+  public void setLabelShownAtRest(boolean shown) {
+    iconView.setLabelShownAtRest(shown);
+  }
+
   /**
    * Returns the 3D model view component for this body.
    *
