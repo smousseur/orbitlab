@@ -435,11 +435,13 @@ runs it unasked.
 - **Before/after boards are made only to choose**: side-by-side images that propose UI options
   to pick from. Once a solution is chosen, the verdicts carry the check; an image is made
   only when a verdict fails or the user asks for one.
-- **A chantier's probes are deleted after its merge into `main`, not before.** Pull requests
-  are squash-merged, so a probe deleted on the branch never reaches `main`'s history; deleted
-  after the merge, it stays recoverable from the squash commit (`git show <commit>:<path>`).
-  A verdict that guards a lasting invariant is not deleted: it becomes a real test, with an
-  assertion and without the `orbitlab.probe` gate.
+- **A probe is deleted when the user validates the changes it measured, before they commit.**
+  In that same pass, each verdict that guards a lasting invariant first becomes a real test,
+  with an assertion and without the `orbitlab.probe` gate, checked by breaking the rule it
+  guards; then the probe is deleted, so the user's commit carries both. A probe that a later
+  lot replays is deleted at the validation of the last lot that replays it. Pull requests are
+  squash-merged, so a deleted probe never reaches `main`'s history: it stays recoverable from
+  the branch's commits, or from `refs/pull/<N>/head` on GitHub.
 
 **Test categories:**
 - **Unit tests**: Clock, converters, transforms, orbit path/cache/policy, ephemeris buffer, vehicle/launcher/payload catalogs, propellant budgeting, depletion guard/stop trigger, mission stages
