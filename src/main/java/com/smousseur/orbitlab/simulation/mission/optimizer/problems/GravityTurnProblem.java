@@ -260,10 +260,10 @@ public class GravityTurnProblem implements TrajectoryProblem {
    * never finds its apogee. Under thrust, with the whole stack, the same altitude is benign, which
    * is why the ascent itself terminates normally and only the coast fails.
    *
-   * <p><b>Why 100 km.</b> Measured by {@code GravityTurnHandoffEnvelopeProbe} over the problem's
-   * own box: the one candidate that both clears the air and lands its apogee in the window hands
-   * over at 103.1 km on a 396.5 km apogee. 100 km sits just under it, and puts the density four
-   * orders of magnitude below the 40 km the search used to settle at.
+   * <p><b>Why 100 km.</b> Measured by sweeping a grid over the problem's own box: the one candidate
+   * that both clears the air and lands its apogee in the window hands over at 103.1 km on a 396.5
+   * km apogee. 100 km sits just under it, and puts the density four orders of magnitude below the
+   * 40 km the search used to settle at.
    */
   private static final double DRAG_HANDOFF_ALTITUDE_FLOOR = 100_000.0;
 

@@ -19,13 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-/**
- * What a button looks like in each of its states, on the colours it is really drawn with.
- *
- * <p>A click is not simulated here: without a screen Lemur has neither focus manager nor input
- * mapper, and handing it a mouse button fails. {@code Ui9ButtonInputProbe} covers the clicks, and
- * the colours they leave behind.
- */
+/** What a button looks like in each of its states, on the colours it is really drawn with. */
 class ActionButtonTest {
 
   private static final MouseMotionEvent POINTER = new MouseMotionEvent(0, 0, 0, 0, 0, 0);

@@ -26,7 +26,6 @@ import com.simsilica.lemur.Label;
 import com.simsilica.lemur.TextField;
 import com.simsilica.lemur.core.GuiControl;
 import com.simsilica.lemur.event.MouseEventControl;
-import com.simsilica.lemur.focus.FocusNavigationFunctions;
 import com.simsilica.lemur.style.BaseStyles;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HudWindow;
@@ -49,6 +48,7 @@ import com.smousseur.orbitlab.states.time.MissionTimelineAppState;
 import com.smousseur.orbitlab.states.time.TimelineWidgetAppState;
 import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.HudWindowRoot;
+import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.component.NoticeCard;
 import com.smousseur.orbitlab.ui.component.NoticeQueue;
@@ -204,10 +204,7 @@ abstract class InterfaceProbeApp extends SimpleApplication {
     setDisplayStatView(false);
     flyCam.setEnabled(false);
     GuiGlobals.initialize(this);
-    GuiGlobals.getInstance()
-        .getInputMapper()
-        .map(
-            FocusNavigationFunctions.F_ACTIVATE, com.simsilica.lemur.input.Button.JOYSTICK_BUTTON3);
+    UiKit.keepActivationOffTheKeyboard(GuiGlobals.getInstance().getInputMapper());
     OrekitService.get().initialize();
     BaseStyles.loadGlassStyle();
     GuiGlobals.getInstance().getStyles().setDefaultStyle("base");

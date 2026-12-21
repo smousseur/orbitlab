@@ -17,6 +17,9 @@ import org.junit.jupiter.api.Test;
  * The JSON layer alone: no mission, no propagation, no disk. What it has to prove is that a
  * meaningful absence survives as an <b>absence</b> — omitted from the text, {@code null} on the way
  * back — and that a file from a later version is refused with its number rather than half read.
+ * Within the same version, a property this build does not know is read past and dropped on the next
+ * write: the deorbit toggle and the lunar plane were added without moving the version on the
+ * strength of it.
  */
 class ScenarioCodecTest {
 
@@ -205,6 +208,53 @@ class ScenarioCodecTest {
     ScenarioMission.EarthOrbit read =
         (ScenarioMission.EarthOrbit) ScenarioCodec.read(json).missions().getFirst();
     assertNull(read.deorbit());
+  }
+
+  /**
+   * A mission saved by a later build of the same format version carries a property this build has
+   * no component for. It is read as the same mission without that property, and the next save drops
+   * it. The text is literal, like the fixture above, so the reader is not tested against its own
+   * writer.
+   */
+  @Test
+  void unknownMissionProperty_isReadPastAndDroppedOnWrite() {
+    String json =
+        """
+        {
+          "formatVersion" : 1,
+          "savedAt" : "2026-08-21T14:32:10Z",
+          "clockDate" : "2030-03-01T05:30:00Z",
+          "missions" : [ {
+            "type" : "LEO",
+            "name" : "LEO 400",
+            "launchDate" : "2030-03-01T12:00:00Z",
+            "site" : {
+              "name" : "Kourou - French Guiana",
+              "latitudeDeg" : 5.236,
+              "longitudeDeg" : -52.769,
+              "altitudeM" : 14.0
+            },
+            "vehicle" : {
+              "launcherId" : "FALCON_HEAVY",
+              "payloadId" : "EARTH_OBS_SAT",
+              "payloadDryMassKg" : 8000.0
+            },
+            "atmosphere" : "NONE",
+            "optimizationMode" : "BALANCED",
+            "color" : "#4FC3F7",
+            "visible" : true,
+            "fieldOfALaterBuild" : 9.0,
+            "perigeeKm" : 400.0,
+            "apogeeKm" : 550.0
+          } ]
+        }
+        """;
+
+    ScenarioMission read = ScenarioCodec.read(json).missions().getFirst();
+
+    assertEquals(leo(null, null, null, null), read);
+    String rewritten = ScenarioCodec.write(fileOf(read));
+    assertFalse(rewritten.contains("fieldOfALaterBuild"), rewritten);
   }
 
   @Test

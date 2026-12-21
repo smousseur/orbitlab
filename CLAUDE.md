@@ -332,9 +332,23 @@ render-side `StackSeat`, not in propagation.)
 
 ## Design Documents
 
-Design work is recorded as pages in the Confluence space **OrbitLab** (`OL`), one tree per
+Design work is decided in the conversation (the exchange below) and recorded where it will be
+read again. Pages live in the Confluence space **OrbitLab** (`OL`), one tree per
 *chantier*, each page linked to its Jira **Story** — the chantier itself, grouped under a family **Epic** (`MIS`, `PHY`, …) in project **OBL**. Historical v1 documents may still
 be found in the local, untracked `docs/<chantier>/` folder (`01-decoupage.md`, `02-baseline-L0.md`, `03-conception-L1.md`, …).
+
+**Not every chantier gets pages.** Write a design page only when a later reader of the code is
+likely to question the decision:
+- **architecture** — a new layer, a cross-cutting pattern, a contract between states;
+- **propagation or mission planning** — the zero-tolerance gates, tolerances, a re-baseline,
+  the optimizer's cost;
+- an **obvious solution rejected for a measured reason**;
+- a **découpage into three lots or more**, where the page is the map of the chantier.
+
+Otherwise — most UI chantiers of size S or M — there is no page: the decisions are written, a
+few lines each, in a `## Décisions` section of the chantier's Jira Story, beside
+`## Description`, `## Portée` and `## Vérification`. A chantier without a design page also
+closes without a closure page (see *Workflow*). The exchange below is the same either way.
 
 > **Rule: work the design out in the conversation first, then write the document.**
 > A generated design doc is hard to review — the reader has to reconstruct the reasoning
@@ -353,9 +367,9 @@ The exchange, in order:
 4. **Present the design section by section**, asking after each whether it holds. This is
    where a proposal that narrows or widens what was previously agreed gets raised
    explicitly, as a question — not folded silently into the document.
-5. **Write the page only once the sections are agreed.** The document introduces no
-   decision that was not made in the conversation. If writing it reveals a new question,
-   ask it rather than resolving it in the text.
+5. **Write the record only once the sections are agreed** — the page, or the Story's
+   `## Décisions` section. It introduces no decision that was not made in the conversation.
+   If writing it reveals a new question, ask it rather than resolving it in the text.
 6. **Report corrections made while writing**, especially any statement that was wrong in
    the conversation and is right in the document.
 
@@ -378,8 +392,11 @@ actually exists:**
    measured before/after numbers. The zero-tolerance gates run via `gateTest`
    (`forkEvery=1`); confirm they are untouched, or that a re-baseline was a deliberate,
    stated decision.
-2. **Closure documentation** as a Confluence page (French) in the chantier's tree, linked to its
-   Jira **Story** (the chantier): scope, measured before/after, known limitations.
+2. **Closure documentation** (French): scope, measured before/after, known limitations. For a
+   chantier that has design pages, a Confluence page in the chantier's tree, linked to its Jira
+   **Story** (the chantier). For a chantier without one, no page: the lot's Sub-task and the
+   chantier's Story carry it in `## Vérification`, and the pull request description repeats
+   the measured before/after.
 3. **Jira updates** (project **OBL**): resolved issues transitioned to *Terminé* (label
    `resolution:fixed|wontdo|moved`), any new Bug/Task/Story created; the roadmap is the Jira
    backlog and the native releases (v1–v4 / fixVersion).
@@ -406,6 +423,23 @@ tree; run it in the **background** with progress that can be tailed. The user ru
 flights themselves by default — offer, don't assume. Re-running the same `--tests` filter
 after a success does nothing (UP-TO-DATE); a reproducibility measurement goes through
 `cleanTest`.
+
+**Probes.** A probe is a throwaway measurement written for one chantier, gated by
+`@EnabledIfSystemProperty(named = "orbitlab.probe", matches = "true")` so that no Gradle task
+runs it unasked.
+- **Interface changes** are checked by a probe that renders the real widgets, or the real
+  application, off screen and prints its verdicts against the expected answers. The shared
+  harness in `src/test/java/com/smousseur/orbitlab/measure/` (`InterfaceProbeApp`,
+  `ProbeAlbum`, `ProbeVerdicts`) is kept. The *before* numbers are taken before the code
+  changes; the user still checks the screen.
+- **Before/after boards are made only to choose**: side-by-side images that propose UI options
+  to pick from. Once a solution is chosen, the verdicts carry the check; an image is made
+  only when a verdict fails or the user asks for one.
+- **A chantier's probes are deleted after its merge into `main`, not before.** Pull requests
+  are squash-merged, so a probe deleted on the branch never reaches `main`'s history; deleted
+  after the merge, it stays recoverable from the squash commit (`git show <commit>:<path>`).
+  A verdict that guards a lasting invariant is not deleted: it becomes a real test, with an
+  assertion and without the `orbitlab.probe` gate.
 
 **Test categories:**
 - **Unit tests**: Clock, converters, transforms, orbit path/cache/policy, ephemeris buffer, vehicle/launcher/payload catalogs, propellant budgeting, depletion guard/stop trigger, mission stages

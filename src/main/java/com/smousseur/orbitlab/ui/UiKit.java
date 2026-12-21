@@ -20,6 +20,8 @@ import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
 import com.simsilica.lemur.event.DefaultMouseListener;
 import com.simsilica.lemur.event.MouseEventControl;
 import com.simsilica.lemur.event.MouseListener;
+import com.simsilica.lemur.focus.FocusNavigationFunctions;
+import com.simsilica.lemur.input.InputMapper;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import java.util.HashMap;
 import java.util.Map;
@@ -71,6 +73,22 @@ public final class UiKit {
   public static void init(AssetManager am) {
     assetManager = am;
     gradientTex = am.loadTexture(GRADIENT_TEXTURE);
+  }
+
+  /**
+   * Keeps Space and both Enter keys from clicking the button that holds the keyboard focus.
+   *
+   * <p>A clicked button keeps the focus, so Space, which plays and pauses the clock, also clicked
+   * it again. When Lemur's focus navigation starts, it puts Space and both Enter keys on {@link
+   * FocusNavigationFunctions#F_ACTIVATE}, but only if nothing is mapped to that function yet:
+   * mapping the gamepad button it also uses is enough to keep the keys off. To be called after
+   * {@code GuiGlobals.initialize} and before the focus navigation state initializes.
+   *
+   * @param mapper the input mapper of the interface
+   */
+  public static void keepActivationOffTheKeyboard(InputMapper mapper) {
+    mapper.map(
+        FocusNavigationFunctions.F_ACTIVATE, com.simsilica.lemur.input.Button.JOYSTICK_BUTTON3);
   }
 
   /**

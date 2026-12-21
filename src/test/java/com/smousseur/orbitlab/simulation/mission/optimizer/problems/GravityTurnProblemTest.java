@@ -297,7 +297,7 @@ class GravityTurnProblemTest {
    * PHY-2 / L5 §7.5 — the environment decides which hand-off is cheap, and the two measured states
    * are the fixture.
    *
-   * <p>Both come from {@code GravityTurnHandoffEnvelopeProbe} on the Falcon Heavy LEO-400 of
+   * <p>Both come from a grid swept over the problem's box on the Falcon Heavy LEO-400 of
    * 2026-09-12. The <b>low</b> one (39.9 km, −75 × 355 km) is what the search settles on and what
    * the vacuum cost function likes; the <b>high</b> one (103.1 km, apogee 396.5 km) is the only
    * candidate of the box that both clears the atmosphere and lands its apogee in the window — and
