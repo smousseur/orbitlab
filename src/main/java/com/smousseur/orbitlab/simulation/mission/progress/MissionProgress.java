@@ -8,6 +8,10 @@ import java.util.concurrent.atomic.AtomicLong;
  * render thread. One instance per computation, held by the {@code MissionEntry} for as long as the
  * computation lasts and dropped when it ends.
  *
+ * <p>The search for a launch window is followed with the same object. It also waits for its turn
+ * and then runs, and it reports nothing in between: only {@link #state()} and {@link
+ * #elapsedSeconds()} mean something for it.
+ *
  * <p><b>Why the queued state lives here and not in {@code MissionStatus}.</b> The orchestrator's
  * executor is single-threaded, so a second mission set to compute waits its turn while displaying
  * exactly what the running one displays. Distinguishing the two through the status enum would mean

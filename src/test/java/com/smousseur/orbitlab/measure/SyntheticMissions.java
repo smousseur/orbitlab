@@ -69,7 +69,8 @@ final class SyntheticMissions {
     context.missionContext().addMission(entry);
   }
 
-  private static MissionEntry mission(String name, MissionType type, AbsoluteDate launch) {
+  /** A mission just created, with nothing computed yet. */
+  static MissionEntry mission(String name, MissionType type, AbsoluteDate launch) {
     Map<String, Object> values = new HashMap<>();
     values.put("MISSION_NAME", name);
     values.put("LAUNCH_SITE_NAME", "Kourou - French Guiana");
@@ -88,10 +89,19 @@ final class SyntheticMissions {
     return entry;
   }
 
-  private static MissionEntry ready(String name, MissionType type, AbsoluteDate launch) {
+  /** A mission that has been computed, with a trajectory to lose. */
+  static MissionEntry ready(String name, MissionType type, AbsoluteDate launch) {
     MissionEntry entry = mission(name, type, launch);
+    compute(entry, launch);
+    return entry;
+  }
+
+  /**
+   * Gives a mission what a computation that succeeded gives it, in the order the optimizer does:
+   * READY first, the trajectory last.
+   */
+  static void compute(MissionEntry entry, AbsoluteDate launch) {
     Mission mission = entry.mission();
-    entry.setEphemeris(ephemeris(mission, launch));
     OrbitElements orbit = new OrbitElements(6_778_137.0, 0.001, 0.0913, 393_000.0, 407_000.0);
     entry.setAchievedOrbit(new AchievedOrbit(orbit, orbit));
     List<StagePerformance> stages =
@@ -100,7 +110,7 @@ final class SyntheticMissions {
             .toList();
     entry.setPerformanceReport(new MissionPerformanceReport(stages, 9_400, 900_000, 12_000));
     mission.setStatus(MissionStatus.READY);
-    return entry;
+    entry.setEphemeris(ephemeris(mission, launch));
   }
 
   /**

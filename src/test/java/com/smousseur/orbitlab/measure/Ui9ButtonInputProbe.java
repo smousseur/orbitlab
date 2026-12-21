@@ -129,8 +129,9 @@ class Ui9ButtonInputProbe {
 
     /** The buttons without a box: nothing shows how far they answer, and it has to be all of it. */
     private void scriptTextButtons() {
+      openMissionPanel();
       then(
-          () -> publish(new EventBus.UiNavigationEvent.OpenMissionDisplay()),
+          () -> {},
           () -> {
             checkAnswersAllOver(displayPanel(), "Manage");
             checkAnswersAllOver(displayPanel(), "Hide all");

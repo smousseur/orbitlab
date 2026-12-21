@@ -85,21 +85,32 @@ public record CameraOrientation(float yawRad, float pitchRad) {
   }
 
   /**
-   * Interpolates towards another orientation.
+   * How far round another orientation is, the short way.
    *
-   * <p>The yaw travels the short way round. It has to: the orbit camera accumulates {@code yawRad}
-   * without ever wrapping it, so a camera the user has spun a couple of times sits at several
-   * radians while {@link #fromOffsetDirection} always answers within {@code [−π,π]}. A plain
-   * interpolation between the two would spin the view through every intermediate turn.
+   * <p>It has to be the short way: the orbit camera accumulates {@code yawRad} without ever
+   * wrapping it, so a camera the user has spun a couple of times sits at several radians while
+   * {@link #fromOffsetDirection} always answers within {@code [−π,π]}. The plain difference of the
+   * two would spin the view through every intermediate turn.
    *
    * @param target the orientation to head towards
+   * @return the turn, in {@code [−π,π]}
+   */
+  float turnTo(CameraOrientation target) {
+    return wrapToPi(target.yawRad - yawRad);
+  }
+
+  /**
+   * Interpolates towards another orientation.
+   *
+   * @param target the orientation to head towards
+   * @param turnRad how far round it is, on the side to go by: {@link #turnTo}, or a full turn away
+   *     from it
    * @param progress the interpolation parameter, expected in {@code [0,1]}
    * @return the interpolated orientation
    */
-  public CameraOrientation towards(CameraOrientation target, float progress) {
-    float deltaYaw = wrapToPi(target.yawRad - yawRad);
+  CameraOrientation towards(CameraOrientation target, float turnRad, float progress) {
     return new CameraOrientation(
-        yawRad + deltaYaw * progress, pitchRad + (target.pitchRad - pitchRad) * progress);
+        yawRad + turnRad * progress, pitchRad + (target.pitchRad - pitchRad) * progress);
   }
 
   /** Folds an angle into {@code [−π,π]}, the shortest signed way round. */

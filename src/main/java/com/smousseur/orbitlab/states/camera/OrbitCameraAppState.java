@@ -16,7 +16,11 @@ import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Spatial;
 import com.smousseur.orbitlab.app.ApplicationContext;
+import com.smousseur.orbitlab.app.view.FocusView;
+import com.smousseur.orbitlab.app.view.RenderContext;
+import com.smousseur.orbitlab.app.view.ViewMode;
 import com.smousseur.orbitlab.engine.OrbitCameraConfig;
+import com.smousseur.orbitlab.engine.view.JmeVectorAdapter;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -39,20 +43,26 @@ import java.util.function.Supplier;
  * Supplier<Vector3f>} providing world-space coordinates. If the target is null or contains
  * non-finite coordinates, the camera falls back to the provided fallback pivot supplier. The field
  * of view adapts dynamically based on the zoom level, narrowing when close and widening when far.
+ *
+ * <p><b>The planets and the solar system are looked at north up; a followed object is not.</b> In
+ * spacecraft view the orientation is counted in the frame of the place the object is at ({@link
+ * FollowedView}): its vertical is up on the screen, and a camera nobody touches keeps its place
+ * around the object while it goes round its planet. It also stays over the ground ({@link
+ * GroundStop}), whether the user pushes it down or the object comes down.
  */
 public final class OrbitCameraAppState extends BaseAppState
     implements ActionListener, AnalogListener {
 
   static final String ACTION_MMB = "orbitcam.mmb";
-  private static final String ACTION_SHIFT = "orbitcam.shift";
+  static final String ACTION_SHIFT = "orbitcam.shift";
 
-  private static final String ANALOG_MOUSE_X_POS = "orbitcam.mouseX+";
+  static final String ANALOG_MOUSE_X_POS = "orbitcam.mouseX+";
   private static final String ANALOG_MOUSE_X_NEG = "orbitcam.mouseX-";
-  private static final String ANALOG_MOUSE_Y_POS = "orbitcam.mouseY+";
+  static final String ANALOG_MOUSE_Y_POS = "orbitcam.mouseY+";
   private static final String ANALOG_MOUSE_Y_NEG = "orbitcam.mouseY-";
 
-  private static final String ANALOG_WHEEL_UP = "orbitcam.wheelUp";
-  private static final String ANALOG_WHEEL_DOWN = "orbitcam.wheelDown";
+  static final String ANALOG_WHEEL_UP = "orbitcam.wheelUp";
+  static final String ANALOG_WHEEL_DOWN = "orbitcam.wheelDown";
 
   private final OrbitCameraConfig config;
   private final Supplier<Vector3f> fallbackPivotWorldSupplier;
@@ -66,15 +76,25 @@ public final class OrbitCameraAppState extends BaseAppState
   private Spatial targetSpatial;
   private Supplier<Vector3f> targetWorldSupplier;
 
+  /**
+   * What the camera is placed about while a transition plays; {@code null} the rest of the time.
+   */
+  private Supplier<CameraReference> flight;
+
+  /** The view of the object followed, in spacecraft view. */
+  private final FollowedView followed = new FollowedView();
+
+  /** The object as it was last seen while followed; {@code null} in every other view. */
+  private FollowedSight sight;
+
+  /** What the camera was last placed about. */
+  private CameraReference reference = CameraReference.northUp(new Vector3f());
+
   private boolean mmbDown;
   private boolean shiftDown;
 
   private float yawRad;
   private float pitchRad;
-
-  // private float distance;
-
-  private final Vector3f lastPivotWorld = new Vector3f();
 
   private final ApplicationContext context;
 
@@ -130,7 +150,7 @@ public final class OrbitCameraAppState extends BaseAppState
    *
    * @param pivotWorldSupplier supplier providing the pivot position in world space
    */
-  public void setTarget(Supplier<Vector3f> pivotWorldSupplier) {
+  private void setTarget(Supplier<Vector3f> pivotWorldSupplier) {
     this.targetWorldSupplier = pivotWorldSupplier;
     this.targetSpatial = null;
   }
@@ -145,12 +165,42 @@ public final class OrbitCameraAppState extends BaseAppState
   }
 
   /**
+   * Hands the camera over to a transition: until {@link #land()}, it is placed about what the
+   * transition says, orientation included.
+   *
+   * @param about what to place the camera about, read on every frame
+   */
+  void fly(Supplier<CameraReference> about) {
+    this.flight = Objects.requireNonNull(about, "about");
+  }
+
+  /** Takes the camera back from a transition, on whatever the focus is now. */
+  void land() {
+    this.flight = null;
+    clearTarget();
+  }
+
+  /**
    * Returns a copy of the last computed pivot position in world space.
    *
    * @return a clone of the pivot world position vector
    */
   public Vector3f pivotWorldPosition() {
-    return lastPivotWorld.clone();
+    return reference.pivot().clone();
+  }
+
+  /**
+   * Where the camera stands around its pivot, as last drawn.
+   *
+   * @return the offset from the pivot, in the world's axes, in solar units
+   */
+  Vector3f offsetFromPivot() {
+    return offsetDirection().multLocal(context.focusView().getCameraDistance());
+  }
+
+  /** The camera's attitude, as last drawn. */
+  Quaternion attitude() {
+    return cam == null ? new Quaternion() : cam.getRotation().clone();
   }
 
   /**
@@ -165,7 +215,8 @@ public final class OrbitCameraAppState extends BaseAppState
   }
 
   /**
-   * Returns the camera's current turntable orientation.
+   * Returns the camera's current turntable orientation, counted in the frame of what it looks at:
+   * north up for a planet, the local vertical up for a followed object.
    *
    * @return the current yaw and pitch
    */
@@ -205,6 +256,7 @@ public final class OrbitCameraAppState extends BaseAppState
     registerInputs();
 
     // Apply initial pose immediately
+    readReference(0f);
     applyCameraPose();
     applyFrustum();
   }
@@ -235,6 +287,7 @@ public final class OrbitCameraAppState extends BaseAppState
       return;
     }
     // Always keep pose consistent with moving targets (planets, origin shifting, etc.)
+    readReference(tpf);
     applyCameraPose();
     applyFrustum();
   }
@@ -344,22 +397,27 @@ public final class OrbitCameraAppState extends BaseAppState
     float distance = context.focusView().getCameraDistance();
     double scale = Math.exp(-wheelDelta * config.zoomSpeed());
     float next = (float) (distance * scale);
+    setOrientation(orientationOverTheGround());
     context
         .focusView()
         .setCameraDistance(FastMath.clamp(next, config.minDistance(), config.maxDistance()));
+    setOrientation(orientationOverTheGround());
   }
 
   private void orbitByMouseDelta(float dx, float dy) {
+    // From where the camera is, which the ground may have raised since the last move: the mouse
+    // would otherwise have to make up for it before the view followed it again.
+    setOrientation(orientationOverTheGround());
     // dx/dy are in "analog units" from input system; treat as pixels-ish.
-    yawRad -= dx * config.rotateSpeedRadPerPixel();
-    pitchRad += dy * config.rotateSpeedRadPerPixel();
-    pitchRad = FastMath.clamp(pitchRad, config.pitchMinRad(), config.pitchMaxRad());
+    setOrientation(
+        new CameraOrientation(
+            yawRad - dx * config.rotateSpeedRadPerPixel(),
+            pitchRad + dy * config.rotateSpeedRadPerPixel()));
+    setOrientation(orientationOverTheGround());
   }
 
   private void panByMouseDelta(float dx, float dy) {
     // Pan in screen plane (camera right/up), speed scales with distance.
-    Vector3f pivot = computePivotWorld();
-
     Vector3f right = cam.getLeft().negate(); // JME stores left; right = -left
     Vector3f up = cam.getUp();
 
@@ -368,8 +426,31 @@ public final class OrbitCameraAppState extends BaseAppState
     // Mouse Y is usually inverted vs screen; keep it feeling "editor-like".
     Vector3f delta = right.mult(dx * panSpeed).addLocal(up.mult(-dy * panSpeed));
 
-    pivot.addLocal(delta);
-    setPivotWorldDirect(pivot);
+    if (sight != null) {
+      followed.pan(delta);
+      keepThePivotOverTheGround();
+      reference = followedReference();
+    } else {
+      setPivotWorldDirect(computePivotWorld().addLocal(delta));
+      readReference(0f);
+    }
+  }
+
+  /**
+   * Raises what the user moved aside of the object when it has gone under the ground, by the mouse
+   * or because the object is coming down: there would be no place around it to look at it from. It
+   * may stay as low as the object itself is, which lies on the ground once landed.
+   */
+  private void keepThePivotOverTheGround() {
+    GroundStop aside = sight.ground(followed.pivot());
+    double least =
+        Math.min(GroundStop.CLEARANCE_METERS, sight.heightOverTheGround(followed.onTheObject()));
+    double missing = least - aside.pivotHeight();
+    if (missing > 0.0) {
+      followed.pan(
+          JmeVectorAdapter.toVector3f(aside.pivot().normalize())
+              .multLocal((float) (missing / RenderContext.SOLAR_METERS_PER_UNIT)));
+    }
   }
 
   private void setPivotWorldDirect(Vector3f newPivotWorld) {
@@ -378,20 +459,73 @@ public final class OrbitCameraAppState extends BaseAppState
     setTarget(() -> stored);
   }
 
+  /**
+   * Reads what the camera is placed about this frame: the transition that plays, the object
+   * followed, or the pivot of the planet and solar views. An object whose trajectory is being
+   * recomputed is nowhere to be read: the camera stays where it is until it is back, or at the
+   * centre of the frame when it has just been flown to.
+   */
+  private void readReference(float tpf) {
+    if (flight != null) {
+      sight = null;
+      followed.stop();
+      reference = flight.get();
+      return;
+    }
+    FocusView focus = context.focusView();
+    if (focus.getMode() == ViewMode.SPACECRAFT) {
+      FollowedSight seen = FollowedSight.of(context, focus.getFocusedObject()).orElse(null);
+      if (seen != null) {
+        sight = seen;
+        followed.follow(seen.subject(followed.horizon()), tpf);
+        keepThePivotOverTheGround();
+        reference = followedReference();
+      } else if (sight == null) {
+        reference = CameraReference.northUp(new Vector3f());
+      }
+      return;
+    }
+    if (sight != null) {
+      // The focus was dropped without a flight, its mission being gone: the camera keeps the side
+      // it looked from, counted in the frame of the view it falls back to.
+      setOrientation(LocalHorizon.WORLD.orientationOf(offsetDirection()));
+      sight = null;
+      followed.stop();
+    }
+    reference = CameraReference.northUp(computePivotWorld());
+  }
+
+  private CameraReference followedReference() {
+    return CameraReference.following(
+        followed.pivot(), followed.horizon(), sight.ground(followed.pivot()));
+  }
+
+  /** The orientation to draw: the one chosen, raised if it would take the camera underground. */
+  private CameraOrientation orientationOverTheGround() {
+    GroundStop ground = reference.ground();
+    return ground == null
+        ? orientation()
+        : ground.above(reference.horizon(), orientation(), distanceMeters());
+  }
+
+  private double distanceMeters() {
+    return context.focusView().getCameraDistance() * RenderContext.SOLAR_METERS_PER_UNIT;
+  }
+
+  private Vector3f offsetDirection() {
+    return reference.horizon().toWorld(orientationOverTheGround().offsetDirection());
+  }
+
   private void applyCameraPose() {
-    Vector3f pivotWorld = computePivotWorld();
-
-    Quaternion qYaw = new Quaternion().fromAngleAxis(yawRad, Vector3f.UNIT_Y);
-    Quaternion qPitch = new Quaternion().fromAngleAxis(pitchRad, Vector3f.UNIT_X);
-
-    // Turntable: apply pitch then yaw (so pitch axis is "yawed" X)
-    Quaternion orbitRot = qYaw.mult(qPitch);
-
-    Vector3f offset = new Vector3f(0f, 0f, context.focusView().getCameraDistance());
-    orbitRot.multLocal(offset);
-
-    cam.setLocation(pivotWorld.add(offset));
-    cam.lookAt(pivotWorld, Vector3f.UNIT_Y);
+    Vector3f pivot = reference.pivot();
+    cam.setLocation(pivot.add(offsetFromPivot()));
+    cam.lookAt(pivot, reference.horizon().up());
+    if (reference.departure() != null && reference.turned() < 1f) {
+      cam.setRotation(
+          new Quaternion()
+              .slerp(reference.departure(), cam.getRotation(), reference.turned())
+              .normalizeLocal());
+    }
   }
 
   /**
@@ -424,9 +558,7 @@ public final class OrbitCameraAppState extends BaseAppState
         || !Float.isFinite(pivot.z)) {
       pivot = Vector3f.ZERO;
     }
-
-    lastPivotWorld.set(pivot);
-    return lastPivotWorld.clone();
+    return pivot.clone();
   }
 
   private void registerInputs() {

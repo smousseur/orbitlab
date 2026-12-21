@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.jme3.math.ColorRGBA;
+import com.jme3.scene.Geometry;
 import com.jme3.scene.Spatial;
+import com.simsilica.lemur.Label;
 import com.simsilica.lemur.Panel;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.smousseur.orbitlab.simulation.OrekitService;
@@ -14,10 +16,12 @@ import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
+import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
 import com.smousseur.orbitlab.ui.SimulatedPointer;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
@@ -53,19 +57,7 @@ class MissionRowTest {
 
   @BeforeEach
   void composeAMission() {
-    Map<String, Object> form =
-        Map.of(
-            "MISSION_NAME", "Coastal imager",
-            "LAUNCH_SITE_NAME", "Kourou - French Guiana",
-            "LAUNCH_SITE_LAT", 5.236,
-            "LAUNCH_SITE_LONG", -52.769,
-            "LAUNCH_SITE_ALT", 14d,
-            "LAUNCHER_TYPE", "FALCON_HEAVY",
-            "PAYLOAD_TYPE", "EARTH_OBS_SAT",
-            "PAYLOAD_MASS", 10_000d,
-            "LEO_PERIGEE_ALT", 400d,
-            "LEO_APOGEE_ALT", 400d);
-    mission = new MissionEntry(MissionFactory.specFromWizardValues(form, MissionType.LEO));
+    compose(MissionType.LEO, "EARTH_OBS_SAT", 10_000);
   }
 
   @Test
@@ -82,6 +74,23 @@ class MissionRowTest {
   }
 
   @Test
+  void showsTheChosenMode() {
+    mission.chooseOptimizationType(OptimizationType.PRECISE);
+
+    assertEquals(FormStyles.WARNING, tint(row(), "mode-precise-white"));
+  }
+
+  @Test
+  void balancedIsGreyOnAMissionItChangesNothingTo() {
+    compose(MissionType.GEO, "GEO_SAT", 2_000);
+    MissionRow row = row();
+    SimulatedPointer.enter(target(row, "mode-fast-white"));
+
+    assertEquals(FormStyles.DISABLED_ICON, tint(row, "mode-balanced-white"));
+    assertEquals(FormStyles.TEXT_SECONDARY, tint(row, "mode-precise-white"));
+  }
+
+  @Test
   void onlyTheBinTurnsRedUnderThePointer() {
     MissionRow row = row();
 
@@ -93,17 +102,70 @@ class MissionRowTest {
   }
 
   @Test
-  void aBusyMissionLeavesEveryIconInert() {
-    for (MissionStatus busy :
-        List.of(MissionStatus.COMPUTING, MissionStatus.CREATING, MissionStatus.UPDATING)) {
-      mission.mission().setStatus(busy);
+  void aComputingMissionLeavesEveryIconInert() {
+    mission.mission().setStatus(MissionStatus.COMPUTING);
+    MissionRow row = row();
+
+    for (String name : DRAWINGS) {
+      assertEquals(FormStyles.DISABLED_ICON, tint(row, name), name);
+    }
+    assertEquals(List.of(row.getNode()), SimulatedPointer.targets(row.getNode()));
+  }
+
+  @Test
+  void aMissionWhoseWindowIsSearchedCanOnlyBeDeleted() {
+    for (MissionStatus searching : List.of(MissionStatus.CREATING, MissionStatus.UPDATING)) {
+      asked.clear();
+      mission.mission().setStatus(searching);
       MissionRow row = row();
 
-      for (String name : DRAWINGS) {
-        assertEquals(FormStyles.DISABLED_ICON, tint(row, name), () -> busy + ", " + name);
+      for (String name : DRAWINGS.subList(0, 3)) {
+        assertEquals(FormStyles.DISABLED_ICON, tint(row, name), () -> searching + ", " + name);
       }
-      assertEquals(List.of(row.getNode()), SimulatedPointer.targets(row.getNode()), busy::name);
+      Spatial bin = target(row, "icon-action-delete-white");
+      assertEquals(
+          List.of(row.getNode(), bin), SimulatedPointer.targets(row.getNode()), searching::name);
+      SimulatedPointer.click(bin);
+      assertEquals(List.of("delete"), asked, searching::name);
     }
+  }
+
+  @Test
+  void aSearchTurnsInGreyWhileItWaitsAndInAmberWhileItRuns() {
+    for (MissionStatus searching : List.of(MissionStatus.CREATING, MissionStatus.UPDATING)) {
+      mission.mission().setStatus(searching);
+      MissionProgress progress = new MissionProgress();
+      mission.setProgress(progress);
+      MissionRow row = row();
+
+      row.update(0.3f);
+      assertEquals(FormStyles.TEXT_LO, spinner(row), searching::name);
+      progress.start();
+      row.update(0.3f);
+      assertEquals(FormStyles.WARNING, spinner(row), searching::name);
+      assertTrue(texts(row).contains(searching.name()), () -> "shown: " + texts(row));
+    }
+  }
+
+  @Test
+  void aMissionAtRestHasNoSpinner() {
+    assertEquals(List.of(), spinners(row()));
+  }
+
+  private void compose(MissionType type, String payload, double mass) {
+    Map<String, Object> form = new HashMap<>();
+    form.put("MISSION_NAME", "Coastal imager");
+    form.put("LAUNCH_SITE_NAME", "Kourou - French Guiana");
+    form.put("LAUNCH_SITE_LAT", 5.236);
+    form.put("LAUNCH_SITE_LONG", -52.769);
+    form.put("LAUNCH_SITE_ALT", 14d);
+    form.put("LAUNCHER_TYPE", "FALCON_HEAVY");
+    form.put("PAYLOAD_TYPE", payload);
+    form.put("PAYLOAD_MASS", mass);
+    form.put("LEO_PERIGEE_ALT", 400d);
+    form.put("LEO_APOGEE_ALT", 400d);
+    form.put("GTO_PARKING_ALT", 300d);
+    mission = new MissionEntry(MissionFactory.specFromWizardValues(form, type));
   }
 
   private MissionRow row() {
@@ -122,6 +184,20 @@ class MissionRowTest {
 
   private static ColorRGBA tint(MissionRow row, String name) {
     return ((QuadBackgroundComponent) drawing(row, name).getBackground()).getColor();
+  }
+
+  private static ColorRGBA spinner(MissionRow row) {
+    List<Geometry> spinners = spinners(row);
+    assertEquals(1, spinners.size(), "spinners in the row");
+    return (ColorRGBA) spinners.getFirst().getMaterial().getParam("Color").getValue();
+  }
+
+  private static List<Geometry> spinners(MissionRow row) {
+    return row.getNode().descendantMatches(Geometry.class, "spinner");
+  }
+
+  private static List<String> texts(MissionRow row) {
+    return row.getNode().descendantMatches(Label.class).stream().map(Label::getText).toList();
   }
 
   private static Panel drawing(MissionRow row, String name) {

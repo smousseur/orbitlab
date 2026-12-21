@@ -5,6 +5,7 @@ import com.smousseur.orbitlab.app.converters.TimeConverter;
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
+import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioMission;
 import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioSite;
@@ -42,6 +43,10 @@ public final class ScenarioMapper {
   /**
    * Builds the DTO for one mission.
    *
+   * <p>The mode written is the one the solutions were found in, whatever has been chosen since:
+   * they only fit the stages of that mode. A mission without solutions is written in the chosen
+   * mode.
+   *
    * @param entry the mission entry, for the four values the wizard does not own — mode, colour,
    *     visibility, and the atmosphere, which lives on the spec because no form field faces it yet
    * @param values the wizard values, as {@code WizardPrefill.fromEntry} produced them
@@ -69,7 +74,8 @@ public final class ScenarioMapper {
     Double horizonDays = doubleOrNull(values, "MISSION_HORIZON_DAYS");
     String atmosphere =
         entry.spec().map(spec -> spec.atmosphere().name()).orElse(AtmosphereModel.NONE.name());
-    String mode = entry.getOptimizationType().name();
+    OptimizationType mode =
+        solution == null ? entry.getChosenOptimizationType() : entry.getOptimizationType();
     String color = toHex(entry.getColor());
     boolean visible = entry.isVisible();
 
@@ -83,7 +89,7 @@ public final class ScenarioMapper {
               vehicle,
               horizonDays,
               atmosphere,
-              mode,
+              mode.name(),
               color,
               visible,
               solution,
@@ -101,7 +107,7 @@ public final class ScenarioMapper {
               vehicle,
               horizonDays,
               atmosphere,
-              mode,
+              mode.name(),
               color,
               visible,
               solution,
@@ -117,7 +123,7 @@ public final class ScenarioMapper {
               vehicle,
               horizonDays,
               atmosphere,
-              mode,
+              mode.name(),
               color,
               visible,
               solution,
@@ -133,7 +139,7 @@ public final class ScenarioMapper {
               vehicle,
               horizonDays,
               atmosphere,
-              mode,
+              mode.name(),
               color,
               visible,
               solution,

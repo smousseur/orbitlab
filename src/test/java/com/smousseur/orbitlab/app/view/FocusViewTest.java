@@ -119,7 +119,7 @@ class FocusViewTest {
   @Test
   void isNearGlobeHandsOverToATransitionDestination() {
     focusView.viewPlanet(SolarSystemBody.EARTH);
-    focusView.beginTransition(ViewMode.PLANET, SolarSystemBody.MARS);
+    focusView.beginTransition(ViewMode.PLANET, SolarSystemBody.MARS, null);
     assertTrue(focusView.isNearGlobe(SolarSystemBody.EARTH), "the frame is still the Earth's");
 
     focusView.handOverToDestination();
@@ -175,7 +175,7 @@ class FocusViewTest {
     // sweep the whole system out of the far viewport, then drop it back on the final frame.
     assertFalse(focusView.isPlanetScale());
 
-    focusView.beginTransition(ViewMode.PLANET, SolarSystemBody.EARTH);
+    focusView.beginTransition(ViewMode.PLANET, SolarSystemBody.EARTH, null);
     assertTrue(focusView.isPlanetScale());
     assertEquals(ViewMode.SOLAR, focusView.getMode(), "the focus itself must not have moved");
 
@@ -186,14 +186,14 @@ class FocusViewTest {
   @Test
   void aPendingTransitionKeepsTheViewPlanetScaleOnTheWayOut() {
     focusView.viewPlanet(SolarSystemBody.EARTH);
-    focusView.beginTransition(ViewMode.SOLAR, SolarSystemBody.SUN);
+    focusView.beginTransition(ViewMode.SOLAR, SolarSystemBody.SUN, null);
 
     assertTrue(focusView.isPlanetScale(), "flying out is still planet scale until it lands");
   }
 
   @Test
   void satellitesOfTheDestinationShowDuringTheApproach() {
-    focusView.beginTransition(ViewMode.PLANET, SolarSystemBody.EARTH);
+    focusView.beginTransition(ViewMode.PLANET, SolarSystemBody.EARTH, null);
 
     assertTrue(focusView.isSatelliteVisible(SolarSystemBody.MOON));
   }
@@ -201,14 +201,14 @@ class FocusViewTest {
   @Test
   void satellitesOfTheSourceKeepShowingOnTheWayOut() {
     focusView.viewPlanet(SolarSystemBody.EARTH);
-    focusView.beginTransition(ViewMode.SOLAR, SolarSystemBody.SUN);
+    focusView.beginTransition(ViewMode.SOLAR, SolarSystemBody.SUN, null);
 
     assertTrue(focusView.isSatelliteVisible(SolarSystemBody.MOON));
   }
 
   @Test
   void unrelatedSatellitesStayHiddenDuringATransition() {
-    focusView.beginTransition(ViewMode.PLANET, SolarSystemBody.MARS);
+    focusView.beginTransition(ViewMode.PLANET, SolarSystemBody.MARS, null);
 
     assertFalse(focusView.isSatelliteVisible(SolarSystemBody.MOON));
   }
@@ -218,7 +218,7 @@ class FocusViewTest {
     // Deliberately NOT symmetric with the satellites above: a mission's trajectory is drawn in the
     // near viewport, whose origin is still the transition's source. Showing an Earth mission while
     // the frame is centred on the Sun would draw its orbit around the Sun.
-    focusView.beginTransition(ViewMode.PLANET, SolarSystemBody.EARTH);
+    focusView.beginTransition(ViewMode.PLANET, SolarSystemBody.EARTH, null);
 
     assertFalse(focusView.isMissionVisible(Set.of(SolarSystemBody.EARTH)));
 
@@ -231,7 +231,7 @@ class FocusViewTest {
   @Test
   void theFrameIsCentredOnTheFocusUntilTheHandover() {
     focusView.viewPlanet(SolarSystemBody.EARTH);
-    focusView.beginTransition(ViewMode.PLANET, SolarSystemBody.MARS);
+    focusView.beginTransition(ViewMode.PLANET, SolarSystemBody.MARS, null);
 
     assertEquals(SolarSystemBody.EARTH, focusView.renderCentreBody());
     assertEquals(ViewMode.PLANET, focusView.renderCentreMode());
@@ -246,7 +246,7 @@ class FocusViewTest {
   @Test
   void theHandoverIsClearedWithTheTransition() {
     focusView.viewPlanet(SolarSystemBody.EARTH);
-    focusView.beginTransition(ViewMode.PLANET, SolarSystemBody.MARS);
+    focusView.beginTransition(ViewMode.PLANET, SolarSystemBody.MARS, null);
     focusView.handOverToDestination();
 
     focusView.endTransition();
@@ -254,6 +254,31 @@ class FocusViewTest {
     // Nothing pending, so the frame is the focus's again — and the focus is flipped separately by
     // CameraTransitionAppState.finish on the same frame, which is why this does not snap back.
     assertEquals(SolarSystemBody.EARTH, focusView.renderCentreBody());
+  }
+
+  @Test
+  void theObjectFlownToIsAtTheCentreFromTheHandover() {
+    FollowedObject rocket = new FollowedObject.Primary(leo1);
+    focusView.viewPlanet(SolarSystemBody.EARTH);
+    focusView.beginTransition(ViewMode.SPACECRAFT, SolarSystemBody.EARTH, rocket);
+    assertNull(focusView.renderCentreObject());
+
+    focusView.handOverToDestination();
+
+    assertEquals(rocket, focusView.renderCentreObject());
+    assertEquals(ViewMode.SPACECRAFT, focusView.renderCentreMode());
+  }
+
+  @Test
+  void theObjectLeftIsAtTheCentreUntilTheHandover() {
+    FollowedObject rocket = new FollowedObject.Primary(leo1);
+    focusView.viewSpacecraft(rocket, SolarSystemBody.EARTH);
+    focusView.beginTransition(ViewMode.PLANET, SolarSystemBody.MARS, null);
+    assertEquals(rocket, focusView.renderCentreObject());
+
+    focusView.handOverToDestination();
+
+    assertNull(focusView.renderCentreObject());
   }
 
   @Test
@@ -269,7 +294,7 @@ class FocusViewTest {
   @Test
   void missionsOfTheSourceKeepShowingOnTheWayOut() {
     focusView.viewPlanet(SolarSystemBody.EARTH);
-    focusView.beginTransition(ViewMode.SOLAR, SolarSystemBody.SUN);
+    focusView.beginTransition(ViewMode.SOLAR, SolarSystemBody.SUN, null);
 
     assertTrue(focusView.isMissionVisible(Set.of(SolarSystemBody.EARTH)));
   }

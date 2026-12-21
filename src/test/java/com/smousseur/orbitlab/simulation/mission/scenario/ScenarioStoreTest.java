@@ -8,7 +8,12 @@ import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioFile;
 import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioMission;
 import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioSite;
 import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioVehicle;
+import java.io.IOException;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -126,5 +131,44 @@ class ScenarioStoreTest {
     Files.writeString(directory.resolve("broken.json"), "{ not json");
 
     assertThrows(OrbitlabException.class, () -> new ScenarioStore(directory).read("broken"));
+  }
+
+  /**
+   * The message says why, not only where: the exceptions of the file system carry the path and
+   * leave the cause to their class, which no one reads on screen.
+   */
+  @Test
+  void aMissingScenarioIsSaidToBeMissing() {
+    OrbitlabException failure =
+        assertThrows(OrbitlabException.class, () -> new ScenarioStore(directory).read("absent"));
+
+    assertEquals("Cannot read scenario 'absent': not found", failure.getMessage());
+  }
+
+  @Test
+  void aFileInPlaceOfTheFolderIsNamedAsWhatBlocksTheWrite() throws Exception {
+    Path blocked = Files.writeString(directory.resolve("blocked"), "in the way");
+
+    OrbitlabException failure =
+        assertThrows(
+            OrbitlabException.class,
+            () -> new ScenarioStore(blocked).write("Tuesday", fileNamed("x")));
+
+    assertEquals(
+        "Cannot write scenario 'Tuesday': a file is in the way: " + blocked, failure.getMessage());
+  }
+
+  @Test
+  void theCauseOfAFileSystemFailureIsPutInWords() {
+    assertEquals("access denied", ScenarioStore.cause(new AccessDeniedException("C:/x")));
+    assertEquals("not found", ScenarioStore.cause(new NoSuchFileException("C:/x")));
+    assertEquals(
+        "a file is in the way: C:/x", ScenarioStore.cause(new FileAlreadyExistsException("C:/x")));
+    assertEquals(
+        "the disk is full",
+        ScenarioStore.cause(new FileSystemException("C:/x", null, "the disk is full")));
+    assertEquals(
+        "the disk is on fire", ScenarioStore.cause(new IOException("the disk is on fire")));
+    assertEquals("IOException", ScenarioStore.cause(new IOException()));
   }
 }

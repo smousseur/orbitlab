@@ -9,15 +9,16 @@ import java.util.function.Supplier;
 /**
  * One camera transition in flight: the endpoints it interpolates between, and how far along it is.
  *
- * <p>Mutable — {@link #advance(float)} is called once per frame — and deliberately free of any JME3
- * or Orekit dependency beyond {@link Vector3f}, so the interpolation can be pinned by a plain unit
- * test. Everything that has to look at the scene graph lives behind the two pivot suppliers, which
- * {@link CameraTransitionAppState} provides and re-evaluates on every frame: the simulation clock
- * keeps running during a transition, so both endpoints are moving targets.
+ * <p>Mutable — {@link #advance(float)} is called once per frame — and deliberately free of any
+ * scene graph and of Orekit, so the interpolation can be pinned by a plain unit test. Everything
+ * that has to look at the scene graph lives behind the pivot supplier, which {@link
+ * CameraTransitionAppState} provides and re-evaluates on every frame: the simulation clock keeps
+ * running during a transition, so the destination is a moving target.
  *
- * <p>The orientation is the exception — it is fixed at construction. Over 2.5 real seconds the
- * bearing from one body to another moves by less than a thousandth of a degree even at ×1000, and
- * chasing a live target would only make the rotation trail behind it for nothing.
+ * <p>The two orientations are the exception — they are fixed at construction. Over 2.5 real seconds
+ * the bearing from one body to another moves by less than a thousandth of a degree even at ×1000.
+ * An object's surroundings do turn in that time: its arrival is counted in the frame of the place
+ * it is at, which the caller hands over on every frame ({@link #currentOrientation(LocalHorizon)}).
  *
  * <h2>The pivot is the destination, from the first frame ({@code BUG-5})</h2>
  *
@@ -46,11 +47,14 @@ final class CameraTransition {
 
   private float elapsedSec;
 
+  /** How far round the orientation goes, its sign being the side; {@code NaN} until asked for. */
+  private float turning = Float.NaN;
+
   /**
    * @param target the focus to apply on the last frame
    * @param pivot where the destination sits in the rendered frame, re-read every frame
    * @param approach where the camera stands when the transition starts, expressed about the
-   *     destination — so that the first frame draws exactly the view already on screen
+   *     destination — so that the first frame puts the camera exactly where it already is
    * @param arrival where it settles
    * @param restore where it came from, expressed about the pivot it had then, for a cancellation
    * @param config the tuning
@@ -140,12 +144,21 @@ final class CameraTransition {
   }
 
   /**
-   * The camera orientation for the current frame.
+   * The camera orientation for the current frame, in a frame that turns with what is flown to. The
+   * bearing left from stays put in the world, the one arrived at stays put in that frame. It goes
+   * from one to the other on the side that was the shortest at the start, even if the frame turns
+   * so far meanwhile that the other side becomes it.
    *
-   * @return the interpolated orientation
+   * @param horizon the frame, as it is now
+   * @return the interpolated orientation, counted in that frame
    */
-  CameraOrientation currentOrientation() {
-    return approach.orientation().towards(arrival.orientation(), orientationProgress());
+  CameraOrientation currentOrientation(LocalHorizon horizon) {
+    CameraOrientation from = horizon.orientationOf(approach.orientation().offsetDirection());
+    CameraOrientation to = arrival.orientation();
+    float shortest = from.turnTo(to);
+    turning =
+        Float.isNaN(turning) ? shortest : turning + CameraOrientation.wrapToPi(shortest - turning);
+    return from.towards(to, turning, orientationProgress());
   }
 
   /**

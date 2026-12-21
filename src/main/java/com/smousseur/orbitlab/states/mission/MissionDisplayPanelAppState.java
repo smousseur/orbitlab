@@ -204,9 +204,6 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
     drainTelemetryFocusEvents();
     rules.applyStatusTransitionRules(context.missionContext());
     if (widget != null) {
-      if (context.eventBus().pollOpenMissionDisplay() != null) {
-        widget.show(parentNode);
-      }
       widget.update();
     }
     if (menu != null) {
@@ -448,7 +445,7 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
     MissionContext mc = context.missionContext();
     EventBus.MissionTelemetryFocusRequest req = context.eventBus().pollTelemetryFocus();
     while (req != null) {
-      rules.applyTelemetryFocus(mc, req.missionId());
+      MissionDisplayPanelRules.applyTelemetryFocus(mc, req.missionId());
       req = context.eventBus().pollTelemetryFocus();
     }
   }

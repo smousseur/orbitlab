@@ -43,6 +43,7 @@ import java.util.Objects;
 import java.util.Optional;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.orekit.time.AbsoluteDate;
+import org.orekit.utils.Constants;
 
 /**
  * Encapsulates all rendering for a single mission: the primary spacecraft, its trajectory, and — as
@@ -66,18 +67,25 @@ public final class MissionRenderer {
    * distance instead of the ratio would have shrunk the Falcon Heavy by 30 % on screen and the
    * Ariane 64 by 38 % the day L5 gave them their real heights; holding the ratio per launcher would
    * have made every vehicle fill the frame identically, throwing away the size comparison those
-   * heights just bought. So: one distance, set by the tallest, and a shorter launcher honestly
-   * looks shorter.
+   * heights just bought. So: one distance for all of them, set by the tallest, and a shorter
+   * launcher honestly looks shorter. Only a satellite left alone, a few metres wide, is looked at
+   * from nearer ({@link ObjectFraming#arrivalDistance}).
    *
    * <p>It still leaves the model outside the near viewport's clip plane — 70 m at this distance,
    * since {@code NearCameraSyncAppState} derives it from the focus distance — and well inside the
    * LOD switch, which promotes the 3D model once its projected radius passes 10 px.
    *
    * <p>Public because it is applied by {@link
-   * com.smousseur.orbitlab.states.camera.CameraTransitionAppState}, which now owns the framing of
-   * every focus target so it can animate its way to it.
+   * com.smousseur.orbitlab.states.camera.CameraTransitionAppState} too, which falls back on it for
+   * an object whose trajectory is being recomputed.
    */
   public static final float SPACECRAFT_FOCUS_DISTANCE_SOLAR_UNITS = 3.5e-7f;
+
+  /**
+   * How near (m) a released piece has to be for it to be drawn around the object it left: an upper
+   * stage, the longest that leaves a satellite, and as much again for where the two are seated.
+   */
+  private static final double BESIDE_METERS = 60.0;
 
   /**
    * Mount radius (m) a jettisoned booster is drawn out to, along the flank it occupied on the stack
@@ -122,6 +130,29 @@ public final class MissionRenderer {
    * near origin.
    */
   private static final double LANDED_FLOAT_MARGIN_METERS = 3.0;
+
+  /**
+   * How high (m) a rocket has climbed when the last of the margin it stands on its pad with, {@link
+   * #LANDED_FLOAT_MARGIN_METERS}, has gone: a ground that far below it can no longer swallow its
+   * base, and the margin is spread thinly enough for the climb not to show it.
+   */
+  private static final double PAD_MARGIN_CLIMB_METERS = 100.0;
+
+  /**
+   * Below this speed (m/s) over the turning ground, the first sample of a trajectory is a rocket at
+   * rest on its pad rather than a piece released in flight. Above the 1.2 m/s the angle between the
+   * terrestrial and the inertial poles leaves in that speed, and far below any separation's.
+   */
+  private static final double MAX_PAD_SPEED = 10.0;
+
+  /** The Earth's rotation (rad/s) about the pole of the inertial frame its arcs are flown in. */
+  private static final Vector3D EARTH_ROTATION =
+      new Vector3D(0.0, 0.0, Constants.WGS84_EARTH_ANGULAR_VELOCITY);
+
+  /**
+   * From this speed (m/s) toward the ground an object is coming back down, and gets no pad margin.
+   */
+  private static final double MIN_DESCENT_SPEED = 1.0;
 
   private final MissionEntry entry;
   private final ApplicationContext context;
@@ -347,7 +378,9 @@ public final class MissionRenderer {
    * @return the body that sample is drawn about
    */
   public static SolarSystemBody renderBodyOf(MissionEphemerisPoint point, FocusView view) {
-    return view.getMode() == ViewMode.SPACECRAFT ? point.arc().body() : view.renderCentreBody();
+    return view.renderCentreMode() == ViewMode.SPACECRAFT
+        ? point.arc().body()
+        : view.renderCentreBody();
   }
 
   /**
@@ -448,6 +481,9 @@ public final class MissionRenderer {
    * sample rather than from the launch. Every other mission is drawn as before: its primary gets no
    * heat profile.
    *
+   * <p>Before its launch the primary stands upright on its pad ({@link #standsOnItsPad}), with no
+   * ribbon behind it.
+   *
    * @param ephemeris the primary's display ephemeris — the very instance {@code point} was read
    *     from, passed rather than re-read from the entry, which the computation thread may replace
    *     between two reads
@@ -476,7 +512,12 @@ public final class MissionRenderer {
     Vector3D rollReference =
         landed ? landedAttitudeAt(point, now).map(LandedAttitude::up).orElse(null) : null;
     boolean trajectoriesVisible = context.displaySettings().isTrajectoriesVisible();
-    TrailDisplay trailDisplay = trailDisplay(landed, trajectoriesVisible, now, ephemeris.endDate());
+    TrailDisplay trailDisplay =
+        trailDisplay(
+            landed,
+            primaryTrailShown(ephemeris, trajectoriesVisible, now),
+            now,
+            ephemeris.endDate());
     primary.setInertialTrail(trailDisplay.visible());
     primary.setTrailOpacity(trailDisplay.opacity());
     primary.setTrailTipFrozen(trailDisplay.tipFrozen());
@@ -486,7 +527,7 @@ public final class MissionRenderer {
     primary.setFlowClock(heat.firstHeatDate().map(now::durationFrom).orElse(0.0), clockRate());
     primary.setPlume(plumeDriveAt(ephemeris, point, now));
     primary.setTurn(landed ? 0.0 : flipsFor(ephemeris, heat).angleAt(now));
-    Vector3D noseAxis = landed ? drawnPrimary.velocity() : DrawnFlightAxis.of(point);
+    Vector3D noseAxis = landed ? drawnPrimary.velocity() : axisBeforeLanding(ephemeris, now);
     primary.updateFromPoint(
         drawnPrimary,
         noseAxis,
@@ -578,6 +619,92 @@ public final class MissionRenderer {
         raw.mass(),
         raw.altitudeMeters(),
         raw.arc());
+  }
+
+  /**
+   * How one of this mission's objects is drawn at {@code now}, for the camera that follows it. A
+   * function of the date but for the middle of what is drawn, taken from the mesh as it was last
+   * posed: that is what makes it right for a satellite whose body lies beside its engine, turned
+   * over or lying on the ground. Until its mesh is there, the primary's is worked out from its
+   * height along its axis. Its shape says which of the two it is, and for a piece whether that last
+   * pose had it on the ground: the middle moves with both.
+   *
+   * @param object the object followed, one of this mission's
+   * @param ephemeris its display ephemeris
+   * @param now the current simulation date
+   * @return its framing
+   */
+  public ObjectFraming framingOf(
+      FollowedObject object, MissionEphemeris ephemeris, AbsoluteDate now) {
+    MissionEphemerisPoint flown = renderedPointOf(ephemeris, now);
+    boolean landed = hasLanded(ephemeris, now);
+    if (object instanceof FollowedObject.Debris debris) {
+      Optional<TrackedObjectView> view = debrisViewOf(debris);
+      Optional<Vector3f> middle = view.flatMap(TrackedObjectView::middle);
+      boolean lying = view.map(TrackedObjectView::isLying).orElse(landed);
+      return new ObjectFraming(
+          flown,
+          new Vector3f(),
+          middle.orElseGet(Vector3f::new),
+          new ObjectFraming.Shape(null, middle.isPresent(), lying),
+          false,
+          false);
+    }
+    MissionEphemerisPoint drawn = renderedPrimaryPoint(ephemeris, flown, now);
+    PrimarySilhouette.SilhouettePhase phase = silhouette.phaseAt(now);
+    Vector3D axis = landed ? drawn.velocity().normalize() : axisBeforeLanding(ephemeris, now);
+    Optional<Vector3f> middle = primary.middleOf(targetFor(phase).path());
+    return new ObjectFraming(
+        drawn,
+        toRenderOffset(drawn.position().subtract(flown.position())),
+        middle.orElseGet(() -> toRenderOffset(axis.scalarMultiply(drawnHeightMeters(phase) / 2.0))),
+        new ObjectFraming.Shape(phase, middle.isPresent(), landed),
+        phase == PrimarySilhouette.SilhouettePhase.PAYLOAD && payloadAsset != null,
+        isBesideAPiece(flown, builtDebris, now));
+  }
+
+  /**
+   * Whether a piece flies beside an object, which it does right after its release: the two then
+   * part slowly.
+   *
+   * @param point the object's sample
+   * @param pieces the released pieces
+   * @param now the current simulation date
+   * @return {@code true} while one of them may be drawn around the object
+   */
+  static boolean isBesideAPiece(
+      MissionEphemerisPoint point, List<DebrisTrack> pieces, AbsoluteDate now) {
+    return pieces.stream()
+        .map(DebrisTrack::ephemeris)
+        .filter(flight -> now.compareTo(flight.startDate()) >= 0)
+        .map(flight -> flight.displayPointAt(now))
+        .anyMatch(
+            piece ->
+                piece.arc().body() == point.arc().body()
+                    && piece.position().distance(point.position()) < BESIDE_METERS);
+  }
+
+  private static Vector3f toRenderOffset(Vector3D icrfMeters) {
+    return JmeVectorAdapter.toJmeBodyRelativePosition(
+        icrfMeters, RenderContext.planet(SolarSystemBody.EARTH));
+  }
+
+  private double drawnHeightMeters(PrimarySilhouette.SilhouettePhase phase) {
+    return switch (phase) {
+      case FULL, AFTER_BOOSTERS -> stackHeightMeters;
+      case AFTER_S1 -> afterS1Fraction * stackHeightMeters;
+      case PAYLOAD -> payloadDrawnHeightMeters();
+    };
+  }
+
+  private Optional<TrackedObjectView> debrisViewOf(FollowedObject.Debris debris) {
+    for (int i = 0; i < debrisViews.size(); i++) {
+      DebrisTrack track = builtDebris.get(i);
+      if (track.role() == debris.role() && track.exemplarIndex() == debris.exemplar()) {
+        return Optional.of(debrisViews.get(i));
+      }
+    }
+    return Optional.empty();
   }
 
   /**
@@ -702,6 +829,7 @@ public final class MissionRenderer {
       debrisView.setTrailOpacity(trailDisplay.opacity());
       debrisView.setTrailTipFrozen(trailDisplay.tipFrozen());
       debrisView.setSecondaryDisplay(debrisVisible);
+      debrisView.setLying(landed);
       Vector3D noseAxis = landed ? pt.velocity() : flightAxis;
       debrisView.updateFromPoint(
           pt,
@@ -882,6 +1010,21 @@ public final class MissionRenderer {
   }
 
   /**
+   * Whether the primary shows its ribbon at all this frame — the {@code shown} of its {@link
+   * #trailDisplay}: the global "show trajectories" toggle, and nothing before the launch, where
+   * there is no flight to trace yet.
+   *
+   * @param ephemeris the primary's display ephemeris
+   * @param trajectoriesVisible the global "show trajectories" toggle
+   * @param now the current simulation date
+   * @return whether the primary's ribbon may be drawn
+   */
+  static boolean primaryTrailShown(
+      MissionEphemeris ephemeris, boolean trajectoriesVisible, AbsoluteDate now) {
+    return trajectoriesVisible && now.compareTo(ephemeris.startDate()) >= 0;
+  }
+
+  /**
    * Whether a debris shows its ribbon at all this frame — the {@code shown} of its {@link
    * #trailDisplay}. The global "show trajectories" toggle wins over everything, the followed object
    * included: off, no mission ribbon is drawn, and the menu's check mark says why. On, a debris
@@ -908,13 +1051,82 @@ public final class MissionRenderer {
   }
 
   /**
+   * Whether a rocket waits on its pad at {@code now}: the clock is before its launch, and its
+   * trajectory starts at rest on the turning Earth. A piece released in flight never does: it does
+   * not exist before its release. A pure function of the date, so rewinding past the launch puts
+   * the rocket back on its pad by itself.
+   *
+   * <p>Read on the speed and not on the altitude, which the user types: a pad can be anywhere.
+   *
+   * @param ephemeris the object's display ephemeris
+   * @param now the current simulation date
+   * @return {@code true} until the launch of a rocket that starts from the ground
+   */
+  static boolean standsOnItsPad(MissionEphemeris ephemeris, AbsoluteDate now) {
+    return now.compareTo(ephemeris.startDate()) < 0 && startsFromAPad(ephemeris);
+  }
+
+  private static boolean startsFromAPad(MissionEphemeris ephemeris) {
+    MissionEphemerisPoint first = ephemeris.firstPoint();
+    if (first.arc().body() != SolarSystemBody.EARTH) {
+      return false;
+    }
+    Vector3D groundVelocity = EARTH_ROTATION.crossProduct(first.position());
+    return first.velocity().distance(groundVelocity) < MAX_PAD_SPEED;
+  }
+
+  /**
+   * The axis the primary is drawn along until it lands: {@link DrawnFlightAxis} in flight, and on
+   * its pad the vertical of the place, carried with the globe. The first sample of its flight has
+   * the same one, so the launch does not turn it.
+   *
+   * <p>In flight it is read off the flown sample and never off the drawn one: the latter is moved
+   * down to the drawn ground, by up to half a kilometre, with the velocity it was flown at, and the
+   * few centimetres per second the turning ground loses on the way would lay a rocket that has only
+   * just left its pad flat.
+   *
+   * @param ephemeris the primary's display ephemeris
+   * @param now the current simulation date
+   * @return the unit axis, in the frame of the arc the primary is in
+   */
+  static Vector3D axisBeforeLanding(MissionEphemeris ephemeris, AbsoluteDate now) {
+    return standsOnItsPad(ephemeris, now)
+        ? renderedPointOf(ephemeris, now).position().normalize()
+        : DrawnFlightAxis.of(ephemeris.displayPointAt(now));
+  }
+
+  /**
+   * How far (m) a rocket is raised off the ground it leaves: {@link #LANDED_FLOAT_MARGIN_METERS} on
+   * its pad, so the drawn ground's frame-to-frame float noise never swallows its base, then less
+   * and less over the first {@link #PAD_MARGIN_CLIMB_METERS} of its climb. None for a piece
+   * released in flight, nor for an object coming back down, which {@link #landedLiftMeters} looks
+   * after.
+   *
+   * @param ephemeris the object's display ephemeris
+   * @param point its sample now
+   * @return the lift, in metres
+   */
+  static double padMarginMeters(MissionEphemeris ephemeris, MissionEphemerisPoint point) {
+    double climb = point.altitudeMeters() - ephemeris.firstPoint().altitudeMeters();
+    if (climb >= PAD_MARGIN_CLIMB_METERS || !startsFromAPad(ephemeris)) {
+      return 0.0;
+    }
+    double verticalSpeed = point.velocity().dotProduct(point.position().normalize());
+    if (verticalSpeed < -MIN_DESCENT_SPEED) {
+      return 0.0;
+    }
+    return LANDED_FLOAT_MARGIN_METERS * (1.0 - Math.max(0.0, climb) / PAD_MARGIN_CLIMB_METERS);
+  }
+
+  /**
    * The sample an object — the primary or a debris — is <em>drawn</em> from now: its interpolated
-   * sample, carried into the globe's current drawn rotation once it has landed (position and
-   * velocity, so the attitude it lies in, {@link #landedAttitude}, turns with it), so a landed
-   * object rides the turning Earth instead of hanging at the frozen inertial point of its impact;
-   * then brought onto the drawn ground once it is within {@link
-   * GroundCorrection#BLEND_HEIGHT_METERS} of it. In flight or in orbit away from the ground it is
-   * {@link MissionEphemeris#displayPointAt} itself.
+   * sample, carried into the globe's current drawn rotation before its launch and once it has
+   * landed (position and velocity, so the attitude it lies in, {@link #landedAttitude}, turns with
+   * it), so an object on the ground rides the turning Earth instead of hanging at the frozen
+   * inertial point of its launch or its impact; then brought onto the drawn ground once it is
+   * within {@link GroundCorrection#BLEND_HEIGHT_METERS} of it, and raised by {@link
+   * #padMarginMeters} around its launch. In flight or in orbit away from the ground it is {@link
+   * MissionEphemeris#displayPointAt} itself.
    *
    * <p>It is the one raw point every reader of an object's position starts from — the renderer
    * (model, ribbon tip, every debris and the primary's eclipse occluder), the camera's {@code
@@ -929,7 +1141,21 @@ public final class MissionRenderer {
    */
   public static MissionEphemerisPoint renderedPointOf(
       MissionEphemeris ephemeris, AbsoluteDate now) {
-    return groundCorrected(coRotatedPointOf(ephemeris, now), now);
+    MissionEphemerisPoint drawn = groundCorrected(coRotatedPointOf(ephemeris, now), now);
+    double margin = padMarginMeters(ephemeris, drawn);
+    return margin == 0.0 ? drawn : raised(drawn, margin);
+  }
+
+  private static MissionEphemerisPoint raised(MissionEphemerisPoint point, double meters) {
+    return new MissionEphemerisPoint(
+        point.time(),
+        point.position().add(meters, point.position().normalize()),
+        point.velocity(),
+        point.stageName(),
+        point.propulsive(),
+        point.mass(),
+        point.altitudeMeters(),
+        point.arc());
   }
 
   /**
@@ -970,22 +1196,28 @@ public final class MissionRenderer {
         point.arc());
   }
 
-  /** {@link #renderedPointOf} before the ground correction: co-rotated once landed. */
+  /**
+   * {@link #renderedPointOf} before the ground correction: co-rotated before the launch and once
+   * landed. A rocket on its pad is stamped with the clock's date, not its launch's: the shadow it
+   * may stand in is today's.
+   */
   private static MissionEphemerisPoint coRotatedPointOf(
       MissionEphemeris ephemeris, AbsoluteDate now) {
     MissionEphemerisPoint pt = ephemeris.displayPointAt(now);
-    if (!hasLanded(ephemeris, now)) {
+    boolean waiting = standsOnItsPad(ephemeris, now);
+    if (!waiting && !hasLanded(ephemeris, now)) {
       return pt;
     }
-    Optional<Quaternion> atImpact = PlanetDrawnRotation.atAnyDate(SolarSystemBody.EARTH, pt.time());
+    Optional<Quaternion> atContact =
+        PlanetDrawnRotation.atAnyDate(SolarSystemBody.EARTH, pt.time());
     Optional<Quaternion> atNow = PlanetDrawnRotation.at(SolarSystemBody.EARTH, now);
-    if (atImpact.isEmpty() || atNow.isEmpty()) {
+    if (atContact.isEmpty() || atNow.isEmpty()) {
       return pt;
     }
     return new MissionEphemerisPoint(
-        pt.time(),
-        rotateWithGlobe(pt.position(), atImpact.get(), atNow.get()),
-        rotateWithGlobe(pt.velocity(), atImpact.get(), atNow.get()),
+        waiting ? now : pt.time(),
+        rotateWithGlobe(pt.position(), atContact.get(), atNow.get()),
+        rotateWithGlobe(pt.velocity(), atContact.get(), atNow.get()),
         pt.stageName(),
         pt.propulsive(),
         pt.mass(),
@@ -994,10 +1226,11 @@ public final class MissionRenderer {
   }
 
   /**
-   * Whether {@code track} is the object the view is currently following (SEL-1 / L2, approach A).
+   * Whether {@code track} is the object the rendered frame is centred on: the one the view follows,
+   * or is about to, at the end of its flight to it.
    */
   private boolean isFollowed(DebrisTrack track, FocusView focus) {
-    return focus.getFocusedObject() instanceof FollowedObject.Debris debris
+    return focus.renderCentreObject() instanceof FollowedObject.Debris debris
         && debris.mission().equals(entry.id())
         && debris.role() == track.role()
         && debris.exemplar() == track.exemplarIndex();

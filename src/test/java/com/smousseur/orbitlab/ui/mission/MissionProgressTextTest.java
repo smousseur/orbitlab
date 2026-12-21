@@ -8,7 +8,7 @@ import com.smousseur.orbitlab.simulation.mission.progress.MissionProgressEvent;
 import com.smousseur.orbitlab.simulation.mission.progress.OptimizationStep;
 import org.junit.jupiter.api.Test;
 
-/** Unit tests for the strings the panel shows while a mission is being computed. */
+/** Unit tests for the strings the panel shows while a mission is being prepared or computed. */
 class MissionProgressTextTest {
 
   private static MissionProgress running() {
@@ -39,6 +39,15 @@ class MissionProgressTextTest {
 
     assertEquals("Computing...", MissionProgressText.statusCell(progress));
     assertTrue(MissionProgressText.detailLine(progress).startsWith("Computing..."));
+  }
+
+  @Test
+  void aSearchSaysWhatItDoesAndForHowLong() {
+    MissionProgress progress = new MissionProgress();
+    assertEquals("Waiting for another search...", MissionProgressText.searchLine(progress));
+
+    progress.start();
+    assertEquals("Looking for a launch window...   0:00", MissionProgressText.searchLine(progress));
   }
 
   @Test

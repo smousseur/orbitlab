@@ -6,7 +6,9 @@ import com.jme3.scene.Node;
 import com.simsilica.lemur.Axis;
 import com.simsilica.lemur.Container;
 import com.simsilica.lemur.FillMode;
+import com.simsilica.lemur.HAlignment;
 import com.simsilica.lemur.Insets3f;
+import com.simsilica.lemur.Label;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.InsetsComponent;
 import com.smousseur.orbitlab.app.ApplicationContext;
@@ -45,18 +47,25 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
   private static final float PAD_X = 16f;
   static final float BODY_HEIGHT = 120f;
   private static final int PAGE_SIZE = 3;
+  private static final float FOOTER_GAP = 4f;
+
+  /** What the panel says while no mission is ready to be shown. */
+  static final String EMPTY_TEXT = "No computed mission yet";
 
   private final MissionContext missionContext;
   private final Container root;
   private final Container content;
   private final Container body;
   private final DisplayPanelFooter footer;
+  private final Container footerGap;
   private Container listContainer;
   private int pageIndex = 0;
 
   private boolean attached = false;
   private boolean visible = true;
-  private List<RowSnapshot> lastSnapshot = List.of();
+
+  /** Null until the first look at the missions, so that an empty list is drawn as one. */
+  private List<RowSnapshot> lastSnapshot;
 
   private Runnable onManageClicked = () -> {};
   private Runnable onClose = () -> {};
@@ -119,8 +128,7 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
           pageIndex++;
           rebuildBody(lastSnapshot);
         });
-    content.addChild(UiKit.vSpacer(4));
-    content.addChild(footer.getNode());
+    footerGap = UiKit.vSpacer(FOOTER_GAP);
   }
 
   private Container newListContainer() {
@@ -266,6 +274,12 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
     listContainer = newListContainer();
 
     int total = snapshot.size();
+    if (total == 0) {
+      body.addChild(emptySentence());
+      content.removeChild(footerGap);
+      content.removeChild(footer.getNode());
+      return;
+    }
     int pageCount = Math.max(1, (total + PAGE_SIZE - 1) / PAGE_SIZE);
     pageIndex = Math.min(Math.max(0, pageIndex), pageCount - 1);
     int from = pageIndex * PAGE_SIZE;
@@ -282,9 +296,31 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
     body.addChild(listContainer);
 
     if (footer.getNode().getParent() == null) {
+      content.addChild(footerGap);
       content.addChild(footer.getNode());
     }
     footer.refresh(visibleCount, pageIndex, pageCount);
+  }
+
+  /**
+   * Says why the list is empty, in the middle of its place, as the mission list says it has no
+   * mission yet. The panel lists the missions ready to be shown: one being computed, or one that
+   * failed, is not one of them.
+   */
+  private Container emptySentence() {
+    float width = WINDOW_WIDTH - 2 * PAD_X;
+    Label sentence = new Label(EMPTY_TEXT, FormStyles.STYLE);
+    sentence.setFont(UiKit.sora(13));
+    sentence.setColor(FormStyles.TEXT_PRIMARY);
+    sentence.setTextHAlignment(HAlignment.Center);
+    float height = sentence.getPreferredSize().y;
+    sentence.setPreferredSize(new Vector3f(width, height, 0));
+
+    Container place = new Container(new BoxLayout(Axis.Y, FillMode.None), FormStyles.STYLE);
+    place.setBackground(null);
+    place.addChild(UiKit.vSpacer((BODY_HEIGHT - height) / 2f));
+    place.addChild(sentence);
+    return place;
   }
 
   /**

@@ -280,6 +280,11 @@ public final class PlanningPage {
     return values;
   }
 
+  /** What is written in the field of the node, whether or not it can be read. */
+  public String getNodeText() {
+    return raanField.getText();
+  }
+
   /**
    * Restores the node. The key's absence means the mission waits for no plane, so the field goes
    * back to blank rather than keeping whatever the previous edit showed.

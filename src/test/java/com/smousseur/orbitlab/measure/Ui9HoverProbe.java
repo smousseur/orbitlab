@@ -108,7 +108,7 @@ class Ui9HoverProbe {
     // -------------------------------------------------------------------------------------------
 
     private void scriptHud() {
-      then(() -> publish(new EventBus.UiNavigationEvent.OpenMissionDisplay()));
+      openMissionPanel();
       lights("panel, cross", () -> wearing(displayPanel(), "icon-close", "MISSIONS"));
       lights(
           "panel, telemetry on",

@@ -20,6 +20,7 @@ import com.smousseur.orbitlab.simulation.mission.planner.MissionPlanOptimizer;
 import com.smousseur.orbitlab.simulation.mission.planner.PropellantSizing;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionComputeResult;
+import com.smousseur.orbitlab.simulation.mission.runtime.MissionSolutions;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -95,17 +96,11 @@ public final class MissionOrchestratorAppState extends BaseAppState {
         renderer = createRenderer(entry, eph);
       }
 
-      // Visibility rules
-      if (now.compareTo(eph.startDate()) < 0) {
-        // clock before ephemeris → hide everything
-        renderer.setVisible(false);
-        continue;
-      }
-
       // Within the ephemeris the point is interpolated and the trail stops at the current instant;
-      // past its end the mission is over, so both settle on the last sample. The trail itself is
-      // the same shared, pre-decimated polyline in both cases — nothing is allocated here, where
-      // the previous code built a fresh list of up to 86 400 positions per frame and per mission.
+      // before its start the rocket waits on its pad and the renderer draws no trail; past its end
+      // the mission is over, so both settle on the last sample. The trail itself is the same
+      // shared, pre-decimated polyline in every case — nothing is allocated here, where the
+      // previous code built a fresh list of up to 86 400 positions per frame and per mission.
       TrajectoryPolyline trail = eph.displayTrail();
 
       // A mission can be drawn about any body one of its arcs is centred on — L5 converts its
@@ -187,13 +182,12 @@ public final class MissionOrchestratorAppState extends BaseAppState {
   }
 
   private void submitForComputation(MissionEntry entry) {
+    if (!entry.prepareComputation()) {
+      return;
+    }
+    // Read after the preparation, which may have composed another one.
     Mission mission = entry.mission();
     mission.setStatus(MissionStatus.COMPUTING);
-    entry.setEphemeris(null); // invalidate previous
-    entry.setDebris(List.of()); // and its debris
-    // Cleared on entry rather than on success: a mission relaunched after a failure would otherwise
-    // keep displaying the previous error for the whole duration of the new computation.
-    entry.clearLastError();
 
     // Attached here, on the render thread, and QUEUED until the task actually starts: the executor
     // is single-threaded, so a mission submitted while another computes waits its turn. Without
@@ -219,7 +213,7 @@ public final class MissionOrchestratorAppState extends BaseAppState {
             // In PRECISE the loads were searched, not derived, and the sizing is the only place
             // they exist as such: kept here as absolute kilograms so a scenario saves the vehicle
             // that flew rather than one today's budget would rebuild.
-            entry.setFlownLauncherLoads(flownLoads(entry, plan));
+            entry.setFlownLauncherLoads(flownLoads(entry, plan.sizing()));
 
             // Adopt the mission actually flown: for a fixed-load run it is the entry's own mission;
             // for PRECISE it is the sizing sweep's winning internal mission (scaled loads, solved
@@ -236,23 +230,15 @@ public final class MissionOrchestratorAppState extends BaseAppState {
                 "Computation completed for mission '{}' [{}]",
                 mission.getName(),
                 entry.id().shortForm());
-            context
-                .eventBus()
-                .publishOpenMissionDisplay(new EventBus.UiNavigationEvent.OpenMissionDisplay());
           } catch (Exception e) {
-            // Status first, error last. Mission.status is a plain field, so the volatile write to
-            // lastError is the only publication edge this thread has: a render thread that sees the
-            // error is then guaranteed to see FAILED too. Reversed, it could read the new error
-            // beside a stale COMPUTING and display "Computing..." forever.
-            mission.setStatus(MissionStatus.FAILED);
-            entry.setLastError(MissionEntry.describeFailure(e));
+            entry.computationFailed(e);
             logger.error(
                 "Computation failed for mission '{}' [{}]",
                 mission.getName(),
                 entry.id().shortForm(),
                 e);
           } finally {
-            // Last, after the terminal status and after lastError: the display reads the progress
+            // Last, after the terminal status and after the error: the display reads the progress
             // only while the status says COMPUTING, so clearing it early would leave a window
             // showing a stale phase under a status that has already moved on.
             entry.setProgress(null);
@@ -263,6 +249,9 @@ public final class MissionOrchestratorAppState extends BaseAppState {
   /**
    * The launcher loads a plan actually flew, or an empty array when they were the budgeted ones.
    *
+   * <p>A plan without a sizing flew the budgeted loads, or those of the solutions it replayed: a
+   * scenario saved after the replay has to carry them as the first one did.
+   *
    * <p>A sizing is attached by the two planners that resolve loads rather than take them: {@code
    * MinimizedLoadPlanner} ({@code PRECISE}, searched by sweep) and {@code MeasuredLoadPlanner} (an
    * Earth-orbit mission in any other mode, measured in flight — PHY-2 / L4). Both cases follow the
@@ -270,10 +259,12 @@ public final class MissionOrchestratorAppState extends BaseAppState {
    * recomputed on load, loads that were resolved against a flight are remembered. The product is
    * taken here, while the λ and the base it scales are both unambiguously in hand.
    */
-  private static double[] flownLoads(MissionEntry entry, MissionPlan plan) {
-    PropellantSizing sizing = plan.sizing();
+  static double[] flownLoads(MissionEntry entry, PropellantSizing sizing) {
     if (sizing == null) {
-      return new double[0];
+      return entry
+          .getPendingSolutions()
+          .map(MissionSolutions::launcherLoads)
+          .orElseGet(() -> new double[0]);
     }
     return entry
         .spec()

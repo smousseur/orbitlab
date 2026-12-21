@@ -15,6 +15,15 @@ public interface StepValues {
   Map<String, Object> getValues();
 
   /**
+   * @return what is written in the fields of this step, always in the same order and whether or not
+   *     it can be read: {@link #getValues()} leaves out an entry that cannot, or gives the value it
+   *     falls back on
+   */
+  default List<String> getTexts() {
+    return List.of();
+  }
+
+  /**
    * Prefills this step's widgets from values previously produced by {@link #getValues()} — the
    * wizard's edit mode reopens on the mission's own configuration. Keys this step does not own are
    * ignored, and a missing key leaves the corresponding widget at its default.

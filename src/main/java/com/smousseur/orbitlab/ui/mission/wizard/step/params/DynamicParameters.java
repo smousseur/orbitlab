@@ -23,6 +23,7 @@ import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.wizard.SiteCoordinates;
 import com.smousseur.orbitlab.ui.mission.wizard.component.NumberRule;
 import com.smousseur.orbitlab.ui.mission.wizard.step.planning.PlanningInputs;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -47,6 +48,13 @@ public abstract class DynamicParameters {
   public abstract void update(float tpf);
 
   public abstract Map<String, Object> getDynamicValues();
+
+  /**
+   * @return what is written in the fields of this panel, whether or not it can be read. An altitude
+   *     being typed is in there, where {@link #getDynamicValues()} reads the slider, which follows
+   *     only once the field has lost the keyboard
+   */
+  public abstract List<String> getTexts();
 
   /**
    * Prefills these parameters from values previously produced by {@link #getDynamicValues()}, as

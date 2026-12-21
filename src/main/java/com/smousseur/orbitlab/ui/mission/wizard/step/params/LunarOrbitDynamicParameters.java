@@ -17,6 +17,7 @@ import com.smousseur.orbitlab.ui.mission.wizard.FormValues;
 import com.smousseur.orbitlab.ui.mission.wizard.MissionProfile;
 import com.smousseur.orbitlab.ui.mission.wizard.SiteCoordinates;
 import com.smousseur.orbitlab.ui.mission.wizard.step.planning.PlanningInputs;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -126,6 +127,11 @@ public class LunarOrbitDynamicParameters extends DynamicParameters {
   public Map<String, Object> getDynamicValues() {
     return Map.of(
         FormField.LUNAR_ORBIT_ALT.key(), Math.round(altitudeSlider.getModel().getValue()));
+  }
+
+  @Override
+  public List<String> getTexts() {
+    return List.of(altitudeField.getText());
   }
 
   @Override

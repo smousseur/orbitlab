@@ -110,6 +110,19 @@ public final class GroundCorrection {
     return upAt(geodeticOf(earthCentredMeters));
   }
 
+  /**
+   * How high a point is over the ground as it is drawn: its height over the ellipsoid, plus how far
+   * the facet under it runs below that ellipsoid. Negative under the drawn ground.
+   *
+   * @param earthCentredMeters the point as drawn, ICRF-oriented, in metres
+   * @return its height over the drawn ground, in metres
+   */
+  public double heightAbove(Vector3D earthCentredMeters) {
+    EllipsoidGlobe.Geodetic geodetic = geodeticOf(earthCentredMeters);
+    return (geodetic.height() + GLOBE.facetDepth(geodetic.latitudeDeg(), geodetic.azimuthDeg()))
+        * EQUATORIAL_RADIUS;
+  }
+
   private EllipsoidGlobe.Geodetic geodeticOf(Vector3D earthCentredMeters) {
     return GLOBE.geodetic(
         rotate(inverse, AXES.icrfToJme(earthCentredMeters))

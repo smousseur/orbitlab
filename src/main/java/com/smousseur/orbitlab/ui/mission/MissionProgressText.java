@@ -6,7 +6,7 @@ import com.smousseur.orbitlab.simulation.mission.progress.ProgressPhase;
 import java.util.Locale;
 
 /**
- * Every string the panel shows while a mission is being computed.
+ * Every string the panel shows while a mission is being computed, or its launch window searched.
  *
  * <p>Same reason to exist as {@link MissionResultText}, and the same constraint: the widgets need a
  * JME context and cannot be unit-tested, while the decisions that can be wrong — which level of the
@@ -27,6 +27,11 @@ public final class MissionProgressText {
    * microseconds, and the text the panel displayed for the whole computation before this chantier.
    */
   public static final String STARTING = "Computing...";
+
+  /** What a search for a launch window shows, before its duration. */
+  public static final String SEARCHING = "Looking for a launch window...";
+
+  private static final String SEARCH_QUEUED = "Waiting for another search...";
 
   private MissionProgressText() {}
 
@@ -96,6 +101,20 @@ public final class MissionProgressText {
                           tail);
                 })
         .orElse(STARTING + "   " + tail);
+  }
+
+  /**
+   * What the footer says of the search for a launch window, e.g. {@code "Looking for a launch
+   * window... 0:42"}.
+   *
+   * @param progress the live progress of the search
+   * @return the line, never null
+   */
+  public static String searchLine(MissionProgress progress) {
+    if (progress.state() == MissionProgress.State.QUEUED) {
+      return SEARCH_QUEUED;
+    }
+    return SEARCHING + "   " + MissionResultText.formatDuration(progress.elapsedSeconds());
   }
 
   /**

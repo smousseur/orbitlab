@@ -12,6 +12,7 @@ import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.mission.wizard.FormField;
 import com.smousseur.orbitlab.ui.mission.wizard.FormValues;
+import java.util.List;
 import java.util.Map;
 
 public class GEODynamicParameters extends DynamicParameters {
@@ -79,6 +80,11 @@ public class GEODynamicParameters extends DynamicParameters {
   @Override
   public Map<String, Object> getDynamicValues() {
     return Map.of(FormField.GTO_PARKING_ALT.key(), Math.round(parkingSlider.getModel().getValue()));
+  }
+
+  @Override
+  public List<String> getTexts() {
+    return List.of(parkingField.getText());
   }
 
   @Override

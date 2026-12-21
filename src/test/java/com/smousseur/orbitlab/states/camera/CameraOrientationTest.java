@@ -118,9 +118,9 @@ class CameraOrientationTest {
     CameraOrientation from = new CameraOrientation(0.2f, -0.3f);
     CameraOrientation to = new CameraOrientation(1.1f, 0.4f);
 
-    assertEquals(from, from.towards(to, 0f));
+    assertEquals(from, from.towards(to, from.turnTo(to), 0f));
 
-    CameraOrientation arrived = from.towards(to, 1f);
+    CameraOrientation arrived = from.towards(to, from.turnTo(to), 1f);
     assertEquals(to.yawRad(), arrived.yawRad(), TOLERANCE);
     assertEquals(to.pitchRad(), arrived.pitchRad(), TOLERANCE);
   }

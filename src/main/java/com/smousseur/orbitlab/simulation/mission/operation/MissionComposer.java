@@ -77,6 +77,18 @@ public final class MissionComposer {
   }
 
   /**
+   * Whether a mission has an optimized transfer at all, and not only the analytic one. Where it has
+   * none, {@code BALANCED} composes the very mission {@code FAST} does.
+   *
+   * @param spec the mission description
+   * @return {@code true} when the mode changes the stages of the mission
+   */
+  public static boolean hasOptimizedTransfer(MissionSpec spec) {
+    return spec instanceof MissionSpec.EarthOrbit orbit
+        && !needsParkingOrbit(orbit.apogeeAltitude());
+  }
+
+  /**
    * The altitude the high-orbit chain injects from: the target's own perigee when it is a usable
    * parking orbit, the default otherwise.
    *

@@ -145,9 +145,10 @@ class Ui9StyleBaselineProbe {
     // -------------------------------------------------------------------------------------------
 
     private void scriptHud() {
+      openMissionPanel();
       screen(
           "hud",
-          () -> publish(new EventBus.UiNavigationEvent.OpenMissionDisplay()),
+          () -> {},
           () ->
               List.of(
                   context.guiGraph().getMissionPanelNode(),

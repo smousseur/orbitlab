@@ -48,14 +48,15 @@ public final class ScenarioSession {
    * WizardPrefill::fromEntry}.
    *
    * <p>A mission carrying no spec is skipped rather than failing the save: a legacy entry has no
-   * wizard values to go back to, which is also why the roster does not offer to edit it.
+   * wizard values to go back to, which is also why the roster does not offer to edit it. Every
+   * mission skipped is named in the result, with its reason, for the caller to tell.
    *
    * @param entries the missions currently open, in roster order
    * @param prefill turns an entry into its wizard values, i.e. {@code WizardPrefill::fromEntry}
    * @param clockDate the simulation clock at save time, or {@code null}
-   * @return the scenario to write
+   * @return the scenario to write, and the missions it leaves out
    */
-  public static ScenarioFile capture(
+  public static ScenarioCapture capture(
       List<MissionEntry> entries,
       Function<MissionEntry, Map<String, Object>> prefill,
       AbsoluteDate clockDate) {
@@ -63,22 +64,28 @@ public final class ScenarioSession {
     Objects.requireNonNull(prefill, "prefill");
 
     List<ScenarioMission> missions = new ArrayList<>();
+    List<ScenarioCapture.LeftOut> leftOut = new ArrayList<>();
     for (MissionEntry entry : entries) {
       try {
         missions.add(
             ScenarioMapper.toScenarioMission(entry, prefill.apply(entry), solutionOf(entry)));
       } catch (RuntimeException e) {
+        String name = entry.mission().getName();
+        leftOut.add(new ScenarioCapture.LeftOut(name, MissionEntry.describeFailure(e)));
         logger.warn(
-            "Mission [{}] cannot be saved and is left out of the scenario: {}",
+            "Mission '{}' [{}] cannot be saved and is left out of the scenario",
+            name,
             entry.id().shortForm(),
-            MissionEntry.describeFailure(e));
+            e);
       }
     }
-    return new ScenarioFile(
-        ScenarioFile.CURRENT_FORMAT_VERSION,
-        TimeConverter.toUtcIsoString(OrekitTime.utcNow()),
-        clockDate == null ? null : TimeConverter.toUtcIsoString(clockDate),
-        missions);
+    ScenarioFile file =
+        new ScenarioFile(
+            ScenarioFile.CURRENT_FORMAT_VERSION,
+            TimeConverter.toUtcIsoString(OrekitTime.utcNow()),
+            clockDate == null ? null : TimeConverter.toUtcIsoString(clockDate),
+            missions);
+    return new ScenarioCapture(file, leftOut);
   }
 
   /**
@@ -165,9 +172,6 @@ public final class ScenarioSession {
       return;
     }
     entry.setPendingSolutions(solutions);
-    // Kept as well, so saving a loaded mission again writes the vehicle that flew rather than the
-    // one PropellantBudget would rebuild from the spec.
-    entry.setFlownLauncherLoads(solution.launcherLoads());
   }
 
   /**
@@ -204,11 +208,15 @@ public final class ScenarioSession {
     }
   }
 
-  /** The solutions to write for this mission, or {@code null} when it never flew. */
+  /**
+   * The solutions to write for this mission: those of its trajectory or, for a mission of a
+   * scenario that is still to be flown again, those it came with. {@code null} when it has neither.
+   */
   private static ScenarioSolution solutionOf(MissionEntry entry) {
     return entry
         .getOptimizerResult()
         .map(result -> MissionSolutions.from(result, entry.getFlownLauncherLoads()))
+        .or(entry::getPendingSolutions)
         .map(solutions -> new ScenarioSolution(solutions.vectors(), solutions.launcherLoads()))
         .orElse(null);
   }

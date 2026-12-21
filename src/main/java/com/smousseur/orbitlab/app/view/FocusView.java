@@ -38,14 +38,18 @@ public class FocusView {
 
   private SolarSystemBody pendingBody;
 
+  /** The object a transition is flying to, or {@code null} when it heads for a body. */
+  private FollowedObject pendingObject;
+
   /**
    * Whether the rendered frame has already been handed over to the transition's destination.
    *
    * <p>Set by {@code CameraTransitionAppState} once the destination outweighs the frame's current
-   * centre on screen, and cleared with the rest of the pending state. The floating origin, the near
-   * viewport's single globe and the pivots all follow it, so that the arithmetic that places the
-   * camera runs at the magnitude of its own distance to what it is looking at rather than at the
-   * magnitude of a heliocentric position ({@code BUG-1}).
+   * centre on screen, or once the camera is close to the object it flies to, and cleared with the
+   * rest of the pending state. The floating origin, the near viewport's single globe and the pivots
+   * all follow it, so that the arithmetic that places the camera runs at the magnitude of its own
+   * distance to what it is looking at rather than at the magnitude of a heliocentric position
+   * ({@code BUG-1}).
    */
   private boolean centredOnDestination;
 
@@ -69,29 +73,33 @@ public class FocusView {
    *
    * @param mode the view mode the transition will end in
    * @param body the body it will be centred on
+   * @param object the object it will follow, or {@code null} when it heads for a body
    */
-  public void beginTransition(ViewMode mode, SolarSystemBody body) {
+  public void beginTransition(ViewMode mode, SolarSystemBody body, FollowedObject object) {
     this.pendingMode = mode;
     this.pendingBody = body;
+    this.pendingObject = object;
   }
 
   /** Clears the pending destination. Called when a transition completes or is cancelled. */
   public void endTransition() {
     this.pendingMode = null;
     this.pendingBody = null;
+    this.pendingObject = null;
     this.centredOnDestination = false;
   }
 
   /**
    * Hands the rendered frame over to the transition's destination, for the rest of the flight.
    *
-   * <p>Called on the frame the destination becomes the larger of the two on screen. The move costs
-   * nothing to look at: the frame's origin and every position expressed in it shift by the same
-   * vector, the camera's pivot included, so the whole scene keeps its geometry relative to the
-   * observer. What it buys is that the camera stops being placed by adding a solar-magnitude pivot
-   * to a small offset — the 46 px of frame-to-frame shake measured on the approach to Pluto — and
-   * that the near viewport's single globe becomes the destination's, which is what lets its model
-   * be drawn before the last frame ({@code BUG-5}).
+   * <p>Called on the frame the destination becomes the larger of the two on screen, or on the one
+   * the camera comes close to the object it flies to. The move costs nothing to look at: the
+   * frame's origin and every position expressed in it shift by the same vector, the camera's pivot
+   * included, so the whole scene keeps its geometry relative to the observer. What it buys is that
+   * the camera stops being placed by adding a solar-magnitude pivot to a small offset — the 46 px
+   * of frame-to-frame shake measured on the approach to Pluto — and that the near viewport's single
+   * globe becomes the destination's, which is what lets its model be drawn before the last frame
+   * ({@code BUG-5}).
    */
   public void handOverToDestination() {
     this.centredOnDestination = true;
@@ -117,6 +125,17 @@ public class FocusView {
    */
   public ViewMode renderCentreMode() {
     return centredOnDestination && pendingMode != null ? pendingMode : mode;
+  }
+
+  /**
+   * The object the rendered frame is centred on — the counterpart of {@link #renderCentreBody()}
+   * for a frame that holds a followed object at its origin: the one followed, or the transition's
+   * destination once {@link #handOverToDestination()} has fired.
+   *
+   * @return the object at the centre of the frame, or {@code null} when a body is
+   */
+  public FollowedObject renderCentreObject() {
+    return centredOnDestination ? pendingObject : focusedObject;
   }
 
   /**

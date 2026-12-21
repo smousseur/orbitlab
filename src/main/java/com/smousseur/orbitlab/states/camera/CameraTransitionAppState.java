@@ -2,6 +2,7 @@ package com.smousseur.orbitlab.states.camera;
 
 import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
+import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Spatial;
 import com.smousseur.orbitlab.app.ApplicationContext;
@@ -13,17 +14,13 @@ import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.engine.CameraTransitionConfig;
 import com.smousseur.orbitlab.engine.scene.PlanetRadius;
 import com.smousseur.orbitlab.engine.scene.graph.SceneGraph;
-import com.smousseur.orbitlab.engine.view.JmeVectorAdapter;
 import com.smousseur.orbitlab.simulation.mission.FollowedObject;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
-import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
-import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.states.mission.MissionRenderer;
 import java.util.Objects;
-import java.util.function.Supplier;
+import java.util.Optional;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.orekit.time.AbsoluteDate;
 
 /**
  * Animates the camera between focus states instead of cutting to them.
@@ -37,6 +34,12 @@ import org.orekit.time.AbsoluteDate;
  * decides which body {@link FloatingOriginAppState} centres the rendered frame on, and switching it
  * mid-animation would move the ground under the interpolation. Only the pivot and the distance are
  * animated; the mode, body and mission flip over atomically at the end (see {@link #finish}).
+ *
+ * <p><b>An object is flown to in its own frame.</b> Its vertical is up on the screen on arrival,
+ * and the camera is brought to its place around it in the frame of where it is ({@link
+ * LocalHorizon}), over its ground the whole way. The view itself turns from what was on the screen
+ * to the object over the first third of the flight; leaving an object turns it back north up the
+ * same way.
  *
  * <p><b>Attach order matters.</b> This state must run before {@link FloatingOriginAppState} so that
  * on the frame the focus flips, the floating origin re-centres the scene within the same frame —
@@ -63,6 +66,12 @@ public final class CameraTransitionAppState extends BaseAppState {
   private final CameraTransitionConfig config;
 
   private CameraTransition active;
+
+  /** The frame {@link #active} places the camera in: the object's it flies to, or the world's. */
+  private LocalHorizon horizon = LocalHorizon.WORLD;
+
+  /** The attitude the camera took off with, or {@code null} for a flight between planets. */
+  private Quaternion departure;
 
   /**
    * Creates the transition state.
@@ -138,7 +147,7 @@ public final class CameraTransitionAppState extends BaseAppState {
     OrbitCameraAppState orbitCam = context.orbitCamera();
     if (orbitCam != null) {
       orbitCam.setOrientation(transition.sourceOrientation());
-      orbitCam.clearTarget();
+      orbitCam.land();
     }
     LOGGER.debug("Camera transition to {} cancelled: the mission is gone", transition.target());
   }
@@ -159,36 +168,51 @@ public final class CameraTransitionAppState extends BaseAppState {
       // No camera to animate yet (requests can only reach us after boot, but the context is filled
       // in by the application and this keeps the state usable in isolation): apply straight away.
       applyFocus(target);
-      focusView.setCameraDistance(targetDistance(target));
+      focusView.setCameraDistance(arrivalStation(target, Vector3f.ZERO, Vector3f.ZERO).distance());
       return false;
     }
 
     // The camera's own last pivot rather than the origin: that is what keeps a panned view from
     // snapping back when the transition starts.
     Vector3f from = orbitCam.pivotWorldPosition();
-    Supplier<Vector3f> dst = pivotSupplier(target);
-    CameraOrientation currentOrientation = orbitCam.orientation();
-    float currentDistance = focusView.getCameraDistance();
-    Vector3f destinationNow = dst.get();
+    Vector3f destinationNow = pivotOf(target);
+    Vector3f camera = from.add(orbitCam.offsetFromPivot());
 
     active =
         new CameraTransition(
             target,
-            dst,
-            approachStation(from, currentDistance, currentOrientation, destinationNow),
-            new CameraStation(
-                targetDistance(target),
-                targetOrientation(target, from, destinationNow, currentOrientation)),
-            new CameraStation(currentDistance, currentOrientation),
+            () -> pivotOf(target),
+            approachStation(camera.subtract(destinationNow)),
+            arrivalStation(target, from, destinationNow),
+            new CameraStation(focusView.getCameraDistance(), orbitCam.orientation()),
             config);
+    horizon = LocalHorizon.WORLD;
+    boolean aboutAnObject =
+        focusView.getMode() == ViewMode.SPACECRAFT || target.mode() == ViewMode.SPACECRAFT;
+    departure = aboutAnObject ? orbitCam.attitude() : null;
 
-    orbitCam.setTarget(active::currentPivot);
+    orbitCam.fly(this::reference);
     // Announce the destination before the focus flips, so the rules that decide what the scene
     // shows can already account for it — otherwise everything keyed on the focus catches up in one
     // step on the final frame.
-    focusView.beginTransition(target.mode(), target.anchorBody());
+    focusView.beginTransition(target.mode(), target.anchorBody(), objectOf(target));
     LOGGER.debug("Camera transition to {} started over {} s", target, config.durationSec());
     return true;
+  }
+
+  private static FollowedObject objectOf(TransitionTarget target) {
+    return target instanceof TransitionTarget.Spacecraft spacecraft ? spacecraft.object() : null;
+  }
+
+  /** What the camera is placed about this frame, the floating origin having centred it. */
+  private CameraReference reference() {
+    CameraTransition transition = active;
+    GroundStop ground =
+        FollowedSight.of(context, objectOf(transition.target()))
+            .map(sight -> sight.ground(sight.middle()))
+            .orElse(null);
+    return new CameraReference(
+        transition.currentPivot(), horizon, ground, departure, transition.orientationProgress());
   }
 
   @Override
@@ -198,11 +222,17 @@ public final class CameraTransitionAppState extends BaseAppState {
       return;
     }
     transition.advance(tpf);
-    handOverWhenTheDestinationOutweighsTheCentre(transition);
+    horizon =
+        FollowedSight.of(context, objectOf(transition.target()))
+            .map(sight -> sight.horizon(horizon))
+            .orElse(horizon);
+    if (isTimeToHandOver(transition)) {
+      context.focusView().handOverToDestination();
+    }
     context.focusView().setCameraDistance(transition.currentDistance());
     OrbitCameraAppState orbitCam = context.orbitCamera();
     if (orbitCam != null) {
-      orbitCam.setOrientation(transition.currentOrientation());
+      orbitCam.setOrientation(transition.currentOrientation(horizon));
     }
     if (transition.isFinished()) {
       finish(transition);
@@ -210,8 +240,36 @@ public final class CameraTransitionAppState extends BaseAppState {
   }
 
   /**
-   * Moves the rendered frame onto the destination once it has become the larger of the two bodies
-   * on screen — the moment the near viewport's single globe ({@code REL-7}) is better spent on it.
+   * Whether the rendered frame is better centred on the destination from this frame on.
+   *
+   * <p>For an object, that is as for a planet once the body it flies about is the larger of the two
+   * on screen. When that body is the centre already, it is once the camera is within a radius of
+   * the object, which has to be the origin before the last metres: placed from the centre of the
+   * Earth, a camera moves by half metres, which forty metres from a satellite is twenty pixels. The
+   * solar view never takes the frame over: it ends far from everything.
+   */
+  private boolean isTimeToHandOver(CameraTransition transition) {
+    return switch (transition.target()) {
+      case TransitionTarget.Solar ignored -> false;
+      case TransitionTarget.Planet planet -> outweighsTheCentre(planet.body(), transition);
+      case TransitionTarget.Spacecraft spacecraft ->
+          FollowedSight.of(context, spacecraft.object())
+              .map(FollowedSight::body)
+              .filter(
+                  body ->
+                      isWithinARadiusOf(body, transition) || outweighsTheCentre(body, transition))
+              .isPresent();
+    };
+  }
+
+  private static boolean isWithinARadiusOf(SolarSystemBody body, CameraTransition transition) {
+    return transition.currentDistance() * RenderContext.SOLAR_METERS_PER_UNIT
+        <= PlanetRadius.radiusFor(body);
+  }
+
+  /**
+   * Whether the planet flown to, or the one the object flown to is about, has become the larger of
+   * the two bodies on screen — the moment the near viewport's single globe is better spent on it.
    *
    * <p><b>Why the crossing of apparent sizes and not a fraction of the duration.</b> Measured over
    * the transitions the application can play, the two are never large at once except between the
@@ -219,52 +277,40 @@ public final class CameraTransitionAppState extends BaseAppState {
    * a frame or two of the start and the destination only reaches it past two thirds of the way, so
    * any rule landing in that window is invisible. This one lands in it, and on the Earth-Moon pair
    * — where no such window exists — it lands where the globe given up is the smaller of the two.
-   *
-   * <p>Only a planet destination hands over. Flying out to the solar view ends far from everything,
-   * and a spacecraft is flown to inside the frame of the body it orbits: neither puts the camera in
-   * the position this exists to avoid, a small offset added to a distant pivot.
    */
-  private void handOverWhenTheDestinationOutweighsTheCentre(CameraTransition transition) {
-    if (!(transition.target() instanceof TransitionTarget.Planet planet)) {
-      return;
+  private boolean outweighsTheCentre(SolarSystemBody destination, CameraTransition transition) {
+    SolarSystemBody centre = centreBody();
+    if (centre == destination) {
+      return false;
     }
-    FocusView focusView = context.focusView();
-    SolarSystemBody centre = focusView.renderCentreBody();
-    if (centre == planet.body()) {
-      return;
-    }
-    float distance = transition.currentDistance();
+    Vector3f offset = horizon.toWorld(transition.currentOrientation(horizon).offsetDirection());
     Vector3f camera =
-        transition
-            .currentPivot()
-            .addLocal(transition.currentOrientation().offsetDirection().multLocal(distance));
-    // The frame's centre is its origin, by construction of the floating origin.
-    float toCentre = camera.length();
-    if (distance <= 0f || toCentre <= 0f) {
-      return;
+        transition.currentPivot().addLocal(offset.multLocal(transition.currentDistance()));
+    float toDestination = camera.distance(inTheFrame(destination, Vector3f.ZERO));
+    float toCentre = camera.distance(inTheFrame(centre, Vector3f.ZERO));
+    if (toDestination <= 0f || toCentre <= 0f) {
+      return false;
     }
     // Radii in metres against distances in solar units on both sides: the ratio of the two ratios
     // is what decides, and it carries no unit.
-    if (PlanetRadius.radiusFor(planet.body()) / distance
-        >= PlanetRadius.radiusFor(centre) / toCentre) {
-      focusView.handOverToDestination();
-    }
+    return PlanetRadius.radiusFor(destination) / toDestination
+        >= PlanetRadius.radiusFor(centre) / toCentre;
   }
 
   /**
    * Hands the view over to the target focus, on the same frame the pivot reached it.
    *
-   * <p>For a planet target there is nothing left to move: the frame was handed over to the
-   * destination earlier in the flight, so flipping the focus makes {@link FloatingOriginAppState}
-   * centre on the body it is already centred on.
+   * <p>In most cases there is nothing left to move: the frame was handed over to the destination
+   * earlier in the flight, so flipping the focus makes {@link FloatingOriginAppState} centre on
+   * what it is already centred on.
    *
-   * <p>For the others — the solar view, a spacecraft — the frame is still the source's, and the
-   * switch is visually free because the two moves cancel. Flipping the focus makes the far root
-   * translate so the new anchor body lands on the origin, which shifts the whole scene by minus the
-   * pivot; clearing the camera's target on the same frame drops its pivot back to that origin by
-   * the same amount. The camera therefore keeps looking at the same point in space, and the scene
-   * has not moved relative to it. Both halves are required — losing either one is a one-frame jump
-   * of the full distance between the two bodies.
+   * <p>For the solar view, and from an object to the planet it flies about, the frame is still the
+   * source's, and the switch is visually free because the two moves cancel. Flipping the focus
+   * shifts the whole scene so the new centre lands on the origin, by minus the pivot; taking the
+   * camera back on the same frame drops its pivot to that origin by the same amount. The camera
+   * therefore keeps looking at the same point in space, and the scene has not moved relative to it.
+   * Both halves are required — losing either one is a one-frame jump of the full distance between
+   * the two.
    */
   private void finish(CameraTransition transition) {
     TransitionTarget target = transition.target();
@@ -276,7 +322,7 @@ public final class CameraTransitionAppState extends BaseAppState {
     OrbitCameraAppState orbitCam = context.orbitCamera();
     if (orbitCam != null) {
       orbitCam.setOrientation(transition.targetOrientation());
-      orbitCam.clearTarget();
+      orbitCam.land();
     }
     active = null;
     LOGGER.debug("Camera transition to {} finished", target);
@@ -297,18 +343,16 @@ public final class CameraTransitionAppState extends BaseAppState {
    * Where the camera already stands, expressed about the destination rather than about the pivot it
    * was orbiting — which is what the transition now ramps down from.
    *
-   * <p>Restating the same point in the destination's terms is what makes the first frame draw
-   * exactly the view already on screen: distance and bearing change, the position does not. When
-   * the two coincide there is no bearing to recover and the camera keeps the one it has.
+   * <p>Restating the same point in the destination's terms is what makes the first frame draw the
+   * camera where it already is: distance and bearing change, the position does not. The bearing is
+   * in the world's axes, whatever frame the flight ends in.
+   *
+   * @param offset where the camera is from the destination, in solar units
    */
-  private CameraStation approachStation(
-      Vector3f pivot, float distance, CameraOrientation orientation, Vector3f destination) {
-    Vector3f cameraNow = pivot.add(orientation.offsetDirection().mult(distance));
-    Vector3f offset = cameraNow.subtractLocal(destination);
-    if (offset.length() < MIN_TRAVEL_FOR_BEARING) {
-      return new CameraStation(distance, orientation);
-    }
-    return new CameraStation(offset.length(), CameraOrientation.fromOffsetDirection(offset));
+  private static CameraStation approachStation(Vector3f offset) {
+    return new CameraStation(
+        Math.max(offset.length(), MIN_TRAVEL_FOR_BEARING),
+        CameraOrientation.fromOffsetDirection(offset));
   }
 
   private boolean isCurrentFocus(TransitionTarget target) {
@@ -324,64 +368,65 @@ public final class CameraTransitionAppState extends BaseAppState {
   }
 
   /**
-   * The distance the camera settles at for a given target, in solar units. These are the values the
-   * call sites used to set themselves before delegating here; they are unchanged.
-   */
-  private float targetDistance(TransitionTarget target) {
-    if (target instanceof TransitionTarget.Planet planet) {
-      double radius = PlanetRadius.radiusFor(planet.body());
-      return (float) (radius * PLANET_FOCUS_RADII / RenderContext.SOLAR_METERS_PER_UNIT);
-    }
-    if (target instanceof TransitionTarget.Spacecraft) {
-      return MissionRenderer.SPACECRAFT_FOCUS_DISTANCE_SOLAR_UNITS;
-    }
-    return context.getEngineConfig().orbitCamera().defaultDistance();
-  }
-
-  /**
-   * The orientation the camera settles at, which is also the one it turns to over the first third
-   * of the transition.
+   * Where the camera settles, which also gives the bearing it turns to over the first third of the
+   * transition. Three rules, because the three kinds of destination want different things.
    *
-   * <p>Two rules, because the two kinds of destination want opposite things. Flying <em>to</em>
-   * something means putting it straight ahead: the camera takes up station on the near side of the
-   * pivot and watches its target grow, which is the whole point of animating the orientation at all
-   * — the pivot spends the middle of a transition in empty space, and without this there is nothing
-   * to look at there.
+   * <p>Flying to a planet means putting it straight ahead: the camera takes up station on the near
+   * side of it and watches it grow.
    *
    * <p>Flying back <em>out</em> to the solar view has no such destination. Aiming along that travel
    * would end the move in the plane of the ecliptic staring into the Sun, the system seen edge-on;
    * the answer there is simply the orientation the view is meant to be seen from, which is the one
    * {@link CameraOrientation#defaults()} already defines and the camera boots with.
    *
+   * <p>An object has a place to be looked at from, which depends on where it is and not on where
+   * the camera comes from ({@link FollowedSight#arrival}). One whose trajectory is being recomputed
+   * has none: it is flown to as its planet is.
+   *
    * @param target what the transition is heading for
    * @param from the pivot the camera starts at
    * @param to the pivot it will end at
-   * @param current the camera's orientation right now, kept when the travel is degenerate
    */
-  private CameraOrientation targetOrientation(
-      TransitionTarget target, Vector3f from, Vector3f to, CameraOrientation current) {
-    if (target instanceof TransitionTarget.Solar) {
-      return CameraOrientation.defaults();
-    }
-    Vector3f travel = to.subtract(from);
-    if (travel.length() < MIN_TRAVEL_FOR_BEARING) {
-      // Nothing to align on — the two pivots coincide. Happens when a mission's trajectory is not
-      // available and its pivot falls back to its parent, which may be the body already focused.
-      return current;
-    }
-    return CameraOrientation.facingAlong(travel);
-  }
-
-  private Supplier<Vector3f> pivotSupplier(TransitionTarget target) {
-    if (target instanceof TransitionTarget.Spacecraft spacecraft) {
-      return () -> spacecraftPivot(spacecraft);
-    }
-    SolarSystemBody body = target.anchorBody();
-    return () -> bodyPivot(body);
+  private CameraStation arrivalStation(TransitionTarget target, Vector3f from, Vector3f to) {
+    return switch (target) {
+      case TransitionTarget.Solar ignored ->
+          new CameraStation(
+              context.getEngineConfig().orbitCamera().defaultDistance(),
+              CameraOrientation.defaults());
+      case TransitionTarget.Planet planet -> {
+        double radius = PlanetRadius.radiusFor(planet.body());
+        yield new CameraStation(
+            (float) (radius * PLANET_FOCUS_RADII / RenderContext.SOLAR_METERS_PER_UNIT),
+            CameraOrientation.facingAlong(to.subtract(from)));
+      }
+      case TransitionTarget.Spacecraft spacecraft ->
+          FollowedSight.of(context, spacecraft.object())
+              .map(FollowedSight::arrival)
+              .orElseGet(
+                  () ->
+                      new CameraStation(
+                          MissionRenderer.SPACECRAFT_FOCUS_DISTANCE_SOLAR_UNITS,
+                          CameraOrientation.facingAlong(to.subtract(from))));
+    };
   }
 
   /**
-   * Where a body sits in the rendered frame, in solar units.
+   * Where a target sits in the rendered frame, in solar units: the centre of a body, or the middle
+   * of what is drawn of an object. The body an object's offset is added to is the one its sample is
+   * about, not the one it was flying about when it was clicked: a spacecraft that has crossed into
+   * the lunar sphere of influence since would be missed by the whole Earth-Moon distance.
+   *
+   * <p>Falls back to the parent body while the trajectory is unavailable (a mission being
+   * recomputed), which is the same degradation {@code FloatingOriginAppState} accepts.
+   */
+  private Vector3f pivotOf(TransitionTarget target) {
+    return FollowedSight.of(context, objectOf(target))
+        .map(sight -> inTheFrame(sight.body(), sight.position()).addLocal(sight.middle()))
+        .orElseGet(() -> inTheFrame(target.anchorBody(), Vector3f.ZERO));
+  }
+
+  /**
+   * Where a place given from a body sits in the rendered frame, in solar units.
    *
    * <p>Derived from the scene graph's <em>local</em> translations rather than read back as a world
    * translation, for two reasons. The local values are the ones {@code PlanetPoseAppState} has
@@ -391,49 +436,42 @@ public final class CameraTransitionAppState extends BaseAppState {
    * position, so subtracting it here reproduces exactly what will be drawn — the centre at the
    * origin, everything else around it. Reading the <em>centre</em> and not the focus is what keeps
    * this correct across the handover, which moves one without the other.
+   *
+   * <p>A frame centred on an object has that object at its origin and not its body, which is as far
+   * off as the object is from the body's centre. While its trajectory is being recomputed the frame
+   * stays where it was, which the near frame still tells.
+   *
+   * @param body the body
+   * @param offset the place, from that body's centre, in the world's axes, in solar units
    */
-  private Vector3f bodyPivot(SolarSystemBody body) {
-    return bodyLocal(body).subtractLocal(bodyLocal(context.focusView().renderCentreBody()));
+  private Vector3f inTheFrame(SolarSystemBody body, Vector3f offset) {
+    Vector3f centreOffset =
+        centreObject()
+            .map(FollowedSight::position)
+            .orElseGet(
+                () ->
+                    context
+                        .sceneGraph()
+                        .nearFrame()
+                        .getLocalTranslation()
+                        .divide(-(float) RenderContext.ratioSolarToPlanetPerUnit()));
+    return bodyLocal(body)
+        .subtractLocal(bodyLocal(centreBody()))
+        .addLocal(offset.subtract(centreOffset));
   }
 
-  /**
-   * Where a mission's spacecraft sits in the rendered frame, in solar units: its parent body, plus
-   * its own body-relative offset converted down from the planet scale it is stored at.
-   *
-   * <p>The offset is not negligible and cannot be folded into the parent's position: a LEO
-   * spacecraft is some 7000 km from the Earth's centre, four orders of magnitude more than the
-   * {@code 5e-7} solar units the camera settles at. Aiming at the parent instead would fly the
-   * camera into the centre of the planet and only reveal the spacecraft on the final frame.
-   *
-   * <p>Falls back to the parent body while the trajectory is unavailable (a mission being
-   * recomputed), which is the same degradation {@code FloatingOriginAppState} accepts.
-   */
-  private Vector3f spacecraftPivot(TransitionTarget.Spacecraft target) {
-    MissionEphemeris ephemeris = context.missionContext().ephemerisOf(target.object()).orElse(null);
-    if (ephemeris == null) {
-      return bodyPivot(target.parentBody());
-    }
-    // Both halves come from the sample, and the pair is what makes this correct: the offset is
-    // expressed about the arc's body, so the body it is added to has to be that same one. Taking
-    // the parent captured at click time instead left the two disagreeing by the whole Earth-Moon
-    // distance for a spacecraft that had crossed into the lunar sphere of influence since
-    AbsoluteDate now = context.clock().now();
-    // Aim where the floating origin will pin the object: a landed object co-rotated with the globe,
-    // the primary lifted onto its seated point (SEL-1 / L2). Otherwise the fly-in settles on a
-    // point the object has left and hops on its final frame — by the stack seat for the primary,
-    // by however far the Earth has turned since the impact for a landed object.
-    MissionEphemerisPoint point = MissionRenderer.renderedPointOf(ephemeris, now);
-    if (target.object() instanceof FollowedObject.Primary) {
-      MissionRenderer renderer = context.getMissionRenderer(target.object().mission());
-      if (renderer != null) {
-        point = renderer.renderedPrimaryPoint(ephemeris, point, now);
-      }
-    }
-    SolarSystemBody arcBody = point.arc().body();
-    Vector3f planetUnits =
-        JmeVectorAdapter.toJmeBodyRelativePosition(point.position(), RenderContext.planet(arcBody));
-    return bodyPivot(arcBody)
-        .addLocal(planetUnits.divideLocal((float) RenderContext.ratioSolarToPlanetPerUnit()));
+  /** The body at, or under what is at, the centre of the rendered frame. */
+  private SolarSystemBody centreBody() {
+    return centreObject()
+        .map(FollowedSight::body)
+        .orElseGet(() -> context.focusView().renderCentreBody());
+  }
+
+  private Optional<FollowedSight> centreObject() {
+    FocusView focusView = context.focusView();
+    return focusView.renderCentreMode() == ViewMode.SPACECRAFT
+        ? FollowedSight.of(context, focusView.renderCentreObject())
+        : Optional.empty();
   }
 
   /** The body anchor's position under the far bodies node, or the origin if it has none yet. */

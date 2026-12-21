@@ -63,6 +63,8 @@ test {
     jvmArgs '-XX:MaxDirectMemorySize=4g'
     systemProperty 'orbitlab.slowTests', System.getProperty('orbitlab.slowTests', 'false')
     systemProperty 'orbitlab.probe', System.getProperty('orbitlab.probe', 'false')
+    systemProperty 'orbitlab.probe.set', System.getProperty('orbitlab.probe.set', 'current')
+    systemProperty 'orbitlab.probe.against', System.getProperty('orbitlab.probe.against', '')
     systemProperty 'orbitlab.recordBaseline', System.getProperty('orbitlab.recordBaseline', 'false')
     filter {
         excludeTestsMatching 'com.smousseur.orbitlab.simulation.mission.operation.CentralBodyBaselineTest'

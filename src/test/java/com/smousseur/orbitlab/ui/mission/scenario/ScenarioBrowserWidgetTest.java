@@ -1,6 +1,7 @@
 package com.smousseur.orbitlab.ui.mission.scenario;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.jme3.renderer.Camera;
@@ -90,6 +91,28 @@ class ScenarioBrowserWidgetTest {
                 .getParent();
     assertTrue(top(name) >= bottom(lastRow));
     assertTrue(bottom(name) <= top(confirm));
+  }
+
+  /** An empty list says why when the folder could not be read, and stays within three lines. */
+  @Test
+  void saysTheFolderCannotBeReadAndWhy() {
+    String reason =
+        "Cannot list scenarios in C:/Users/someone/.orbitlab/scenarios: access denied, "
+            + "and this reason goes on long enough to need more than three lines of the list to"
+            + " be told in full, which it will not get, since a list has room for three lines of"
+            + " reason and no more, however long the reason the file system gave turns out to be";
+    browser.setFolderError(reason);
+    browser.setRows(List.of(), null);
+    frame();
+
+    List<String> texts =
+        screen.descendantMatches(Label.class).stream().map(Label::getText).toList();
+    assertFalse(texts.contains("No saved scenario"));
+    int title = texts.indexOf("Cannot read the scenario folder");
+    assertTrue(title >= 0, texts::toString);
+    List<String> told = texts.subList(title + 1, Math.min(texts.size(), title + 4));
+    assertTrue(told.getFirst().startsWith("Cannot list scenarios in"), told::toString);
+    assertTrue(told.getLast().endsWith("..."), told::toString);
   }
 
   private void frame() {

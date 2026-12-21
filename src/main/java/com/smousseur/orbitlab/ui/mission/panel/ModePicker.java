@@ -27,6 +27,9 @@ import java.util.function.Consumer;
  * modes that are not offered are taken off the scene rather than hidden: Lemur picks what is only
  * culled, and a click beside the frame is for the row.
  *
+ * <p>A mode that brings nothing to the mission is grey, but it still takes the pointer: the picker
+ * closes as soon as the pointer is on none of its cells, and the mode behind would be out of reach.
+ *
  * <p>It never changes the mode itself. Whoever is told of a choice applies it, or not, and builds
  * the row again.
  */
@@ -40,6 +43,7 @@ final class ModePicker {
   private static final float ICON_SIZE = 15f;
 
   private final OptimizationType current;
+  private final boolean balancedHelps;
   private final Container slot = new Container();
   private final Panel frame;
 
@@ -50,12 +54,19 @@ final class ModePicker {
   private boolean open;
 
   /**
-   * @param current the mode the mission is in
+   * @param current the mode chosen for the mission
    * @param enabled whether another one can be chosen; if not, the frame does not open
+   * @param balancedHelps whether {@code BALANCED} gives the mission another result than {@code
+   *     FAST}; if not, it is grey and cannot be chosen, and its tooltip says why
    * @param onSelect told the mode that is clicked, when it is not the current one
    */
-  ModePicker(OptimizationType current, boolean enabled, Consumer<OptimizationType> onSelect) {
+  ModePicker(
+      OptimizationType current,
+      boolean enabled,
+      boolean balancedHelps,
+      Consumer<OptimizationType> onSelect) {
     this.current = Objects.requireNonNull(current, "current");
+    this.balancedHelps = balancedHelps;
     Objects.requireNonNull(onSelect, "onSelect");
 
     slot.setBackground(null);
@@ -109,13 +120,18 @@ final class ModePicker {
         cell,
         painter,
         () -> {
-          if (mode != current) {
+          if (mode != current && helps(mode)) {
             onSelect.accept(mode);
           }
         });
   }
 
-  private static String title(OptimizationType mode) {
+  private boolean helps(OptimizationType mode) {
+    return mode != OptimizationType.BALANCED || balancedHelps;
+  }
+
+  /** The name of a mode, as it reads in a sentence. */
+  static String title(OptimizationType mode) {
     return switch (mode) {
       case FAST -> "Fast";
       case BALANCED -> "Balanced";
@@ -123,10 +139,13 @@ final class ModePicker {
     };
   }
 
-  private static String detail(OptimizationType mode) {
+  private String detail(OptimizationType mode) {
     return switch (mode) {
       case FAST -> "Quickest to compute";
-      case BALANCED -> "Optimizes the transfer, low Earth orbits only";
+      case BALANCED ->
+          balancedHelps
+              ? "Optimizes the transfer, low Earth orbits only"
+              : "Same result as Fast on this mission";
       case PRECISE -> "Slowest, minimizes the propellant load";
     };
   }
@@ -135,9 +154,12 @@ final class ModePicker {
     if (state == Hover.State.DISABLED) {
       return FormStyles.DISABLED_ICON;
     }
-    return mode == current
-        ? FormStyles.WARNING
-        : RowActionIcons.tint(state, FormStyles.ACCENT_BRIGHT);
+    if (mode == current) {
+      return FormStyles.WARNING;
+    }
+    return helps(mode)
+        ? RowActionIcons.tint(state, FormStyles.ACCENT_BRIGHT)
+        : FormStyles.DISABLED_ICON;
   }
 
   private void layOut() {

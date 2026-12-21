@@ -16,28 +16,31 @@ import com.simsilica.lemur.Label;
 import com.simsilica.lemur.Panel;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
+import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.app.ApplicationContext;
+import com.smousseur.orbitlab.engine.events.EventBus;
 import com.smousseur.orbitlab.simulation.OrekitService;
+import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
-import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
-import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
-import com.smousseur.orbitlab.simulation.mission.ephemeris.TrajectoryArc;
+import com.smousseur.orbitlab.simulation.mission.ephemeris.SyntheticFlight;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
 import com.smousseur.orbitlab.ui.SimulatedPointer;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.DoubleStream;
-import org.hipparchus.geometry.euclidean.threed.Vector3D;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.orekit.time.AbsoluteDate;
 
-/** What choosing another mode costs a mission, and what is asked before it. */
+/**
+ * What is asked before a trajectory is lost and what is not, and which mission the window has
+ * selected and shows.
+ */
 class MissionPanelWidgetTest {
 
   /** The width the dialog leaves its question. */
@@ -69,21 +72,50 @@ class MissionPanelWidgetTest {
   }
 
   @Test
-  void aMissionWithoutATrajectoryChangesModeAtOnce() {
-    MissionEntry draft = mission("Coastal imager");
+  void choosingAModeAsksNothingAndLosesNothing() {
+    MissionEntry computed = computed("Coastal imager");
 
     choose("precise");
 
     assertFalse(asking());
-    assertEquals(PRECISE, draft.getOptimizationType());
+    assertEquals(PRECISE, computed.getChosenOptimizationType());
+    assertKeptAsItWas(computed);
+    assertNothingIsComputed();
+    click("Coastal imager");
+    assertTrue(footer().contains("Result computed in Fast"), () -> "shown: " + footer());
+  }
+
+  @Test
+  void theFooterFollowsTheChosenModeOfTheSelectedMission() {
+    MissionEntry computed = computed("Coastal imager");
+    click("Coastal imager");
+
+    computed.chooseOptimizationType(BALANCED);
+    frame();
+    assertTrue(footer().contains("Result computed in Fast"), () -> "shown: " + footer());
+
+    computed.chooseOptimizationType(FAST);
+    frame();
+    assertFalse(footer().contains("Result computed in Fast"), () -> "shown: " + footer());
+  }
+
+  @Test
+  void aMissionWithoutATrajectoryIsComputedAtOnce() {
+    MissionEntry draft = mission("Coastal imager");
+
+    compute();
+
+    assertFalse(asking());
+    assertComputed(draft);
   }
 
   @Test
   void aTrajectoryIsNotLostBeforeTheQuestionIsAnswered() {
     MissionEntry computed = computed("Coastal imager");
 
-    choose("balanced");
+    compute();
 
+    assertNothingIsComputed();
     assertEquals("Discard the trajectory of \"Coastal imager\"?", question().getText());
     assertEquals(
         FormStyles.DESTRUCTIVE,
@@ -92,38 +124,38 @@ class MissionPanelWidgetTest {
   }
 
   @Test
-  void cancelKeepsTheModeAndTheTrajectory() {
+  void cancelKeepsTheTrajectory() {
     MissionEntry computed = computed("Coastal imager");
-    choose("balanced");
+    compute();
 
     press("Cancel");
 
     assertFalse(asking());
     assertKeptAsItWas(computed);
+    assertNothingIsComputed();
   }
 
   @Test
-  void escapeKeepsTheModeAndTheTrajectory() {
+  void escapeKeepsTheTrajectory() {
     MissionEntry computed = computed("Coastal imager");
-    choose("balanced");
+    compute();
 
     context.hudSurfaces().dismissTopmost();
 
     assertFalse(asking());
     assertKeptAsItWas(computed);
+    assertNothingIsComputed();
   }
 
   @Test
-  void discardChangesTheModeAndLosesTheTrajectory() {
+  void discardComputesTheMissionOnce() {
     MissionEntry computed = computed("Coastal imager");
-    choose("balanced");
+    compute();
 
     press("Discard");
 
     assertFalse(asking());
-    assertEquals(BALANCED, computed.getOptimizationType());
-    assertTrue(computed.getEphemeris().isEmpty());
-    assertNull(context.eventBus().pollMissionAction(), "nothing is computed again by itself");
+    assertComputed(computed);
   }
 
   @Test
@@ -132,7 +164,7 @@ class MissionPanelWidgetTest {
     SimulatedPointer.click(drawing("icon-action-delete-white"));
     int asked = dialogs().getQuantity();
 
-    choose("balanced");
+    compute();
 
     assertEquals(asked, dialogs().getQuantity());
     assertEquals("Delete \"Coastal imager\"?", question().getText());
@@ -142,7 +174,7 @@ class MissionPanelWidgetTest {
   void cutsALongNameAndKeepsTheEndOfTheQuestion() {
     computed("Sun-synchronous observation demonstrator of the northern coasts");
 
-    choose("balanced");
+    compute();
 
     String asked = question().getText();
     assertTrue(asked.startsWith("Discard the trajectory of \"Sun-"), asked);
@@ -159,6 +191,212 @@ class MissionPanelWidgetTest {
     assertEquals("Delete \"Coastal imager\"?", question().getText());
     press("Delete");
     assertEquals(List.of(), context.missionContext().getMissions());
+  }
+
+  @Test
+  void aClickOnARowSelectsTheMissionForTheWholeSession() {
+    MissionEntry imager = mission("Coastal imager");
+
+    click("Coastal imager");
+    assertEquals(imager.id(), context.missionContext().getSelectedMissionId());
+
+    click("Coastal imager");
+    assertNull(context.missionContext().getSelectedMissionId());
+  }
+
+  @Test
+  void theSelectionOutlivesTheWindow() {
+    mission("Coastal imager");
+    mission("Polar survey");
+    click("Polar survey");
+
+    reopen();
+
+    assertTrue(footer().contains("Polar survey"), () -> "shown: " + footer());
+  }
+
+  @Test
+  void deletingTheSelectedMissionSelectsNothing() {
+    mission("Coastal imager");
+    click("Coastal imager");
+
+    SimulatedPointer.click(drawing("icon-action-delete-white"));
+    press("Delete");
+
+    assertNull(context.missionContext().getSelectedMissionId());
+  }
+
+  @Test
+  void theListGoesToTheMissionSelectedElsewhere() {
+    List<MissionEntry> eight = eightMissions();
+
+    select(eight.get(7));
+    assertEquals(List.of("Mission 8"), page());
+
+    select(eight.get(0));
+    assertEquals(7, page().size());
+  }
+
+  @Test
+  void theListOpensOnThePageOfTheSelectedMission() {
+    select(eightMissions().get(7));
+
+    reopen();
+
+    assertEquals(List.of("Mission 8"), page());
+  }
+
+  @Test
+  void theArrowsTurnThePageAndLeaveTheSelection() {
+    MissionEntry first = eightMissions().getFirst();
+    select(first);
+
+    SimulatedPointer.click(drawing("icon-pager-next"));
+    first.setScheduledDate(AbsoluteDate.J2000_EPOCH);
+    frame();
+
+    assertEquals(List.of("Mission 8"), page());
+    assertEquals(first.id(), context.missionContext().getSelectedMissionId());
+    assertTrue(footer().contains("Mission 1"), () -> "shown: " + footer());
+  }
+
+  @Test
+  void theDetailsGiveWayToAMissionSelectedElsewhere() {
+    MissionEntry failed = mission("Heavy demonstrator");
+    failed.mission().setStatus(MissionStatus.FAILED);
+    failed.setLastError("The upper stage runs dry");
+    select(failed);
+    SimulatedPointer.click(buttonOf(screen, "Details >"));
+    assertEquals(List.of(), page(), "the details are shown");
+
+    MissionEntry created = mission("Coastal imager");
+    assertEquals(List.of(), page(), "another mission does not close the details by itself");
+    select(created);
+
+    assertEquals(List.of("Heavy demonstrator", "Coastal imager"), page());
+  }
+
+  @Test
+  void aMissionWhoseWindowIsSearchedCanBeDeleted() {
+    MissionEntry searched = mission("Moon probe");
+    searched.mission().setStatus(MissionStatus.CREATING);
+    frame();
+
+    SimulatedPointer.click(drawing("icon-action-delete-white"));
+    assertEquals("Delete \"Moon probe\"?", question().getText());
+    press("Delete");
+
+    assertEquals(List.of(), context.missionContext().getMissions());
+  }
+
+  @Test
+  void watchAsksForTheSelectedMissionToBeWatched() {
+    MissionEntry computed = computed("Coastal imager");
+    click("Coastal imager");
+
+    SimulatedPointer.click(buttonOf(root(), "Watch"));
+    frame();
+
+    EventBus.UiNavigationEvent.WatchMission request = context.eventBus().pollWatchMission();
+    assertEquals(computed.id(), request.missionId());
+    assertNothingIsComputed();
+  }
+
+  @Test
+  void computeFromTheFooterAsksBeforeATrajectoryIsLost() {
+    MissionEntry computed = computed("Coastal imager");
+    computed.chooseOptimizationType(PRECISE);
+    click("Coastal imager");
+
+    SimulatedPointer.click(buttonOf(root(), "Compute"));
+    frame();
+
+    assertEquals("Discard the trajectory of \"Coastal imager\"?", question().getText());
+    assertNothingIsComputed();
+  }
+
+  @Test
+  void watchComesAliveWhenTheTrajectoryLandsAfterTheMissionIsSaidReady() {
+    MissionEntry announced = mission("Coastal imager");
+    announced.mission().setStatus(MissionStatus.READY);
+    click("Coastal imager");
+    assertFalse(buttonOf(root(), "Watch").isEnabled());
+
+    announced.setEphemeris(SyntheticFlight.overOneMinute());
+    frame();
+
+    assertTrue(buttonOf(root(), "Watch").isEnabled());
+  }
+
+  @Test
+  void aWindowWithoutAMissionLeavesItsFooterEmpty() {
+    frame();
+    assertEquals(List.of(), footer());
+
+    mission("Coastal imager");
+    assertEquals(List.of("Select a mission to see details"), footer());
+  }
+
+  private List<MissionEntry> eightMissions() {
+    return IntStream.rangeClosed(1, 8).mapToObj(index -> mission("Mission " + index)).toList();
+  }
+
+  private void select(MissionEntry entry) {
+    context.missionContext().setSelectedMissionId(entry.id());
+    frame();
+  }
+
+  private void click(String mission) {
+    SimulatedPointer.click(row(mission));
+    frame();
+  }
+
+  private void reopen() {
+    window.close();
+    window = new MissionPanelWidget(context);
+    window.attachTo(screen);
+    frame();
+  }
+
+  /** The names of the missions on the page shown, none when the list is not. */
+  private List<String> page() {
+    List<String> shown = texts(listed());
+    return context.missionContext().getMissions().stream()
+        .map(entry -> entry.mission().getName())
+        .filter(shown::contains)
+        .toList();
+  }
+
+  /** What the bottom of the window says. */
+  private List<String> footer() {
+    return texts(root().getChild(root().getQuantity() - 1));
+  }
+
+  /** The list, or an empty node when the details are shown in its place. */
+  private Spatial listed() {
+    Spatial content = root().getChild(1);
+    boolean list = texts(content).contains("+ New mission");
+    return list ? content : new Node("no list");
+  }
+
+  private Node root() {
+    return (Node) screen.getChild(0);
+  }
+
+  private Spatial row(String mission) {
+    Spatial element =
+        screen.descendantMatches(Label.class).stream()
+            .filter(label -> mission.equals(label.getText()))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError(mission + " is not on the page"));
+    while (element.getControl(MouseEventControl.class) == null) {
+      element = element.getParent();
+    }
+    return element;
+  }
+
+  private static List<String> texts(Spatial surface) {
+    return ((Node) surface).descendantMatches(Label.class).stream().map(Label::getText).toList();
   }
 
   private MissionEntry mission(String name) {
@@ -183,22 +421,27 @@ class MissionPanelWidgetTest {
 
   private MissionEntry computed(String name) {
     MissionEntry entry = mission(name);
-    entry.setEphemeris(
-        new MissionEphemeris(
-            DoubleStream.of(0, 60).mapToObj(MissionPanelWidgetTest::point).toList()));
+    entry.setEphemeris(SyntheticFlight.overOneMinute());
+    entry.mission().setStatus(MissionStatus.READY);
+    frame();
     return entry;
   }
 
-  private static MissionEphemerisPoint point(double seconds) {
-    return new MissionEphemerisPoint(
-        AbsoluteDate.J2000_EPOCH.shiftedBy(seconds),
-        new Vector3D(6_778_137.0, 7_600.0 * seconds, 0.0),
-        new Vector3D(0.0, 7_600.0, 0.0),
-        "Coasting",
-        false,
-        10_000.0,
-        400_000.0,
-        TrajectoryArc.earth());
+  /** Asks for the only mission to be computed. */
+  private void compute() {
+    SimulatedPointer.click(drawing("icon-action-compute-white"));
+    frame();
+  }
+
+  private void assertComputed(MissionEntry entry) {
+    EventBus.MissionActionRequest request = context.eventBus().pollMissionAction();
+    assertEquals(entry.id(), request.missionId());
+    assertEquals(EventBus.MissionAction.OPTIMIZE, request.action());
+    assertNothingIsComputed();
+  }
+
+  private void assertNothingIsComputed() {
+    assertNull(context.eventBus().pollMissionAction());
   }
 
   private static void assertKeptAsItWas(MissionEntry entry) {
@@ -219,7 +462,11 @@ class MissionPanelWidgetTest {
   }
 
   private Button button(String verb) {
-    return dialogs().descendantMatches(Button.class).stream()
+    return buttonOf(dialogs(), verb);
+  }
+
+  private static Button buttonOf(Node surface, String verb) {
+    return surface.descendantMatches(Button.class).stream()
         .filter(candidate -> verb.equals(candidate.getText()))
         .findFirst()
         .orElseThrow(() -> new AssertionError("no button reads " + verb));

@@ -73,6 +73,22 @@ public final class MissionScheduler {
   }
 
   /**
+   * Whether {@link #schedule} has a launch window to look for. Without one it returns the requested
+   * date as it is, and there is nothing to wait for.
+   *
+   * @param spec the mission
+   * @return {@code true} when the date of the mission depends on a search
+   */
+  public static boolean hasWindowToSearch(MissionSpec spec) {
+    return switch (spec) {
+      case MissionSpec.EarthOrbit earthOrbit -> earthOrbit.hasTargetRaan();
+      case MissionSpec.Geo ignored -> false;
+      case MissionSpec.Lunar ignored -> true;
+      case MissionSpec.LunarOrbit ignored -> true;
+    };
+  }
+
+  /**
    * Finds the date of the entry's mission, and for a lunar one re-specifies the entry on the plane
    * its window chose.
    *

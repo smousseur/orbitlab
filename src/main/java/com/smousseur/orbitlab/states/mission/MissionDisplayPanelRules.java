@@ -81,7 +81,7 @@ final class MissionDisplayPanelRules {
    * @param mc the mission context to mutate
    * @param missionId the mission to focus, or {@code null} to clear the focus
    */
-  void applyTelemetryFocus(MissionContext mc, MissionId missionId) {
+  static void applyTelemetryFocus(MissionContext mc, MissionId missionId) {
     if (missionId == null) {
       mc.setTelemetryFocusMissionId(null);
       return;

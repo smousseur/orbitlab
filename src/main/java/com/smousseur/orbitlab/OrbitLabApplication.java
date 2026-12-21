@@ -35,7 +35,9 @@ import com.smousseur.orbitlab.states.fx.PostFxAppState;
 import com.smousseur.orbitlab.states.mission.MissionDisplayPanelAppState;
 import com.smousseur.orbitlab.states.mission.MissionOrchestratorAppState;
 import com.smousseur.orbitlab.states.mission.MissionPanelWidgetAppState;
+import com.smousseur.orbitlab.states.mission.MissionWatchAppState;
 import com.smousseur.orbitlab.states.mission.MissionWizardAppState;
+import com.smousseur.orbitlab.states.mission.NoticeAppState;
 import com.smousseur.orbitlab.states.mission.ScenarioAppState;
 import com.smousseur.orbitlab.states.mission.TelemetryWidgetAppState;
 import com.smousseur.orbitlab.states.orbits.OrbitInitAppState;
@@ -149,7 +151,6 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     timer.reset();
     ApplicationContext applicationContext = new ApplicationContext(this, rootNode, guiNode);
     stateManager.attach(new InitAppState());
-    stateManager.attach(new SkyboxAppState(applicationContext));
     stateManager.attach(new SimulationClockAppState(applicationContext));
     stateManager.attach(new EphemerisAppState(applicationContext));
     stateManager.attach(new PlanetPoseAppState(applicationContext));
@@ -177,11 +178,15 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
             hudInputRelay::isRightButtonDown);
     applicationContext.setOrbitCamera(orbitCam);
     stateManager.attach(orbitCam);
+    // After the camera whose attitude it copies: the stars would otherwise lag a frame behind the
+    // scene, which shows as soon as the view turns with a rocket in fast motion.
+    stateManager.attach(new SkyboxAppState(applicationContext));
     // After the camera it projects through, before the mission icons and the planet markers it
     // sets the hover freeze and intensities for.
     stateManager.attach(new HoverAppState(applicationContext));
 
     stateManager.attach(new MissionOrchestratorAppState(applicationContext));
+    stateManager.attach(new MissionWatchAppState(applicationContext));
     stateManager.attach(new PlanetHudMarkersAppState(applicationContext));
     stateManager.attach(new MeshCalibrationAppState(applicationContext));
     stateManager.attach(new SolarSystemSceneAppState(applicationContext));
@@ -196,6 +201,10 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     stateManager.attach(new ScenarioAppState(applicationContext));
     stateManager.attach(new LightningAppState(applicationContext));
     stateManager.attach(wizardState);
+    // Last: after the scenario state, which publishes the missions an opened scenario computes
+    // again before the first frame this one sees them, and after the wizard, which opens in its
+    // own update and must not find the cards over its buttons on that frame.
+    stateManager.attach(new NoticeAppState(applicationContext));
 
     cam.setLocation(new Vector3f(0f, 0f, 9000f));
     cam.lookAt(Vector3f.ZERO, Vector3f.UNIT_Y);
