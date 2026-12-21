@@ -333,7 +333,7 @@ public class MissionWizardWidget implements AutoCloseable {
    *
    * <p>Reopening reads the profile the prefill derived from the spec — no spec component carries it
    * — and falls back on the type alone if the values carry no profile, as those of an older
-   * scenario do, or name one this build does not know.
+   * workspace do, or name one this build does not know.
    *
    * <p>The card also decides which tab the step opens on, so the fallback has to name a card of the
    * mission's own domain: {@link MissionProfile#defaultFor} answers for every type, the lunar ones

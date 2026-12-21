@@ -1,4 +1,4 @@
-package com.smousseur.orbitlab.simulation.mission.scenario;
+package com.smousseur.orbitlab.simulation.mission.workspace;
 
 import com.smousseur.orbitlab.app.OrekitTime;
 import com.smousseur.orbitlab.app.converters.TimeConverter;
@@ -9,9 +9,9 @@ import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionSolutions;
-import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioFile;
-import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioMission;
-import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioSolution;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceFile;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceMission;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceSolution;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -22,29 +22,29 @@ import org.apache.logging.log4j.Logger;
 import org.orekit.time.AbsoluteDate;
 
 /**
- * The meaning of a scenario, with no disk and no JME under it: a list of missions becomes a {@link
- * ScenarioFile}, and a {@link ScenarioFile} becomes a list of missions plus its rejections.
+ * The meaning of a workspace, with no disk and no JME under it: a list of missions becomes a {@link
+ * WorkspaceFile}, and a {@link WorkspaceFile} becomes a list of missions plus its rejections.
  *
- * <p>This is the single place where {@code ScenarioSolution} and {@code MissionSolutions} are put
+ * <p>This is the single place where {@code WorkspaceSolution} and {@code MissionSolutions} are put
  * face to face — one a file format that must not break, the other a type the optimization core owns
  * — because it is the only piece that depends on both the format and the replay.
  *
- * <p><b>It installs nothing.</b> {@link #restore(ScenarioFile)} <em>returns</em> entries; swapping
+ * <p><b>It installs nothing.</b> {@link #restore(WorkspaceFile)} <em>returns</em> entries; swapping
  * the session is the caller's business. That is what makes the file entirely converted before a
  * single current mission is destroyed, so a corrupt file never costs the session on screen.
  */
-public final class ScenarioSession {
+public final class WorkspaceSession {
 
-  private static final Logger logger = LogManager.getLogger(ScenarioSession.class);
+  private static final Logger logger = LogManager.getLogger(WorkspaceSession.class);
 
-  private ScenarioSession() {}
+  private WorkspaceSession() {}
 
   /**
    * Captures the current session.
    *
    * <p>The prefill is handed in rather than called directly: {@code WizardPrefill} is UI-layer, and
    * the whole point of going through the wizard values map is that the "absence is meaningful" rule
-   * has one implementation. The caller — the scenario {@code AppState} — supplies {@code
+   * has one implementation. The caller — the workspace {@code AppState} — supplies {@code
    * WizardPrefill::fromEntry}.
    *
    * <p>A mission carrying no spec is skipped rather than failing the save: a legacy entry has no
@@ -54,42 +54,42 @@ public final class ScenarioSession {
    * @param entries the missions currently open, in roster order
    * @param prefill turns an entry into its wizard values, i.e. {@code WizardPrefill::fromEntry}
    * @param clockDate the simulation clock at save time, or {@code null}
-   * @return the scenario to write, and the missions it leaves out
+   * @return the workspace to write, and the missions it leaves out
    */
-  public static ScenarioCapture capture(
+  public static WorkspaceCapture capture(
       List<MissionEntry> entries,
       Function<MissionEntry, Map<String, Object>> prefill,
       AbsoluteDate clockDate) {
     Objects.requireNonNull(entries, "entries");
     Objects.requireNonNull(prefill, "prefill");
 
-    List<ScenarioMission> missions = new ArrayList<>();
-    List<ScenarioCapture.LeftOut> leftOut = new ArrayList<>();
+    List<WorkspaceMission> missions = new ArrayList<>();
+    List<WorkspaceCapture.LeftOut> leftOut = new ArrayList<>();
     for (MissionEntry entry : entries) {
       try {
         missions.add(
-            ScenarioMapper.toScenarioMission(entry, prefill.apply(entry), solutionOf(entry)));
+            WorkspaceMapper.toWorkspaceMission(entry, prefill.apply(entry), solutionOf(entry)));
       } catch (RuntimeException e) {
         String name = entry.mission().getName();
-        leftOut.add(new ScenarioCapture.LeftOut(name, MissionEntry.describeFailure(e)));
+        leftOut.add(new WorkspaceCapture.LeftOut(name, MissionEntry.describeFailure(e)));
         logger.warn(
-            "Mission '{}' [{}] cannot be saved and is left out of the scenario",
+            "Mission '{}' [{}] cannot be saved and is left out of the workspace",
             name,
             entry.id().shortForm(),
             e);
       }
     }
-    ScenarioFile file =
-        new ScenarioFile(
-            ScenarioFile.CURRENT_FORMAT_VERSION,
+    WorkspaceFile file =
+        new WorkspaceFile(
+            WorkspaceFile.CURRENT_FORMAT_VERSION,
             TimeConverter.toUtcIsoString(OrekitTime.utcNow()),
             clockDate == null ? null : TimeConverter.toUtcIsoString(clockDate),
             missions);
-    return new ScenarioCapture(file, leftOut);
+    return new WorkspaceCapture(file, leftOut);
   }
 
   /**
-   * Rebuilds the missions a scenario describes.
+   * Rebuilds the missions a workspace describes.
    *
    * <p>Every mission is tried on its own. One whose launcher left the catalog, whose inclination is
    * no longer reachable from its site, or whose atmosphere names a model this build does not know
@@ -97,41 +97,42 @@ public final class ScenarioSession {
    * <em>restored</em>, not refused ({@code REL-22}): the mission revoles under the model the file
    * saved.
    *
-   * @param file the scenario as read
+   * @param file the workspace as read
    * @return the rebuilt missions, the clock to restore, and the rejections
    * @throws OrbitlabException if the file was written by a later format version
    */
-  public static ScenarioLoadReport restore(ScenarioFile file) {
+  public static WorkspaceLoadReport restore(WorkspaceFile file) {
     Objects.requireNonNull(file, "file");
-    if (file.formatVersion() > ScenarioFile.CURRENT_FORMAT_VERSION) {
+    if (file.formatVersion() > WorkspaceFile.CURRENT_FORMAT_VERSION) {
       throw new OrbitlabException(
-          "Scenario format version "
+          "Workspace format version "
               + file.formatVersion()
               + " is newer than this build reads (version "
-              + ScenarioFile.CURRENT_FORMAT_VERSION
+              + WorkspaceFile.CURRENT_FORMAT_VERSION
               + ")");
     }
 
     List<MissionEntry> entries = new ArrayList<>();
-    List<ScenarioLoadReport.Rejection> rejections = new ArrayList<>();
-    for (ScenarioMission mission : file.missions()) {
+    List<WorkspaceLoadReport.Rejection> rejections = new ArrayList<>();
+    for (WorkspaceMission mission : file.missions()) {
       try {
         entries.add(restoreMission(mission));
       } catch (RuntimeException e) {
         rejections.add(
-            new ScenarioLoadReport.Rejection(mission.name(), MissionEntry.describeFailure(e)));
+            new WorkspaceLoadReport.Rejection(mission.name(), MissionEntry.describeFailure(e)));
         logger.warn("Mission '{}' was rejected: {}", mission.name(), e.getMessage(), e);
       }
     }
-    return new ScenarioLoadReport(entries, clockDateOf(file), rejections);
+    return new WorkspaceLoadReport(entries, clockDateOf(file), rejections);
   }
 
-  private static MissionEntry restoreMission(ScenarioMission mission) {
+  private static MissionEntry restoreMission(WorkspaceMission mission) {
     // The atmosphere is not a wizard field, so specFromWizardValues rebuilds the spec at the
     // production default; withAtmosphere then re-applies the value the file saved — verbatim, so a
-    // pre-PHY-2 scenario saved in vacuum revoles in vacuum rather than picking up the new default
+    // pre-PHY-2 workspace saved in vacuum revoles in vacuum rather than picking up the new default
     MissionSpec spec =
-        MissionFactory.specFromWizardValues(ScenarioMapper.toMissionValues(mission), mission.type())
+        MissionFactory.specFromWizardValues(
+                WorkspaceMapper.toMissionValues(mission), mission.type())
             .withAtmosphere(restoredAtmosphere(mission));
     MissionEntry entry = new MissionEntry(spec);
     // Before anything derived is posted: the mode recomposes, and a recomposition drops everything
@@ -145,7 +146,7 @@ public final class ScenarioSession {
                       new OrbitlabException(
                           "Launch date is not a UTC date: " + mission.launchDate())));
     }
-    entry.setColor(ScenarioMapper.fromHex(mission.color()));
+    entry.setColor(WorkspaceMapper.fromHex(mission.color()));
     entry.setVisible(mission.visible());
     applySolution(entry, mission);
     return entry;
@@ -158,8 +159,8 @@ public final class ScenarioSession {
    * DRAFT} and is recomputed by an ordinary {@code OPTIMIZE}. Replaying the stages that happen to
    * match would fly a trajectory nobody asked for.
    */
-  private static void applySolution(MissionEntry entry, ScenarioMission mission) {
-    ScenarioSolution solution = mission.solution();
+  private static void applySolution(MissionEntry entry, WorkspaceMission mission) {
+    WorkspaceSolution solution = mission.solution();
     if (solution == null || solution.vectors() == null || solution.vectors().isEmpty()) {
       return;
     }
@@ -175,16 +176,16 @@ public final class ScenarioSession {
   }
 
   /**
-   * The atmosphere a scenario was saved with, to re-apply to the restored spec ({@code REL-22}).
+   * The atmosphere a workspace was saved with, to re-apply to the restored spec ({@code REL-22}).
    *
-   * <p>The value the file carries is used, not the current default: a scenario saved in vacuum
+   * <p>The value the file carries is used, not the current default: a workspace saved in vacuum
    * revoles in vacuum, one saved under a model revoles under that model. Before PHY-2 a non-{@code
    * NONE} atmosphere was refused here because nothing could mount it; PHY-2 mounts every model, so
    * the only refusal left is an <em>unreadable</em> model name — the rule {@code MissionFactory}
    * applies to an unreadable mission type. An absent or blank value is a pre-atmosphere file: it
    * was flown in vacuum, so it restores as {@link AtmosphereModel#NONE}, not as the new default.
    */
-  private static AtmosphereModel restoredAtmosphere(ScenarioMission mission) {
+  private static AtmosphereModel restoredAtmosphere(WorkspaceMission mission) {
     String name = mission.atmosphere();
     if (name == null || name.isBlank()) {
       return AtmosphereModel.NONE;
@@ -196,7 +197,7 @@ public final class ScenarioSession {
     }
   }
 
-  private static OptimizationType optimizationMode(ScenarioMission mission) {
+  private static OptimizationType optimizationMode(WorkspaceMission mission) {
     String name = mission.optimizationMode();
     if (name == null || name.isBlank()) {
       return OptimizationType.FAST;
@@ -210,14 +211,15 @@ public final class ScenarioSession {
 
   /**
    * The solutions to write for this mission: those of its trajectory or, for a mission of a
-   * scenario that is still to be flown again, those it came with. {@code null} when it has neither.
+   * workspace that is still to be flown again, those it came with. {@code null} when it has
+   * neither.
    */
-  private static ScenarioSolution solutionOf(MissionEntry entry) {
+  private static WorkspaceSolution solutionOf(MissionEntry entry) {
     return entry
         .getOptimizerResult()
         .map(result -> MissionSolutions.from(result, entry.getFlownLauncherLoads()))
         .or(entry::getPendingSolutions)
-        .map(solutions -> new ScenarioSolution(solutions.vectors(), solutions.launcherLoads()))
+        .map(solutions -> new WorkspaceSolution(solutions.vectors(), solutions.launcherLoads()))
         .orElse(null);
   }
 
@@ -225,14 +227,14 @@ public final class ScenarioSession {
    * The clock the file asks for, or {@code null} when it carries none this build can read — the
    * caller then keeps the clock it has rather than jumping to a date nobody chose.
    */
-  private static AbsoluteDate clockDateOf(ScenarioFile file) {
+  private static AbsoluteDate clockDateOf(WorkspaceFile file) {
     if (file.clockDate() == null) {
       return null;
     }
     AbsoluteDate clockDate = TimeConverter.parseUtcDate(file.clockDate()).orElse(null);
     if (clockDate == null) {
       logger.warn(
-          "Scenario clock date is unreadable, keeping the current clock: {}", file.clockDate());
+          "Workspace clock date is unreadable, keeping the current clock: {}", file.clockDate());
     }
     return clockDate;
   }

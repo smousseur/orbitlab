@@ -1,4 +1,4 @@
-package com.smousseur.orbitlab.simulation.mission.scenario;
+package com.smousseur.orbitlab.simulation.mission.workspace;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -11,7 +11,7 @@ import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
-import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioMission;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceMission;
 import com.smousseur.orbitlab.ui.mission.wizard.WizardPrefill;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -25,9 +25,9 @@ import org.junit.jupiter.api.Test;
  *
  * <p>The absences are the point: an uncommanded inclination, an unwaited node and an "auto" horizon
  * must come back <b>absent</b>, not written at whatever value they were derived to be. That is what
- * keeps a reopened scenario flying the trajectory it flew.
+ * keeps a reopened workspace flying the trajectory it flew.
  */
-class ScenarioMapperTest {
+class WorkspaceMapperTest {
 
   private static final String LAUNCH_DATE = "2030-03-01 12:00:00";
   private static final ColorRGBA COLOR = new ColorRGBA(79 / 255f, 195 / 255f, 247 / 255f, 1f);
@@ -42,7 +42,7 @@ class ScenarioMapperTest {
 
   private static Map<String, Object> leoValues() {
     Map<String, Object> values = new HashMap<>();
-    values.put("MISSION_NAME", "Scenario mission");
+    values.put("MISSION_NAME", "Workspace mission");
     values.put("LAUNCH_DATE", LAUNCH_DATE);
     values.put("LAUNCH_SITE_NAME", "Kourou - French Guiana");
     values.put("LAUNCH_SITE_LAT", 5.236);
@@ -93,7 +93,7 @@ class ScenarioMapperTest {
 
   private static Map<String, Object> roundTrip(MissionEntry entry) {
     Map<String, Object> values = prefilled(entry);
-    return ScenarioMapper.toMissionValues(ScenarioMapper.toScenarioMission(entry, values, null));
+    return WorkspaceMapper.toMissionValues(WorkspaceMapper.toWorkspaceMission(entry, values, null));
   }
 
   @Test
@@ -121,9 +121,9 @@ class ScenarioMapperTest {
     values.put("TARGET_RAAN", 120.0);
     MissionEntry entry = entryFor(values, MissionType.LEO);
 
-    ScenarioMission.EarthOrbit dto =
-        (ScenarioMission.EarthOrbit)
-            ScenarioMapper.toScenarioMission(entry, prefilled(entry), null);
+    WorkspaceMission.EarthOrbit dto =
+        (WorkspaceMission.EarthOrbit)
+            WorkspaceMapper.toWorkspaceMission(entry, prefilled(entry), null);
 
     assertEquals(51.6, dto.inclinationDeg(), 1e-9);
     assertEquals(120.0, dto.raanDeg(), 1e-9);
@@ -139,9 +139,9 @@ class ScenarioMapperTest {
   void uncommandedPlane_staysAbsent() {
     MissionEntry entry = entryFor(leoValues(), MissionType.LEO);
 
-    ScenarioMission.EarthOrbit dto =
-        (ScenarioMission.EarthOrbit)
-            ScenarioMapper.toScenarioMission(entry, prefilled(entry), null);
+    WorkspaceMission.EarthOrbit dto =
+        (WorkspaceMission.EarthOrbit)
+            WorkspaceMapper.toWorkspaceMission(entry, prefilled(entry), null);
 
     assertNull(dto.inclinationDeg(), "an uncommanded inclination is omitted");
     assertNull(dto.raanDeg(), "an unwaited node is omitted");
@@ -155,7 +155,7 @@ class ScenarioMapperTest {
     values.put("MISSION_HORIZON_DAYS", 4.5);
     MissionEntry entry = entryFor(values, MissionType.LEO);
 
-    ScenarioMission dto = ScenarioMapper.toScenarioMission(entry, prefilled(entry), null);
+    WorkspaceMission dto = WorkspaceMapper.toWorkspaceMission(entry, prefilled(entry), null);
 
     assertEquals(4.5, dto.horizonDays(), 1e-9);
     assertEquals(4.5, (Double) roundTrip(entry).get("MISSION_HORIZON_DAYS"), 1e-9);
@@ -166,16 +166,16 @@ class ScenarioMapperTest {
   void autoHorizon_staysAbsent() {
     MissionEntry entry = entryFor(leoValues(), MissionType.LEO);
 
-    assertNull(ScenarioMapper.toScenarioMission(entry, prefilled(entry), null).horizonDays());
+    assertNull(WorkspaceMapper.toWorkspaceMission(entry, prefilled(entry), null).horizonDays());
     assertFalse(roundTrip(entry).containsKey("MISSION_HORIZON_DAYS"));
   }
 
-  /** The four values the wizard does not own, and without which a reopened scenario is not it. */
+  /** The four values the wizard does not own, and without which a reopened workspace is not it. */
   @Test
   void entryOwnedValues_travelWithTheMission() {
     MissionEntry entry = entryFor(leoValues(), MissionType.LEO);
 
-    ScenarioMission dto = ScenarioMapper.toScenarioMission(entry, prefilled(entry), null);
+    WorkspaceMission dto = WorkspaceMapper.toWorkspaceMission(entry, prefilled(entry), null);
 
     assertEquals("BALANCED", dto.optimizationMode());
     // Since PHY-2 / L5 a wizard-built mission defaults to drag-on, and that choice travels to the
@@ -188,13 +188,13 @@ class ScenarioMapperTest {
 
   @Test
   void color_comesBackFromItsHexForm() {
-    ColorRGBA color = ScenarioMapper.fromHex("#4FC3F7");
+    ColorRGBA color = WorkspaceMapper.fromHex("#4FC3F7");
     assertEquals(79 / 255f, color.r, 1e-6);
     assertEquals(195 / 255f, color.g, 1e-6);
     assertEquals(247 / 255f, color.b, 1e-6);
     assertEquals(1f, color.a, 1e-6);
-    assertNull(ScenarioMapper.fromHex(null), "no colour written, none read");
-    assertThrows(OrbitlabException.class, () -> ScenarioMapper.fromHex("blue"));
+    assertNull(WorkspaceMapper.fromHex(null), "no colour written, none read");
+    assertThrows(OrbitlabException.class, () -> WorkspaceMapper.fromHex("blue"));
   }
 
   /** A value that is present but unreadable is refused, never quietly dropped. */
@@ -206,7 +206,7 @@ class ScenarioMapperTest {
     broken.put("TARGET_INCLINATION", "not a number");
 
     assertThrows(
-        OrbitlabException.class, () -> ScenarioMapper.toScenarioMission(entry, broken, null));
+        OrbitlabException.class, () -> WorkspaceMapper.toWorkspaceMission(entry, broken, null));
   }
 
   /**
@@ -218,12 +218,12 @@ class ScenarioMapperTest {
   void lunarFlyby_carriesItsPeriluneThroughTheDto() {
     MissionEntry entry = entryFor(lunarValues(), MissionType.LUNAR_FLYBY);
 
-    ScenarioMission mission = ScenarioMapper.toScenarioMission(entry, prefilled(entry), null);
-    ScenarioMission.Lunar lunar = assertInstanceOf(ScenarioMission.Lunar.class, mission);
+    WorkspaceMission mission = WorkspaceMapper.toWorkspaceMission(entry, prefilled(entry), null);
+    WorkspaceMission.Lunar lunar = assertInstanceOf(WorkspaceMission.Lunar.class, mission);
     assertEquals(MissionType.LUNAR_FLYBY, lunar.type());
     assertEquals(100.0, lunar.periluneKm(), 1e-9);
 
-    Map<String, Object> back = ScenarioMapper.toMissionValues(lunar);
+    Map<String, Object> back = WorkspaceMapper.toMissionValues(lunar);
     assertEquals(100.0, (Double) back.get("LUNAR_PERILUNE_ALT"), 1e-9);
     assertEquals("LUNAR_PROBE", back.get("PAYLOAD_TYPE"));
     // The parking altitude is the mission's own constant; the file names no number for it.
@@ -236,12 +236,12 @@ class ScenarioMapperTest {
     values.put("DEORBIT", Boolean.TRUE);
     MissionEntry entry = entryFor(values, MissionType.LEO);
 
-    ScenarioMission.EarthOrbit dto =
-        (ScenarioMission.EarthOrbit)
-            ScenarioMapper.toScenarioMission(entry, prefilled(entry), null);
+    WorkspaceMission.EarthOrbit dto =
+        (WorkspaceMission.EarthOrbit)
+            WorkspaceMapper.toWorkspaceMission(entry, prefilled(entry), null);
     assertEquals(Boolean.TRUE, dto.deorbit());
 
-    Map<String, Object> back = ScenarioMapper.toMissionValues(dto);
+    Map<String, Object> back = WorkspaceMapper.toMissionValues(dto);
     assertEquals(Boolean.TRUE, back.get("DEORBIT"));
     assertEquals(prefilled(entry), roundTrip(entry));
 
@@ -259,11 +259,11 @@ class ScenarioMapperTest {
   void noDeorbit_leavesTheFlagAbsent() {
     MissionEntry entry = entryFor(leoValues(), MissionType.LEO);
 
-    ScenarioMission.EarthOrbit dto =
-        (ScenarioMission.EarthOrbit)
-            ScenarioMapper.toScenarioMission(entry, prefilled(entry), null);
+    WorkspaceMission.EarthOrbit dto =
+        (WorkspaceMission.EarthOrbit)
+            WorkspaceMapper.toWorkspaceMission(entry, prefilled(entry), null);
     assertNull(dto.deorbit());
-    assertFalse(ScenarioMapper.toMissionValues(dto).containsKey("DEORBIT"));
+    assertFalse(WorkspaceMapper.toMissionValues(dto).containsKey("DEORBIT"));
   }
 
   /**
@@ -275,10 +275,10 @@ class ScenarioMapperTest {
     Map<String, Object> values = prefilled(entry);
     values.put("DEORBIT", Boolean.FALSE);
 
-    ScenarioMission.EarthOrbit dto =
-        (ScenarioMission.EarthOrbit) ScenarioMapper.toScenarioMission(entry, values, null);
+    WorkspaceMission.EarthOrbit dto =
+        (WorkspaceMission.EarthOrbit) WorkspaceMapper.toWorkspaceMission(entry, values, null);
     assertNull(dto.deorbit());
-    assertFalse(ScenarioMapper.toMissionValues(dto).containsKey("DEORBIT"));
+    assertFalse(WorkspaceMapper.toMissionValues(dto).containsKey("DEORBIT"));
   }
 
   /** The mapper's reader must accept the same whitespace {@code FormValues.flag} does. */
@@ -288,8 +288,8 @@ class ScenarioMapperTest {
     Map<String, Object> values = prefilled(entry);
     values.put("DEORBIT", " true ");
 
-    ScenarioMission.EarthOrbit dto =
-        (ScenarioMission.EarthOrbit) ScenarioMapper.toScenarioMission(entry, values, null);
+    WorkspaceMission.EarthOrbit dto =
+        (WorkspaceMission.EarthOrbit) WorkspaceMapper.toWorkspaceMission(entry, values, null);
     assertEquals(Boolean.TRUE, dto.deorbit());
   }
 }

@@ -104,7 +104,7 @@ class MissionNoticesTest {
   }
 
   @Test
-  void aMissionAScenarioComputesAgainIsNotAnnouncedReady() {
+  void aMissionAWorkspaceComputesAgainIsNotAnnouncedReady() {
     notices.relaunched(Set.of(entry.id()));
     frame();
 
@@ -115,7 +115,7 @@ class MissionNoticesTest {
   }
 
   @Test
-  void aMissionAScenarioComputesAgainTellsItsFailure() {
+  void aMissionAWorkspaceComputesAgainTellsItsFailure() {
     notices.relaunched(Set.of(entry.id()));
     frame();
 
@@ -124,7 +124,7 @@ class MissionNoticesTest {
     assertEquals(List.of(Content.failed("LEO-001", "the upper stage runs dry")), frame());
   }
 
-  /** Only the computation the scenario asked for goes unannounced. */
+  /** Only the computation the workspace asked for goes unannounced. */
   @Test
   void aComputationAskedLaterIsAnnouncedAgain() {
     notices.relaunched(Set.of(entry.id()));

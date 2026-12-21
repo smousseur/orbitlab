@@ -12,12 +12,12 @@ import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.ScreenRect;
-import com.smousseur.orbitlab.engine.events.ScenarioBrowserMode;
+import com.smousseur.orbitlab.engine.events.WorkspaceBrowserMode;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.ui.mission.display.MissionDisplayPanelWidget;
 import com.smousseur.orbitlab.ui.mission.panel.MissionPanelWidget;
-import com.smousseur.orbitlab.ui.mission.scenario.ScenarioBrowserWidget;
 import com.smousseur.orbitlab.ui.mission.wizard.MissionWizardWidget;
+import com.smousseur.orbitlab.ui.mission.workspace.WorkspaceBrowserWidget;
 import com.smousseur.orbitlab.ui.telemetry.TelemetryWidget;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -89,10 +89,10 @@ class WindowHeadersTest {
         return widget;
       }
     },
-    SCENARIOS("OPEN SCENARIO") {
+    WORKSPACES("OPEN WORKSPACE") {
       @Override
       AutoCloseable open(ApplicationContext context) {
-        ScenarioBrowserWidget widget = new ScenarioBrowserWidget(ScenarioBrowserMode.OPEN);
+        WorkspaceBrowserWidget widget = new WorkspaceBrowserWidget(WorkspaceBrowserMode.OPEN);
         widget.attachTo(context.guiGraph().getModalNode());
         widget.update(0.016f, SCREEN);
         return widget;

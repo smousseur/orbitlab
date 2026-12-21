@@ -71,7 +71,7 @@ public final class EventBus {
           UiNavigationEvent.OpenMissionDisplay,
           UiNavigationEvent.OpenMissionManagement,
           UiNavigationEvent.OpenMissionWizard,
-          UiNavigationEvent.OpenScenarioBrowser,
+          UiNavigationEvent.OpenWorkspaceBrowser,
           UiNavigationEvent.QuitApplication,
           UiNavigationEvent.UpdateMission,
           UiNavigationEvent.WatchMission {
@@ -144,16 +144,16 @@ public final class EventBus {
     record QuitApplication() implements UiNavigationEvent {}
 
     /**
-     * Request to open the scenario browser, in one of its two modes.
+     * Request to open the workspace browser, in one of its two modes.
      *
      * <p>The mode travels with the event rather than being asked of the window afterwards: the two
      * menu entries are the only thing that decides it, and the window is built and destroyed on
      * each opening.
      *
-     * @param mode whether the browser opens to read a scenario or to write one
+     * @param mode whether the browser opens to read a workspace or to write one
      */
-    record OpenScenarioBrowser(ScenarioBrowserMode mode) implements UiNavigationEvent {
-      public OpenScenarioBrowser {
+    record OpenWorkspaceBrowser(WorkspaceBrowserMode mode) implements UiNavigationEvent {
+      public OpenWorkspaceBrowser {
         Objects.requireNonNull(mode, "mode");
       }
     }
@@ -179,7 +179,7 @@ public final class EventBus {
       new ConcurrentLinkedQueue<>();
   private final Queue<UiNavigationEvent.OpenMissionManagement> openManagementQueue =
       new ConcurrentLinkedQueue<>();
-  private final Queue<UiNavigationEvent.OpenScenarioBrowser> openScenarioQueue =
+  private final Queue<UiNavigationEvent.OpenWorkspaceBrowser> openWorkspaceQueue =
       new ConcurrentLinkedQueue<>();
   private final Queue<UiNavigationEvent.WatchMission> watchMissionQueue =
       new ConcurrentLinkedQueue<>();
@@ -199,7 +199,7 @@ public final class EventBus {
       case UiNavigationEvent.CreateMission c -> createMissionQueue.add(c);
       case UiNavigationEvent.UpdateMission u -> updateMissionQueue.add(u);
       case UiNavigationEvent.OpenMissionManagement m -> openManagementQueue.add(m);
-      case UiNavigationEvent.OpenScenarioBrowser s -> openScenarioQueue.add(s);
+      case UiNavigationEvent.OpenWorkspaceBrowser s -> openWorkspaceQueue.add(s);
       case UiNavigationEvent.WatchMission w -> watchMissionQueue.add(w);
       case UiNavigationEvent.OpenMissionDisplay d -> openMissionDisplayQueue.add(d);
       case UiNavigationEvent.QuitApplication q -> quitQueue.add(q);
@@ -226,9 +226,9 @@ public final class EventBus {
     return openManagementQueue.poll();
   }
 
-  /** Poll one open-scenario-browser request; returns null if none. */
-  public UiNavigationEvent.OpenScenarioBrowser pollOpenScenarioBrowser() {
-    return openScenarioQueue.poll();
+  /** Poll one open-workspace-browser request; returns null if none. */
+  public UiNavigationEvent.OpenWorkspaceBrowser pollOpenWorkspaceBrowser() {
+    return openWorkspaceQueue.poll();
   }
 
   /** Poll one watch-mission request; returns null if none. */
@@ -252,7 +252,7 @@ public final class EventBus {
 
   /**
    * A failure no mission of the session carries, to be told on a notice card: a mission that could
-   * not be created, a scenario that could not be saved or opened, missions it could not restore or
+   * not be created, a workspace that could not be saved or opened, missions it could not restore or
    * had to leave out. The failures of a mission are read from the mission itself.
    *
    * <p>The title is given around the name it carries, which is what gives way when the title is too
@@ -289,8 +289,9 @@ public final class EventBus {
   }
 
   /**
-   * The missions an opened scenario computes again by itself. Their next trajectory is not
-   * announced: opening a scenario of eight missions must not pile up eight cards. Their failure is.
+   * The missions an opened workspace computes again by itself. Their next trajectory is not
+   * announced: opening a workspace of eight missions must not pile up eight cards. Their failure
+   * is.
    *
    * @param missionIds the missions computed again
    */
@@ -303,7 +304,7 @@ public final class EventBus {
   private final Queue<RelaunchedMissions> relaunchedQueue = new ConcurrentLinkedQueue<>();
 
   /**
-   * Publishes the missions a scenario computes again. Can be called from any thread.
+   * Publishes the missions a workspace computes again. Can be called from any thread.
    *
    * @param missionIds the missions computed again
    */
@@ -311,7 +312,7 @@ public final class EventBus {
     relaunchedQueue.add(new RelaunchedMissions(missionIds));
   }
 
-  /** Poll one set of missions computed again by a scenario; returns null if none. */
+  /** Poll one set of missions computed again by a workspace; returns null if none. */
   public RelaunchedMissions pollRelaunchedMissions() {
     return relaunchedQueue.poll();
   }

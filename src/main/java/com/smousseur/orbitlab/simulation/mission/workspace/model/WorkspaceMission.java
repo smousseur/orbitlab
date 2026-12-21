@@ -1,4 +1,4 @@
-package com.smousseur.orbitlab.simulation.mission.scenario.model;
+package com.smousseur.orbitlab.simulation.mission.workspace.model;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
@@ -10,15 +10,15 @@ import com.smousseur.orbitlab.simulation.mission.MissionType;
  * branches, discriminated by the {@code type} the spec already reports.
  *
  * <p>The mirror is on the hierarchy, not on the components, which differ deliberately: wizard units
- * rather than spec units (kilometres, degrees, days), a three-field {@link ScenarioVehicle} rather
+ * rather than spec units (kilometres, degrees, days), a three-field {@link WorkspaceVehicle} rather
  * than a resolved {@code LaunchConfiguration}, and five values that come from {@code MissionEntry}
- * and have no spec component at all. What it buys is elsewhere: {@code ScenarioMapper} switches
+ * and have no spec component at all. What it buys is elsewhere: {@code WorkspaceMapper} switches
  * exhaustively with no default branch, so a new mission type cannot silently become unpersistable —
  * which is what happened to the lunar branch, flagged by MIS-4 / L4 §10 pt 5 and filled by MIS-4 /
  * L5.
  *
  * <p><b>The guard fires on {@link MissionType}, not on a new {@code MissionSpec} branch</b>, and
- * this javadoc used to claim otherwise: {@code toScenarioMission} switches on the type. Adding a
+ * this javadoc used to claim otherwise: {@code toWorkspaceMission} switches on the type. Adding a
  * spec variant compiles here untouched; adding a mission type does not.
  *
  * <p><b>Absence is meaningful</b> and stays so: {@link #horizonDays()}, the inclination and node of
@@ -34,16 +34,16 @@ import com.smousseur.orbitlab.simulation.mission.MissionType;
     property = "type",
     visible = true)
 @JsonSubTypes({
-  @JsonSubTypes.Type(value = ScenarioMission.EarthOrbit.class, name = "LEO"),
-  @JsonSubTypes.Type(value = ScenarioMission.Geo.class, name = "GEO"),
-  @JsonSubTypes.Type(value = ScenarioMission.Lunar.class, name = "LUNAR_FLYBY"),
-  @JsonSubTypes.Type(value = ScenarioMission.LunarOrbit.class, name = "LUNAR_ORBIT")
+  @JsonSubTypes.Type(value = WorkspaceMission.EarthOrbit.class, name = "LEO"),
+  @JsonSubTypes.Type(value = WorkspaceMission.Geo.class, name = "GEO"),
+  @JsonSubTypes.Type(value = WorkspaceMission.Lunar.class, name = "LUNAR_FLYBY"),
+  @JsonSubTypes.Type(value = WorkspaceMission.LunarOrbit.class, name = "LUNAR_ORBIT")
 })
-public sealed interface ScenarioMission
-    permits ScenarioMission.EarthOrbit,
-        ScenarioMission.Geo,
-        ScenarioMission.Lunar,
-        ScenarioMission.LunarOrbit {
+public sealed interface WorkspaceMission
+    permits WorkspaceMission.EarthOrbit,
+        WorkspaceMission.Geo,
+        WorkspaceMission.Lunar,
+        WorkspaceMission.LunarOrbit {
 
   /**
    * @return the mission type, which is also the JSON discriminator
@@ -63,12 +63,12 @@ public sealed interface ScenarioMission
   /**
    * @return the launch site geometry and its display name
    */
-  ScenarioSite site();
+  WorkspaceSite site();
 
   /**
    * @return the launcher and payload, by catalog id
    */
-  ScenarioVehicle vehicle();
+  WorkspaceVehicle vehicle();
 
   /**
    * @return the forced restitution horizon in days, or {@code null} when the mission is on "auto"
@@ -99,7 +99,7 @@ public sealed interface ScenarioMission
   /**
    * @return what the optimization cost to find, or {@code null} for a mission that never flew
    */
-  ScenarioSolution solution();
+  WorkspaceSolution solution();
 
   /**
    * An Earth-orbit mission, whatever its plane.
@@ -140,20 +140,20 @@ public sealed interface ScenarioMission
       MissionType type,
       String name,
       String launchDate,
-      ScenarioSite site,
-      ScenarioVehicle vehicle,
+      WorkspaceSite site,
+      WorkspaceVehicle vehicle,
       Double horizonDays,
       String atmosphere,
       String optimizationMode,
       String color,
       boolean visible,
-      ScenarioSolution solution,
+      WorkspaceSolution solution,
       double perigeeKm,
       double apogeeKm,
       Double inclinationDeg,
       Double raanDeg,
       Boolean deorbit)
-      implements ScenarioMission {}
+      implements WorkspaceMission {}
 
   /**
    * A GEO mission: parking orbit, GTO, then circularization by the payload's kick motor.
@@ -176,16 +176,16 @@ public sealed interface ScenarioMission
       MissionType type,
       String name,
       String launchDate,
-      ScenarioSite site,
-      ScenarioVehicle vehicle,
+      WorkspaceSite site,
+      WorkspaceVehicle vehicle,
       Double horizonDays,
       String atmosphere,
       String optimizationMode,
       String color,
       boolean visible,
-      ScenarioSolution solution,
+      WorkspaceSolution solution,
       double parkingKm)
-      implements ScenarioMission {}
+      implements WorkspaceMission {}
 
   /**
    * A lunar flyby: ascent, parking orbit, translunar injection, and a pass at the Moon.
@@ -218,18 +218,18 @@ public sealed interface ScenarioMission
       MissionType type,
       String name,
       String launchDate,
-      ScenarioSite site,
-      ScenarioVehicle vehicle,
+      WorkspaceSite site,
+      WorkspaceVehicle vehicle,
       Double horizonDays,
       String atmosphere,
       String optimizationMode,
       String color,
       boolean visible,
-      ScenarioSolution solution,
+      WorkspaceSolution solution,
       double periluneKm,
       Double planeInclinationDeg,
       String planeBranch)
-      implements ScenarioMission {}
+      implements WorkspaceMission {}
 
   /**
    * A saved lunar orbit insertion.
@@ -261,16 +261,16 @@ public sealed interface ScenarioMission
       MissionType type,
       String name,
       String launchDate,
-      ScenarioSite site,
-      ScenarioVehicle vehicle,
+      WorkspaceSite site,
+      WorkspaceVehicle vehicle,
       Double horizonDays,
       String atmosphere,
       String optimizationMode,
       String color,
       boolean visible,
-      ScenarioSolution solution,
+      WorkspaceSolution solution,
       double orbitAltitudeKm,
       Double planeInclinationDeg,
       String planeBranch)
-      implements ScenarioMission {}
+      implements WorkspaceMission {}
 }

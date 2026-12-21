@@ -62,8 +62,8 @@ public final class FormField<T> {
    * #LUNAR_PERILUNE_ALT} gives: it is {@code LunarOrbitMission.DEFAULT_PARKING_ALTITUDE}.
    *
    * <p>This key is the reason L5 could compose the mission but not offer it. Four sites — {@code
-   * MissionFactory}, {@code ScenarioMapper}, {@code WizardPrefill} and the panel — read or write
-   * it, and a scenario file carries the name, so it could not be invented in a lot that had no
+   * MissionFactory}, {@code WorkspaceMapper}, {@code WizardPrefill} and the panel — read or write
+   * it, and a workspace file carries the name, so it could not be invented in a lot that had no
    * screen to settle it on.
    */
   public static final FormField<Double> LUNAR_ORBIT_ALT =
@@ -123,7 +123,7 @@ public final class FormField<T> {
   /**
    * Inclination in <b>degrees</b> of the plane a lunar launch window chose, when due east had no
    * date. Derived, like {@link #MISSION_PROFILE}: no step offers it, the window writes it and the
-   * prefill carries it back so a saved scenario reopens on the plane its date was chosen for. Its
+   * prefill carries it back so a saved workspace reopens on the plane its date was chosen for. Its
    * <b>absence</b> means due east.
    */
   public static final FormField<Double> LUNAR_PLANE_INCLINATION =
@@ -149,7 +149,7 @@ public final class FormField<T> {
    * profile, since MEO shares that mission type and offers no toggle. {@code MissionFactory} reads
    * the key only in the {@code MissionType.LEO} branch of its switch; a GEO or lunar mission
    * ignores it regardless of what the map carries. Its <b>absence</b> is meaningful, as {@link
-   * #MISSION_HORIZON_DAYS}'s is: it means no deorbit, so an old scenario file and a mission whose
+   * #MISSION_HORIZON_DAYS}'s is: it means no deorbit, so an old workspace file and a mission whose
    * toggle was never checked have the same shape. {@code MissionFactory} turns it into a disposal
    * reserve carried by the payload and sized at the target perigee; no {@code MissionSpec}
    * component carries the intent separately — the reserve itself is what the spec carries.

@@ -17,7 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
  * The JSON envelope around {@link DatasetManifest}, and the one place that decides whether a
  * manifest can be trusted.
  *
- * <p>Like the scenario codec, it reads the version off the tree <b>before</b> binding it, so a
+ * <p>Like the workspace codec, it reads the version off the tree <b>before</b> binding it, so a
  * manifest from a later build is refused with its number rather than half read. Unlike it, it then
  * checks the manifest as a whole: a manifest drives downloads and names files on the user's disk,
  * and a wrong size, a malformed fingerprint or a path leaving the dataset directory would only show

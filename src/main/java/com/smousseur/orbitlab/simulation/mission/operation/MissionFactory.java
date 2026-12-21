@@ -30,7 +30,7 @@ public final class MissionFactory {
    * "on by default" of PHY-2 / L5. It lives at this single production origin rather than in the
    * {@code MissionSpec} constructors so a spec assembled by hand (tests, fixtures) still defaults
    * to {@link AtmosphereModel#NONE}: the flip touches what a user creates, not what a test asserts.
-   * Scenario restore reads it back to the value the file saved through {@link
+   * Workspace restore reads it back to the value the file saved through {@link
    * MissionSpec#withAtmosphere(AtmosphereModel)}.
    */
   private static final AtmosphereModel DEFAULT_ATMOSPHERE = AtmosphereModel.NRLMSISE;
@@ -386,7 +386,7 @@ public final class MissionFactory {
    *
    * <p><b>Derived values, not wizard fields</b>, like {@code MISSION_PROFILE}: no form offers them.
    * The lunar window writes them when due east has no date and it picks the plane containing the
-   * Moon instead; the prefill and the scenario file carry them back. Their absence is the due-east
+   * Moon instead; the prefill and the workspace file carry them back. Their absence is the due-east
    * answer, exactly as an absent {@code TARGET_INCLINATION} is.
    *
    * <p><b>A half plane is refused</b>, as an unreadable inclination is: an inclination without its
@@ -483,10 +483,10 @@ public final class MissionFactory {
   /**
    * Reads the optional deorbit toggle: a tolerant reading, like {@link #horizonOrNull}'s, not a
    * refusal like {@link #targetRaanOrNull}'s. {@code Boolean.parseBoolean} reads a {@link Boolean}
-   * — what every producer, the wizard and the scenario mapper alike, hands over — or its text form,
-   * trimmed so a value a caller assembled by hand is not rejected on whitespace alone, and treats
-   * anything but a true value as no deorbit: a missing key, {@code Boolean.FALSE} and unrecognised
-   * text all read the same.
+   * — what every producer, the wizard and the workspace mapper alike, hands over — or its text
+   * form, trimmed so a value a caller assembled by hand is not rejected on whitespace alone, and
+   * treats anything but a true value as no deorbit: a missing key, {@code Boolean.FALSE} and
+   * unrecognised text all read the same.
    *
    * @param values the raw wizard values
    * @return {@code true} when the mission asks to deorbit its payload at end of mission

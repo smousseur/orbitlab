@@ -116,7 +116,7 @@ src/
 │   │       │                         #   planner (MeasuredLoad, FixedLoad, MinimizedLoad, Replay)
 │   │       ├── progress/             # Optimization progress events and listeners
 │   │       ├── runtime/              # MissionOptimizer + compute/optimizer/performance results
-│   │       ├── scenario/             # Scenario save/load (codec, store, mapper, session)
+│   │       ├── workspace/            # Workspace save/load (codec, store, mapper, session)
 │   │       ├── stage/                # Mission phase implementations (coasting, stage separation,
 │   │       │   │                     #   analytic GTO injection/apogee circularization/Hohmann
 │   │       │   │                     #   transfer/parking insertion/trim burn/plane trim at node,
@@ -140,7 +140,7 @@ src/
 │   │   │   ├── detail/               # Mission detail view (stage table)
 │   │   │   ├── display/              # Mission trajectory display panel (rows, header/footer)
 │   │   │   ├── panel/                # Mission list panel (rows, header/footer, triggers)
-│   │   │   ├── scenario/             # Scenario browser widget
+│   │   │   ├── workspace/            # Workspace browser widget
 │   │   │   └── wizard/               # Mission creation wizard
 │   │   │       ├── component/        # Reusable widgets (Badge, PopupList, ProgressBar, …)
 │   │   │       └── step/             # Wizard steps (mission type, launcher, site, parameters)

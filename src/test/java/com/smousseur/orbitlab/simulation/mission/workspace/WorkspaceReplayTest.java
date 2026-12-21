@@ -1,4 +1,4 @@
-package com.smousseur.orbitlab.simulation.mission.scenario;
+package com.smousseur.orbitlab.simulation.mission.workspace;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -33,15 +33,15 @@ import org.orekit.time.TimeScalesFactory;
  *
  * <p>It compares the <b>orbits reached</b>, not the vectors. Identical vectors would prove only
  * that a map survived a copy; identical orbits prove that flying them reproduces the trajectory,
- * which is what a reopened scenario has to do.
+ * which is what a reopened workspace has to do.
  *
  * <p>Opt-in — the reference run is a real optimization and costs minutes. Enable with {@code
  * -Dorbitlab.slowTests=true}.
  */
 @EnabledIfSystemProperty(named = "orbitlab.slowTests", matches = "true")
-class ScenarioReplayTest extends AbstractTrajectoryOptimizerTest {
+class WorkspaceReplayTest extends AbstractTrajectoryOptimizerTest {
 
-  private static final Logger logger = LogManager.getLogger(ScenarioReplayTest.class);
+  private static final Logger logger = LogManager.getLogger(WorkspaceReplayTest.class);
 
   /**
    * The replay re-propagates the very same problems at the very same vectors, so the two orbits

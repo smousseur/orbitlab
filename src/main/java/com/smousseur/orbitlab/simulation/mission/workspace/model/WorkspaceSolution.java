@@ -1,10 +1,10 @@
-package com.smousseur.orbitlab.simulation.mission.scenario.model;
+package com.smousseur.orbitlab.simulation.mission.workspace.model;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.Map;
 
 /**
- * What the optimization cost to find, and the only reason a scenario replays in one propagation
+ * What the optimization cost to find, and the only reason a workspace replays in one propagation
  * instead of N.
  *
  * <p>The vectors are the sole component of an {@code OptimizationResult} that any stage reads back
@@ -23,4 +23,4 @@ import java.util.Map;
  *     outside {@code PRECISE}, where the loads are derived rather than searched
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record ScenarioSolution(Map<String, double[]> vectors, double[] launcherLoads) {}
+public record WorkspaceSolution(Map<String, double[]> vectors, double[] launcherLoads) {}

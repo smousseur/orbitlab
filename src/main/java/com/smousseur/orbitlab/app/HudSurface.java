@@ -58,17 +58,17 @@ public record HudSurface(
   public static final String DISCARD_DIALOG = "discardDialog";
 
   /**
-   * Name of the scenario browser. A modal, so it stands where the wizard does: above the management
-   * window, below any dialog opened on top of it. Registered by its own app state, and read by it
-   * and by the notice cards, whose "Watch" is greyed while it is open.
+   * Name of the workspace browser. A modal, so it stands where the wizard does: above the
+   * management window, below any dialog opened on top of it. Registered by its own app state, and
+   * read by it and by the notice cards, whose "Watch" is greyed while it is open.
    */
-  public static final String SCENARIO_BROWSER = "scenarioBrowser";
+  public static final String WORKSPACE_BROWSER = "workspaceBrowser";
 
   /**
-   * Name of the scenario browser's confirmation — replacing a session, or overwriting a file.
-   * Registered and read by the scenario app state only.
+   * Name of the workspace browser's confirmation — replacing a session, or overwriting a file.
+   * Registered and read by the workspace app state only.
    */
-  public static final String SCENARIO_DIALOG = "scenarioDialog";
+  public static final String WORKSPACE_DIALOG = "workspaceDialog";
 
   public HudSurface {
     Objects.requireNonNull(name, "name");

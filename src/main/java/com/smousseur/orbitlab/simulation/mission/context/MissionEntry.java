@@ -93,7 +93,7 @@ public final class MissionEntry {
   private volatile double[] flownLauncherLoads;
 
   /**
-   * Solved vectors waiting to be flown instead of searched for, posted by a scenario load and read
+   * Solved vectors waiting to be flown instead of searched for, posted by a workspace load and read
    * by {@code MissionPlanOptimizer} on the next computation. {@code null} for every mission that
    * was not loaded from a file.
    */
@@ -437,7 +437,7 @@ public final class MissionEntry {
   }
 
   /**
-   * Records the loads a sizing sweep resolved, so a scenario can be saved on the vehicle that
+   * Records the loads a sizing sweep resolved, so a workspace can be saved on the vehicle that
    * actually flew rather than on the one the budget would rebuild today.
    *
    * @param flownLauncherLoads the flown loads in kilograms, or {@code null} — as an empty array
@@ -452,7 +452,7 @@ public final class MissionEntry {
   }
 
   /**
-   * Returns the solutions a scenario load left for the next computation to fly.
+   * Returns the solutions a workspace load left for the next computation to fly.
    *
    * @return an optional containing the pending solutions, or empty for an ordinary mission
    */
@@ -508,7 +508,7 @@ public final class MissionEntry {
    * Makes this entry ready to be computed: the mission is composed again if another mode has been
    * chosen, and everything the last computation left is erased, the reason of a failure included.
    *
-   * <p>Solutions posted by a scenario load stay when the mode does: they are what is about to be
+   * <p>Solutions posted by a workspace load stay when the mode does: they are what is about to be
    * flown.
    *
    * @return {@code false} when the mission cannot be composed in the chosen mode; it is then {@code

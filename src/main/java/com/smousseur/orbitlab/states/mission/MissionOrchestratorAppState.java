@@ -211,7 +211,7 @@ public final class MissionOrchestratorAppState extends BaseAppState {
             MissionPlan plan = new MissionPlanOptimizer(entry, launchDate, progress).compute();
             MissionComputeResult result = plan.computation();
             // In PRECISE the loads were searched, not derived, and the sizing is the only place
-            // they exist as such: kept here as absolute kilograms so a scenario saves the vehicle
+            // they exist as such: kept here as absolute kilograms so a workspace saves the vehicle
             // that flew rather than one today's budget would rebuild.
             entry.setFlownLauncherLoads(flownLoads(entry, plan.sizing()));
 
@@ -250,12 +250,12 @@ public final class MissionOrchestratorAppState extends BaseAppState {
    * The launcher loads a plan actually flew, or an empty array when they were the budgeted ones.
    *
    * <p>A plan without a sizing flew the budgeted loads, or those of the solutions it replayed: a
-   * scenario saved after the replay has to carry them as the first one did.
+   * workspace saved after the replay has to carry them as the first one did.
    *
    * <p>A sizing is attached by the two planners that resolve loads rather than take them: {@code
    * MinimizedLoadPlanner} ({@code PRECISE}, searched by sweep) and {@code MeasuredLoadPlanner} (an
    * Earth-orbit mission in any other mode, measured in flight — PHY-2 / L4). Both cases follow the
-   * same rule the scenario format applies: loads that were merely derived from the budget are
+   * same rule the workspace format applies: loads that were merely derived from the budget are
    * recomputed on load, loads that were resolved against a flight are remembered. The product is
    * taken here, while the λ and the base it scales are both unambiguously in hand.
    */

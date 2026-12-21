@@ -1,4 +1,4 @@
-package com.smousseur.orbitlab.simulation.mission.scenario.model;
+package com.smousseur.orbitlab.simulation.mission.workspace.model;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -9,11 +9,11 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * PropellantBudget} resizes them from these three values on the way back in. Freezing them would
  * replay an old sizing after the budget improved. The one exception — the loads a {@code PRECISE}
  * sweep <em>searched</em> rather than derived — is not a property of the vehicle and travels in
- * {@link ScenarioSolution}.
+ * {@link WorkspaceSolution}.
  *
  * @param launcherId the launcher catalog id
  * @param payloadId the payload catalog id, or {@code null} for a payload assembled by hand
  * @param payloadDryMassKg the payload dry mass in kilograms, as typed in the wizard
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record ScenarioVehicle(String launcherId, String payloadId, double payloadDryMassKg) {}
+public record WorkspaceVehicle(String launcherId, String payloadId, double payloadDryMassKg) {}

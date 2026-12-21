@@ -18,11 +18,11 @@ import org.junit.jupiter.api.Test;
 class NoticeCardTest {
 
   private static final String ONE_LINE = "not found";
-  private static final String TWO_LINES = "Cannot write scenario 'Tuesday': a file is in the way";
+  private static final String TWO_LINES = "Cannot write workspace 'Tuesday': a file is in the way";
   private static final String MANY_LINES =
-      "Cannot read scenario 'broken': Unrecognized token 'not': was expecting JSON, a String,"
+      "Cannot read workspace 'broken': Unrecognized token 'not': was expecting JSON, a String,"
           + " a Number, an Array, an Object or a token 'null', 'true' or 'false' at line 1,"
-          + " column 4 of a file that is no scenario at all and never was one";
+          + " column 4 of a file that is no workspace at all and never was one";
 
   private static HeadlessInterface app;
 

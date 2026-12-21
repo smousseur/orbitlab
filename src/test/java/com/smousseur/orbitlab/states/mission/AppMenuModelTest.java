@@ -22,8 +22,8 @@ class AppMenuModelTest {
   private static final String SHOW = "show";
 
   private static final String NEW = "newMission";
-  private static final String OPEN_SCENARIO = "openScenario";
-  private static final String SAVE_SCENARIO = "saveScenario";
+  private static final String OPEN_WORKSPACE = "openWorkspace";
+  private static final String SAVE_WORKSPACE = "saveWorkspace";
   private static final String QUIT = "quit";
   private static final String PANEL = "missionPanel";
   private static final String MANAGE = "manageMissions";
@@ -40,8 +40,8 @@ class AppMenuModelTest {
                 "ORBITLAB",
                 List.of(
                     AppMenuItem.action(NEW, "New mission...", "wizard/icon-plus"),
-                    AppMenuItem.action(OPEN_SCENARIO, "Open scenario...", "scenario/icon-open"),
-                    AppMenuItem.action(SAVE_SCENARIO, "Save scenario...", "scenario/icon-save"),
+                    AppMenuItem.action(OPEN_WORKSPACE, "Open workspace...", "workspace/icon-open"),
+                    AppMenuItem.action(SAVE_WORKSPACE, "Save workspace...", "workspace/icon-save"),
                     AppMenuItem.action(QUIT, "Quit", "common/icon-close").withSeparatorBefore()))
             .withIcon("wizard/icon-brand-globe"),
         AppMenuSpec.of(
@@ -263,7 +263,7 @@ class AppMenuModelTest {
     assertEquals(
         List.of(ORBITLAB, WINDOWS, SHOW), model.menus().stream().map(AppMenuSpec::id).toList());
     assertEquals(
-        List.of(NEW, OPEN_SCENARIO, SAVE_SCENARIO, QUIT, PANEL, MANAGE, TRAJECTORIES, DEBRIS),
+        List.of(NEW, OPEN_WORKSPACE, SAVE_WORKSPACE, QUIT, PANEL, MANAGE, TRAJECTORIES, DEBRIS),
         model.items().stream().map(AppMenuItem::id).toList());
   }
 

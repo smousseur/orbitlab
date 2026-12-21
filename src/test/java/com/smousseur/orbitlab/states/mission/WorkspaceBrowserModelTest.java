@@ -2,31 +2,31 @@ package com.smousseur.orbitlab.states.mission;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.smousseur.orbitlab.engine.events.ScenarioBrowserMode;
+import com.smousseur.orbitlab.engine.events.WorkspaceBrowserMode;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * The scenario browser's rules, exercised without Lemur or JME the way {@link AppMenuModelTest}
+ * The workspace browser's rules, exercised without Lemur or JME the way {@link AppMenuModelTest}
  * does for the menu. Everything the window draws about selection, validity and overwriting is
  * decided here, which is why none of it needs a render loop to be checked.
  */
-class ScenarioBrowserModelTest {
+class WorkspaceBrowserModelTest {
 
-  private static final ScenarioBrowserModel.Entry ALPHA =
-      new ScenarioBrowserModel.Entry("alpha", "2026-08-21T14:32:10Z", 3);
-  private static final ScenarioBrowserModel.Entry BRAVO =
-      new ScenarioBrowserModel.Entry("bravo", "2026-08-20T09:00:00Z", 1);
+  private static final WorkspaceBrowserModel.Entry ALPHA =
+      new WorkspaceBrowserModel.Entry("alpha", "2026-08-21T14:32:10Z", 3);
+  private static final WorkspaceBrowserModel.Entry BRAVO =
+      new WorkspaceBrowserModel.Entry("bravo", "2026-08-20T09:00:00Z", 1);
 
-  private static ScenarioBrowserModel model(ScenarioBrowserMode mode) {
-    return new ScenarioBrowserModel(mode, List.of(ALPHA, BRAVO));
+  private static WorkspaceBrowserModel model(WorkspaceBrowserMode mode) {
+    return new WorkspaceBrowserModel(mode, List.of(ALPHA, BRAVO));
   }
 
   // --- selection -----------------------------------------------------------
 
   @Test
   void selectingARowHighlightsIt() {
-    ScenarioBrowserModel model = model(ScenarioBrowserMode.OPEN);
+    WorkspaceBrowserModel model = model(WorkspaceBrowserMode.OPEN);
 
     model.select("bravo");
 
@@ -35,7 +35,7 @@ class ScenarioBrowserModelTest {
 
   @Test
   void selectingTheSameRowTwiceClearsTheSelection() {
-    ScenarioBrowserModel model = model(ScenarioBrowserMode.OPEN);
+    WorkspaceBrowserModel model = model(WorkspaceBrowserMode.OPEN);
 
     model.select("alpha");
     model.select("alpha");
@@ -46,7 +46,7 @@ class ScenarioBrowserModelTest {
   /** A row that is not listed cannot be selected: the window would have nothing to highlight. */
   @Test
   void selectingAnUnlistedRowChangesNothing() {
-    ScenarioBrowserModel model = model(ScenarioBrowserMode.OPEN);
+    WorkspaceBrowserModel model = model(WorkspaceBrowserMode.OPEN);
     model.select("alpha");
 
     model.select("charlie");
@@ -58,7 +58,7 @@ class ScenarioBrowserModelTest {
 
   @Test
   void openModeNeedsASelection() {
-    ScenarioBrowserModel model = model(ScenarioBrowserMode.OPEN);
+    WorkspaceBrowserModel model = model(WorkspaceBrowserMode.OPEN);
 
     assertFalse(model.isConfirmEnabled(), "nothing selected, nothing to open");
     model.select("alpha");
@@ -69,7 +69,7 @@ class ScenarioBrowserModelTest {
   /** Opening never overwrites anything, whatever is selected. */
   @Test
   void openModeNeverOverwrites() {
-    ScenarioBrowserModel model = model(ScenarioBrowserMode.OPEN);
+    WorkspaceBrowserModel model = model(WorkspaceBrowserMode.OPEN);
     model.select("alpha");
 
     assertFalse(model.wouldOverwrite());
@@ -78,7 +78,7 @@ class ScenarioBrowserModelTest {
   /** In open mode a click is a selection and nothing else — there is no field to fill. */
   @Test
   void openModeLeavesTheNameAlone() {
-    ScenarioBrowserModel model = model(ScenarioBrowserMode.OPEN);
+    WorkspaceBrowserModel model = model(WorkspaceBrowserMode.OPEN);
 
     model.select("alpha");
 
@@ -89,7 +89,7 @@ class ScenarioBrowserModelTest {
 
   @Test
   void saveModeNeedsAName() {
-    ScenarioBrowserModel model = model(ScenarioBrowserMode.SAVE);
+    WorkspaceBrowserModel model = model(WorkspaceBrowserMode.SAVE);
 
     assertFalse(model.isConfirmEnabled(), "an empty name saves nothing");
     model.setTypedName("charlie");
@@ -103,7 +103,7 @@ class ScenarioBrowserModelTest {
    */
   @Test
   void saveModeRefusesANameTheStoreWouldRefuse() {
-    ScenarioBrowserModel model = model(ScenarioBrowserMode.SAVE);
+    WorkspaceBrowserModel model = model(WorkspaceBrowserMode.SAVE);
 
     for (String name : List.of("../escape", "with/slash", "dots.in.name", "  ", "")) {
       model.setTypedName(name);
@@ -117,7 +117,7 @@ class ScenarioBrowserModelTest {
 
   @Test
   void saveModeReportsAnOverwrite() {
-    ScenarioBrowserModel model = model(ScenarioBrowserMode.SAVE);
+    WorkspaceBrowserModel model = model(WorkspaceBrowserMode.SAVE);
 
     model.setTypedName("charlie");
     assertFalse(model.wouldOverwrite(), "a fresh name overwrites nothing");
@@ -129,7 +129,7 @@ class ScenarioBrowserModelTest {
   /** Clicking a row is how overwriting is made one gesture rather than a re-typing exercise. */
   @Test
   void saveModeFillsTheNameFromTheClickedRow() {
-    ScenarioBrowserModel model = model(ScenarioBrowserMode.SAVE);
+    WorkspaceBrowserModel model = model(WorkspaceBrowserMode.SAVE);
 
     model.select("bravo");
 
@@ -141,7 +141,7 @@ class ScenarioBrowserModelTest {
   /** The highlighted row must never contradict the field above it. */
   @Test
   void typingAwayFromTheSelectedRowDropsTheSelection() {
-    ScenarioBrowserModel model = model(ScenarioBrowserMode.SAVE);
+    WorkspaceBrowserModel model = model(WorkspaceBrowserMode.SAVE);
     model.select("alpha");
 
     model.setTypedName("alpha 2");
@@ -153,7 +153,7 @@ class ScenarioBrowserModelTest {
 
   @Test
   void aNullNameReadsAsEmptyRatherThanAsAbsent() {
-    ScenarioBrowserModel model = model(ScenarioBrowserMode.SAVE);
+    WorkspaceBrowserModel model = model(WorkspaceBrowserMode.SAVE);
 
     model.setTypedName(null);
 
@@ -165,12 +165,12 @@ class ScenarioBrowserModelTest {
 
   @Test
   void anEmptyFolderHasNothingToConfirm() {
-    ScenarioBrowserModel open = new ScenarioBrowserModel(ScenarioBrowserMode.OPEN, List.of());
+    WorkspaceBrowserModel open = new WorkspaceBrowserModel(WorkspaceBrowserMode.OPEN, List.of());
 
     assertTrue(open.isEmpty());
     assertFalse(open.isConfirmEnabled());
 
-    ScenarioBrowserModel save = new ScenarioBrowserModel(ScenarioBrowserMode.SAVE, List.of());
+    WorkspaceBrowserModel save = new WorkspaceBrowserModel(WorkspaceBrowserMode.SAVE, List.of());
     save.setTypedName("first");
 
     assertTrue(save.isEmpty());
@@ -181,12 +181,12 @@ class ScenarioBrowserModelTest {
   /** The list then says why it is empty, instead of claiming there is nothing saved. */
   @Test
   void anUnreadableFolderKeepsItsReason() {
-    ScenarioBrowserModel open =
-        ScenarioBrowserModel.unreadable(
-            ScenarioBrowserMode.OPEN, "Cannot list scenarios in C:/x: access denied");
+    WorkspaceBrowserModel open =
+        WorkspaceBrowserModel.unreadable(
+            WorkspaceBrowserMode.OPEN, "Cannot list workspaces in C:/x: access denied");
 
     assertTrue(open.isEmpty());
-    assertEquals("Cannot list scenarios in C:/x: access denied", open.folderError().orElseThrow());
-    assertTrue(model(ScenarioBrowserMode.OPEN).folderError().isEmpty());
+    assertEquals("Cannot list workspaces in C:/x: access denied", open.folderError().orElseThrow());
+    assertTrue(model(WorkspaceBrowserMode.OPEN).folderError().isEmpty());
   }
 }

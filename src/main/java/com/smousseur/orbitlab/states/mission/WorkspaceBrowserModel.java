@@ -1,13 +1,13 @@
 package com.smousseur.orbitlab.states.mission;
 
-import com.smousseur.orbitlab.engine.events.ScenarioBrowserMode;
-import com.smousseur.orbitlab.simulation.mission.scenario.ScenarioStore;
+import com.smousseur.orbitlab.engine.events.WorkspaceBrowserMode;
+import com.smousseur.orbitlab.simulation.mission.workspace.WorkspaceStore;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Pure logic of the scenario browser: which row is selected, what name is typed, whether the
+ * Pure logic of the workspace browser: which row is selected, what name is typed, whether the
  * confirm button may be pressed and whether pressing it would overwrite something.
  *
  * <p>Knows nothing of Lemur or JME, so it is unit-tested outside the render loop the way {@link
@@ -18,10 +18,10 @@ import java.util.Optional;
  * two menu entries are the only thing that decides which mode it opens in — so a mode that could
  * change under the model would be a state nothing ever puts to use.
  */
-public final class ScenarioBrowserModel {
+public final class WorkspaceBrowserModel {
 
   /**
-   * One line of the list: what the browser can say about a scenario without opening it.
+   * One line of the list: what the browser can say about a workspace without opening it.
    *
    * @param name the file name, without extension — also the identity of the row
    * @param savedAt when it was written, as the file carries it, or {@code null} if it says nothing
@@ -33,7 +33,7 @@ public final class ScenarioBrowserModel {
     }
   }
 
-  private final ScenarioBrowserMode mode;
+  private final WorkspaceBrowserMode mode;
   private final List<Entry> entries;
   private final String folderError;
 
@@ -42,13 +42,14 @@ public final class ScenarioBrowserModel {
 
   /**
    * @param mode which mode the browser opened in
-   * @param entries the scenarios on disk, in the order they are listed
+   * @param entries the workspaces on disk, in the order they are listed
    */
-  public ScenarioBrowserModel(ScenarioBrowserMode mode, List<Entry> entries) {
+  public WorkspaceBrowserModel(WorkspaceBrowserMode mode, List<Entry> entries) {
     this(mode, entries, null);
   }
 
-  private ScenarioBrowserModel(ScenarioBrowserMode mode, List<Entry> entries, String folderError) {
+  private WorkspaceBrowserModel(
+      WorkspaceBrowserMode mode, List<Entry> entries, String folderError) {
     this.mode = Objects.requireNonNull(mode, "mode");
     this.entries = List.copyOf(Objects.requireNonNull(entries, "entries"));
     this.folderError = folderError;
@@ -61,11 +62,11 @@ public final class ScenarioBrowserModel {
    * @param reason why the folder could not be listed
    * @return an empty model carrying the reason
    */
-  public static ScenarioBrowserModel unreadable(ScenarioBrowserMode mode, String reason) {
-    return new ScenarioBrowserModel(mode, List.of(), Objects.requireNonNull(reason, "reason"));
+  public static WorkspaceBrowserModel unreadable(WorkspaceBrowserMode mode, String reason) {
+    return new WorkspaceBrowserModel(mode, List.of(), Objects.requireNonNull(reason, "reason"));
   }
 
-  public ScenarioBrowserMode mode() {
+  public WorkspaceBrowserMode mode() {
     return mode;
   }
 
@@ -97,9 +98,9 @@ public final class ScenarioBrowserModel {
   /**
    * Selects a row, or clears the selection when the row is already selected.
    *
-   * <p>In {@link ScenarioBrowserMode#SAVE} the click also fills the name field, which is what makes
-   * overwriting an existing scenario one gesture rather than a re-typing exercise. The field stays
-   * editable afterwards: the row is a suggestion, not a lock.
+   * <p>In {@link WorkspaceBrowserMode#SAVE} the click also fills the name field, which is what
+   * makes overwriting an existing workspace one gesture rather than a re-typing exercise. The field
+   * stays editable afterwards: the row is a suggestion, not a lock.
    *
    * @param name the row clicked, or {@code null} to clear
    */
@@ -112,7 +113,7 @@ public final class ScenarioBrowserModel {
       return;
     }
     selectedName = name;
-    if (mode == ScenarioBrowserMode.SAVE) {
+    if (mode == WorkspaceBrowserMode.SAVE) {
       typedName = name;
     }
   }
@@ -144,8 +145,8 @@ public final class ScenarioBrowserModel {
    * @return the target name, or empty when there is nothing to act on
    */
   public Optional<String> targetName() {
-    return mode == ScenarioBrowserMode.SAVE
-        ? Optional.of(typedName).filter(ScenarioStore::isValidName)
+    return mode == WorkspaceBrowserMode.SAVE
+        ? Optional.of(typedName).filter(WorkspaceStore::isValidName)
         : selectedName();
   }
 
@@ -153,7 +154,7 @@ public final class ScenarioBrowserModel {
    * Whether the confirm button may be pressed.
    *
    * <p>Opening needs a row; saving needs a name the store will accept. The predicate is {@link
-   * ScenarioStore#isValidName(String)} itself rather than a copy of it — a button that offers what
+   * WorkspaceStore#isValidName(String)} itself rather than a copy of it — a button that offers what
    * the store then refuses is worse than a greyed-out one.
    *
    * @return {@code true} when confirming would do something
@@ -163,13 +164,13 @@ public final class ScenarioBrowserModel {
   }
 
   /**
-   * Whether confirming would overwrite a scenario already on disk — the question the save mode puts
-   * behind a confirmation.
+   * Whether confirming would overwrite a workspace already on disk — the question the save mode
+   * puts behind a confirmation.
    *
    * @return {@code true} in save mode when the target name is already listed
    */
   public boolean wouldOverwrite() {
-    return mode == ScenarioBrowserMode.SAVE && targetName().filter(this::contains).isPresent();
+    return mode == WorkspaceBrowserMode.SAVE && targetName().filter(this::contains).isPresent();
   }
 
   private boolean contains(String name) {

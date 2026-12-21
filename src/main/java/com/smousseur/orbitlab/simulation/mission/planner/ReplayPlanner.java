@@ -18,7 +18,7 @@ import org.orekit.time.AbsoluteDate;
  * determinism was already acquired. What it costs is nothing in fidelity: the vectors are flown
  * through the very problems that produced them.
  *
- * <p>It knows nothing about files. The optimization core does not depend on the scenario format;
+ * <p>It knows nothing about files. The optimization core does not depend on the workspace format;
  * this planner takes a {@link MissionSolutions} and would serve just as well a batch mode or any
  * other caller with a trajectory to re-fly.
  */

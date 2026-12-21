@@ -37,7 +37,7 @@ class TextFitTest {
     String title =
         TextFit.around(
             "Could not save \"",
-            "A scenario name long enough to push the quote out",
+            "A workspace name long enough to push the quote out",
             "\"",
             150f,
             SIX_PIXELS_A_CHAR);

@@ -1,8 +1,8 @@
-package com.smousseur.orbitlab.simulation.mission.scenario;
+package com.smousseur.orbitlab.simulation.mission.workspace;
 
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.core.OrbitlabPath;
-import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioFile;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceFile;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
@@ -19,20 +19,16 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * The disk, and nothing but the disk: {@code ~/.orbitlab/scenarios/&lt;name&gt;.json}, created on
+ * The disk, and nothing but the disk: {@code ~/.orbitlab/workspaces/&lt;name&gt;.json}, created on
  * demand.
  *
- * <p>This is the first file the application ever writes, hence the first user directory it owns. A
- * future preferences file belongs <b>beside</b> it in {@code ~/.orbitlab/}, never inside the
- * scenarios: replaying someone else's scenario must not reconfigure the screen of whoever opens it
- *
  * <p><b>Names are refused, never sanitised.</b> Silently turning {@code ../../passwd} into {@code
- * passwd} would save a scenario under a name the user did not choose, and would make a later "does
+ * passwd} would save a workspace under a name the user did not choose, and would make a later "does
  * it already exist?" answer about a different file than the one about to be written. The allowed
  * set is {@code [A-Za-z0-9 _-]}, which is also what keeps a name a valid file name on every
  * platform this runs on.
  */
-public final class ScenarioStore {
+public final class WorkspaceStore {
 
   /** The file name character set, deliberately narrow. */
   private static final Pattern VALID_NAME = Pattern.compile("[A-Za-z0-9 _-]+");
@@ -42,23 +38,23 @@ public final class ScenarioStore {
   private final Path directory;
 
   /**
-   * Creates a store over an explicit directory. The directory is created when the first scenario is
-   * written, not here: opening the browser on a machine that has never saved anything must not
+   * Creates a store over an explicit directory. The directory is created when the first workspace
+   * is written, not here: opening the browser on a machine that has never saved anything must not
    * leave a folder behind.
    *
-   * @param directory the folder scenarios live in
+   * @param directory the folder workspaces live in
    */
-  public ScenarioStore(Path directory) {
+  public WorkspaceStore(Path directory) {
     this.directory = Objects.requireNonNull(directory, "directory");
   }
 
   /**
-   * The store the application uses: {@code ~/.orbitlab/scenarios}.
+   * The store the application uses: {@code ~/.orbitlab/workspaces}.
    *
    * @return the user-home store
    */
-  public static ScenarioStore inUserHome() {
-    return new ScenarioStore(OrbitlabPath.SCENARIOS_PATH);
+  public static WorkspaceStore inUserHome() {
+    return new WorkspaceStore(OrbitlabPath.WORKSPACES_PATH);
   }
 
   /**
@@ -69,7 +65,7 @@ public final class ScenarioStore {
   }
 
   /**
-   * Lists the scenario names on disk, sorted, extension stripped.
+   * Lists the workspace names on disk, sorted, extension stripped.
    *
    * @return the names, empty when nothing has ever been saved
    * @throws OrbitlabException if the folder exists but cannot be listed
@@ -87,15 +83,15 @@ public final class ScenarioStore {
           .sorted(Comparator.naturalOrder())
           .toList();
     } catch (IOException e) {
-      throw new OrbitlabException("Cannot list scenarios in " + directory + ": " + cause(e), e);
+      throw new OrbitlabException("Cannot list workspaces in " + directory + ": " + cause(e), e);
     }
   }
 
   /**
-   * Whether a scenario of that name is already on disk — the question the save mode asks before it
+   * Whether a workspace of that name is already on disk — the question the save mode asks before it
    * offers to overwrite.
    *
-   * @param name the scenario name
+   * @param name the workspace name
    * @return {@code true} when the file exists
    * @throws OrbitlabException if the name is outside the allowed set
    */
@@ -104,40 +100,40 @@ public final class ScenarioStore {
   }
 
   /**
-   * Reads one scenario.
+   * Reads one workspace.
    *
-   * @param name the scenario name
-   * @return the parsed scenario
+   * @param name the workspace name
+   * @return the parsed workspace
    * @throws OrbitlabException if the name is invalid, the file is missing, or its content is not a
-   *     scenario this build reads
+   *     workspace this build reads
    */
-  public ScenarioFile read(String name) {
+  public WorkspaceFile read(String name) {
     Path path = pathFor(name);
     String json;
     try {
       json = Files.readString(path, StandardCharsets.UTF_8);
     } catch (IOException e) {
-      throw new OrbitlabException("Cannot read scenario '" + name + "': " + cause(e), e);
+      throw new OrbitlabException("Cannot read workspace '" + name + "': " + cause(e), e);
     }
-    return ScenarioCodec.read(json);
+    return WorkspaceCodec.read(json);
   }
 
   /**
-   * Writes one scenario, replacing any file of the same name.
+   * Writes one workspace, replacing any file of the same name.
    *
-   * @param name the scenario name
-   * @param file the scenario to write
+   * @param name the workspace name
+   * @param file the workspace to write
    * @throws OrbitlabException if the name is invalid or the file cannot be written
    */
-  public void write(String name, ScenarioFile file) {
+  public void write(String name, WorkspaceFile file) {
     Objects.requireNonNull(file, "file");
     Path path = pathFor(name);
-    String json = ScenarioCodec.write(file);
+    String json = WorkspaceCodec.write(file);
     try {
       Files.createDirectories(directory);
       Files.writeString(path, json, StandardCharsets.UTF_8);
     } catch (IOException e) {
-      throw new OrbitlabException("Cannot write scenario '" + name + "': " + cause(e), e);
+      throw new OrbitlabException("Cannot write workspace '" + name + "': " + cause(e), e);
     }
   }
 
@@ -172,7 +168,7 @@ public final class ScenarioStore {
   }
 
   /**
-   * Whether a name may be used for a scenario file.
+   * Whether a name may be used for a workspace file.
    *
    * <p>Exposed so the browser window can grey out its confirm button on the same predicate the
    * store enforces. Two predicates would be two truths, and the one the user sees would sooner or
@@ -192,7 +188,7 @@ public final class ScenarioStore {
   /**
    * Resolves a name to its file, refusing anything outside the allowed set.
    *
-   * @param name the scenario name
+   * @param name the workspace name
    * @return the file path
    * @throws OrbitlabException if the name is empty or carries a character outside {@code [A-Za-z0-9
    *     _-]}
@@ -200,7 +196,7 @@ public final class ScenarioStore {
   public Path pathFor(String name) {
     if (!isValidName(name)) {
       throw new OrbitlabException(
-          "Scenario name may only contain letters, digits, spaces, '_' and '-': " + name);
+          "Workspace name may only contain letters, digits, spaces, '_' and '-': " + name);
     }
     return directory.resolve(name + EXTENSION);
   }

@@ -27,14 +27,14 @@ import java.util.Set;
  * frame; the failures no mission carries come from {@link EventBus#pollNotice()}. A success passes
  * by itself, a failure stays until its cross; {@link NoticeQueue} decides which are on screen.
  *
- * <p>Attached last: after the scenario state, so that a scenario that opens has published the
+ * <p>Attached last: after the workspace state, so that a workspace that opens has published the
  * missions it computes again before the first frame this state sees them, and after the wizard,
  * which opens in its own update.
  *
  * <p>The cards stand between the modal windows and the dialogs: in front of every window, darkened
  * and out of reach under a dialog that asks something. The wizard reaches down to their corner,
  * where its buttons are: the cards are put away while it is open, and a success does not pass
- * meanwhile. "Watch" is greyed while the scenario browser is open, since the camera would leave
+ * meanwhile. "Watch" is greyed while the workspace browser is open, since the camera would leave
  * behind a window waiting for an answer. ESC leaves the cards alone: they are not surfaces it sends
  * away.
  */
@@ -146,7 +146,7 @@ public final class NoticeAppState extends BaseAppState {
 
     float left = getApplication().getCamera().getWidth() - MARGIN - NoticeCard.WIDTH;
     float bottom = MARGIN;
-    boolean watchable = !context.hudSurfaces().isOpen(HudSurface.SCENARIO_BROWSER);
+    boolean watchable = !context.hudSurfaces().isOpen(HudSurface.WORKSPACE_BROWSER);
     for (int i = shown.size() - 1; i >= 0; i--) {
       NoticeCard card = cards.get(shown.get(i).id());
       float height = card.getSize().y;

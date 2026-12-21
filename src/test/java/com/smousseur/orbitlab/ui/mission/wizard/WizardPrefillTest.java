@@ -232,7 +232,7 @@ class WizardPrefillTest {
 
   /**
    * Until this was written the prefill never emitted the key, so reopening a mission on a forced
-   * horizon quietly brought it back to "auto" — and every scenario saved through the prefill would
+   * horizon quietly brought it back to "auto" — and every workspace saved through the prefill would
    * have lost it with it.
    */
   @Test

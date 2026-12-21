@@ -1,4 +1,4 @@
-package com.smousseur.orbitlab.ui.mission.scenario;
+package com.smousseur.orbitlab.ui.mission.workspace;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -10,7 +10,7 @@ import com.simsilica.lemur.Button;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.Panel;
 import com.simsilica.lemur.TextField;
-import com.smousseur.orbitlab.engine.events.ScenarioBrowserMode;
+import com.smousseur.orbitlab.engine.events.WorkspaceBrowserMode;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
 import com.smousseur.orbitlab.ui.component.ValueField;
 import java.util.ArrayList;
@@ -21,14 +21,14 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Where the name of a scenario to save stands, and when it is told to have changed. */
-class ScenarioBrowserWidgetTest {
+/** Where the name of a workspace to save stands, and when it is told to have changed. */
+class WorkspaceBrowserWidgetTest {
 
   private static HeadlessInterface app;
 
   private final List<String> announced = new ArrayList<>();
   private final Node screen = new Node("screen");
-  private ScenarioBrowserWidget browser;
+  private WorkspaceBrowserWidget browser;
   private TextField name;
 
   @BeforeAll
@@ -43,7 +43,7 @@ class ScenarioBrowserWidgetTest {
 
   @BeforeEach
   void openToSave() {
-    browser = new ScenarioBrowserWidget(ScenarioBrowserMode.SAVE);
+    browser = new WorkspaceBrowserWidget(WorkspaceBrowserMode.SAVE);
     browser.setOnNameChanged(announced::add);
     browser.attachTo(screen);
     name = screen.descendantMatches(TextField.class).getFirst();
@@ -71,7 +71,7 @@ class ScenarioBrowserWidgetTest {
   void standsTheNameBetweenAFullListAndTheButtons() {
     browser.setRows(
         IntStream.range(0, 20)
-            .mapToObj(i -> new ScenarioBrowserWidget.Row("scenario-" + i, null, 1))
+            .mapToObj(i -> new WorkspaceBrowserWidget.Row("workspace-" + i, null, 1))
             .toList(),
         null);
     frame();
@@ -85,7 +85,7 @@ class ScenarioBrowserWidgetTest {
     Panel lastRow =
         (Panel)
             screen.descendantMatches(Label.class).stream()
-                .filter(label -> label.getText().startsWith("scenario-"))
+                .filter(label -> label.getText().startsWith("workspace-"))
                 .reduce((first, second) -> second)
                 .orElseThrow()
                 .getParent();
@@ -97,7 +97,7 @@ class ScenarioBrowserWidgetTest {
   @Test
   void saysTheFolderCannotBeReadAndWhy() {
     String reason =
-        "Cannot list scenarios in C:/Users/someone/.orbitlab/scenarios: access denied, "
+        "Cannot list workspaces in C:/Users/someone/.orbitlab/workspaces: access denied, "
             + "and this reason goes on long enough to need more than three lines of the list to"
             + " be told in full, which it will not get, since a list has room for three lines of"
             + " reason and no more, however long the reason the file system gave turns out to be";
@@ -107,11 +107,11 @@ class ScenarioBrowserWidgetTest {
 
     List<String> texts =
         screen.descendantMatches(Label.class).stream().map(Label::getText).toList();
-    assertFalse(texts.contains("No saved scenario"));
-    int title = texts.indexOf("Cannot read the scenario folder");
+    assertFalse(texts.contains("No saved workspace"));
+    int title = texts.indexOf("Cannot read the workspace folder");
     assertTrue(title >= 0, texts::toString);
     List<String> told = texts.subList(title + 1, Math.min(texts.size(), title + 4));
-    assertTrue(told.getFirst().startsWith("Cannot list scenarios in"), told::toString);
+    assertTrue(told.getFirst().startsWith("Cannot list workspaces in"), told::toString);
     assertTrue(told.getLast().endsWith("..."), told::toString);
   }
 
