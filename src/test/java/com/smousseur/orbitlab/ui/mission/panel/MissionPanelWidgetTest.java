@@ -290,6 +290,45 @@ class MissionPanelWidgetTest {
   }
 
   @Test
+  void watchAsksForTheSelectedMissionToBeWatched() {
+    MissionEntry computed = computed("Coastal imager");
+    click("Coastal imager");
+
+    SimulatedPointer.click(buttonOf(root(), "Watch"));
+    frame();
+
+    EventBus.UiNavigationEvent.WatchMission request = context.eventBus().pollWatchMission();
+    assertEquals(computed.id(), request.missionId());
+    assertNothingIsComputed();
+  }
+
+  @Test
+  void computeFromTheFooterAsksBeforeATrajectoryIsLost() {
+    MissionEntry computed = computed("Coastal imager");
+    computed.chooseOptimizationType(PRECISE);
+    click("Coastal imager");
+
+    SimulatedPointer.click(buttonOf(root(), "Compute"));
+    frame();
+
+    assertEquals("Discard the trajectory of \"Coastal imager\"?", question().getText());
+    assertNothingIsComputed();
+  }
+
+  @Test
+  void watchComesAliveWhenTheTrajectoryLandsAfterTheMissionIsSaidReady() {
+    MissionEntry announced = mission("Coastal imager");
+    announced.mission().setStatus(MissionStatus.READY);
+    click("Coastal imager");
+    assertFalse(buttonOf(root(), "Watch").isEnabled());
+
+    announced.setEphemeris(SyntheticFlight.overOneMinute());
+    frame();
+
+    assertTrue(buttonOf(root(), "Watch").isEnabled());
+  }
+
+  @Test
   void aWindowWithoutAMissionLeavesItsFooterEmpty() {
     frame();
     assertEquals(List.of(), footer());

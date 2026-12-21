@@ -199,6 +199,28 @@ class HudWindowsTest {
   }
 
   @Test
+  void closingByNameRunsTheWindowsOwnCloseAction() {
+    FakeWindow a = register("a");
+    register("b");
+
+    windows.close("a");
+
+    assertEquals(1, a.closes);
+    assertFalse(a.open);
+    assertEquals(20f, a.z);
+  }
+
+  @Test
+  void closingByNameLeavesAClosedWindowAlone() {
+    FakeWindow a = register("a");
+    a.close();
+
+    windows.close("a");
+
+    assertEquals(1, a.closes);
+  }
+
+  @Test
   void escapeClosesWindowsFrontToBack() {
     register("a");
     register("b");
@@ -252,6 +274,7 @@ class HudWindowsTest {
     assertThrows(IllegalArgumentException.class, () -> windows.bringToFront("nope"));
     assertThrows(IllegalArgumentException.class, () -> windows.sendToBack("nope"));
     assertThrows(IllegalArgumentException.class, () -> windows.activateFromMenu("nope", () -> {}));
+    assertThrows(IllegalArgumentException.class, () -> windows.close("nope"));
     assertThrows(IllegalArgumentException.class, () -> register("a"));
   }
 }

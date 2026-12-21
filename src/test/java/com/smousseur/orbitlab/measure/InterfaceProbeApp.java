@@ -40,6 +40,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Payloads;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.PayloadModel;
 import com.smousseur.orbitlab.states.mission.MissionDisplayPanelAppState;
 import com.smousseur.orbitlab.states.mission.MissionPanelWidgetAppState;
+import com.smousseur.orbitlab.states.mission.MissionWatchAppState;
 import com.smousseur.orbitlab.states.mission.MissionWizardAppState;
 import com.smousseur.orbitlab.states.mission.TelemetryWidgetAppState;
 import com.smousseur.orbitlab.states.time.MissionTimelineAppState;
@@ -232,6 +233,7 @@ abstract class InterfaceProbeApp extends SimpleApplication {
         new MissionTimelineAppState(context),
         new MissionDisplayPanelAppState(context),
         new MissionPanelWidgetAppState(context),
+        new MissionWatchAppState(context),
         new MissionWizardAppState(context));
     script();
   }

@@ -75,7 +75,8 @@ public final class EventBus {
           UiNavigationEvent.OpenMissionManagement,
           UiNavigationEvent.OpenMissionWizard,
           UiNavigationEvent.OpenScenarioBrowser,
-          UiNavigationEvent.UpdateMission {
+          UiNavigationEvent.UpdateMission,
+          UiNavigationEvent.WatchMission {
 
     /**
      * Request to open the mission wizard, either blank or on an existing mission.
@@ -151,6 +152,18 @@ public final class EventBus {
     }
 
     record OpenMissionDisplay() implements UiNavigationEvent {}
+
+    /**
+     * Request to watch a computed mission fly: the clock, the mission's windows and the camera are
+     * set for it, and the mission management window closes.
+     *
+     * @param missionId the mission to watch
+     */
+    record WatchMission(MissionId missionId) implements UiNavigationEvent {
+      public WatchMission {
+        Objects.requireNonNull(missionId, "missionId");
+      }
+    }
   }
 
   private final Queue<UiNavigationEvent.OpenMissionWizard> openWizardQueue =
@@ -164,6 +177,8 @@ public final class EventBus {
   private final Queue<UiNavigationEvent.OpenScenarioBrowser> openScenarioQueue =
       new ConcurrentLinkedQueue<>();
   private final Queue<UiNavigationEvent.OpenMissionDisplay> openMissionDisplay =
+      new ConcurrentLinkedQueue<>();
+  private final Queue<UiNavigationEvent.WatchMission> watchMissionQueue =
       new ConcurrentLinkedQueue<>();
 
   /**
@@ -180,6 +195,7 @@ public final class EventBus {
       case UiNavigationEvent.OpenMissionManagement m -> openManagementQueue.add(m);
       case UiNavigationEvent.OpenScenarioBrowser s -> openScenarioQueue.add(s);
       case UiNavigationEvent.OpenMissionDisplay d -> openMissionDisplay.add(d);
+      case UiNavigationEvent.WatchMission w -> watchMissionQueue.add(w);
     }
   }
 
@@ -210,6 +226,11 @@ public final class EventBus {
 
   public UiNavigationEvent.OpenMissionDisplay pollOpenMissionDisplay() {
     return openMissionDisplay.poll();
+  }
+
+  /** Poll one watch-mission request; returns null if none. */
+  public UiNavigationEvent.WatchMission pollWatchMission() {
+    return watchMissionQueue.poll();
   }
 
   // -------------------------------------------------------------------------

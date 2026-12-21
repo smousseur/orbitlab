@@ -121,12 +121,11 @@ class MissionDisplayPanelRulesTest {
   @Test
   void telemetryFocus_appliedOnReadyMissionForcesVisibility() {
     MissionContext mc = new MissionContext();
-    MissionDisplayPanelRules rules = new MissionDisplayPanelRules();
 
     MissionEntry hidden = addMission(mc, "Apollo", MissionStatus.READY);
     hidden.setVisible(false);
 
-    rules.applyTelemetryFocus(mc, hidden.id());
+    MissionDisplayPanelRules.applyTelemetryFocus(mc, hidden.id());
 
     assertEquals(hidden.id(), mc.getTelemetryFocusMissionId());
     assertTrue(hidden.isVisible(), "R3 must force the targeted mission visible");
@@ -135,9 +134,8 @@ class MissionDisplayPanelRulesTest {
   @Test
   void telemetryFocus_ignoresUnknownMission() {
     MissionContext mc = new MissionContext();
-    MissionDisplayPanelRules rules = new MissionDisplayPanelRules();
 
-    rules.applyTelemetryFocus(mc, MissionId.newId());
+    MissionDisplayPanelRules.applyTelemetryFocus(mc, MissionId.newId());
 
     assertNull(mc.getTelemetryFocusMissionId());
   }
@@ -145,10 +143,9 @@ class MissionDisplayPanelRulesTest {
   @Test
   void telemetryFocus_ignoresNonReadyMission() {
     MissionContext mc = new MissionContext();
-    MissionDisplayPanelRules rules = new MissionDisplayPanelRules();
 
     MissionEntry draft = addMission(mc, "Draft", MissionStatus.DRAFT);
-    rules.applyTelemetryFocus(mc, draft.id());
+    MissionDisplayPanelRules.applyTelemetryFocus(mc, draft.id());
 
     assertNull(mc.getTelemetryFocusMissionId());
   }
@@ -156,13 +153,12 @@ class MissionDisplayPanelRulesTest {
   @Test
   void telemetryFocus_nullClearsFocus() {
     MissionContext mc = new MissionContext();
-    MissionDisplayPanelRules rules = new MissionDisplayPanelRules();
 
     MissionEntry entry = addMission(mc, "Apollo", MissionStatus.READY);
-    rules.applyTelemetryFocus(mc, entry.id());
+    MissionDisplayPanelRules.applyTelemetryFocus(mc, entry.id());
     assertEquals(entry.id(), mc.getTelemetryFocusMissionId());
 
-    rules.applyTelemetryFocus(mc, null);
+    MissionDisplayPanelRules.applyTelemetryFocus(mc, null);
     assertNull(mc.getTelemetryFocusMissionId());
   }
 

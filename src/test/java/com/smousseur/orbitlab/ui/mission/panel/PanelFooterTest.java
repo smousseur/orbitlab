@@ -1,8 +1,10 @@
 package com.smousseur.orbitlab.ui.mission.panel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.simsilica.lemur.Button;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.core.GuiControl;
 import com.smousseur.orbitlab.app.converters.TimeConverter;
@@ -15,7 +17,9 @@ import com.smousseur.orbitlab.simulation.mission.ephemeris.SyntheticFlight;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
+import com.smousseur.orbitlab.ui.component.ActionButton;
 import com.smousseur.orbitlab.ui.form.FormStyles;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
@@ -25,7 +29,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * How the details of the selected mission word its launch, the search for its window, and the mode
- * its result comes from.
+ * its result comes from, and the next step they offer.
  */
 class PanelFooterTest {
 
@@ -33,6 +37,9 @@ class PanelFooterTest {
 
   private static final float WIDTH = 720f;
   private static final float PADDING = 32f;
+
+  /** What the identity line leaves the main button: its width and the gap before it. */
+  private static final float BUTTON_ROOM = ActionButton.WIDTH + 12f;
 
   private final PanelFooter footer = new PanelFooter(WIDTH);
   private MissionEntry mission;
@@ -154,8 +161,119 @@ class PanelFooterTest {
     assertEquals(
         List.of("[ DRAFT ]", "PRECISE", "Result computed in Balanced"), texts().subList(1, 4));
     float line = label(shown).getParent().getControl(GuiControl.class).getPreferredSize().x;
-    assertTrue(line <= WIDTH - 2 * PADDING, "the line takes " + line + " px");
-    assertTrue(line > WIDTH - 2 * PADDING - 20f, "cut too short: " + line + " px");
+    assertTrue(line <= WIDTH - 2 * PADDING - BUTTON_ROOM, "the line takes " + line + " px");
+    assertTrue(line > WIDTH - 2 * PADDING - BUTTON_ROOM - 20f, "cut too short: " + line + " px");
+  }
+
+  @Test
+  void theWidestAttributesCutTheSiteBeforeTheMainButton() {
+    Map<String, Object> form =
+        Map.of(
+            "MISSION_NAME", "Lunar orbiter",
+            "LAUNCH_SITE_NAME", "Kourou - French Guiana",
+            "LAUNCH_SITE_LAT", 5.236,
+            "LAUNCH_SITE_LONG", -52.769,
+            "LAUNCH_SITE_ALT", 14d,
+            "LAUNCHER_TYPE", "FALCON_HEAVY",
+            "PAYLOAD_TYPE", "LUNAR_ORBITER",
+            "PAYLOAD_MASS", 2_000d,
+            "LUNAR_ORBIT_ALT", 100d);
+    mission = new MissionEntry(MissionFactory.specFromWizardValues(form, MissionType.LUNAR_ORBIT));
+    mission.setScheduledDate(TimeConverter.parseUtcDate("2026-12-20 10:00:00").orElseThrow());
+    mission.mission().setStatus(MissionStatus.CREATING);
+
+    footer.setSelectedMission(mission);
+
+    List<String> shown = texts();
+    String site = shown.get(shown.indexOf("SITE") + 1);
+    assertTrue(site.startsWith("Kourou") && site.endsWith("..."), site);
+    assertTrue(shown.contains("LUNAR ORBIT") && shown.contains("from 2026-12-20 10:00:00"));
+    float line = label("TYPE").getParent().getControl(GuiControl.class).getPreferredSize().x;
+    assertTrue(line <= WIDTH - 2 * PADDING - BUTTON_ROOM, "the line takes " + line + " px");
+    assertTrue(line > WIDTH - 2 * PADDING - BUTTON_ROOM - 20f, "cut too short: " + line + " px");
+  }
+
+  @Test
+  void aSiteThatFitsIsShownWhole() {
+    footer.setSelectedMission(mission);
+
+    assertTrue(texts().contains("Kourou - French Guiana"), () -> "shown: " + texts());
+  }
+
+  @Test
+  void offersTheNextStepOfTheSelectedMission() {
+    mission.mission().setStatus(MissionStatus.DRAFT);
+    footer.setSelectedMission(mission);
+    assertOffers("Compute", true);
+
+    mission.mission().setStatus(MissionStatus.COMPUTING);
+    footer.setSelectedMission(mission);
+    assertOffers("Compute", false);
+
+    mission.mission().setStatus(MissionStatus.READY);
+    footer.setSelectedMission(mission);
+    assertOffers("Watch", false);
+
+    mission.setEphemeris(SyntheticFlight.overOneMinute());
+    footer.setSelectedMission(mission);
+    assertOffers("Watch", true);
+  }
+
+  @Test
+  void eachStepReachesItsActionWithTheSelectedMission() {
+    List<MissionEntry> computed = new ArrayList<>();
+    List<MissionEntry> watched = new ArrayList<>();
+    footer.setOnCompute(computed::add);
+    footer.setOnWatch(watched::add);
+
+    footer.setSelectedMission(mission);
+    mainButton().click();
+    assertEquals(List.of(mission), computed);
+
+    mission.mission().setStatus(MissionStatus.READY);
+    mission.setEphemeris(SyntheticFlight.overOneMinute());
+    footer.setSelectedMission(mission);
+    mainButton().click();
+    assertEquals(List.of(mission), watched);
+    assertEquals(List.of(mission), computed);
+  }
+
+  @Test
+  void aGreyedStepDoesNothing() {
+    List<MissionEntry> asked = new ArrayList<>();
+    footer.setOnCompute(asked::add);
+    footer.setOnWatch(asked::add);
+    for (MissionStatus status : List.of(MissionStatus.COMPUTING, MissionStatus.READY)) {
+      mission.mission().setStatus(status);
+      footer.setSelectedMission(mission);
+      mainButton().click();
+    }
+
+    assertEquals(List.of(), asked);
+  }
+
+  @Test
+  void offersNothingWithoutASelectedMission() {
+    footer.setSelectedMission(mission);
+    footer.setSelectedMission(null);
+    assertFalse(texts().contains("Compute"), () -> "shown: " + texts());
+
+    footer.setSelectedMission(mission);
+    footer.clear();
+    assertFalse(texts().contains("Compute"), () -> "shown: " + texts());
+  }
+
+  private void assertOffers(String step, boolean enabled) {
+    Button button = mainButton();
+    assertEquals(step, button.getText());
+    assertEquals(enabled, button.isEnabled(), step + " enabled");
+  }
+
+  private Button mainButton() {
+    return footer.getNode().descendantMatches(Button.class).stream()
+        .filter(button -> List.of("Compute", "Watch").contains(button.getText()))
+        .findFirst()
+        .orElseThrow(() -> new AssertionError("no main button; shown: " + texts()));
   }
 
   @Test

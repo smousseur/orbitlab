@@ -37,10 +37,13 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
- * Details strip at the bottom of the mission panel, showing the selected mission on two lines:
- * identity (name, status, chosen optimization mode) then attributes (type, scheduled launch date,
- * launch site). Rebuilt from scratch on every selection or roster change — the panel owns the
- * refresh cadence, this view holds no state beyond its containers.
+ * Details strip at the bottom of the mission panel, showing the selected mission on three lines:
+ * identity (name, status, chosen optimization mode), attributes (type, scheduled launch date,
+ * launch site), then its result. Rebuilt from scratch on every selection or roster change — the
+ * panel owns the refresh cadence, this view holds no state beyond its containers.
+ *
+ * <p>The next step for the mission, "Compute" then "Watch", is a button at the top right, beside
+ * the first two lines: the result line runs under it, and the name is cut short of it.
  *
  * <p>All text here is plain ASCII on purpose: the bundled bitmap fonts only carry glyphs 32-127, so
  * typographic separators ({@code bullet}, {@code em dash}) and the degree sign would render as
@@ -58,6 +61,15 @@ public class PanelFooter {
 
   /** Horizontal gap between the identity line's items. */
   private static final float ITEM_GAP = 12f;
+
+  /** What the identity line leaves the main button: the button itself and a gap before it. */
+  private static final float MAIN_BUTTON_ROOM = ActionButton.WIDTH + ITEM_GAP;
+
+  /**
+   * The main button is attached outside the footer's layout, so it is stacked by hand in front of
+   * the footer's background.
+   */
+  private static final float MAIN_BUTTON_Z = 3f;
 
   /** Horizontal gap on each side of an attribute separator. */
   private static final float FIELD_GAP = 10f;
@@ -101,7 +113,15 @@ public class PanelFooter {
   private final float innerWidth;
   private final Container root;
   private final Container summary;
+  private final ActionButton mainButton;
   private Consumer<MissionEntry> onShowDetails = entry -> {};
+  private Consumer<MissionEntry> onCompute = entry -> {};
+  private Consumer<MissionEntry> onWatch = entry -> {};
+
+  /** The mission the footer shows, and the step its main button takes; null when none is shown. */
+  private MissionEntry selected;
+
+  private FooterAction mainAction;
 
   /** Set only while something runs for the selected mission, or waits to; null otherwise. */
   private MissionEntry runningEntry;
@@ -122,6 +142,10 @@ public class PanelFooter {
     summary = root.addChild(new Container(new BoxLayout(Axis.Y, FillMode.None)));
     summary.setBackground(null);
     summary.setPreferredSize(new Vector3f(innerWidth, HEIGHT - 2 * PAD_Y, 0));
+
+    mainButton = new ActionButton(FooterAction.COMPUTE.text(), Look.PRIMARY);
+    mainButton.setLocalTranslation(PAD_X + innerWidth - ActionButton.WIDTH, -PAD_Y, MAIN_BUTTON_Z);
+    mainButton.addClickCommands(src -> takeMainStep());
   }
 
   public Container getNode() {
@@ -135,6 +159,24 @@ public class PanelFooter {
    */
   public void setOnShowDetails(Consumer<MissionEntry> action) {
     this.onShowDetails = action != null ? action : entry -> {};
+  }
+
+  /**
+   * Sets the action run when the user asks for the selected mission to be computed.
+   *
+   * @param action the action, receiving the selected entry
+   */
+  public void setOnCompute(Consumer<MissionEntry> action) {
+    this.onCompute = action != null ? action : entry -> {};
+  }
+
+  /**
+   * Sets the action run when the user asks to watch the selected mission fly.
+   *
+   * @param action the action, receiving the selected entry
+   */
+  public void setOnWatch(Consumer<MissionEntry> action) {
+    this.onWatch = action != null ? action : entry -> {};
   }
 
   /**
@@ -157,11 +199,15 @@ public class PanelFooter {
     addAttributeLine(entry);
     summary.addChild(UiKit.vSpacer(LINE_GAP));
     addResultLine(entry);
+    showMainStep(entry);
   }
 
   /** Leaves the footer empty, for a session without a mission to select. */
   public void clear() {
     summary.clearChildren();
+    mainButton.removeFromParent();
+    selected = null;
+    mainAction = null;
     runningEntry = null;
     spinner = null;
     resultLabel = null;
@@ -182,7 +228,7 @@ public class PanelFooter {
       String mode = ModePicker.title(entry.getOptimizationType());
       beside.add(tag("Result computed in " + mode, FormStyles.WARNING));
     }
-    float room = innerWidth;
+    float room = innerWidth - MAIN_BUTTON_ROOM;
     for (Panel element : beside) {
       room -= ITEM_GAP + element.getPreferredSize().x;
     }
@@ -212,13 +258,24 @@ public class PanelFooter {
     return label;
   }
 
-  /** Mission type, planned launch date and launch site, as dim-key / bright-value pairs. */
+  /**
+   * Mission type, planned launch date and launch site, as dim-key / bright-value pairs. The line
+   * runs beside the bottom of the main button, so the site, last on it, is cut when the line would
+   * reach the button: a lunar mission whose window is searched, from the longest site name.
+   */
   private void addAttributeLine(MissionEntry entry) {
     Container row = summary.addChild(newRow());
 
     addField(row, "TYPE", MissionTypes.label(entry), true);
     addField(row, "LAUNCH", scheduleLabel(entry), false);
-    addField(row, "SITE", siteLabel(entry), false);
+    String site = siteLabel(entry);
+    Label siteValue = addField(row, "SITE", site, false);
+    float overflow = row.getPreferredSize().x - (innerWidth - MAIN_BUTTON_ROOM);
+    if (overflow > 0) {
+      BitmapFont font = siteValue.getFont();
+      siteValue.setText(
+          MissionResultText.fit(site, font.getLineWidth(site) - overflow, font::getLineWidth));
+    }
   }
 
   /**
@@ -332,13 +389,35 @@ public class PanelFooter {
         || entry.getLastError().isPresent();
   }
 
+  private void showMainStep(MissionEntry entry) {
+    selected = entry;
+    mainAction = FooterAction.of(entry);
+    mainButton.setText(mainAction.text());
+    mainButton.setEnabled(mainAction.isEnabled());
+    root.attachChild(mainButton);
+    // Lemur sizes a panel only when its parent lays it out, and nothing lays this one out.
+    mainButton.setSize(new Vector3f(ActionButton.WIDTH, ActionButton.HEIGHT, 0));
+  }
+
+  /** Lemur runs no click command on a disabled button: a greyed step never gets here. */
+  private void takeMainStep() {
+    if (selected == null) {
+      return;
+    }
+    if (mainAction.isWatch()) {
+      onWatch.accept(selected);
+    } else {
+      onCompute.accept(selected);
+    }
+  }
+
   private Button detailsButton(MissionEntry entry) {
     Button btn = new ActionButton(DETAILS_LABEL, Look.TEXT, DETAILS_BTN_W, DETAILS_BTN_H);
     btn.addClickCommands(src -> onShowDetails.accept(entry));
     return btn;
   }
 
-  private void addField(Container row, String key, String value, boolean first) {
+  private Label addField(Container row, String key, String value, boolean first) {
     if (!first) {
       row.addChild(UiKit.hSpacer(FIELD_GAP));
       Label separator = row.addChild(new Label(SEPARATOR, FormStyles.STYLE));
@@ -356,6 +435,7 @@ public class PanelFooter {
     Label valueLabel = row.addChild(new Label(value, FormStyles.STYLE));
     valueLabel.setFont(UiKit.ibmPlexMono(11));
     valueLabel.setColor(FormStyles.TEXT_SECONDARY);
+    return valueLabel;
   }
 
   /**

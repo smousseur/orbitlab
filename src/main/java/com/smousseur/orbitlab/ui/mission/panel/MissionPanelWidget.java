@@ -41,8 +41,8 @@ import org.orekit.time.AbsoluteDate;
 /**
  * Non-modal mission management window: orchestrates a {@link WindowHeader}, a {@link
  * MissionListView} and a {@link PanelFooter}, at the depth {@code HudWindows} gives it. Per-row
- * actions (Edit / Compute / Visualize / Delete) are routed to {@link MissionContext} and the {@link
- * EventBus}.
+ * actions (Edit / Compute / Delete) and the footer's next step (Compute, then Watch) are routed to
+ * {@link MissionContext} and the {@link EventBus}.
  *
  * <p>It carries no backdrop: the scene below stays live and only the window's own bounds swallow
  * clicks. Its confirmation is another matter — a {@link ConfirmDialog} is blocking by nature and
@@ -121,6 +121,10 @@ public class MissionPanelWidget implements AutoCloseable {
 
     footer = new PanelFooter(WINDOW_WIDTH);
     footer.setOnShowDetails(entry -> showDetail(entry.id()));
+    footer.setOnCompute(this::compute);
+    footer.setOnWatch(
+        entry ->
+            eventBus.publishUiNavigation(new EventBus.UiNavigationEvent.WatchMission(entry.id())));
 
     root.addChild(header.getNode());
     root.addChild(listView.getNode());
@@ -389,6 +393,10 @@ public class MissionPanelWidget implements AutoCloseable {
               + entry.getChosenOptimizationType()
               + ":"
               + entry.getAchievedOrbit().isPresent()
+              + ":"
+              // The optimizer says the mission is ready before the computation, its disposal tail
+              // included, hands the trajectory over: the footer's Watch comes alive only then.
+              + entry.getEphemeris().isPresent()
               + ":"
               + entry.getLastError().orElse("")
               + ":"

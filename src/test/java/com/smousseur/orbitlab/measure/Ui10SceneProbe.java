@@ -61,9 +61,10 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.orekit.time.AbsoluteDate;
 
 /**
- * Starts the whole application off-screen, computes three missions, and reads what is drawn of
- * them: at the end of each computation, around the launch, how many clicks it takes to reach the
- * rocket, and what the camera then does beside it.
+ * Starts the whole application off-screen, computes three missions and watches each one from the
+ * footer of the mission management window, and reads what is drawn of them: once watched, around
+ * the launch, how many clicks it takes to reach the rocket, and what the camera then does beside
+ * it.
  *
  * <p>A probe, not a test: run alone, with {@code -Dorbitlab.probe=true --tests '*Ui10SceneProbe*'},
  * since the application refuses to start twice in one JVM; and with {@code
@@ -155,6 +156,9 @@ class Ui10SceneProbe {
     /** For a mesh to be loaded and a hover to have faded as well. */
     private static final float DRAWN = 4f;
 
+    /** How long "Watch" is given to bring the camera beside the rocket, in seconds. */
+    private static final double WATCHED = 30;
+
     private static final double DAY = 86_400;
 
     private static final Rect SCREEN = new Rect(0, 0, WIDTH, HEIGHT);
@@ -212,39 +216,31 @@ class Ui10SceneProbe {
       scriptComputeAgain();
     }
 
-    /** From the whole solar system, where the application starts. */
+    /** From the whole solar system, where the application starts, with the clock in its flight. */
     private void scriptFirst() {
-      String name = "01-first-computed";
-      scriptComputation(FIRST, FIRST_LAUNCH, () -> clockAt(FIRST_LAUNCH, 120), name);
-      then(() -> clickIcon("the Earth", SolarSystemBody.EARTH.displayName()));
-      then(() -> clickIcon("its rocket", FIRST));
-      arrival(name, FIRST);
+      scriptComputation(FIRST, FIRST_LAUNCH, () -> clockAt(FIRST_LAUNCH, 120));
+      scriptWatch(FIRST, "01-first-computed", () -> true, () -> {});
     }
 
     /** From the Earth, while the first one is followed. */
     private void scriptSecond() {
-      String name = "02-second-computed";
       then(this::backToTheEarth, this::cameraIsStill, SETTLED, () -> {});
-      scriptComputation(SECOND, SECOND_LAUNCH, () -> clockAt(SECOND_LAUNCH, 300), name);
-      then(() -> clickSwitch(SECOND));
-      then(() -> clickIcon("its rocket", SECOND));
-      arrival(name, SECOND);
+      scriptComputation(SECOND, SECOND_LAUNCH, () -> clockAt(SECOND_LAUNCH, 300));
+      scriptWatch(SECOND, "02-second-computed", () -> true, () -> {});
     }
 
-    /** From the Earth, with a launch that is still to come. */
+    /**
+     * From the Earth, with a launch that is still to come: "Watch" plays it from just before. The
+     * clock is stopped once the rocket has left, at the date the previous lot's image was taken.
+     */
     private void scriptTomorrow() {
-      String name = "03-tomorrow-computed";
       then(this::backToTheEarth, this::cameraIsStill, SETTLED, () -> {});
-      scriptComputation(TOMORROW, TOMORROW_LAUNCH, () -> clockAt(SECOND_LAUNCH, 300), name);
-      then(() -> clickSwitch(TOMORROW));
-      then(this::clickStart);
-      then(
-          this::clickPlay,
+      scriptComputation(TOMORROW, TOMORROW_LAUNCH, () -> clockAt(SECOND_LAUNCH, 300));
+      scriptWatch(
+          TOMORROW,
+          "03-tomorrow-computed",
           () -> context.clock().now().durationFrom(date(TOMORROW_LAUNCH)) > 1,
-          0f,
           () -> clockAt(TOMORROW_LAUNCH, 1));
-      then(() -> clickIcon("its rocket", TOMORROW));
-      arrival(name, TOMORROW);
     }
 
     /** Beside the last rocket reached: what stands there before it leaves, and just after. */
@@ -453,8 +449,11 @@ class Ui10SceneProbe {
           () -> {});
     }
 
-    /** Creates a mission, computes it, and reads what the end of the computation shows of it. */
-    private void scriptComputation(String mission, String launch, Runnable clock, String name) {
+    /**
+     * Creates a mission and computes it from the footer, then puts the clock where the user is
+     * supposed to have left it meanwhile.
+     */
+    private void scriptComputation(String mission, String launch, Runnable clock) {
       then(
           () -> {
             clicks.clear();
@@ -468,13 +467,31 @@ class Ui10SceneProbe {
             }
           });
       then(
-          () -> clickLightning(mission),
+          () -> clickFooter("Compute"),
           () -> has(entry(mission), MissionStatus.READY) && isComputed(mission),
           SETTLED,
-          () -> {});
+          clock);
+    }
+
+    /**
+     * Watches a computed mission from the footer, waits for the camera to be beside it and the
+     * clock to have got where it is wanted, then reads what is drawn and how many clicks it took.
+     */
+    private void scriptWatch(
+        String mission, String name, BooleanSupplier clockThere, Runnable clock) {
+      String[] clockOnArrival = new String[1];
       then(
-          clock,
-          () -> true,
+          () -> clickFooter("Watch"),
+          atMost(
+              WATCHED, () -> isFollowed(mission) && cameraIsStill() && clockThere.getAsBoolean()),
+          0f,
+          () -> {
+            clockOnArrival[0] = clockAgainst(mission);
+            clock.run();
+          });
+      then(
+          () -> {},
+          this::cameraIsStill,
           DRAWN,
           () -> {
             capture(name);
@@ -485,21 +502,10 @@ class Ui10SceneProbe {
                 "view "
                     + context.focusView().getMode()
                     + ", made visible: "
-                    + entry(mission).isVisible());
-          });
-    }
-
-    /** Says whether the clicks have led to the rocket, and how many it took. */
-    private void arrival(String name, String mission) {
-      then(
-          () -> {},
-          this::cameraIsStill,
-          DRAWN,
-          () -> {
-            boolean there =
-                context.focusView().getMode() == ViewMode.SPACECRAFT
-                    && entry(mission).id().equals(context.focusView().getFocusedMission())
-                    && isDrawn(mission);
+                    + entry(mission).isVisible()
+                    + "; clock on arrival: "
+                    + clockOnArrival[0]);
+            boolean there = isFollowed(mission) && isDrawn(mission);
             verdicts.ask(
                 name,
                 "how many clicks from \"Create\" to the rocket?",
@@ -566,39 +572,17 @@ class Ui10SceneProbe {
       context.orbitCamera().onAnalog(direction, amount, 0f);
     }
 
-    private void clickIcon(String what, String label) {
-      Spatial icon = icon(label).orElseThrow(() -> new IllegalStateException("no icon: " + label));
-      if (!Rect.drawn(capsule()).intersection(Rect.drawn(icon)).isEmpty()) {
-        throw new IllegalStateException(label + " stands behind the time capsule");
-      }
-      press(what, icon);
-    }
-
     private void clickLightning(String mission) {
       press(
           "the lightning",
           inRow(window(HudWindow.MISSION_MANAGEMENT), mission, "icon-action-compute-white"));
     }
 
-    /** Shows a mission, and follows it: the one switch of the display panel that does both. */
-    private void clickSwitch(String mission) {
+    /** The main button of the footer of the mission management window. */
+    private void clickFooter(String step) {
       press(
-          "its telemetry switch",
-          inRow(window(HudWindow.MISSION_PANEL), mission, "icon-action-telemetry-white"));
-    }
-
-    private void clickStart() {
-      press("|< START", button(timeline(), button -> "|< START".equals(button.getText())));
-    }
-
-    private void clickPlay() {
-      press(
-          "play",
-          button(
-              capsule(),
-              button ->
-                  InterfaceProbeApp.all(button, Geometry.class).stream()
-                      .anyMatch(part -> "glyph-play".equals(InterfaceProbeApp.textureOf(part)))));
+          '"' + step + '"',
+          button(window(HudWindow.MISSION_MANAGEMENT), button -> step.equals(button.getText())));
     }
 
     /**
@@ -668,6 +652,33 @@ class Ui10SceneProbe {
 
     private boolean cameraIsStill() {
       return !context.cameraTransition().isActive();
+    }
+
+    /** Whether the camera follows the rocket of a mission. */
+    private boolean isFollowed(String mission) {
+      return context.focusView().getMode() == ViewMode.SPACECRAFT
+          && entry(mission).id().equals(context.focusView().getFocusedMission());
+    }
+
+    /** Whether the clock plays, and where it stands against the mission's departure. */
+    private String clockAgainst(String mission) {
+      AbsoluteDate departure = entry(mission).getEphemeris().orElseThrow().startDate();
+      return String.format(
+          Locale.ROOT,
+          "%s at departure %+.1f s",
+          context.clock().isPlaying() ? "playing" : "stopped",
+          context.clock().now().durationFrom(departure));
+    }
+
+    /** A wait that gives up after so many seconds, so that what never comes is reported. */
+    private static BooleanSupplier atMost(double seconds, BooleanSupplier condition) {
+      long[] since = new long[1];
+      return () -> {
+        if (since[0] == 0) {
+          since[0] = System.nanoTime();
+        }
+        return condition.getAsBoolean() || System.nanoTime() - since[0] > seconds * 1e9;
+      };
     }
 
     /** Whether a mission shows in the scene, as an icon or as a rocket. */
@@ -829,21 +840,6 @@ class Ui10SceneProbe {
             default -> context.guiGraph().getMissionPanelNode();
           };
       return InterfaceProbeApp.windowRoot(parent, name);
-    }
-
-    private Spatial timeline() {
-      return window(HudWindow.MISSION_TIMELINE);
-    }
-
-    private Spatial capsule() {
-      return context.guiGraph().getTimelineNode().getChildren().stream()
-          .filter(child -> child != timelineOrNull())
-          .findFirst()
-          .orElseThrow();
-    }
-
-    private Spatial timelineOrNull() {
-      return context.hudWindows().isOpen(HudWindow.MISSION_TIMELINE) ? timeline() : null;
     }
 
     private static Button button(Spatial surface, Predicate<Button> wanted) {

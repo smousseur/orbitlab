@@ -35,6 +35,7 @@ import com.smousseur.orbitlab.states.fx.PostFxAppState;
 import com.smousseur.orbitlab.states.mission.MissionDisplayPanelAppState;
 import com.smousseur.orbitlab.states.mission.MissionOrchestratorAppState;
 import com.smousseur.orbitlab.states.mission.MissionPanelWidgetAppState;
+import com.smousseur.orbitlab.states.mission.MissionWatchAppState;
 import com.smousseur.orbitlab.states.mission.MissionWizardAppState;
 import com.smousseur.orbitlab.states.mission.ScenarioAppState;
 import com.smousseur.orbitlab.states.mission.TelemetryWidgetAppState;
@@ -184,6 +185,7 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     stateManager.attach(new HoverAppState(applicationContext));
 
     stateManager.attach(new MissionOrchestratorAppState(applicationContext));
+    stateManager.attach(new MissionWatchAppState(applicationContext));
     stateManager.attach(new PlanetHudMarkersAppState(applicationContext));
     stateManager.attach(new MeshCalibrationAppState(applicationContext));
     stateManager.attach(new SolarSystemSceneAppState(applicationContext));

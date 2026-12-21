@@ -448,7 +448,7 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
     MissionContext mc = context.missionContext();
     EventBus.MissionTelemetryFocusRequest req = context.eventBus().pollTelemetryFocus();
     while (req != null) {
-      rules.applyTelemetryFocus(mc, req.missionId());
+      MissionDisplayPanelRules.applyTelemetryFocus(mc, req.missionId());
       req = context.eventBus().pollTelemetryFocus();
     }
   }

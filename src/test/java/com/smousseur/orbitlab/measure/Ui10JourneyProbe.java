@@ -16,6 +16,7 @@ import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
+import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.simulation.mission.scenario.ScenarioSession;
 import com.smousseur.orbitlab.simulation.mission.scenario.ScenarioStore;
 import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioFile;
@@ -33,6 +34,7 @@ import java.nio.file.attribute.AclEntryType;
 import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -91,6 +93,8 @@ class Ui10JourneyProbe {
     private static final String BEHIND_THE_MOON = "Behind the Moon";
     private static final String WAITING = "Waiting its turn";
     private static final String SCENARIO = "evening session";
+    private static final String LONG_NAME =
+        "Sun-synchronous observation demonstrator of the northern coasts and polar seas";
 
     /** How far the management window is moved, in pixels, to show the panel it opens over. */
     private static final float OFF_THE_PANEL = 60f;
@@ -316,6 +320,104 @@ class Ui10JourneyProbe {
                       + entry(COMPUTED + " II").mission().getStatus()
                       + " in "
                       + entry(COMPUTED + " II").getOptimizationType()));
+      scriptLongName();
+    }
+
+    /**
+     * The footer with the most it can say on its first line: a long name, and a result of another
+     * mode than the one chosen, which makes its main button "Compute".
+     */
+    private void scriptLongName() {
+      then(
+          () -> {
+            MissionEntry mission = SyntheticMissions.ready(LONG_NAME, MissionType.LEO, launch());
+            mission.chooseOptimizationType(OptimizationType.PRECISE);
+            context.missionContext().addMission(mission);
+            context.missionContext().setSelectedMissionId(mission.id());
+          },
+          () -> {
+            String name = "19-long-name";
+            capture(name);
+            Label shown =
+                all(management(), Label.class).stream()
+                    .filter(label -> label.getText().startsWith("Sun-synchronous"))
+                    .filter(label -> label.getText().endsWith("..."))
+                    .findFirst()
+                    .orElse(null);
+            Button main =
+                all(management(), Button.class).stream()
+                    .filter(button -> List.of("Compute", "Watch").contains(button.getText()))
+                    .findFirst()
+                    .orElse(null);
+            Rect identity = shown == null ? null : Rect.drawn(shown.getParent());
+            // The list's column headers say TYPE as well, higher up.
+            Rect attributes =
+                all(management(), Label.class).stream()
+                    .filter(label -> "TYPE".equals(label.getText()))
+                    .map(label -> Rect.drawn(label.getParent()))
+                    .min(Comparator.comparingDouble(Rect::top))
+                    .orElse(null);
+            Rect button = main == null ? null : Rect.drawn(main);
+            verdicts.ask(
+                name,
+                "is a long name cut before the main button?",
+                identity != null && button != null && identity.right() < button.left(),
+                true,
+                "L4");
+            verdicts.note(
+                name,
+                "identity line "
+                    + identity
+                    + ", attributes line "
+                    + attributes
+                    + ", main button "
+                    + button);
+          });
+      then(
+          () -> {
+            MissionEntry mission = lunarOrbitFromKourou();
+            mission.mission().setStatus(MissionStatus.CREATING);
+            context.missionContext().addMission(mission);
+            context.missionContext().setSelectedMissionId(mission.id());
+          },
+          () -> {
+            String name = "20-lunar-search";
+            capture(name);
+            Rect attributes =
+                all(management(), Label.class).stream()
+                    .filter(label -> "TYPE".equals(label.getText()))
+                    .map(label -> Rect.drawn(label.getParent()))
+                    .min(Comparator.comparingDouble(Rect::top))
+                    .orElse(null);
+            Rect button =
+                all(management(), Button.class).stream()
+                    .filter(candidate -> "Compute".equals(candidate.getText()))
+                    .findFirst()
+                    .map(Rect::drawn)
+                    .orElse(null);
+            verdicts.note(name, "attributes line " + attributes + ", main button " + button);
+          });
+    }
+
+    /**
+     * The widest second line of the footer: the longest type, the launch date worded as the
+     * earliest one, and the longest site name.
+     */
+    private MissionEntry lunarOrbitFromKourou() {
+      Map<String, Object> values = new HashMap<>();
+      values.put("MISSION_NAME", "Lunar orbiter");
+      values.put("LAUNCH_SITE_NAME", "Kourou - French Guiana");
+      values.put("LAUNCH_SITE_LAT", 5.236);
+      values.put("LAUNCH_SITE_LONG", -52.769);
+      values.put("LAUNCH_SITE_ALT", 14.0);
+      values.put("LAUNCHER_TYPE", "FALCON_HEAVY");
+      values.put("PAYLOAD_TYPE", "LUNAR_ORBITER");
+      values.put("PAYLOAD_MASS", 2_000.0);
+      values.put("LUNAR_ORBIT_ALT", 100.0);
+      MissionEntry mission =
+          new MissionEntry(MissionFactory.specFromWizardValues(values, MissionType.LUNAR_ORBIT));
+      mission.setScheduledDate(launch());
+      return mission;
     }
 
     /**

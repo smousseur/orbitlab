@@ -19,9 +19,9 @@ import org.apache.logging.log4j.Logger;
  * already open; it never closes it. The menu entry and the display panel's <i>Manage</i> button
  * publish that event.
  *
- * <p>The window closes from its own close button, from {@code ESC} when it is the one in front, and
- * from the menu entry when nothing covers it; the last two reach {@link #closePanel()} through the
- * window list.
+ * <p>The window closes from its own close button, from {@code ESC} when it is the one in front,
+ * from the menu entry when nothing covers it, and from "Watch"; the last three reach {@link
+ * #closePanel()} through the window list.
  *
  * <p>The window is built and destroyed on each opening, so its position is remembered here rather
  * than by the widget: centred the first time, then reopened where the user left it, and back to the
