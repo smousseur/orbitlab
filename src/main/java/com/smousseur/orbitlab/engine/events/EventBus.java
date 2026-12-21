@@ -5,6 +5,7 @@ import com.smousseur.orbitlab.simulation.mission.MissionType;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
@@ -52,10 +53,6 @@ public final class EventBus {
     missionActionQueue.add(new MissionActionRequest(missionId, action));
   }
 
-  public void publishOpenMissionDisplay(UiNavigationEvent.OpenMissionDisplay display) {
-    openMissionDisplay.add(display);
-  }
-
   /** Poll one mission action request; returns null if none. */
   public MissionActionRequest pollMissionAction() {
     return missionActionQueue.poll();
@@ -71,7 +68,6 @@ public final class EventBus {
    */
   public sealed interface UiNavigationEvent
       permits UiNavigationEvent.CreateMission,
-          UiNavigationEvent.OpenMissionDisplay,
           UiNavigationEvent.OpenMissionManagement,
           UiNavigationEvent.OpenMissionWizard,
           UiNavigationEvent.OpenScenarioBrowser,
@@ -151,8 +147,6 @@ public final class EventBus {
       }
     }
 
-    record OpenMissionDisplay() implements UiNavigationEvent {}
-
     /**
      * Request to watch a computed mission fly: the clock, the mission's windows and the camera are
      * set for it, and the mission management window closes.
@@ -176,8 +170,6 @@ public final class EventBus {
       new ConcurrentLinkedQueue<>();
   private final Queue<UiNavigationEvent.OpenScenarioBrowser> openScenarioQueue =
       new ConcurrentLinkedQueue<>();
-  private final Queue<UiNavigationEvent.OpenMissionDisplay> openMissionDisplay =
-      new ConcurrentLinkedQueue<>();
   private final Queue<UiNavigationEvent.WatchMission> watchMissionQueue =
       new ConcurrentLinkedQueue<>();
 
@@ -194,7 +186,6 @@ public final class EventBus {
       case UiNavigationEvent.UpdateMission u -> updateMissionQueue.add(u);
       case UiNavigationEvent.OpenMissionManagement m -> openManagementQueue.add(m);
       case UiNavigationEvent.OpenScenarioBrowser s -> openScenarioQueue.add(s);
-      case UiNavigationEvent.OpenMissionDisplay d -> openMissionDisplay.add(d);
       case UiNavigationEvent.WatchMission w -> watchMissionQueue.add(w);
     }
   }
@@ -224,13 +215,79 @@ public final class EventBus {
     return openScenarioQueue.poll();
   }
 
-  public UiNavigationEvent.OpenMissionDisplay pollOpenMissionDisplay() {
-    return openMissionDisplay.poll();
-  }
-
   /** Poll one watch-mission request; returns null if none. */
   public UiNavigationEvent.WatchMission pollWatchMission() {
     return watchMissionQueue.poll();
+  }
+
+  // -------------------------------------------------------------------------
+  // Notice events
+  // -------------------------------------------------------------------------
+
+  /**
+   * A failure no mission of the session carries, to be told on a notice card: a mission that could
+   * not be created, a scenario that could not be saved or opened, missions it could not restore or
+   * had to leave out. The failures of a mission are read from the mission itself.
+   *
+   * <p>The title is given around the name it carries, which is what gives way when the title is too
+   * long for its card.
+   *
+   * @param before what the title says before the name
+   * @param name the name the title carries, or an empty text when it carries none
+   * @param after what the title says after the name
+   * @param reason why it failed, one line per item for a list
+   */
+  public record Notice(String before, String name, String after, String reason) {
+    public Notice {
+      Objects.requireNonNull(before, "before");
+      Objects.requireNonNull(name, "name");
+      Objects.requireNonNull(after, "after");
+      Objects.requireNonNull(reason, "reason");
+    }
+  }
+
+  private final Queue<Notice> noticeQueue = new ConcurrentLinkedQueue<>();
+
+  /**
+   * Publishes a failure to be told on a notice card. Can be called from any thread.
+   *
+   * @param notice the failure
+   */
+  public void publishNotice(Notice notice) {
+    noticeQueue.add(Objects.requireNonNull(notice, "notice"));
+  }
+
+  /** Poll one notice; returns null if none. */
+  public Notice pollNotice() {
+    return noticeQueue.poll();
+  }
+
+  /**
+   * The missions an opened scenario computes again by itself. Their next trajectory is not
+   * announced: opening a scenario of eight missions must not pile up eight cards. Their failure is.
+   *
+   * @param missionIds the missions computed again
+   */
+  public record RelaunchedMissions(Set<MissionId> missionIds) {
+    public RelaunchedMissions {
+      missionIds = Set.copyOf(missionIds);
+    }
+  }
+
+  private final Queue<RelaunchedMissions> relaunchedQueue = new ConcurrentLinkedQueue<>();
+
+  /**
+   * Publishes the missions a scenario computes again. Can be called from any thread.
+   *
+   * @param missionIds the missions computed again
+   */
+  public void publishRelaunchedMissions(Set<MissionId> missionIds) {
+    relaunchedQueue.add(new RelaunchedMissions(missionIds));
+  }
+
+  /** Poll one set of missions computed again by a scenario; returns null if none. */
+  public RelaunchedMissions pollRelaunchedMissions() {
+    return relaunchedQueue.poll();
   }
 
   // -------------------------------------------------------------------------

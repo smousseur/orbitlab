@@ -1,6 +1,8 @@
 package com.smousseur.orbitlab.measure;
 
 import com.jme3.font.BitmapText;
+import com.jme3.input.KeyInput;
+import com.jme3.input.event.KeyInputEvent;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Spatial;
 import com.jme3.scene.Spatial.CullHint;
@@ -23,6 +25,9 @@ import com.smousseur.orbitlab.simulation.mission.scenario.model.ScenarioFile;
 import com.smousseur.orbitlab.simulation.mission.window.problem.MissionScheduler;
 import com.smousseur.orbitlab.states.mission.ScenarioAppState;
 import com.smousseur.orbitlab.ui.UiLayers;
+import com.smousseur.orbitlab.ui.component.NoticeCard;
+import com.smousseur.orbitlab.ui.component.NoticeQueue;
+import com.smousseur.orbitlab.ui.component.TextFit;
 import com.smousseur.orbitlab.ui.mission.wizard.WizardPrefill;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -95,6 +100,8 @@ class Ui10JourneyProbe {
     private static final String SCENARIO = "evening session";
     private static final String LONG_NAME =
         "Sun-synchronous observation demonstrator of the northern coasts and polar seas";
+    private static final String ANNOUNCED = "Sea ice survey";
+    private static final int FAILURES = 4;
 
     /** How far the management window is moved, in pixels, to show the panel it opens over. */
     private static final float OFF_THE_PANEL = 60f;
@@ -124,6 +131,7 @@ class Ui10JourneyProbe {
       scriptLosses();
       scriptCreationError();
       scriptScenarios();
+      scriptNotices();
       scriptSearch();
     }
 
@@ -140,9 +148,9 @@ class Ui10JourneyProbe {
       then(
           () -> {
             startAfresh();
-            publish(new EventBus.UiNavigationEvent.OpenMissionDisplay());
-            publish(new EventBus.UiNavigationEvent.OpenMissionManagement());
           });
+      openMissionPanel();
+      then(() -> publish(new EventBus.UiNavigationEvent.OpenMissionManagement()));
       then(
           () -> management().move(OFF_THE_PANEL, 0f, 0f),
           () -> {
@@ -159,6 +167,12 @@ class Ui10JourneyProbe {
                 name,
                 "does the empty panel say why it is?",
                 reads(displayPanel(), "No computed mission yet"),
+                true,
+                "L5");
+            verdicts.ask(
+                name,
+                "is \"Hide all\" gone from the empty panel?",
+                !reads(displayPanel(), "Hide all"),
                 true,
                 "L5");
             verdicts.note(name, "list " + texts(management()) + ", panel " + texts(displayPanel()));
@@ -468,17 +482,23 @@ class Ui10JourneyProbe {
             store(blocked, "a file where the folder should be");
           });
 
+      closeNotices();
       then(
           () -> openScenarios(unreadable, ScenarioBrowserMode.OPEN),
-          () -> failure("09-scenario-folder", "unreadable scenario folder"));
+          () -> {
+            failure("09-scenario-folder", "unreadable scenario folder");
+            verdicts.note("09-scenario-folder", "list " + texts(modal()));
+          });
       then(this::giveTheFolderBack);
 
+      closeNotices();
       then(() -> openScenarios(blocked, ScenarioBrowserMode.SAVE));
       then(() -> scenarioName().setText(SCENARIO));
       then(
           () -> click(modal(), "Save"),
           () -> failure("10-scenario-not-saved", "scenario that could not be saved"));
 
+      closeNotices();
       then(() -> openScenarios(good, ScenarioBrowserMode.OPEN));
       then(() -> click(modal(), "broken"));
       then(() -> click(modal(), "Open"));
@@ -486,6 +506,7 @@ class Ui10JourneyProbe {
           this::confirmIfAsked,
           () -> failure("11-scenario-not-opened", "scenario that could not be opened"));
 
+      closeNotices();
       then(() -> openScenarios(good, ScenarioBrowserMode.OPEN));
       then(() -> click(modal(), "half known"));
       then(() -> click(modal(), "Open"));
@@ -498,6 +519,7 @@ class Ui10JourneyProbe {
                 "12-mission-rejected", "missions restored: " + entries().size() + " of 2");
           });
 
+      closeNotices();
       then(
           () ->
               context
@@ -513,6 +535,183 @@ class Ui10JourneyProbe {
             verdicts.note(
                 "13-mission-left-out", "missions saved: " + saved + " of " + entries().size());
           });
+    }
+
+    /**
+     * The cards themselves, with missions that compute nothing: what a success offers, what the
+     * wizard greys, how many stand at once, what ESC leaves, and how a long name is cut.
+     */
+    private void scriptNotices() {
+      closeNotices();
+      then(
+          () -> {
+            startAfresh();
+            MissionEntry followed = SyntheticMissions.ready(UNTOUCHED, MissionType.LEO, launch());
+            context.missionContext().addMission(followed);
+            context.missionContext().setTelemetryFocusMissionId(followed.id());
+            context
+                .missionContext()
+                .addMission(SyntheticMissions.mission(COMPUTED, MissionType.LEO, launch()));
+          });
+      then(
+          () -> SyntheticMissions.compute(entry(COMPUTED), launch()),
+          () -> {
+            String name = "21-ready-announced";
+            capture(name);
+            Optional<NoticeCard> card = notice(COMPUTED + " is ready");
+            verdicts.ask(
+                name,
+                "does a card announce the computed mission, with \"Watch\"?",
+                card.isPresent() && watch(card.get()).isPresent(),
+                true,
+                "L5");
+          });
+      then(
+          () -> notice(COMPUTED + " is ready").flatMap(Journey::watch).ifPresent(Button::click),
+          () -> {
+            String name = "21-ready-announced";
+            boolean followed =
+                entry(COMPUTED).id().equals(context.missionContext().getTelemetryFocusMissionId());
+            verdicts.ask(
+                name,
+                "after \"Watch\", is the mission followed and its card gone?",
+                followed && notices().isEmpty(),
+                true,
+                "L5");
+            verdicts.note(name, "followed: " + followed + ", cards left: " + notices().size());
+          });
+
+      then(
+          () ->
+              context
+                  .missionContext()
+                  .addMission(SyntheticMissions.mission(ANNOUNCED, MissionType.LEO, launch())));
+      then(() -> SyntheticMissions.compute(entry(ANNOUNCED), launch()));
+      then(() -> publish(new EventBus.UiNavigationEvent.OpenMissionManagement()));
+      String cards = "22-cards-and-the-wizard";
+      then(
+          () -> click(management(), NEW_MISSION),
+          () -> {
+            capture(cards);
+            verdicts.ask(
+                cards,
+                "are the cards out of sight while the wizard is open?",
+                notices().isEmpty(),
+                true,
+                "L5");
+          });
+      then(
+          () -> click(modal(), "Cancel"),
+          () ->
+              verdicts.ask(
+                  cards,
+                  "is the card back once it is closed, with \"Watch\" active?",
+                  announced(),
+                  "active",
+                  "L5"));
+      then(
+          () -> openScenarios(scenarios.resolve("good"), ScenarioBrowserMode.OPEN),
+          () ->
+              verdicts.ask(
+                  cards,
+                  "is \"Watch\" greyed while the scenario browser is open?",
+                  announced(),
+                  "greyed",
+                  "L5"));
+      then(() -> click(modal(), "Cancel"));
+
+      String[] standing = new String[1];
+      then(
+          () -> {
+            startAfresh();
+            for (int i = 1; i <= FAILURES; i++) {
+              context
+                  .missionContext()
+                  .addMission(SyntheticMissions.mission("Failure " + i, MissionType.LEO, launch()));
+            }
+          });
+      then(
+          () -> {
+            for (int i = 1; i <= FAILURES; i++) {
+              MissionEntry failed = entry("Failure " + i);
+              failed.mission().setStatus(MissionStatus.FAILED);
+              failed.setLastError(FAILURE);
+            }
+          },
+          () -> {
+            capture("23-four-failures");
+            standing[0] = String.valueOf(notices().size());
+            verdicts.note("23-four-failures", "cards: " + titles());
+          });
+      then(
+          () -> closeNotice(notices().getFirst()),
+          () -> {
+            boolean fourthIn = notice("Failure " + FAILURES + " failed").isPresent();
+            verdicts.ask(
+                "23-four-failures",
+                "do four failures stand as three cards, the fourth coming in once one is closed?",
+                standing[0] + (fourthIn ? ", then the fourth" : ", the fourth still waiting"),
+                NoticeQueue.MAX_SHOWN + ", then the fourth",
+                "L5");
+            verdicts.note("23-four-failures", "cards after one is closed: " + titles());
+          });
+
+      int[] beforeEscape = new int[1];
+      then(
+          () -> {
+            beforeEscape[0] = notices().size();
+            escape(true);
+          });
+      then(
+          () -> escape(false),
+          () -> {
+            String name = "24-after-escape";
+            capture(name);
+            verdicts.ask(
+                name,
+                "do the cards stay after ESC?",
+                beforeEscape[0] > 0 && notices().size() == beforeEscape[0],
+                true,
+                "L5");
+            verdicts.note(
+                name, "cards " + beforeEscape[0] + " before, " + notices().size() + " after");
+          });
+
+      closeNotices();
+      then(
+          () -> {
+            startAfresh();
+            context
+                .missionContext()
+                .addMission(SyntheticMissions.mission(LONG_NAME, MissionType.LEO, launch()));
+          });
+      then(
+          () -> {
+            MissionEntry failed = entry(LONG_NAME);
+            failed.mission().setStatus(MissionStatus.FAILED);
+            failed.setLastError(FAILURE);
+          },
+          () -> {
+            String name = "25-long-name-on-a-card";
+            capture(name);
+            String title =
+                notices().stream()
+                    .flatMap(card -> texts(card).stream())
+                    .filter(text -> text.endsWith(" failed"))
+                    .findFirst()
+                    .orElse("");
+            boolean width =
+                notices().stream().allMatch(card -> card.getSize().x == NoticeCard.WIDTH);
+            verdicts.ask(
+                name,
+                "is a long name cut in the title of its card?",
+                title.endsWith(TextFit.MARK + " failed") && width,
+                true,
+                "L5");
+            verdicts.note(
+                name, "title \"" + title + "\", cards " + NoticeCard.WIDTH + " px wide: " + width);
+          });
+      closeNotices();
     }
 
     /**
@@ -682,7 +881,8 @@ class Ui10JourneyProbe {
     private void writeScenarios(Path folder) {
       ScenarioStore store = new ScenarioStore(folder);
       ScenarioFile session =
-          ScenarioSession.capture(entries(), WizardPrefill::fromEntry, context.clock().now());
+          ScenarioSession.capture(entries(), WizardPrefill::fromEntry, context.clock().now())
+              .file();
       // The list shows when a scenario was saved, which would change the image at every run.
       store.write(
           "half known",
@@ -727,11 +927,9 @@ class Ui10JourneyProbe {
         refusing.addFirst(
             AclEntry.newBuilder()
                 .setType(AclEntryType.DENY)
-                .setPrincipal(
-                    folder
-                        .getFileSystem()
-                        .getUserPrincipalLookupService()
-                        .lookupPrincipalByName(System.getProperty("user.name")))
+                // Not the principal of the user's name: Windows resolves it to the computer's
+                // account, which bears the same name, and the folder stays readable.
+                .setPrincipal(Files.getOwner(folder))
                 .setPermissions(AclEntryPermission.LIST_DIRECTORY)
                 .build());
         view.setAcl(refusing);
@@ -764,6 +962,35 @@ class Ui10JourneyProbe {
           texts(guiNode).stream().filter(text -> SAYS_SO.matcher(text).find()).toList();
       verdicts.ask(name, "is this said on screen: " + what + "?", !said.isEmpty(), true, "L5");
       verdicts.note(name, said.isEmpty() ? "nothing says so" : "said: " + said);
+    }
+
+    private Optional<NoticeCard> notice(String title) {
+      return notices().stream().filter(card -> reads(card, title)).findFirst();
+    }
+
+    /** Whether the card of the mission announced ready is there, and offers "Watch". */
+    private String announced() {
+      return notice(ANNOUNCED + " is ready")
+          .flatMap(Journey::watch)
+          .map(watch -> watch.isEnabled() ? "active" : "greyed")
+          .orElse("no card");
+    }
+
+    private List<String> titles() {
+      return notices().stream().map(card -> texts(card).stream().findFirst().orElse("")).toList();
+    }
+
+    private static Optional<Button> watch(NoticeCard card) {
+      return all(card, Button.class).stream()
+          .filter(button -> "Watch".equals(button.getText().strip()))
+          .findFirst();
+    }
+
+    private void escape(boolean pressed) {
+      asTheWindowWould(
+          () ->
+              inputManager.onKeyEvent(
+                  new KeyInputEvent(KeyInput.KEY_ESCAPE, (char) 27, pressed, false)));
     }
 
     private List<MissionEntry> entries() {

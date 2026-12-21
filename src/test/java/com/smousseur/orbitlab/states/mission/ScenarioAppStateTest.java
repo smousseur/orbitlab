@@ -1,0 +1,60 @@
+package com.smousseur.orbitlab.states.mission;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.smousseur.orbitlab.engine.events.EventBus;
+import com.smousseur.orbitlab.simulation.mission.scenario.ScenarioCapture.LeftOut;
+import com.smousseur.orbitlab.simulation.mission.scenario.ScenarioLoadReport.Rejection;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** The cards a scenario gives for the missions it could not take: one card for all of them. */
+class ScenarioAppStateTest {
+
+  @Test
+  void theMissionsNotRestoredAreToldOnOneCardOneLineEach() {
+    EventBus.Notice notice =
+        ScenarioAppState.notRestored(
+            List.of(
+                new Rejection("Radar mapper", "Unknown launcher id: SATURN_V"),
+                new Rejection("Relay", "Unknown atmosphere model: MARS")));
+
+    assertEquals("2 missions not restored", title(notice));
+    assertEquals(
+        "Radar mapper: Unknown launcher id: SATURN_V\nRelay: Unknown atmosphere model: MARS",
+        notice.reason());
+  }
+
+  @Test
+  void oneMissionNotRestoredIsSaidInTheSingular() {
+    EventBus.Notice notice =
+        ScenarioAppState.notRestored(List.of(new Rejection("Radar mapper", "Unknown launcher")));
+
+    assertEquals("1 mission not restored", title(notice));
+  }
+
+  /** The name of the scenario is what gives way when the title is too long. */
+  @Test
+  void theMissionsLeftOutAreToldWithTheScenarioTheyAreMissingFrom() {
+    EventBus.Notice notice =
+        ScenarioAppState.leftOut(
+            "Tuesday", List.of(new LeftOut("Radar mapper", "carries no spec to prefill from")));
+
+    assertEquals("1 mission left out of \"Tuesday\"", title(notice));
+    assertEquals("Tuesday", notice.name());
+    assertEquals("Radar mapper: carries no spec to prefill from", notice.reason());
+  }
+
+  @Test
+  void twoMissionsLeftOutAreSaidInThePlural() {
+    EventBus.Notice notice =
+        ScenarioAppState.leftOut(
+            "Tuesday", List.of(new LeftOut("Alpha", "no spec"), new LeftOut("Bravo", "no spec")));
+
+    assertEquals("2 missions left out of \"Tuesday\"", title(notice));
+  }
+
+  private static String title(EventBus.Notice notice) {
+    return notice.before() + notice.name() + notice.after();
+  }
+}

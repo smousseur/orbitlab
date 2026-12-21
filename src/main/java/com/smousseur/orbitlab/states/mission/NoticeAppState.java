@@ -1,0 +1,188 @@
+package com.smousseur.orbitlab.states.mission;
+
+import com.jme3.app.Application;
+import com.jme3.app.state.BaseAppState;
+import com.jme3.math.Vector2f;
+import com.jme3.scene.Node;
+import com.smousseur.orbitlab.app.ApplicationContext;
+import com.smousseur.orbitlab.app.HudSurface;
+import com.smousseur.orbitlab.engine.events.EventBus;
+import com.smousseur.orbitlab.simulation.mission.MissionId;
+import com.smousseur.orbitlab.ui.UiLayers;
+import com.smousseur.orbitlab.ui.component.NoticeCard;
+import com.smousseur.orbitlab.ui.component.NoticeCard.Content;
+import com.smousseur.orbitlab.ui.component.NoticeQueue;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * Draws the notice cards in the bottom right corner of the screen: a computation that succeeded,
+ * with "Watch", and every failure, with its reason.
+ *
+ * <p>The cards of a mission come from {@link MissionNotices}, which looks at the session on every
+ * frame; the failures no mission carries come from {@link EventBus#pollNotice()}. A success passes
+ * by itself, a failure stays until its cross; {@link NoticeQueue} decides which are on screen.
+ *
+ * <p>Attached last: after the scenario state, so that a scenario that opens has published the
+ * missions it computes again before the first frame this state sees them, and after the wizard,
+ * which opens in its own update.
+ *
+ * <p>The cards stand between the modal windows and the dialogs: in front of every window, darkened
+ * and out of reach under a dialog that asks something. The wizard reaches down to their corner,
+ * where its buttons are: the cards are put away while it is open, and a success does not pass
+ * meanwhile. "Watch" is greyed while the scenario browser is open, since the camera would leave
+ * behind a window waiting for an answer. ESC leaves the cards alone: they are not surfaces it sends
+ * away.
+ */
+public final class NoticeAppState extends BaseAppState {
+
+  /** Name of the node the cards hang from. */
+  public static final String NODE_NAME = "notices";
+
+  private static final float MARGIN = 16f;
+  private static final float STACK_GAP = 8f;
+
+  private final ApplicationContext context;
+  private final MissionNotices missions = new MissionNotices();
+  private final NoticeQueue<Content> queue = new NoticeQueue<>();
+  private final Map<Long, NoticeCard> cards = new HashMap<>();
+  private final Node layer = new Node(NODE_NAME);
+  private Node modalNode;
+
+  /**
+   * @param context the application context
+   */
+  public NoticeAppState(ApplicationContext context) {
+    this.context = Objects.requireNonNull(context, "context");
+  }
+
+  @Override
+  protected void initialize(Application app) {
+    layer.setLocalTranslation(0f, 0f, UiLayers.NOTICE);
+    modalNode = context.guiGraph().getModalNode();
+    modalNode.attachChild(layer);
+  }
+
+  @Override
+  public void update(float tpf) {
+    readTheBus();
+    MissionNotices.Observation observation =
+        missions.observe(context.missionContext().getMissions());
+    observation.gone().forEach(queue::removeOwnedBy);
+    for (MissionNotices.Notice notice : observation.notices()) {
+      queue.add(notice.content(), notice.mission(), isLasting(notice.content()));
+    }
+    boolean putAway = context.hudSurfaces().isOpen(HudSurface.MISSION_WIZARD);
+    queue.advance(putAway ? 0f : tpf, pointed());
+    show(!putAway);
+    draw();
+  }
+
+  /** Detached rather than culled: Lemur still picks a geometry that is not drawn. */
+  private void show(boolean shown) {
+    if (shown && layer.getParent() == null) {
+      modalNode.attachChild(layer);
+    } else if (!shown && layer.getParent() != null) {
+      layer.removeFromParent();
+    }
+  }
+
+  private void readTheBus() {
+    EventBus bus = context.eventBus();
+    for (EventBus.RelaunchedMissions relaunched = bus.pollRelaunchedMissions();
+        relaunched != null;
+        relaunched = bus.pollRelaunchedMissions()) {
+      missions.relaunched(relaunched.missionIds());
+    }
+    for (EventBus.Notice notice = bus.pollNotice(); notice != null; notice = bus.pollNotice()) {
+      queue.add(
+          Content.failure(notice.before(), notice.name(), notice.after(), notice.reason()),
+          null,
+          true);
+    }
+  }
+
+  private static boolean isLasting(Content content) {
+    return content.tone() == NoticeCard.Tone.FAILURE;
+  }
+
+  private Set<Long> pointed() {
+    Vector2f cursor = getApplication().getInputManager().getCursorPosition();
+    Set<Long> pointed = new HashSet<>();
+    cards.forEach(
+        (id, card) -> {
+          if (card.covers(cursor)) {
+            pointed.add(id);
+          }
+        });
+    return pointed;
+  }
+
+  /**
+   * Builds the cards that came in, drops those that left, and stacks the others from the bottom
+   * right corner, the newest at the bottom.
+   */
+  private void draw() {
+    List<NoticeQueue.Notice<Content>> shown = queue.shown();
+    Set<Long> kept = new HashSet<>();
+    for (NoticeQueue.Notice<Content> notice : shown) {
+      kept.add(notice.id());
+      cards.computeIfAbsent(notice.id(), id -> attach(notice));
+    }
+    cards
+        .entrySet()
+        .removeIf(
+            entry -> {
+              if (kept.contains(entry.getKey())) {
+                return false;
+              }
+              entry.getValue().removeFromParent();
+              return true;
+            });
+
+    float left = getApplication().getCamera().getWidth() - MARGIN - NoticeCard.WIDTH;
+    float bottom = MARGIN;
+    boolean watchable = !context.hudSurfaces().isOpen(HudSurface.SCENARIO_BROWSER);
+    for (int i = shown.size() - 1; i >= 0; i--) {
+      NoticeCard card = cards.get(shown.get(i).id());
+      float height = card.getSize().y;
+      card.setLocalTranslation(left, bottom + height, 0f);
+      card.setWatchEnabled(watchable);
+      bottom += height + STACK_GAP;
+    }
+  }
+
+  private NoticeCard attach(NoticeQueue.Notice<Content> notice) {
+    long id = notice.id();
+    NoticeCard card =
+        new NoticeCard(notice.content(), () -> queue.dismiss(id), () -> watch(notice));
+    layer.attachChild(card);
+    return card;
+  }
+
+  private void watch(NoticeQueue.Notice<Content> notice) {
+    if (notice.owner() instanceof MissionId missionId) {
+      context
+          .eventBus()
+          .publishUiNavigation(new EventBus.UiNavigationEvent.WatchMission(missionId));
+    }
+    queue.dismiss(notice.id());
+  }
+
+  @Override
+  protected void cleanup(Application app) {
+    cards.values().forEach(NoticeCard::removeFromParent);
+    cards.clear();
+    layer.removeFromParent();
+  }
+
+  @Override
+  protected void onEnable() {}
+
+  @Override
+  protected void onDisable() {}
+}

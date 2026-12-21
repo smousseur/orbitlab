@@ -94,8 +94,8 @@ class Ui7TooltipProbe {
             inputManager.setCursorVisible(true);
             GuiGlobals.getInstance().setCursorEventsEnabled(true);
             leave();
-            publish(new EventBus.UiNavigationEvent.OpenMissionDisplay());
           });
+      openMissionPanel();
       scriptDisplayPanel();
       scriptCapsule();
       scriptTimeline();

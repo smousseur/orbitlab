@@ -1,7 +1,7 @@
 package com.smousseur.orbitlab.simulation.mission.context;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.smousseur.orbitlab.simulation.OrekitService;
@@ -48,21 +48,53 @@ class MissionEntryFailureTest {
     return new MissionPerformanceReport(List.of(), 0.0, 0.0, 0.0);
   }
 
+  /** The pointer to the class stays in the log, with the stack; the screen says what happened. */
   @Test
-  void describeFailure_usesSimpleNameAndMessage() {
+  void describeFailure_keepsTheMessageOnly() {
     assertEquals(
-        "IllegalStateException: mass becomes negative",
+        "mass becomes negative",
         MissionEntry.describeFailure(new IllegalStateException("mass becomes negative")));
   }
 
   @Test
-  void describeFailure_fallsBackToToStringWhenMessageIsNull() {
-    // Orekit rebuilds exceptions without a message often enough that "SimpleName: null" would be a
-    // routine sight in the UI.
-    String described = MissionEntry.describeFailure(new IllegalStateException());
-    assertFalse(
-        described.contains("null"), () -> "must not surface a null message, got " + described);
-    assertTrue(described.contains("IllegalStateException"));
+  void describeFailure_namesTheClassWhenThereIsNoMessage() {
+    // Orekit rebuilds exceptions without a message often enough that "null" would be a routine
+    // sight in the UI.
+    assertEquals(
+        "IllegalStateException", MissionEntry.describeFailure(new IllegalStateException()));
+    assertEquals(
+        "IllegalStateException", MissionEntry.describeFailure(new IllegalStateException(" \n ")));
+  }
+
+  /**
+   * A reason is drawn on lines of its own: the breaks of the message are not those of the screen.
+   */
+  @Test
+  void describeFailure_collapsesEveryRunOfWhitespace() {
+    assertEquals(
+        "Cannot read the scenario: Unrecognized token 'not' at [Source: line 1]",
+        MissionEntry.describeFailure(
+            new IllegalStateException(
+                "  Cannot read the scenario:\tUnrecognized token 'not'\n at [Source:  line 1]\n")));
+  }
+
+  /**
+   * The same failure twice is two failures, though its description is the same string object both
+   * times: the class name of an exception without a message, or a message with nothing to clean.
+   */
+  @Test
+  void everyFailureRecordedCounts_theSameOneTwiceIncluded() {
+    assertSame(
+        MissionEntry.describeFailure(new UnsupportedOperationException()),
+        MissionEntry.describeFailure(new UnsupportedOperationException()));
+    MissionEntry entry = new MissionEntry(leoSpec());
+    assertEquals(0, entry.failureCount(), "a fresh entry has failed nothing");
+
+    entry.computationFailed(new UnsupportedOperationException());
+    entry.computationFailed(new UnsupportedOperationException());
+    entry.setLastError("diverged");
+
+    assertEquals(3, entry.failureCount());
   }
 
   @Test

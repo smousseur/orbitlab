@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.orekit.time.AbsoluteDate;
@@ -38,6 +39,7 @@ import org.orekit.time.AbsoluteDate;
  */
 public final class MissionEntry {
   private static final Logger logger = LogManager.getLogger(MissionEntry.class);
+  private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
   private final MissionId id = MissionId.newId();
   private volatile MissionSpec spec;
@@ -75,6 +77,12 @@ public final class MissionEntry {
    * fields instead would have to be extended every time a panel renders one more of them.
    */
   private final AtomicInteger compositionRevision = new AtomicInteger();
+
+  /**
+   * How many failures were recorded, counted after their reason is written: whoever reads a new
+   * count sees the reason and the status that came with it.
+   */
+  private final AtomicInteger failures = new AtomicInteger();
 
   /**
    * The per-stage launcher loads the last computation actually flew (kg), or {@code null} when they
@@ -300,6 +308,20 @@ public final class MissionEntry {
    */
   public void setLastError(String lastError) {
     this.lastError = lastError;
+    if (lastError != null) {
+      failures.incrementAndGet();
+    }
+  }
+
+  /**
+   * Counts the failures recorded on this mission. A failure that repeats the previous one is often
+   * described by the very same string — the name of an exception without a message, or a message
+   * with nothing to clean — so only the count tells it is new.
+   *
+   * @return the number of failures recorded since the entry was created
+   */
+  public int failureCount() {
+    return failures.get();
   }
 
   /**
@@ -329,19 +351,24 @@ public final class MissionEntry {
   /**
    * Formats a failure for display, identically wherever it is caught.
    *
-   * <p>Deliberately the raw exception rather than a table of friendly messages: a mapping keyed on
+   * <p>Deliberately the raw message rather than a table of friendly messages: a mapping keyed on
    * exception classes would be an association resolved at runtime, and a case that drifted out of
    * sync would state something false about a mission. The raw text is never wrong.
    *
+   * <p>The class of the exception is left to the log, which keeps it with the stack: on screen it
+   * says nothing the message does not. It stands in for the message only when there is none, which
+   * Orekit does often enough to matter. The breaks and runs of spaces of the message are those of
+   * whoever wrote it, not those of the screen, so each run becomes one space.
+   *
    * @param e the failure
-   * @return {@code "SimpleName: message"}, or the exception's {@code toString()} when it carries no
-   *     message — Orekit rebuilds exceptions without one often enough to matter
+   * @return the message on one line, or the simple name of the exception when it carries none
    */
   public static String describeFailure(Throwable e) {
     String message = e.getMessage();
-    return message == null || message.isBlank()
-        ? e.toString()
-        : e.getClass().getSimpleName() + ": " + message;
+    if (message == null || message.isBlank()) {
+      return e.getClass().getSimpleName();
+    }
+    return WHITESPACE.matcher(message.strip()).replaceAll(" ");
   }
 
   /**
@@ -512,6 +539,7 @@ public final class MissionEntry {
     // COMPUTING and display "Computing..." forever.
     mission.setStatus(MissionStatus.FAILED);
     this.lastError = describeFailure(cause);
+    failures.incrementAndGet();
   }
 
   /**
@@ -612,6 +640,7 @@ public final class MissionEntry {
           e.getMessage(),
           e);
       this.lastError = describeFailure(e);
+      failures.incrementAndGet();
       mission.setStatus(MissionStatus.FAILED);
       return null;
     }

@@ -22,6 +22,7 @@ import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.ActionButton;
 import com.smousseur.orbitlab.ui.component.ActionButton.Look;
 import com.smousseur.orbitlab.ui.component.Hover;
+import com.smousseur.orbitlab.ui.component.TextFit;
 import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.form.ModalBackdrop;
@@ -75,6 +76,9 @@ public class ScenarioBrowserWidget implements AutoCloseable {
   private static final float BODY_PAD_TOP = 16f;
   private static final float BODY_PAD_BOTTOM = 12f;
 
+  /** How many lines the reason of an unreadable folder may take, as on a notice card. */
+  private static final int REASON_LINES = 3;
+
   private static final float COL_SAVED = 170f;
   private static final float COL_MISSIONS = 90f;
 
@@ -98,6 +102,7 @@ public class ScenarioBrowserWidget implements AutoCloseable {
 
   private List<Row> rows = List.of();
   private String selectedName;
+  private String folderError;
 
   /** What the field held when it was last read, so a change is a change the user made. */
   private String lastReadName = "";
@@ -291,6 +296,16 @@ public class ScenarioBrowserWidget implements AutoCloseable {
   }
 
   /**
+   * Says why the list is empty when the folder could not be read. Drawn on the next {@link
+   * #setRows}, and only while there is no row.
+   *
+   * @param reason why the folder could not be read, or {@code null} when it could
+   */
+  public void setFolderError(String reason) {
+    this.folderError = reason;
+  }
+
+  /**
    * Greys the confirm button out, or lights it up.
    *
    * @param enabled whether confirming would do anything
@@ -350,6 +365,10 @@ public class ScenarioBrowserWidget implements AutoCloseable {
       paginationSlot.clearChildren();
     }
 
+    if (total == 0 && folderError != null) {
+      listContainer.addChild(unreadableFolder());
+      return;
+    }
     if (total == 0) {
       Label empty = listContainer.addChild(new Label("No saved scenario", FormStyles.STYLE));
       empty.setFont(UiKit.sora(13));
@@ -367,6 +386,43 @@ public class ScenarioBrowserWidget implements AutoCloseable {
     for (int i = from; i < to; i++) {
       listContainer.addChild(buildRow(rows.get(i)));
     }
+  }
+
+  /**
+   * The place of the list, saying the folder could not be read and why: the reason in the font of
+   * the dates, cut to a few lines as a notice card cuts it, and the whole in the middle of the
+   * list.
+   */
+  private Container unreadableFolder() {
+    BitmapFont reasonFont = UiKit.ibmPlexMono(11);
+    Label title =
+        centred("Cannot read the scenario folder", UiKit.sora(13), FormStyles.TEXT_PRIMARY);
+    List<Label> reason =
+        TextFit.wrap(folderError, innerWidth, REASON_LINES, reasonFont::getLineWidth).stream()
+            .map(line -> centred(line, reasonFont, FormStyles.TEXT_SECONDARY))
+            .toList();
+    float height = title.getPreferredSize().y + GAP;
+    for (Label line : reason) {
+      height += line.getPreferredSize().y;
+    }
+
+    Container told = new Container(new BoxLayout(Axis.Y, FillMode.None), FormStyles.STYLE);
+    told.setBackground(null);
+    told.setPreferredSize(new Vector3f(innerWidth, pageSize * ROW_HEIGHT, 0));
+    told.addChild(UiKit.vSpacer(Math.max(0f, (pageSize * ROW_HEIGHT - height) / 2f)));
+    told.addChild(title);
+    told.addChild(UiKit.vSpacer(GAP));
+    reason.forEach(told::addChild);
+    return told;
+  }
+
+  private Label centred(String text, BitmapFont font, ColorRGBA color) {
+    Label label = new Label(text, FormStyles.STYLE);
+    label.setFont(font);
+    label.setColor(color);
+    label.setTextHAlignment(HAlignment.Center);
+    label.setPreferredSize(new Vector3f(innerWidth, label.getPreferredSize().y, 0));
+    return label;
   }
 
   private Container buildRow(Row entry) {

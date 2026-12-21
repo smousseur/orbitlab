@@ -38,7 +38,9 @@ import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionSolutions;
 import com.smousseur.orbitlab.states.camera.CameraOrientation;
 import com.smousseur.orbitlab.states.mission.MissionOrchestratorAppState;
+import com.smousseur.orbitlab.states.mission.NoticeAppState;
 import com.smousseur.orbitlab.ui.UiLayers;
+import com.smousseur.orbitlab.ui.component.NoticeCard;
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
@@ -61,10 +63,10 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.orekit.time.AbsoluteDate;
 
 /**
- * Starts the whole application off-screen, computes three missions and watches each one from the
- * footer of the mission management window, and reads what is drawn of them: once watched, around
- * the launch, how many clicks it takes to reach the rocket, and what the camera then does beside
- * it.
+ * Starts the whole application off-screen, computes four missions and watches three from the footer
+ * of the mission management window and the last from the card that says it is ready, and reads what
+ * is drawn of them: once watched, around the launch, how many clicks it takes to reach the rocket,
+ * and what the camera then does beside it.
  *
  * <p>A probe, not a test: run alone, with {@code -Dorbitlab.probe=true --tests '*Ui10SceneProbe*'},
  * since the application refuses to start twice in one JVM; and with {@code
@@ -142,6 +144,7 @@ class Ui10SceneProbe {
     private static final String FIRST = "First";
     private static final String SECOND = "Second";
     private static final String TOMORROW = "Tomorrow";
+    private static final String FROM_THE_CARD = "From the card";
 
     private static final String FIRST_LAUNCH = "2026-12-20 10:00:00";
     private static final String SECOND_LAUNCH = "2026-12-20 10:15:00";
@@ -214,11 +217,23 @@ class Ui10SceneProbe {
       scriptPad();
       scriptFlight();
       scriptComputeAgain();
+      scriptFromTheCard();
     }
 
     /** From the whole solar system, where the application starts, with the clock in its flight. */
     private void scriptFirst() {
       scriptComputation(FIRST, FIRST_LAUNCH, () -> clockAt(FIRST_LAUNCH, 120));
+      then(
+          () -> {},
+          () -> true,
+          0f,
+          () ->
+              verdicts.ask(
+                  "01-first-computed",
+                  "does a card announce the mission ready, with \"Watch\"?",
+                  card(FIRST + " is ready").flatMap(Script::watchOn).isPresent(),
+                  true,
+                  "L5"));
       scriptWatch(FIRST, "01-first-computed", () -> true, () -> {});
     }
 
@@ -447,6 +462,41 @@ class Ui10SceneProbe {
           () -> entry(FIRST).mission().getStatus() != MissionStatus.COMPUTING,
           0f,
           () -> {});
+    }
+
+    /** From the Earth, with "Watch" clicked on the card that says the mission is ready. */
+    private void scriptFromTheCard() {
+      String name = "13-watched-from-the-card";
+      then(this::backToTheEarth, this::cameraIsStill, SETTLED, () -> {});
+      scriptComputation(FROM_THE_CARD, SECOND_LAUNCH, () -> clockAt(SECOND_LAUNCH, 300));
+      then(
+          () -> {
+            Optional<Button> watch = card(FROM_THE_CARD + " is ready").flatMap(Script::watchOn);
+            clicks.add(watch.isPresent() ? "\"Watch\" on the card" : "no card to click");
+            watch.ifPresent(Button::click);
+          },
+          atMost(WATCHED, () -> isFollowed(FROM_THE_CARD) && cameraIsStill()),
+          0f,
+          () -> {});
+      then(
+          () -> {},
+          this::cameraIsStill,
+          DRAWN,
+          () -> {
+            capture(name);
+            verdicts.ask(
+                name,
+                "does \"Watch\" on the card bring the camera to the rocket?",
+                isFollowed(FROM_THE_CARD) && isDrawn(FROM_THE_CARD),
+                true,
+                "L5");
+            verdicts.note(
+                name,
+                "clicks: "
+                    + String.join(", ", clicks)
+                    + "; cards left: "
+                    + card(FROM_THE_CARD + " is ready").isPresent());
+          });
     }
 
     /**
@@ -875,6 +925,26 @@ class Ui10SceneProbe {
         target = target.getParent();
       }
       return target;
+    }
+
+    /** The card whose title reads this, among those of the bottom right corner. */
+    private Optional<NoticeCard> card(String title) {
+      Spatial layer = context.guiGraph().getModalNode().getChild(NoticeAppState.NODE_NAME);
+      if (layer == null) {
+        return Optional.empty();
+      }
+      return InterfaceProbeApp.all(layer, NoticeCard.class).stream()
+          .filter(
+              card ->
+                  InterfaceProbeApp.all(card, Label.class).stream()
+                      .anyMatch(label -> title.equals(label.getText())))
+          .findFirst();
+    }
+
+    private static Optional<Button> watchOn(NoticeCard card) {
+      return InterfaceProbeApp.all(card, Button.class).stream()
+          .filter(button -> "Watch".equals(button.getText()))
+          .findFirst();
     }
 
     private Optional<Spatial> dialog() {

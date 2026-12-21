@@ -230,9 +230,6 @@ public final class MissionOrchestratorAppState extends BaseAppState {
                 "Computation completed for mission '{}' [{}]",
                 mission.getName(),
                 entry.id().shortForm());
-            context
-                .eventBus()
-                .publishOpenMissionDisplay(new EventBus.UiNavigationEvent.OpenMissionDisplay());
           } catch (Exception e) {
             entry.computationFailed(e);
             logger.error(

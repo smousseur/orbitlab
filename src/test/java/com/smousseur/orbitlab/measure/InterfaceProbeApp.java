@@ -42,12 +42,15 @@ import com.smousseur.orbitlab.states.mission.MissionDisplayPanelAppState;
 import com.smousseur.orbitlab.states.mission.MissionPanelWidgetAppState;
 import com.smousseur.orbitlab.states.mission.MissionWatchAppState;
 import com.smousseur.orbitlab.states.mission.MissionWizardAppState;
+import com.smousseur.orbitlab.states.mission.NoticeAppState;
 import com.smousseur.orbitlab.states.mission.TelemetryWidgetAppState;
 import com.smousseur.orbitlab.states.time.MissionTimelineAppState;
 import com.smousseur.orbitlab.states.time.TimelineWidgetAppState;
 import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiLayers;
+import com.smousseur.orbitlab.ui.component.NoticeCard;
+import com.smousseur.orbitlab.ui.component.NoticeQueue;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
@@ -234,7 +237,8 @@ abstract class InterfaceProbeApp extends SimpleApplication {
         new MissionDisplayPanelAppState(context),
         new MissionPanelWidgetAppState(context),
         new MissionWatchAppState(context),
-        new MissionWizardAppState(context));
+        new MissionWizardAppState(context),
+        new NoticeAppState(context));
     script();
   }
 
@@ -274,9 +278,66 @@ abstract class InterfaceProbeApp extends SimpleApplication {
     then(action, () -> {});
   }
 
+  /**
+   * Opens the MISSIONS panel the way the user does, by the entry of the menu: the menu on one step,
+   * its entry on the next. Nothing is clicked while the panel is open, since the entry would close
+   * a panel in front.
+   */
+  final void openMissionPanel() {
+    then(
+        () -> {
+          if (!context.hudWindows().isOpen(HudWindow.MISSION_PANEL)) {
+            click(context.guiGraph().getMissionPanelNode(), "ORBITLAB");
+          }
+        });
+    then(
+        () -> {
+          if (!context.hudWindows().isOpen(HudWindow.MISSION_PANEL)) {
+            click(menu(), "Missions");
+          }
+        });
+  }
+
+  /**
+   * Closes every card on screen by its cross. Three passes, each a frame apart, so that the cards
+   * waiting for a place come in and are closed too, up to nine in all.
+   */
+  final void closeNotices() {
+    for (int pass = 0; pass < NoticeQueue.MAX_SHOWN; pass++) {
+      then(() -> notices().forEach(InterfaceProbeApp::closeNotice));
+    }
+  }
+
   // ---------------------------------------------------------------------------------------------
   // Surfaces
   // ---------------------------------------------------------------------------------------------
+
+  /** The cards in the bottom right corner, from the top of the stack down to the newest. */
+  List<NoticeCard> notices() {
+    Spatial layer = context.guiGraph().getModalNode().getChild(NoticeAppState.NODE_NAME);
+    if (layer == null) {
+      return List.of();
+    }
+    List<NoticeCard> cards = all(layer, NoticeCard.class);
+    cards.sort(Comparator.comparingDouble(card -> -card.getWorldTranslation().y));
+    return cards;
+  }
+
+  /** Closes a card as a click on its cross does. */
+  static void closeNotice(NoticeCard card) {
+    Geometry cross =
+        all(card, Geometry.class).stream()
+            .filter(geometry -> "icon-close".equals(textureOf(geometry)))
+            .findFirst()
+            .orElseThrow(() -> new IllegalStateException("a card without its cross"));
+    for (Spatial target = cross; target != card; target = target.getParent()) {
+      if (target.getControl(MouseEventControl.class) != null) {
+        click(target);
+        return;
+      }
+    }
+    throw new IllegalStateException("the cross of a card does not listen");
+  }
 
   Spatial displayPanel() {
     return windowRoot(context.guiGraph().getMissionPanelNode(), HudWindow.MISSION_PANEL);

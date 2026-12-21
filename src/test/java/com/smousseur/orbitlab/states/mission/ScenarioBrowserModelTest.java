@@ -177,4 +177,16 @@ class ScenarioBrowserModelTest {
     assertTrue(save.isConfirmEnabled(), "the first save has no list to pick from");
     assertFalse(save.wouldOverwrite());
   }
+
+  /** The list then says why it is empty, instead of claiming there is nothing saved. */
+  @Test
+  void anUnreadableFolderKeepsItsReason() {
+    ScenarioBrowserModel open =
+        ScenarioBrowserModel.unreadable(
+            ScenarioBrowserMode.OPEN, "Cannot list scenarios in C:/x: access denied");
+
+    assertTrue(open.isEmpty());
+    assertEquals("Cannot list scenarios in C:/x: access denied", open.folderError().orElseThrow());
+    assertTrue(model(ScenarioBrowserMode.OPEN).folderError().isEmpty());
+  }
 }

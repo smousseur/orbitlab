@@ -64,8 +64,7 @@ class MissionEntryLaunchTest {
     entry.chooseOptimizationType(PRECISE);
 
     assertEquals(MissionStatus.FAILED, entry.mission().getStatus());
-    assertEquals(
-        "IllegalStateException: the upper stage runs dry", entry.getLastError().orElseThrow());
+    assertEquals("the upper stage runs dry", entry.getLastError().orElseThrow());
   }
 
   @Test
@@ -159,8 +158,7 @@ class MissionEntryLaunchTest {
 
     assertTrue(entry.getPendingSolutions().isEmpty());
     assertEquals(MissionStatus.FAILED, entry.mission().getStatus());
-    assertEquals(
-        "IllegalStateException: the upper stage runs dry", entry.getLastError().orElseThrow());
+    assertEquals("the upper stage runs dry", entry.getLastError().orElseThrow());
   }
 
   @ParameterizedTest

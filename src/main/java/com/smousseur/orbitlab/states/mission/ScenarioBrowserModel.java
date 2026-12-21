@@ -35,6 +35,7 @@ public final class ScenarioBrowserModel {
 
   private final ScenarioBrowserMode mode;
   private final List<Entry> entries;
+  private final String folderError;
 
   private String selectedName;
   private String typedName = "";
@@ -44,8 +45,24 @@ public final class ScenarioBrowserModel {
    * @param entries the scenarios on disk, in the order they are listed
    */
   public ScenarioBrowserModel(ScenarioBrowserMode mode, List<Entry> entries) {
+    this(mode, entries, null);
+  }
+
+  private ScenarioBrowserModel(ScenarioBrowserMode mode, List<Entry> entries, String folderError) {
     this.mode = Objects.requireNonNull(mode, "mode");
     this.entries = List.copyOf(Objects.requireNonNull(entries, "entries"));
+    this.folderError = folderError;
+  }
+
+  /**
+   * A browser whose folder could not be listed: it has nothing to list, and says why.
+   *
+   * @param mode which mode the browser opened in
+   * @param reason why the folder could not be listed
+   * @return an empty model carrying the reason
+   */
+  public static ScenarioBrowserModel unreadable(ScenarioBrowserMode mode, String reason) {
+    return new ScenarioBrowserModel(mode, List.of(), Objects.requireNonNull(reason, "reason"));
   }
 
   public ScenarioBrowserMode mode() {
@@ -54,6 +71,13 @@ public final class ScenarioBrowserModel {
 
   public List<Entry> entries() {
     return entries;
+  }
+
+  /**
+   * @return why the folder could not be listed, or empty when it was
+   */
+  public Optional<String> folderError() {
+    return Optional.ofNullable(folderError);
   }
 
   /**

@@ -7,8 +7,10 @@ import com.smousseur.orbitlab.app.HudSurface;
 import com.smousseur.orbitlab.app.HudSurfaces;
 import com.smousseur.orbitlab.engine.events.EventBus;
 import com.smousseur.orbitlab.engine.events.ScenarioBrowserMode;
+import com.smousseur.orbitlab.simulation.mission.MissionId;
 import com.smousseur.orbitlab.simulation.mission.context.MissionContext;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
+import com.smousseur.orbitlab.simulation.mission.scenario.ScenarioCapture;
 import com.smousseur.orbitlab.simulation.mission.scenario.ScenarioLoadReport;
 import com.smousseur.orbitlab.simulation.mission.scenario.ScenarioSession;
 import com.smousseur.orbitlab.simulation.mission.scenario.ScenarioStore;
@@ -19,8 +21,10 @@ import com.smousseur.orbitlab.ui.form.ConfirmDialog;
 import com.smousseur.orbitlab.ui.mission.scenario.ScenarioBrowserWidget;
 import com.smousseur.orbitlab.ui.mission.wizard.WizardPrefill;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -117,7 +121,7 @@ public final class ScenarioAppState extends BaseAppState {
   private void openBrowser(ScenarioBrowserMode mode) {
     closeBrowser();
 
-    model = new ScenarioBrowserModel(mode, listEntries());
+    model = listing(mode);
     browser = new ScenarioBrowserWidget(mode);
     browser.setOnCancel(this::closeBrowser);
     browser.setOnConfirm(this::confirmSelection);
@@ -145,6 +149,7 @@ public final class ScenarioAppState extends BaseAppState {
     for (ScenarioBrowserModel.Entry entry : model.entries()) {
       rows.add(new ScenarioBrowserWidget.Row(entry.name(), entry.savedAt(), entry.missionCount()));
     }
+    browser.setFolderError(model.folderError().orElse(null));
     browser.setRows(rows, model.selectedName().orElse(null));
     browser.setConfirmEnabled(model.isConfirmEnabled());
   }
@@ -163,14 +168,17 @@ public final class ScenarioAppState extends BaseAppState {
    * <p>A file that cannot be parsed is <b>still listed</b>, with no date and no count. Hiding it
    * would leave the user staring at a name that exists on disk and nowhere on screen; listed, it
    * says what it is, and confirming it fails with the reason.
+   *
+   * <p>A folder that cannot be listed leaves the list empty and says why, in the list itself: the
+   * window is on screen when the reading fails, and a word anywhere else would be read after it.
    */
-  private List<ScenarioBrowserModel.Entry> listEntries() {
+  private ScenarioBrowserModel listing(ScenarioBrowserMode mode) {
     List<String> names;
     try {
       names = store.list();
     } catch (RuntimeException e) {
       logger.error("Scenario folder {} cannot be listed", store.directory(), e);
-      return List.of();
+      return ScenarioBrowserModel.unreadable(mode, MissionEntry.describeFailure(e));
     }
 
     List<ScenarioBrowserModel.Entry> entries = new ArrayList<>();
@@ -183,7 +191,7 @@ public final class ScenarioAppState extends BaseAppState {
         entries.add(new ScenarioBrowserModel.Entry(name, null, 0));
       }
     }
-    return entries;
+    return new ScenarioBrowserModel(mode, entries);
   }
 
   /**
@@ -250,20 +258,70 @@ public final class ScenarioAppState extends BaseAppState {
 
   private void saveScenario(String name) {
     try {
-      ScenarioFile file =
+      ScenarioCapture captured =
           ScenarioSession.capture(
               context.missionContext().getMissions(),
               WizardPrefill::fromEntry,
               context.clock().now());
+      ScenarioFile file = captured.file();
       store.write(name, file);
       logger.info("Scenario '{}' saved with {} mission(s)", name, file.missions().size());
+      if (!captured.leftOut().isEmpty()) {
+        context.eventBus().publishNotice(leftOut(name, captured.leftOut()));
+      }
       closeBrowser();
     } catch (RuntimeException e) {
       // Caught wide, and on purpose: this runs on the render thread, where an escaping exception
       // takes the frame loop with it. The window stays open on a failure — the user still has the
-      // name they typed, and closing would leave them with nothing but a log line.
+      // name they typed, and closing would leave them with a card and nothing to try again with.
       logger.error("Scenario '{}' could not be saved", name, e);
+      context
+          .eventBus()
+          .publishNotice(
+              new EventBus.Notice(
+                  "Could not save \"", name, "\"", MissionEntry.describeFailure(e)));
     }
+  }
+
+  /**
+   * The card of the missions a save had to leave out: one for all of them, a line each.
+   *
+   * @param scenario the name the scenario was saved under
+   * @param leftOut the missions it does not hold
+   * @return the card to publish
+   */
+  static EventBus.Notice leftOut(String scenario, List<ScenarioCapture.LeftOut> leftOut) {
+    return new EventBus.Notice(
+        missions(leftOut.size()) + " left out of \"",
+        scenario,
+        "\"",
+        lines(leftOut.stream().map(out -> out.missionName() + ": " + out.reason()).toList()));
+  }
+
+  /**
+   * The card of the missions an opened scenario could not restore: one for all of them, a line
+   * each.
+   *
+   * @param rejections the missions not restored
+   * @return the card to publish
+   */
+  static EventBus.Notice notRestored(List<ScenarioLoadReport.Rejection> rejections) {
+    return new EventBus.Notice(
+        missions(rejections.size()) + " not restored",
+        "",
+        "",
+        lines(
+            rejections.stream()
+                .map(rejection -> rejection.missionName() + ": " + rejection.reason())
+                .toList()));
+  }
+
+  private static String missions(int count) {
+    return count + (count == 1 ? " mission" : " missions");
+  }
+
+  private static String lines(List<String> lines) {
+    return String.join("\n", lines);
   }
 
   /**
@@ -282,8 +340,10 @@ public final class ScenarioAppState extends BaseAppState {
       report = ScenarioSession.restore(store.read(name));
     } catch (RuntimeException e) {
       // Nothing has been destroyed at this point, and nothing will be: a file that cannot be read
-      // costs a log line and leaves the session exactly as it was.
+      // costs a card and leaves the session exactly as it was.
       logger.error("Scenario '{}' could not be opened", name, e);
+      eventBus.publishNotice(
+          new EventBus.Notice("Could not open \"", name, "\"", MissionEntry.describeFailure(e)));
       return;
     }
 
@@ -304,10 +364,15 @@ public final class ScenarioAppState extends BaseAppState {
     }
     // Submitted last, once every mission is registered: the orchestrator resolves the request
     // against the context, and a mission not yet in it would simply be dropped.
+    Set<MissionId> relaunched = new HashSet<>();
     for (MissionEntry entry : report.missions()) {
       if (entry.getPendingSolutions().isPresent()) {
         eventBus.publishMissionAction(entry.id(), EventBus.MissionAction.OPTIMIZE);
+        relaunched.add(entry.id());
       }
+    }
+    if (!relaunched.isEmpty()) {
+      eventBus.publishRelaunchedMissions(relaunched);
     }
 
     logger.info(
@@ -317,6 +382,9 @@ public final class ScenarioAppState extends BaseAppState {
         report.rejections().size());
     for (ScenarioLoadReport.Rejection rejection : report.rejections()) {
       logger.warn("Mission '{}' was not restored: {}", rejection.missionName(), rejection.reason());
+    }
+    if (report.hasRejections()) {
+      eventBus.publishNotice(notRestored(report.rejections()));
     }
     closeBrowser();
   }

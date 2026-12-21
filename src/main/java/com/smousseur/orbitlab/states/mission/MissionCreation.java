@@ -1,6 +1,7 @@
 package com.smousseur.orbitlab.states.mission;
 
 import com.smousseur.orbitlab.app.converters.TimeConverter;
+import com.smousseur.orbitlab.engine.events.EventBus;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
@@ -35,6 +36,7 @@ final class MissionCreation {
   private final MissionContext missions;
   private final WindowSearch search;
   private final Executor queue;
+  private final EventBus bus;
 
   /** What finds the date of a mission, run on the queue. */
   @FunctionalInterface
@@ -57,16 +59,19 @@ final class MissionCreation {
    * @param missions the session the missions are added to
    * @param search what finds the date of a mission
    * @param queue what runs the searches
+   * @param bus where a mission that could not be created is told
    */
-  MissionCreation(MissionContext missions, WindowSearch search, Executor queue) {
+  MissionCreation(MissionContext missions, WindowSearch search, Executor queue, EventBus bus) {
     this.missions = Objects.requireNonNull(missions, "missions");
     this.search = Objects.requireNonNull(search, "search");
     this.queue = Objects.requireNonNull(queue, "queue");
+    this.bus = Objects.requireNonNull(bus, "bus");
   }
 
   /**
-   * Adds a mission to the session and selects it. Values that compose nothing create nothing: the
-   * wizard offers none, so this is only logged.
+   * Adds a mission to the session and selects it. Values that compose nothing create nothing, and
+   * no mission is listed to carry the failure: it is told on a card of its own. A date that cannot
+   * be read creates nothing either, and is only logged, since the wizard never sends one.
    *
    * @param type the type of the mission
    * @param values the values of the wizard
@@ -80,7 +85,10 @@ final class MissionCreation {
     try {
       entry = new MissionEntry(MissionScheduler.unplannedSpec(request.values(), type));
     } catch (RuntimeException e) {
-      logger.error("Mission '{}' could not be created: {}", request.name(), e.getMessage(), e);
+      logger.error("Mission '{}' could not be created", request.name(), e);
+      bus.publishNotice(
+          new EventBus.Notice(
+              "Could not create \"", request.name(), "\"", MissionEntry.describeFailure(e)));
       return;
     }
     // Listed before its search is queued: an idle queue starts at once, and a search skips a

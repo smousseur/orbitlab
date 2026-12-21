@@ -45,8 +45,9 @@ public record HudSurface(
   public static final String MISSION_DIALOG = "missionDialog";
 
   /**
-   * Name of the mission creation wizard. Registered and read by its own app state only; being a
-   * modal, it stands between the management window and any dialog opened on top of it.
+   * Name of the mission creation wizard. Registered by its own app state, and read by it and by the
+   * notice cards, which are put away while it is open; being a modal, it stands between the
+   * management window and any dialog opened on top of it.
    */
   public static final String MISSION_WIZARD = "missionWizard";
 
@@ -58,7 +59,8 @@ public record HudSurface(
 
   /**
    * Name of the scenario browser. A modal, so it stands where the wizard does: above the management
-   * window, below any dialog opened on top of it. Registered and read by its own app state only.
+   * window, below any dialog opened on top of it. Registered by its own app state, and read by it
+   * and by the notice cards, whose "Watch" is greyed while it is open.
    */
   public static final String SCENARIO_BROWSER = "scenarioBrowser";
 

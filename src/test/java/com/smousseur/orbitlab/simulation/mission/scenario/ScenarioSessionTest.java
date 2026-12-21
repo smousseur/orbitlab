@@ -97,7 +97,32 @@ class ScenarioSessionTest {
 
   private static ScenarioFile capture(List<MissionEntry> entries) {
     return ScenarioSession.capture(
-        entries, WizardPrefill::fromEntry, TimeConverter.parseUtcDate(CLOCK_DATE).orElseThrow());
+            entries, WizardPrefill::fromEntry, TimeConverter.parseUtcDate(CLOCK_DATE).orElseThrow())
+        .file();
+  }
+
+  /** The save goes on without it, and says which one it left out, and why. */
+  @Test
+  void aMissionThatCannotBeSavedIsLeftOutByName() {
+    MissionEntry kept = entry("First", OptimizationType.FAST, ColorRGBA.Cyan);
+    MissionEntry broken = entry("Second", OptimizationType.FAST, ColorRGBA.Red);
+
+    ScenarioCapture captured =
+        ScenarioSession.capture(
+            List.of(kept, broken),
+            entry -> {
+              if (entry == broken) {
+                throw new IllegalStateException("carries no spec to prefill from");
+              }
+              return WizardPrefill.fromEntry(entry);
+            },
+            null);
+
+    assertEquals(
+        List.of("First"), captured.file().missions().stream().map(ScenarioMission::name).toList());
+    assertEquals(
+        List.of(new ScenarioCapture.LeftOut("Second", "carries no spec to prefill from")),
+        captured.leftOut());
   }
 
   @Test

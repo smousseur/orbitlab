@@ -1,9 +1,11 @@
 package com.smousseur.orbitlab.states.mission;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.smousseur.orbitlab.app.converters.TimeConverter;
+import com.smousseur.orbitlab.engine.events.EventBus;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
@@ -36,6 +38,7 @@ class MissionCreationTest {
   private static final String FOUND = "2026-12-23 04:30:00";
 
   private final MissionContext missions = new MissionContext();
+  private final EventBus bus = new EventBus();
   private final Deque<Runnable> queue = new ArrayDeque<>();
   private final List<String> searched = new ArrayList<>();
 
@@ -49,7 +52,8 @@ class MissionCreationTest {
             searched.add(entry.mission().getName());
             return search.search(entry, values, requested);
           },
-          queue::add);
+          queue::add,
+          bus);
 
   @BeforeAll
   static void readOrekitData() {
@@ -124,7 +128,7 @@ class MissionCreationTest {
   /** An idle queue may be done with a search before the render thread has gone any further. */
   @Test
   void aSearchMayBeOverBeforeTheClickIs() {
-    MissionCreation immediate = new MissionCreation(missions, search, Runnable::run);
+    MissionCreation immediate = new MissionCreation(missions, search, Runnable::run, bus);
 
     immediate.create(MissionType.LUNAR_FLYBY, form("Moon", Map.of()));
     assertEquals(MissionStatus.DRAFT, mission("Moon").mission().getStatus());
@@ -133,6 +137,19 @@ class MissionCreationTest {
     immediate.update(mission("Moon").id(), form("Moon", Map.of()));
     assertEquals(MissionStatus.DRAFT, mission("Moon").mission().getStatus());
     assertEquals(Optional.of(date(FOUND)), mission("Moon").getScheduledDate());
+  }
+
+  /** No mission is listed to carry the failure, so it is told on a card of its own. */
+  @Test
+  void aMissionThatCannotBeComposedIsToldAndNotListed() {
+    create("Saturn", MissionType.LEO, Map.of("LAUNCHER_TYPE", "SATURN_V"));
+
+    assertEquals(List.of(), names());
+    EventBus.Notice notice = bus.pollNotice();
+    assertEquals("Could not create \"Saturn\"", notice.before() + notice.name() + notice.after());
+    assertEquals("Saturn", notice.name());
+    assertTrue(notice.reason().contains("SATURN_V"), notice.reason());
+    assertNull(bus.pollNotice());
   }
 
   @Test
@@ -165,8 +182,7 @@ class MissionCreationTest {
 
     MissionEntry broken = mission("Broken");
     assertEquals(MissionStatus.FAILED, broken.mission().getStatus());
-    assertEquals(
-        Optional.of("IllegalStateException: no ephemeris for that day"), broken.getLastError());
+    assertEquals(Optional.of("no ephemeris for that day"), broken.getLastError());
     assertEquals(Optional.empty(), broken.getProgress());
     assertEquals(MissionStatus.DRAFT, mission("Next").mission().getStatus());
   }

@@ -64,7 +64,11 @@ public final class MissionWizardAppState extends BaseAppState {
               return t;
             });
     creation =
-        new MissionCreation(context.missionContext(), MissionScheduler::schedule, creationExecutor);
+        new MissionCreation(
+            context.missionContext(),
+            MissionScheduler::schedule,
+            creationExecutor,
+            context.eventBus());
   }
 
   @Override

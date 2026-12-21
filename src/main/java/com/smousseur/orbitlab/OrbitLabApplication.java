@@ -37,6 +37,7 @@ import com.smousseur.orbitlab.states.mission.MissionOrchestratorAppState;
 import com.smousseur.orbitlab.states.mission.MissionPanelWidgetAppState;
 import com.smousseur.orbitlab.states.mission.MissionWatchAppState;
 import com.smousseur.orbitlab.states.mission.MissionWizardAppState;
+import com.smousseur.orbitlab.states.mission.NoticeAppState;
 import com.smousseur.orbitlab.states.mission.ScenarioAppState;
 import com.smousseur.orbitlab.states.mission.TelemetryWidgetAppState;
 import com.smousseur.orbitlab.states.orbits.OrbitInitAppState;
@@ -200,6 +201,10 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     stateManager.attach(new ScenarioAppState(applicationContext));
     stateManager.attach(new LightningAppState(applicationContext));
     stateManager.attach(wizardState);
+    // Last: after the scenario state, which publishes the missions an opened scenario computes
+    // again before the first frame this one sees them, and after the wizard, which opens in its
+    // own update and must not find the cards over its buttons on that frame.
+    stateManager.attach(new NoticeAppState(applicationContext));
 
     cam.setLocation(new Vector3f(0f, 0f, 9000f));
     cam.lookAt(Vector3f.ZERO, Vector3f.UNIT_Y);

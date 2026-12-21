@@ -122,9 +122,8 @@ class Ui6WindowBaselineProbe {
     // -------------------------------------------------------------------------------------------
 
     private void scriptPermanentSurfaces() {
-      then(
-          () -> publish(new EventBus.UiNavigationEvent.OpenMissionDisplay()),
-          () -> measure("display panel", "full page", Band.FREE_WINDOW, displayPanel()));
+      openMissionPanel();
+      then(() -> {}, () -> measure("display panel", "full page", Band.FREE_WINDOW, displayPanel()));
       then(
           () -> hover(displayPanel(), true),
           () -> measure("display panel", "all hovered", Band.FREE_WINDOW, displayPanel()));

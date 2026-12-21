@@ -60,6 +60,13 @@ public final class UiLayers {
 
   public static final float MODAL = 201f;
 
+  /**
+   * The notice cards: in front of every window and of the modal ones, behind a dialog, which
+   * darkens them and keeps their clicks while it asks something. The wizard, the one modal window
+   * that reaches their corner, has them put away while it is open.
+   */
+  public static final float NOTICE = 300f;
+
   /** A blocking dialog shields whatever modal opened it, hence a second pair above. */
   public static final float DIALOG_BACKDROP = 400f;
 
