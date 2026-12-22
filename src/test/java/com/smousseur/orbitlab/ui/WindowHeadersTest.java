@@ -1,9 +1,12 @@
 package com.smousseur.orbitlab.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
+import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.simsilica.lemur.Label;
@@ -14,11 +17,14 @@ import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.ScreenRect;
 import com.smousseur.orbitlab.engine.events.WorkspaceBrowserMode;
 import com.smousseur.orbitlab.simulation.OrekitService;
+import com.smousseur.orbitlab.ui.help.HelpPanel;
+import com.smousseur.orbitlab.ui.help.HelpTexts;
 import com.smousseur.orbitlab.ui.mission.display.MissionDisplayPanelWidget;
 import com.smousseur.orbitlab.ui.mission.panel.MissionPanelWidget;
 import com.smousseur.orbitlab.ui.mission.wizard.MissionWizardWidget;
 import com.smousseur.orbitlab.ui.mission.workspace.WorkspaceBrowserWidget;
 import com.smousseur.orbitlab.ui.telemetry.TelemetryWidget;
+import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -97,6 +103,16 @@ class WindowHeadersTest {
         widget.update(0.016f, SCREEN);
         return widget;
       }
+    },
+    HELP("HELP - GENERAL") {
+      @Override
+      AutoCloseable open(ApplicationContext context) {
+        HelpPanel panel = new HelpPanel(() -> {}, () -> {});
+        panel.show(HelpTexts.general(), null);
+        panel.place(new Vector2f(864f, 676f));
+        panel.attachTo(context.guiGraph().getModalNode());
+        return panel;
+      }
     };
 
     private final String title;
@@ -146,6 +162,43 @@ class WindowHeadersTest {
     assertEquals(
         16f, left(band) + band.getSize().x - left(cross) - cross.getSize().x, EPS, "right margin");
     assertEquals(middle(band), middle(cross), EPS);
+  }
+
+  /**
+   * The "?" of the top of the screen serves every window it can be reached from. The two modals
+   * cover it, and wear their own.
+   */
+  @ParameterizedTest
+  @EnumSource(Window.class)
+  void onlyTheModalsWearAQuestionMark(Window window) {
+    Node gui = open(window);
+    Panel band = band(gui);
+    List<Label> marks =
+        gui.descendantMatches(Label.class).stream()
+            .filter(label -> "?".equals(label.getText()))
+            .toList();
+
+    boolean modal = window == Window.WIZARD || window == Window.WORKSPACES;
+    assertEquals(modal ? 1 : 0, marks.size());
+    for (Label mark : marks) {
+      Panel cross = drawnWith(gui, "icon-close");
+      float middle = left(mark) + mark.getSize().x / 2f;
+      assertEquals(left(cross) + cross.getSize().x / 2f - 24f, middle, 0.5f, "beside the cross");
+      assertEquals(middle(band), middle(mark), 0.5f);
+    }
+  }
+
+  /** Further in front, a part would be drawn over the next window, and would take its clicks. */
+  @ParameterizedTest
+  @EnumSource(Window.class)
+  void noPartStandsFurtherInFrontThanTheLayersAllow(Window window) {
+    Node gui = open(window);
+    Node root = (Node) rootOf(band(gui));
+
+    for (Geometry part : root.descendantMatches(Geometry.class)) {
+      float depth = part.getWorldTranslation().z - root.getWorldTranslation().z;
+      assertTrue(depth <= UiLayersTest.WINDOW_PART_DEPTH, part + " stands " + depth + " in front");
+    }
   }
 
   /** A window keeps on screen the band it was marked with, which has to be the one it draws. */

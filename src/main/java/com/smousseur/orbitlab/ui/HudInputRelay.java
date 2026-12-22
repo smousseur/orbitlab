@@ -29,9 +29,10 @@ import java.util.Optional;
  * first geometry hit decides alone, so a window never reacts through something drawn in front of
  * it.
  *
- * <p>Geometries that are hidden are skipped, since a ray ignores cull hints. A window under {@code
- * modalNode} is never touched: a modal owns the screen while it is up. Anything that is neither a
- * window nor a modal is left to Lemur untouched.
+ * <p>Geometries that are hidden are skipped, since a ray ignores cull hints. What is under {@code
+ * modalNode} without being a window is never moved: a press on it is only told to the window list,
+ * which puts the modal back in front of the help. Anything that is neither a window nor a modal is
+ * left to Lemur untouched.
  *
  * <p>ALT only arms the drag. The press that starts it is consumed, and so is the matching release,
  * and nothing else is: a release with no consumed press before it, such as the one Windows sends
@@ -134,6 +135,9 @@ public final class HudInputRelay extends DefaultRawInputListener {
     pressConsumed = false;
     draggedRoot = null;
     Hit hit = hit(event.getX(), event.getY());
+    if (hit.kind() == Kind.MODAL) {
+      windows.pressModal(event.getX(), event.getY());
+    }
     if (hit.kind() != Kind.WINDOW) {
       return;
     }

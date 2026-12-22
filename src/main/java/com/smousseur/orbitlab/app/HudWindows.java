@@ -1,9 +1,12 @@
 package com.smousseur.orbitlab.app;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * The stacking order of the free HUD windows, held by {@link ApplicationContext}.
@@ -21,6 +24,11 @@ import java.util.Optional;
  * front; a window that is closed, whatever the cause, goes to the back; a window that opens by
  * itself changes nothing, and so stays behind the one the user is working in.
  *
+ * <p>A modal is not in the list, and stands in front of it with a backdrop in between. A {@link
+ * HudWindow#isCompanion companion} is the exception: while a modal is up it is drawn right behind
+ * the modal or in front of it, whichever of the two the user touched last. Its rank does not change
+ * for that, and it is back at it once the modal is gone.
+ *
  * <p>Not thread-safe, and deliberately so, like {@link HudSurfaces}: everything runs on the render
  * thread.
  */
@@ -32,8 +40,28 @@ public final class HudWindows {
   /** Depth between two consecutive ranks. */
   public static final float DEPTH_STEP = 20f;
 
+  /**
+   * Depth of the companion behind a modal: in front of the backdrop, so that it stays readable and
+   * a click on it brings it back.
+   */
+  public static final float COMPANION_UNDER_MODAL_DEPTH = 190f;
+
+  /** Depth of the companion in front of a modal, and of the lists that open in front of it. */
+  public static final float COMPANION_OVER_MODAL_DEPTH = 350f;
+
   private final HudSurfaces surfaces;
   private final List<HudWindow> windows = new ArrayList<>();
+
+  /** The windows clicked or requested since they last closed. */
+  private final Set<String> requested = new HashSet<>();
+
+  private long requests;
+
+  /** The area of the modal that is up, {@code null} when there is none. */
+  private Supplier<ScreenRect> modalArea;
+
+  /** Which of the modal and the companion is in front; means nothing without a modal. */
+  private boolean modalInFront;
 
   /**
    * @param surfaces the registry the windows are also registered in, for {@code ESC}
@@ -65,13 +93,15 @@ public final class HudWindows {
     pushDepths();
     return () -> {
       windows.remove(window);
+      requested.remove(window.name());
       surfaceHandle.close();
       pushDepths();
     };
   }
 
   /**
-   * Puts a window in front of all the others.
+   * Puts a window in front of all the others, and of the modal if it is the companion. A companion
+   * takes no focus, and is not counted in {@link #requests()}.
    *
    * @param name the window
    * @throws IllegalArgumentException if no window has that name
@@ -80,6 +110,12 @@ public final class HudWindows {
     HudWindow window = require(name);
     windows.remove(window);
     windows.add(window);
+    if (window.isCompanion()) {
+      modalInFront = false;
+    } else {
+      requested.add(name);
+      requests++;
+    }
     pushDepths();
   }
 
@@ -93,7 +129,39 @@ public final class HudWindows {
     HudWindow window = require(name);
     windows.remove(window);
     windows.add(0, window);
+    requested.remove(name);
     pushDepths();
+  }
+
+  /**
+   * Tells that a modal opens, in front of the companion as of everything else.
+   *
+   * @param area gives the rectangle the modal draws on, asked at each reading
+   */
+  public void modalUp(Supplier<ScreenRect> area) {
+    modalArea = Objects.requireNonNull(area, "area");
+    modalInFront = true;
+    pushDepths();
+  }
+
+  /** Tells that no modal is up any more. */
+  public void modalDown() {
+    modalArea = null;
+    pushDepths();
+  }
+
+  /**
+   * Puts the modal back in front of the companion, when a press lands on it. A press beside it, on
+   * its backdrop for one, changes nothing.
+   *
+   * @param x x of the press in pixels
+   * @param y y of the press in pixels
+   */
+  public void pressModal(float x, float y) {
+    if (modalArea != null && modalArea.get().contains(x, y)) {
+      modalInFront = true;
+      pushDepths();
+    }
   }
 
   /**
@@ -108,7 +176,8 @@ public final class HudWindows {
   }
 
   /**
-   * Tells whether an open window stands in front of a named one and draws over its area.
+   * Tells whether an open window stands in front of a named one and draws over its area. For the
+   * companion, while a modal is up, tells whether the modal does.
    *
    * @param name the window
    * @return {@code true} if the window is registered and covered
@@ -119,6 +188,9 @@ public final class HudWindows {
       return false;
     }
     ScreenRect area = windows.get(index).drawnArea().get();
+    if (isBesideAModal(windows.get(index))) {
+      return modalInFront && area.intersects(modalArea.get());
+    }
     for (int i = index + 1; i < windows.size(); i++) {
       HudWindow inFront = windows.get(i);
       if (inFront.isOpen() && area.intersects(inFront.drawnArea().get())) {
@@ -129,17 +201,43 @@ public final class HudWindows {
   }
 
   /**
-   * Returns the window the user is working in: the front-most open one.
+   * Returns the window the user is working in: the last one clicked or requested that is still
+   * open. A window that opened by itself — both timelines are there from the start — has no focus
+   * until the user touches it, and a window that closes loses its own.
    *
-   * @return the name of that window, or empty when none is open
+   * @return the name of that window, or empty when the user has touched none of the open ones
    */
   public Optional<String> focused() {
     for (int i = windows.size() - 1; i >= 0; i--) {
-      if (windows.get(i).isOpen()) {
-        return Optional.of(windows.get(i).name());
+      HudWindow window = windows.get(i);
+      if (requested.contains(window.name()) && window.isOpen()) {
+        return Optional.of(window.name());
       }
     }
     return Optional.empty();
+  }
+
+  /**
+   * Counts the times a window was clicked or requested. It grows on a click on the window already
+   * in front too, which changes neither the order nor {@link #focused()}, so a reader that keeps
+   * the last value it saw can tell that the user came back to a window.
+   *
+   * @return the number of calls to {@link #bringToFront} so far
+   */
+  public long requests() {
+    return requests;
+  }
+
+  /**
+   * Returns the area a window draws on.
+   *
+   * @param name the window
+   * @return its rectangle as it is now, {@link ScreenRect#EMPTY} while it is closed
+   * @throws IllegalArgumentException if no window has that name
+   */
+  public ScreenRect drawnArea(String name) {
+    HudWindow window = require(name);
+    return window.isOpen() ? window.drawnArea().get() : ScreenRect.EMPTY;
   }
 
   /**
@@ -177,7 +275,14 @@ public final class HudWindows {
     }
   }
 
+  private boolean isBesideAModal(HudWindow window) {
+    return window.isCompanion() && modalArea != null;
+  }
+
   private float depthOf(HudWindow window) {
+    if (isBesideAModal(window)) {
+      return modalInFront ? COMPANION_UNDER_MODAL_DEPTH : COMPANION_OVER_MODAL_DEPTH;
+    }
     return BASE_DEPTH + windows.indexOf(window) * DEPTH_STEP;
   }
 

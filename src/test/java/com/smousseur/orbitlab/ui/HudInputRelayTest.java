@@ -48,6 +48,10 @@ class HudInputRelayTest {
 
   /** Registers a window: 300x200, top-left corner at the given point. */
   private Node window(String name, float left, float top) {
+    return window(name, left, top, false);
+  }
+
+  private Node window(String name, float left, float top, boolean companion) {
     Node root = new Node(name);
     GuiControl control = new GuiControl(new GuiComponent[0]);
     control.setPreferredSize(new Vector3f(WIDTH, HEIGHT, 0f));
@@ -67,7 +71,8 @@ class HudInputRelayTest {
             () -> open[0],
             () -> ScreenRect.EMPTY,
             z -> HudWindowRoot.setDepth(root, z),
-            () -> open[0] = false));
+            () -> open[0] = false,
+            companion));
     return root;
   }
 
@@ -325,6 +330,26 @@ class HudInputRelayTest {
     assertFalse(event.isConsumed());
     assertEquals(z, depthOf(root), EPS);
     assertTrue(relay.isOverWindowOrModal(INSIDE_X, INSIDE_Y));
+  }
+
+  /** The user goes from the wizard to its help and back, each click left to what it lands on. */
+  @Test
+  void aPressOnTheModalOrOnTheCompanionPutsItInFrontOfTheOther() {
+    Node help = window("help", 300f, 600f, true);
+    plainQuad(modalNode, 100f, 600f, 201f);
+    connect();
+    windows.modalUp(() -> new ScreenRect(100f, 400f, 400f, 600f));
+
+    MouseButtonEvent onTheHelp = press(500, INSIDE_Y);
+    release(500, INSIDE_Y);
+    assertTrue(depthOf(help) > 201f);
+
+    MouseButtonEvent onTheModal = press(INSIDE_X, INSIDE_Y);
+    release(INSIDE_X, INSIDE_Y);
+    assertTrue(depthOf(help) < 201f);
+
+    assertFalse(onTheHelp.isConsumed());
+    assertFalse(onTheModal.isConsumed());
   }
 
   @Test

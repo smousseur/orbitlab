@@ -23,7 +23,9 @@ public final class CloseCross {
   public static final float ICON_SIZE = 14f;
 
   private static final float ZONE_SIZE = 20f;
-  private static final float ZONE_MARGIN = (ZONE_SIZE - ICON_SIZE) / 2f;
+
+  /** Between the edge of the click zone and the icon. */
+  static final float ZONE_MARGIN = (ZONE_SIZE - ICON_SIZE) / 2f;
 
   private CloseCross() {}
 
@@ -44,9 +46,7 @@ public final class CloseCross {
     Container icon = square(ICON_SIZE, cross);
     icon.setLocalTranslation(ZONE_MARGIN, -ZONE_MARGIN, 1f);
 
-    // A transparent background is still a geometry, which is what makes the margin pickable.
-    Container zone = square(ZONE_SIZE, new QuadBackgroundComponent(new ColorRGBA(0f, 0f, 0f, 0f)));
-    zone.setLocalTranslation(iconLeft - ZONE_MARGIN, iconTop + ZONE_MARGIN, z);
+    Container zone = clickZone(iconLeft, iconTop, z);
     zone.attachChild(icon);
     Hover.on(
         zone,
@@ -55,6 +55,20 @@ public final class CloseCross {
                 state == Hover.State.HOVERED ? FormStyles.TEXT_PRIMARY : FormStyles.TEXT_LO),
         onClose);
     parent.attachChild(zone);
+  }
+
+  /**
+   * Builds the invisible square the pointer is looked for on, around an icon of {@link #ICON_SIZE}.
+   *
+   * @param iconLeft x of the icon's left edge
+   * @param iconTop y of the icon's top edge
+   * @param z depth of the zone
+   */
+  static Container clickZone(float iconLeft, float iconTop, float z) {
+    // A transparent background is still a geometry, which is what makes the margin pickable.
+    Container zone = square(ZONE_SIZE, new QuadBackgroundComponent(new ColorRGBA(0f, 0f, 0f, 0f)));
+    zone.setLocalTranslation(iconLeft - ZONE_MARGIN, iconTop + ZONE_MARGIN, z);
+    return zone;
   }
 
   /**

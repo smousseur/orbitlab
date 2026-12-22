@@ -3,6 +3,7 @@ package com.smousseur.orbitlab.states.mission;
 import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
 import com.smousseur.orbitlab.app.ApplicationContext;
+import com.smousseur.orbitlab.app.HelpTopic;
 import com.smousseur.orbitlab.app.HudSurface;
 import com.smousseur.orbitlab.app.HudSurfaces;
 import com.smousseur.orbitlab.engine.events.EventBus;
@@ -49,6 +50,10 @@ public final class WorkspaceAppState extends BaseAppState {
   private WorkspaceBrowserModel model;
   private WorkspaceBrowserWidget browser;
   private AutoCloseable surfaceHandle;
+
+  /** Held while the browser is open: what makes it the subject of the help. */
+  private AutoCloseable helpHandle;
+
   private ConfirmDialog confirmDialog;
   private AutoCloseable confirmDialogHandle;
 
@@ -136,7 +141,9 @@ public final class WorkspaceAppState extends BaseAppState {
           model.setTypedName(name);
           syncBrowser();
         });
+    browser.setOnHelp(context.helpState()::toggle);
     browser.attachTo(context.guiGraph().getModalNode());
+    helpHandle = context.helpState().explain(() -> HelpTopic.WORKSPACES, browser::drawnArea);
     syncBrowser();
   }
 
@@ -159,6 +166,8 @@ public final class WorkspaceAppState extends BaseAppState {
       browser.close();
       browser = null;
     }
+    HudSurfaces.closeQuietly(helpHandle, logger);
+    helpHandle = null;
     model = null;
   }
 

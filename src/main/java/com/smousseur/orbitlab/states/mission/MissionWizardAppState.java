@@ -3,6 +3,7 @@ package com.smousseur.orbitlab.states.mission;
 import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
 import com.smousseur.orbitlab.app.ApplicationContext;
+import com.smousseur.orbitlab.app.HelpTopic;
 import com.smousseur.orbitlab.app.HudSurface;
 import com.smousseur.orbitlab.app.HudSurfaces;
 import com.smousseur.orbitlab.engine.events.EventBus;
@@ -14,6 +15,7 @@ import com.smousseur.orbitlab.simulation.mission.window.problem.MissionScheduler
 import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.component.ActionButton.Look;
 import com.smousseur.orbitlab.ui.form.ConfirmDialog;
+import com.smousseur.orbitlab.ui.mission.wizard.MissionWizardStep;
 import com.smousseur.orbitlab.ui.mission.wizard.MissionWizardWidget;
 import com.smousseur.orbitlab.ui.mission.wizard.WizardPrefill;
 import java.util.Map;
@@ -28,6 +30,10 @@ public final class MissionWizardAppState extends BaseAppState {
   private final ApplicationContext context;
   private MissionWizardWidget widget;
   private AutoCloseable surfaceHandle;
+
+  /** Held while the wizard is open: what makes its current step the subject of the help. */
+  private AutoCloseable helpHandle;
+
   private ConfirmDialog discardDialog;
   private AutoCloseable discardDialogHandle;
 
@@ -207,7 +213,10 @@ public final class MissionWizardAppState extends BaseAppState {
     widget.setOnClose(this::confirmDiscard);
     widget.setOnSubmit(
         entry == null ? values -> submit(null, values) : values -> confirmUpdate(entry, values));
+    widget.setOnHelp(context.helpState()::toggle);
     widget.attachTo(context.guiGraph().getModalNode());
+    helpHandle =
+        context.helpState().explain(() -> topicOf(widget.currentStep()), widget::drawnArea);
     logger.info("Mission Wizard opened{}", editing ? " on [" + entry.id().shortForm() + "]" : "");
   }
 
@@ -244,8 +253,19 @@ public final class MissionWizardAppState extends BaseAppState {
     closeWizard();
   }
 
+  private static HelpTopic topicOf(MissionWizardStep step) {
+    return switch (step) {
+      case MISSION -> HelpTopic.WIZARD_MISSION;
+      case SITE -> HelpTopic.WIZARD_SITE;
+      case PARAMETERS -> HelpTopic.WIZARD_PARAMETERS;
+      case LAUNCHER -> HelpTopic.WIZARD_LAUNCHER;
+    };
+  }
+
   private void closeWizard() {
     closeDiscardDialog();
+    HudSurfaces.closeQuietly(helpHandle, logger);
+    helpHandle = null;
     if (widget != null) {
       widget.close();
       widget = null;

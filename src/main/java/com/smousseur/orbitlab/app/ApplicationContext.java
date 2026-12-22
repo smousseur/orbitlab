@@ -46,6 +46,7 @@ public class ApplicationContext {
   private final DisplaySettings displaySettings = new DisplaySettings();
   private final HudSurfaces hudSurfaces = new HudSurfaces();
   private final HudWindows hudWindows = new HudWindows(hudSurfaces);
+  private final HelpState helpState = new HelpState(hudWindows);
   private final HoverState hoverState = new HoverState();
   private final FocusController focusController;
   private Camera nearCamera;
@@ -294,6 +295,16 @@ public class ApplicationContext {
    */
   public HudWindows hudWindows() {
     return hudWindows;
+  }
+
+  /**
+   * Returns whether the help is open and what it is about. The owner of a modal gives its topic
+   * when it opens it and withdraws it when it closes it; every "?" opens and closes the help here.
+   *
+   * @return the help state
+   */
+  public HelpState helpState() {
+    return helpState;
   }
 
   /**

@@ -29,6 +29,9 @@ public final class WindowHeader {
   /** Gap between the action and the drawing of the cross, whose click zone takes half of it. */
   private static final float ACTION_GAP = 6f;
 
+  /** From the "?" to the cross, one left edge to the other: their click zones stay apart. */
+  private static final float HELP_STEP = 24f;
+
   private final Container root;
   private final float width;
 
@@ -73,6 +76,22 @@ public final class WindowHeader {
     action.setLocalTranslation(
         width - PAD_X - CloseCross.ICON_SIZE - ACTION_GAP - ACTION_WIDTH, 0f, 1f);
     root.attachChild(action);
+  }
+
+  /**
+   * Puts a "?" before the cross. Only the modals wear one: they cover the one of the band at the
+   * top of the screen, which serves every other window. It takes the place of an action, so a
+   * header offers one or the other.
+   *
+   * @param onHelp run by a click, which does not move the window
+   */
+  public void addHelp(Runnable onHelp) {
+    HelpMark.attach(
+        root,
+        width - PAD_X - CloseCross.ICON_SIZE - HELP_STEP,
+        -(HEIGHT - HelpMark.SIZE) / 2f,
+        1f,
+        onHelp);
   }
 
   public Container getNode() {

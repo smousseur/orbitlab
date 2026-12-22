@@ -7,14 +7,14 @@ import org.junit.jupiter.api.Test;
 /** The order of the layers that the free windows live between. */
 class UiLayersTest {
 
-  /** Mission management, mission panel, telemetry, mission timeline and time capsule. */
-  private static final int FREE_WINDOWS = 5;
+  /** Mission management, mission panel, telemetry, mission timeline, time capsule and help. */
+  private static final int FREE_WINDOWS = 6;
 
   /**
    * Highest local depth of a free window's own parts: the capture strip of the mission timeline's
-   * track.
+   * track. {@code WindowHeadersTest} holds the other windows to it.
    */
-  private static final float WINDOW_PART_DEPTH = 9f;
+  static final float WINDOW_PART_DEPTH = 9f;
 
   @Test
   void aWindowsPartsStayUnderTheNextWindow() {
@@ -34,6 +34,21 @@ class UiLayersTest {
     assertTrue(UiLayers.TRACK_LIST_CATCHER > UiLayers.MENU_DROPDOWN);
     assertTrue(UiLayers.TRACK_LIST > UiLayers.TRACK_LIST_CATCHER);
     assertTrue(UiLayers.TRACK_LIST < UiLayers.MODAL_BACKDROP);
+  }
+
+  /** Under the backdrop it could neither be read nor be clicked to come back. */
+  @Test
+  void behindAModalTheHelpStandsInFrontOfTheBackdrop() {
+    assertTrue(UiLayers.MODAL_BACKDROP > UiLayers.TRACK_LIST + WINDOW_PART_DEPTH);
+    assertTrue(UiLayers.HELP_UNDER_MODAL > UiLayers.MODAL_BACKDROP);
+    assertTrue(UiLayers.HELP_UNDER_MODAL + WINDOW_PART_DEPTH < UiLayers.MODAL);
+  }
+
+  @Test
+  void overAModalTheHelpStandsInFrontOfEverythingButTheDialogs() {
+    assertTrue(UiLayers.HELP_OVER_MODAL > UiLayers.MODAL);
+    assertTrue(UiLayers.HELP_OVER_MODAL > UiLayers.NOTICE);
+    assertTrue(UiLayers.HELP_OVER_MODAL + WINDOW_PART_DEPTH < UiLayers.DIALOG_BACKDROP);
   }
 
   @Test

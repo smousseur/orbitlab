@@ -26,12 +26,18 @@ class HudWindowsTest {
   private final class FakeWindow {
     final String name;
     boolean open = true;
+    final boolean companion;
     ScreenRect area = FAR_AWAY;
     float z;
     int closes;
 
     FakeWindow(String name) {
+      this(name, false);
+    }
+
+    FakeWindow(String name, boolean companion) {
       this.name = name;
+      this.companion = companion;
     }
 
     void close() {
@@ -42,14 +48,22 @@ class HudWindowsTest {
     }
 
     HudWindow asWindow() {
-      return new HudWindow(name, () -> open, () -> area, depth -> z = depth, this::close);
+      return new HudWindow(
+          name, () -> open, () -> area, depth -> z = depth, this::close, companion);
     }
   }
 
   private FakeWindow register(String name) {
-    FakeWindow window = new FakeWindow(name);
+    return register(new FakeWindow(name));
+  }
+
+  private FakeWindow register(FakeWindow window) {
     windows.register(window.asWindow());
     return window;
+  }
+
+  private FakeWindow registerCompanion() {
+    return register(new FakeWindow("help", true));
   }
 
   @Test
@@ -63,7 +77,7 @@ class HudWindowsTest {
     assertEquals(60f, c.z);
   }
 
-  /** The HUD registers four windows; the one in front has to stay under the menu's catcher, 120. */
+  /** The one in front has to stay under the menus: {@code UiLayersTest} counts them all. */
   @Test
   void fourWindowsStackEveryTwentyUnits() {
     FakeWindow a = register("a");
@@ -118,17 +132,86 @@ class HudWindowsTest {
   }
 
   @Test
-  void focusIsTheFrontMostOpenWindow() {
+  void focusIsTheLastWindowClickedOrRequested() {
+    register("a");
+    register("b");
+    register("c");
+
+    windows.bringToFront("c");
+    windows.bringToFront("a");
+
+    assertEquals(Optional.of("a"), windows.focused());
+  }
+
+  /** Both timelines are open from the start, without the user having asked for them. */
+  @Test
+  void anOpenWindowNobodyAskedForHasNoFocus() {
+    register("a");
+    register("b");
+
+    assertEquals(Optional.empty(), windows.focused());
+  }
+
+  @Test
+  void closingTheFocusedWindowGivesTheFocusBackToThePreviousOne() {
     FakeWindow a = register("a");
     FakeWindow b = register("b");
-    FakeWindow c = register("c");
-    c.open = false;
+    register("c");
+    windows.bringToFront("b");
+    windows.bringToFront("a");
 
+    a.close();
     assertEquals(Optional.of("b"), windows.focused());
 
-    a.open = false;
-    b.open = false;
+    b.close();
     assertEquals(Optional.empty(), windows.focused());
+  }
+
+  @Test
+  void aClosedWindowThatComesBackByItselfHasLostItsFocus() {
+    FakeWindow a = register("a");
+    windows.bringToFront("a");
+    a.close();
+
+    a.open = true;
+
+    assertEquals(Optional.empty(), windows.focused());
+  }
+
+  /** A window may be brought to the front one frame before its owner really opens it. */
+  @Test
+  void aWindowRequestedBeforeItOpensTakesTheFocusOnceOpen() {
+    FakeWindow a = register("a");
+    a.open = false;
+
+    windows.bringToFront("a");
+    assertEquals(Optional.empty(), windows.focused());
+
+    a.open = true;
+    assertEquals(Optional.of("a"), windows.focused());
+  }
+
+  /** A click on the window already in front leaves the order alone, and is still a click. */
+  @Test
+  void everyRequestIsCountedEvenOnTheFocusedWindow() {
+    register("a");
+    long before = windows.requests();
+
+    windows.bringToFront("a");
+    windows.bringToFront("a");
+
+    assertEquals(before + 2, windows.requests());
+  }
+
+  @Test
+  void theAreaOfAWindowIsReadByName() {
+    FakeWindow a = register("a");
+    a.area = HERE;
+
+    assertEquals(HERE, windows.drawnArea("a"));
+
+    a.open = false;
+    assertEquals(ScreenRect.EMPTY, windows.drawnArea("a"));
   }
 
   @Test
@@ -240,12 +323,128 @@ class HudWindowsTest {
     register("a");
     FakeWindow b = register("b");
     register("c");
+    windows.bringToFront("c");
     b.close();
 
     b.open = true;
 
     assertEquals(20f, b.z);
     assertEquals(Optional.of("c"), windows.focused());
+  }
+
+  // -----------------------------------------------------------------------------------------------
+  // The companion
+  // -----------------------------------------------------------------------------------------------
+
+  @Test
+  void theCompanionStacksLikeAnyWindow() {
+    FakeWindow help = registerCompanion();
+    FakeWindow a = register("a");
+
+    windows.bringToFront("help");
+    assertEquals(20f, a.z);
+    assertEquals(40f, help.z);
+
+    windows.bringToFront("a");
+    assertEquals(20f, help.z);
+    assertEquals(40f, a.z);
+  }
+
+  /** It is about the window the user works in, and would otherwise be about itself. */
+  @Test
+  void aClickOnTheCompanionIsNotAFocus() {
+    registerCompanion();
+    register("a");
+    windows.bringToFront("a");
+    long requests = windows.requests();
+
+    windows.bringToFront("help");
+
+    assertEquals(Optional.of("a"), windows.focused());
+    assertEquals(requests, windows.requests());
+  }
+
+  @Test
+  void aModalThatOpensStandsInFrontOfTheCompanion() {
+    FakeWindow a = register("a");
+    FakeWindow help = registerCompanion();
+    windows.bringToFront("help");
+
+    windows.modalUp(() -> HERE);
+
+    assertEquals(HudWindows.COMPANION_UNDER_MODAL_DEPTH, help.z);
+    assertEquals(20f, a.z, "the others stay under the backdrop");
+  }
+
+  @Test
+  void overAModalTheCompanionAndTheModalComeInFrontInTurn() {
+    register("a");
+    FakeWindow help = registerCompanion();
+    windows.modalUp(() -> HERE);
+
+    windows.bringToFront("help");
+    assertEquals(HudWindows.COMPANION_OVER_MODAL_DEPTH, help.z);
+
+    windows.pressModal(50f, 50f);
+    assertEquals(HudWindows.COMPANION_UNDER_MODAL_DEPTH, help.z);
+  }
+
+  /** The backdrop, a notice card: nothing the user turns to. */
+  @Test
+  void aPressBesideTheModalLeavesTheCompanionInFront() {
+    FakeWindow help = registerCompanion();
+    windows.modalUp(() -> HERE);
+    windows.bringToFront("help");
+
+    windows.pressModal(500f, 50f);
+
+    assertEquals(HudWindows.COMPANION_OVER_MODAL_DEPTH, help.z);
+  }
+
+  @Test
+  void onceTheModalIsGoneTheCompanionIsBackAmongTheWindows() {
+    FakeWindow a = register("a");
+    FakeWindow help = registerCompanion();
+    windows.modalUp(() -> HERE);
+    windows.pressModal(50f, 50f);
+
+    windows.modalDown();
+    assertEquals(20f, a.z);
+    assertEquals(40f, help.z, "the rank it had");
+
+    windows.pressModal(50f, 50f);
+    assertEquals(40f, help.z, "no modal left to press");
+  }
+
+  @Test
+  void aModalInFrontCoversTheCompanionWhereTheyOverlap() {
+    FakeWindow help = registerCompanion();
+    help.area = new ScreenRect(50f, 50f, 150f, 150f);
+    windows.modalUp(() -> HERE);
+    assertTrue(windows.isCovered("help"));
+
+    windows.bringToFront("help");
+    assertFalse(windows.isCovered("help"));
+
+    windows.pressModal(10f, 10f);
+    help.area = FAR_AWAY;
+    assertFalse(windows.isCovered("help"));
+  }
+
+  /** The surface at 201 is the modal, as its owner registers it. */
+  @Test
+  void escapeSendsAwayTheCompanionOrTheModalWhicheverIsInFront() {
+    boolean[] modalOpen = {true};
+    surfaces.register(new HudSurface("modal", 201f, () -> modalOpen[0], () -> closed.add("modal")));
+    registerCompanion();
+    windows.modalUp(() -> HERE);
+
+    surfaces.dismissTopmost();
+    assertEquals(List.of("modal"), closed);
+
+    windows.bringToFront("help");
+    surfaces.dismissTopmost();
+    assertEquals(List.of("modal", "help"), closed);
   }
 
   // PMD.CloseResource: closing the handle is what this test asserts on.
@@ -275,6 +474,7 @@ class HudWindowsTest {
     assertThrows(IllegalArgumentException.class, () -> windows.sendToBack("nope"));
     assertThrows(IllegalArgumentException.class, () -> windows.activateFromMenu("nope", () -> {}));
     assertThrows(IllegalArgumentException.class, () -> windows.close("nope"));
+    assertThrows(IllegalArgumentException.class, () -> windows.drawnArea("nope"));
     assertThrows(IllegalArgumentException.class, () -> register("a"));
   }
 }
