@@ -20,10 +20,10 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 /**
- * Owns the menu bar at the left of the band at the top of the screen: what its three menus hold,
- * which one is open, and what each entry does.
+ * Owns the menu bar in the band at the top of the screen: what its four menus hold, which one is
+ * open, and what each entry does.
  *
- * <p>The entries open nothing themselves. The four free windows go through the window list, which
+ * <p>The entries open nothing themselves. The free windows go through the window list, which
  * decides between opening, raising and closing; the windows owned by other states are asked for by
  * an {@link EventBus} event, and the display settings are flipped in place, their renderers reading
  * them every frame.
@@ -35,6 +35,7 @@ public final class AppMenuBarAppState extends BaseAppState {
   private static final String MENU_ORBITLAB = "orbitlab";
   private static final String MENU_WINDOWS = "windows";
   private static final String MENU_SHOW = "show";
+  private static final String MENU_HELP = "help";
 
   /** Opens the mission creation wizard. */
   private static final String ITEM_NEW_MISSION = "newMission";
@@ -100,7 +101,16 @@ public final class AppMenuBarAppState extends BaseAppState {
   private static final String ITEM_SHOW_LABELS = "showLabels";
 
   /**
-   * The three menus, in the order their titles read from the left. Public so that the tests of the
+   * Same rule as {@link #ITEM_MISSION_PANEL}, for the help, which opens on the window the user is
+   * on.
+   */
+  private static final String ITEM_HELP = "openHelp";
+
+  /** Opens the window that says which version of the application runs. */
+  private static final String ITEM_ABOUT = "about";
+
+  /**
+   * The four menus, in the order their titles read from the left. Public so that the tests of the
    * bar lay out the menus the application really shows.
    */
   public static final List<AppMenuSpec> MENUS =
@@ -116,7 +126,7 @@ public final class AppMenuBarAppState extends BaseAppState {
                           ITEM_SAVE_WORKSPACE, "Save workspace...", "workspace/icon-save"),
                       AppMenuItem.action(ITEM_QUIT, "Quit", "common/icon-close")
                           .withSeparatorBefore()))
-              .withIcon("wizard/icon-brand-globe"),
+              .withIcon("brand/orbitlab-16"),
           AppMenuSpec.of(
               MENU_WINDOWS,
               "WINDOWS",
@@ -136,7 +146,14 @@ public final class AppMenuBarAppState extends BaseAppState {
                       AppMenuItem.toggle(ITEM_SHOW_TRAJECTORIES, "Trajectories"),
                       AppMenuItem.toggle(ITEM_SHOW_DEBRIS, "Debris"),
                       AppMenuItem.toggle(ITEM_SHOW_LABELS, "Labels")))
-              .staysOpenAfterAChoice());
+              .staysOpenAfterAChoice(),
+          AppMenuSpec.of(
+                  MENU_HELP,
+                  "?",
+                  List.of(
+                      AppMenuItem.toggle(ITEM_HELP, "Help"),
+                      AppMenuItem.action(ITEM_ABOUT, "About")))
+              .standsAtTheRightEnd());
 
   private final ApplicationContext context;
   private final AppMenuModel model = new AppMenuModel(MENUS);
@@ -151,7 +168,7 @@ public final class AppMenuBarAppState extends BaseAppState {
   @Override
   protected void initialize(Application app) {
     bar = new AppMenuBar(context.guiGraph().getMissionPanelNode(), MENUS);
-    bar.layout(app.getCamera().getHeight());
+    bar.layout(app.getCamera().getWidth(), app.getCamera().getHeight());
     bar.setOnTitleClicked(
         menuId -> {
           model.clickTitle(menuId);
@@ -227,13 +244,15 @@ public final class AppMenuBarAppState extends BaseAppState {
       case ITEM_SHOW_TRAJECTORIES -> toggleTrajectories();
       case ITEM_SHOW_DEBRIS -> toggleDebris();
       case ITEM_SHOW_LABELS -> toggleLabels();
+      case ITEM_HELP -> context.helpState().toggle();
+      case ITEM_ABOUT -> publish(new EventBus.UiNavigationEvent.OpenAbout());
       default -> throw new IllegalStateException("Unwired menu item: " + itemId);
     }
     syncMenu();
   }
 
   /**
-   * Pushes the model's state onto the bar. The check marks of the five windows are read from the
+   * Pushes the model's state onto the bar. The check marks of the six windows are read from the
    * window list, which every window registers in; asking the states that own them directly is
    * forbidden by {@code CLAUDE.md}. <i>Telemetry</i> is enabled only while an object is followed,
    * and <i>Mission timeline</i> only while that object's mission has a track to show.
@@ -258,6 +277,7 @@ public final class AppMenuBarAppState extends BaseAppState {
     model.setChecked(ITEM_SHOW_TRAJECTORIES, context.displaySettings().isTrajectoriesVisible());
     model.setChecked(ITEM_SHOW_DEBRIS, context.displaySettings().isDebrisVisible());
     model.setChecked(ITEM_SHOW_LABELS, context.displaySettings().isLabelsVisible());
+    model.setChecked(ITEM_HELP, context.hudWindows().isOpen(HudWindow.HELP));
     bar.setOpenMenu(model.openMenu().orElse(null));
     for (AppMenuItem item : model.items()) {
       bar.setEnabled(item.id(), model.isEnabled(item.id()));

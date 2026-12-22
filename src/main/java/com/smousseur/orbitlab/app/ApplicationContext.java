@@ -299,7 +299,8 @@ public class ApplicationContext {
 
   /**
    * Returns whether the help is open and what it is about. The owner of a modal gives its topic
-   * when it opens it and withdraws it when it closes it; every "?" opens and closes the help here.
+   * when it opens it and withdraws it when it closes it; the "?" of the modals and the menu bar
+   * open and close the help here.
    *
    * @return the help state
    */

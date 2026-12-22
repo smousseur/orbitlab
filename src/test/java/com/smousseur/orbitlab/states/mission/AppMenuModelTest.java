@@ -43,7 +43,7 @@ class AppMenuModelTest {
                     AppMenuItem.action(OPEN_WORKSPACE, "Open workspace...", "workspace/icon-open"),
                     AppMenuItem.action(SAVE_WORKSPACE, "Save workspace...", "workspace/icon-save"),
                     AppMenuItem.action(QUIT, "Quit", "common/icon-close").withSeparatorBefore()))
-            .withIcon("wizard/icon-brand-globe"),
+            .withIcon("brand/orbitlab-16"),
         AppMenuSpec.of(
             WINDOWS,
             "WINDOWS",

@@ -38,6 +38,11 @@ public record AppMenuItem(
         id, label, Objects.requireNonNull(iconName, "iconName"), Kind.ACTION, false);
   }
 
+  /** Builds an action entry drawn without an icon. */
+  public static AppMenuItem action(String id, String label) {
+    return new AppMenuItem(id, label, null, Kind.ACTION, false);
+  }
+
   /** Builds a toggle entry (check mark) with no separator above it. */
   public static AppMenuItem toggle(String id, String label, String iconName) {
     return new AppMenuItem(

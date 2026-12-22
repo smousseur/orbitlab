@@ -9,6 +9,10 @@ on:
       version:
         description: 'Version format vX.Y.Z (ex: v1.0.0)'
         required: true
+      dry_run:
+        description: 'Build the three packages without publishing anything'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -141,6 +145,13 @@ jobs:
             EXTRA+=(--mac-package-identifier com.smousseur.orbitlab)
           fi
 
+          # Each system takes its own format, and jpackage refuses the others.
+          case "${{ runner.os }}" in
+            Windows) ICON=packaging/icons/orbitlab.ico ;;
+            Linux)   ICON=packaging/icons/orbitlab.png ;;
+            macOS)   ICON=packaging/icons/orbitlab.icns ;;
+          esac
+
           # useSystemProxies: the dataset downloaded at first launch goes through the user's
           # proxy, when the system has one.
           jpackage \
@@ -149,12 +160,14 @@ jobs:
             --app-version "${{ needs.version.outputs.number }}" \
             --vendor "com.smousseur" \
             --description "OrbitLab - orbital mechanics simulation" \
+            --icon "${ICON}" \
             --input jpackage-input \
             --main-jar orbitlab.jar \
             --main-class com.smousseur.orbitlab.OrbitLabApplication \
             --java-options -Xmx2g \
             --java-options -Djava.net.useSystemProxies=true \
             --add-modules "${MODULES}" \
+            "${EXTRA[@]}" \
             --dest build/app
 
       - name: Control executable files
@@ -172,6 +185,8 @@ jobs:
             || { echo "::error::Lanceur manquant : ${APP_NAME}"; exit 1; }
           # The launcher's options as jpackage wrote them; its folder differs on each OS.
           find build/app -name "${APP_NAME}.cfg" -print -exec cat {} \;
+          # Where Linux and macOS keep the icon; on Windows it is inside the .exe.
+          find build/app \( -name "${APP_NAME}.png" -o -name "${APP_NAME}.icns" \) -exec ls -l {} \;
           du -sh build/app
 
       - name: Signature ad-hoc (macOS)
@@ -204,10 +219,12 @@ jobs:
           retention-days: 5
 
   # ──────────────────────────────────────────────────────────────────────────
-  # 4. Publication: this job is reached only if all three platforms succeeded.
+  # 4. Publication: this job is reached only if all three platforms succeeded,
+  #    and never by a dry run, whose archives stay on the page of the run.
   # ──────────────────────────────────────────────────────────────────────────
   release:
     needs: [version, package]
+    if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     steps:
       - name: Fetching archives

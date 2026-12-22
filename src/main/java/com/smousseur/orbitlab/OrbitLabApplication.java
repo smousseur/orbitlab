@@ -17,6 +17,7 @@ import com.smousseur.orbitlab.app.dataset.DatasetInstallConfig;
 import com.smousseur.orbitlab.app.dataset.DatasetInstaller;
 import com.smousseur.orbitlab.engine.AssetFactory;
 import com.smousseur.orbitlab.engine.TextureDiagnostics;
+import com.smousseur.orbitlab.engine.WindowIcon;
 import com.smousseur.orbitlab.engine.scene.body.lod.Model3dAttacher;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.window.problem.EarthLaunchWindowPlanner;
@@ -31,6 +32,7 @@ import com.smousseur.orbitlab.states.camera.ViewModeAppState;
 import com.smousseur.orbitlab.states.ephemeris.EphemerisAppState;
 import com.smousseur.orbitlab.states.fx.LightningAppState;
 import com.smousseur.orbitlab.states.fx.PostFxAppState;
+import com.smousseur.orbitlab.states.help.AboutAppState;
 import com.smousseur.orbitlab.states.help.HelpAppState;
 import com.smousseur.orbitlab.states.mission.AppMenuBarAppState;
 import com.smousseur.orbitlab.states.mission.MissionDisplayPanelAppState;
@@ -89,7 +91,8 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     OrbitLabApplication app = new OrbitLabApplication();
     var settings = new AppSettings(true);
     settings.setResolution(1280, 720);
-    settings.setTitle("Orbitlab");
+    settings.setTitle("OrbitLab");
+    WindowIcon.images().ifPresent(settings::setIcons);
     settings.setSamples(4);
     app.setSettings(settings);
     app.setShowSettings(false);
@@ -202,6 +205,7 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     stateManager.attach(wizardState);
     // After the states whose modals it explains: it reads the step they show on the same frame.
     stateManager.attach(new HelpAppState(applicationContext));
+    stateManager.attach(new AboutAppState(applicationContext));
     // Last: after the workspace state, which publishes the missions an opened workspace computes
     // again before the first frame this one sees them, and after the wizard, which opens in its
     // own update and must not find the cards over its buttons on that frame.

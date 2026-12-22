@@ -50,8 +50,8 @@ public final class HelpState {
   }
 
   /**
-   * What a "?" does: opens the help on its subject, in front; brings it back in front when
-   * something hides it; closes it otherwise.
+   * What the "?" of a modal and the Help entry of the menu bar do: opens the help on its subject,
+   * in front; brings it back in front when something hides it; closes it otherwise.
    */
   public void toggle() {
     generalAsked = false;

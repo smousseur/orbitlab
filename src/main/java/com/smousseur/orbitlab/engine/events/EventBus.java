@@ -68,6 +68,7 @@ public final class EventBus {
    */
   public sealed interface UiNavigationEvent
       permits UiNavigationEvent.CreateMission,
+          UiNavigationEvent.OpenAbout,
           UiNavigationEvent.OpenMissionDisplay,
           UiNavigationEvent.OpenMissionManagement,
           UiNavigationEvent.OpenMissionWizard,
@@ -143,6 +144,9 @@ public final class EventBus {
     /** Request to quit the application, which asks for a confirmation first. */
     record QuitApplication() implements UiNavigationEvent {}
 
+    /** Request to open the window that says which version of the application runs. */
+    record OpenAbout() implements UiNavigationEvent {}
+
     /**
      * Request to open the workspace browser, in one of its two modes.
      *
@@ -186,6 +190,7 @@ public final class EventBus {
   private final Queue<UiNavigationEvent.OpenMissionDisplay> openMissionDisplayQueue =
       new ConcurrentLinkedQueue<>();
   private final Queue<UiNavigationEvent.QuitApplication> quitQueue = new ConcurrentLinkedQueue<>();
+  private final Queue<UiNavigationEvent.OpenAbout> openAboutQueue = new ConcurrentLinkedQueue<>();
 
   /**
    * Publishes a UI navigation event. Routes to the per-type queue. Can be called from any thread.
@@ -203,6 +208,7 @@ public final class EventBus {
       case UiNavigationEvent.WatchMission w -> watchMissionQueue.add(w);
       case UiNavigationEvent.OpenMissionDisplay d -> openMissionDisplayQueue.add(d);
       case UiNavigationEvent.QuitApplication q -> quitQueue.add(q);
+      case UiNavigationEvent.OpenAbout a -> openAboutQueue.add(a);
     }
   }
 
@@ -244,6 +250,11 @@ public final class EventBus {
   /** Poll one quit request; returns null if none. */
   public UiNavigationEvent.QuitApplication pollQuitApplication() {
     return quitQueue.poll();
+  }
+
+  /** Poll one open-about request; returns null if none. */
+  public UiNavigationEvent.OpenAbout pollOpenAbout() {
+    return openAboutQueue.poll();
   }
 
   // -------------------------------------------------------------------------

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <title>OrbitLab, 24 px and less</title>
+  <defs>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#38d0f5"/>
+      <stop offset="1" stop-color="#0474b0"/>
+    </linearGradient>
+    <!-- Blue at the tips, which stand outside the ring, so that they hold on a light background. -->
+    <linearGradient id="orbit" gradientUnits="userSpaceOnUse" x1="0" y1="-38" x2="0" y2="38">
+      <stop offset="0" stop-color="#3b82ab"/>
+      <stop offset=".5" stop-color="#58b1e2"/>
+      <stop offset=".8" stop-color="#f0f9ff"/>
+    </linearGradient>
+    <clipPath id="planet"><circle cx="128" cy="128" r="100"/></clipPath>
+  </defs>
+  <g transform="translate(128 128) rotate(-32)">
+    <path d="M -118 0 A 118 38 0 0 1 118 0" fill="none" stroke="url(#orbit)" stroke-width="19" stroke-linecap="round"/>
+  </g>
+  <circle cx="128" cy="128" r="80" fill="#0a2747" stroke="url(#ring)" stroke-width="40"/>
+  <g clip-path="url(#planet)">
+    <path d="M 118 0 A 118 38 0 0 1 -118 0" transform="translate(128 128) rotate(-32)" fill="none" stroke="#0a2747" stroke-width="37"/>
+  </g>
+  <g transform="translate(128 128) rotate(-32)">
+    <path d="M 118 0 A 118 38 0 0 1 -118 0" fill="none" stroke="url(#orbit)" stroke-width="19" stroke-linecap="round"/>
+    <circle cx="110.9" cy="-13.0" r="29" fill="#fbbf24"/>
+  </g>
+</svg>

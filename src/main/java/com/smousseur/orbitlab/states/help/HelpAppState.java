@@ -3,15 +3,11 @@ package com.smousseur.orbitlab.states.help;
 import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
 import com.jme3.renderer.Camera;
-import com.jme3.scene.Node;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HelpState;
 import com.smousseur.orbitlab.app.HelpTopic;
 import com.smousseur.orbitlab.app.HudSurfaces;
 import com.smousseur.orbitlab.app.HudWindow;
-import com.smousseur.orbitlab.ui.AppStyles;
-import com.smousseur.orbitlab.ui.UiLayers;
-import com.smousseur.orbitlab.ui.form.HelpMark;
 import com.smousseur.orbitlab.ui.form.WindowHeader;
 import com.smousseur.orbitlab.ui.help.HelpPanel;
 import com.smousseur.orbitlab.ui.help.HelpPlacement;
@@ -26,8 +22,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 /**
- * Owns the help panel and the "?" of the band at the top of the screen: draws what {@link
- * HelpState} says, and places the panel.
+ * Owns the help panel: draws what {@link HelpState} says, and places the panel.
  *
  * <p>The panel is placed each time it opens, until the user moves it; from then on it stays, and
  * comes back, where they left it. While it has not been moved it also gets out of the way of the
@@ -40,17 +35,10 @@ public final class HelpAppState extends BaseAppState {
 
   private static final String GENERAL_LINK = "General help >";
 
-  /**
-   * Depth of the "?" of the band: in front of the band and of its chain, and far behind the click
-   * catcher of the menus, so that a click there while a menu is open only closes the menu.
-   */
-  static final float BAND_MARK_DEPTH = UiLayers.HUD + 2f;
-
   /** What the panel says: a text, and the link at its foot, {@code null} when it has none. */
   private record Page(HelpText text, String link) {}
 
   private final ApplicationContext context;
-  private final Node bandMark = new Node("helpMark");
 
   private HelpPanel panel;
   private AutoCloseable windowHandle;
@@ -81,8 +69,6 @@ public final class HelpAppState extends BaseAppState {
   protected void initialize(Application app) {
     HelpState help = context.helpState();
     panel = new HelpPanel(this::followLink, help::close);
-    HelpMark.attach(bandMark, 0f, 0f, 0f, help::toggle);
-    context.guiGraph().getBreadcrumbNode().attachChild(bandMark);
     followScreen(app.getCamera());
     windowHandle =
         context
@@ -98,7 +84,6 @@ public final class HelpAppState extends BaseAppState {
     HudSurfaces.closeQuietly(windowHandle, LOGGER);
     windowHandle = null;
     panel.close();
-    bandMark.removeFromParent();
   }
 
   @Override
@@ -189,17 +174,13 @@ public final class HelpAppState extends BaseAppState {
         : new Page(own, GENERAL_LINK);
   }
 
-  /** Keeps the "?" at the right end of the band, and the panel within the screen. */
+  /** Keeps the panel within the screen. */
   private void followScreen(Camera screen) {
     if (screen.getWidth() == screenWidth && screen.getHeight() == screenHeight) {
       return;
     }
     screenWidth = screen.getWidth();
     screenHeight = screen.getHeight();
-    bandMark.setLocalTranslation(
-        screenWidth - AppStyles.HUD_MARGIN_PX - HelpMark.SIZE,
-        screenHeight - (AppStyles.BREADCRUMB_BAND_HEIGHT_PX - HelpMark.SIZE) / 2f,
-        BAND_MARK_DEPTH);
     if (moved) {
       panel.keepOnScreen(screenWidth, screenHeight);
     } else if (open) {

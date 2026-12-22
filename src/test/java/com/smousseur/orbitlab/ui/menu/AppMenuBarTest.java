@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.jme3.input.MouseInput;
 import com.jme3.input.event.MouseButtonEvent;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.Camera;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.Test;
  */
 class AppMenuBarTest {
 
+  private static final int SCREEN_WIDTH = HeadlessInterface.SCREEN_WIDTH;
   private static final int SCREEN_HEIGHT = HeadlessInterface.SCREEN_HEIGHT;
 
   /** Top of the band's lower edge, which no title and no closed menu may go below. */
@@ -67,7 +69,7 @@ class AppMenuBarTest {
   void buildTheBar() {
     parent = new Node("menus");
     bar = new AppMenuBar(parent, AppMenuBarAppState.MENUS);
-    bar.layout(SCREEN_HEIGHT);
+    bar.layout(SCREEN_WIDTH, SCREEN_HEIGHT);
   }
 
   @AfterEach
@@ -96,11 +98,27 @@ class AppMenuBarTest {
   void theTitlesReadLeftToRightWithoutOverlapping() {
     float right = AppStyles.HUD_MARGIN_PX;
     for (AppMenuSpec menu : AppMenuBarAppState.MENUS) {
+      if (menu.atRightEnd()) {
+        continue;
+      }
       Button title = bar.title(menu.id());
       assertEquals(right, title.getLocalTranslation().x, EPS, menu.title() + " left");
-      right = title.getLocalTranslation().x + title.getSize().x;
+      right = rightOf(title);
     }
     assertTrue(right < bar.rightEdge(), "the divider comes after the last title");
+  }
+
+  @Test
+  void theQuestionMarkStandsAtTheRightEndOfTheScreenAndStaysThere() {
+    String help = menu("?").id();
+    assertEquals(SCREEN_WIDTH - AppStyles.HUD_MARGIN_PX, rightOf(bar.title(help)), EPS);
+
+    bar.update(new Camera(1600, 900));
+
+    assertEquals(1600f - AppStyles.HUD_MARGIN_PX, rightOf(bar.title(help)), EPS);
+    assertEquals(1600f - AppStyles.HUD_MARGIN_PX, rightOf(bar.dropdown(help)), 1f);
+    assertTrue(
+        bar.title(help).getLocalTranslation().y > 900f - AppStyles.BREADCRUMB_BAND_HEIGHT_PX);
   }
 
   @Test
@@ -124,11 +142,17 @@ class AppMenuBarTest {
       assertEquals(1, dropdowns.size(), menu.title() + ": one menu on screen");
       Container dropdown = bar.dropdown(menu.id());
       assertSame(dropdown, dropdowns.getFirst(), menu.title());
-      assertEquals(
-          bar.title(menu.id()).getLocalTranslation().x,
-          dropdown.getLocalTranslation().x,
-          EPS,
-          menu.title() + " opens under its title");
+      Button title = bar.title(menu.id());
+      if (menu.atRightEnd()) {
+        // Within a pixel: the menu starts on a whole one, and its width is not a whole number.
+        assertEquals(rightOf(title), rightOf(dropdown), 1f, menu.title() + " ends with its title");
+      } else {
+        assertEquals(
+            title.getLocalTranslation().x,
+            dropdown.getLocalTranslation().x,
+            EPS,
+            menu.title() + " opens under its title");
+      }
       assertTrue(
           dropdown.getLocalTranslation().y <= BAND_BOTTOM, menu.title() + " opens under the band");
     }
@@ -149,7 +173,7 @@ class AppMenuBarTest {
 
   @Test
   void showHoldsItsFourBoxes() {
-    float show = bar.dropdown(AppMenuBarAppState.MENUS.getLast().id()).getPreferredSize().y;
+    float show = bar.dropdown(menu("SHOW").id()).getPreferredSize().y;
 
     assertEquals(SHOW_HEIGHT, show, EPS);
   }
@@ -157,13 +181,14 @@ class AppMenuBarTest {
   @Test
   void theBarHoldsTheMenusOfTheDesign() {
     assertEquals(
-        List.of("ORBITLAB", "WINDOWS", "SHOW"),
+        List.of("ORBITLAB", "WINDOWS", "SHOW", "?"),
         AppMenuBarAppState.MENUS.stream().map(AppMenuSpec::title).toList());
     assertEquals(
         List.of(
             List.of("New mission...", "Open workspace...", "Save workspace...", "Quit"),
             List.of("Missions", "Mission management", "Telemetry", "Timeline", "Mission timeline"),
-            List.of("Orbits", "Trajectories", "Debris", "Labels")),
+            List.of("Orbits", "Trajectories", "Debris", "Labels"),
+            List.of("Help", "About")),
         AppMenuBarAppState.MENUS.stream()
             .map(menu -> menu.items().stream().map(AppMenuItem::label).toList())
             .toList());
@@ -171,7 +196,7 @@ class AppMenuBarTest {
 
   @Test
   void showTicksBoxesWithoutIconsAndStaysOpen() {
-    AppMenuSpec show = AppMenuBarAppState.MENUS.getLast();
+    AppMenuSpec show = menu("SHOW");
 
     assertTrue(show.staysOpen());
     assertTrue(show.items().stream().allMatch(AppMenuItem::isToggle));
@@ -227,6 +252,17 @@ class AppMenuBarTest {
     }
 
     assertEquals(0, dismissals[0]);
+  }
+
+  private static AppMenuSpec menu(String title) {
+    return AppMenuBarAppState.MENUS.stream()
+        .filter(menu -> title.equals(menu.title()))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  private static float rightOf(Panel element) {
+    return element.getLocalTranslation().x + element.getPreferredSize().x;
   }
 
   /** The outside-click catcher, laid behind the open menu. */

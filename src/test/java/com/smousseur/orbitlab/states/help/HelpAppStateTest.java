@@ -17,6 +17,7 @@ import com.jme3.scene.Spatial;
 import com.simsilica.lemur.Button;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.Panel;
+import com.simsilica.lemur.core.GuiControl;
 import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HelpState;
@@ -57,9 +58,6 @@ class HelpAppStateTest {
 
   private static final String GENERAL = "HELP - GENERAL";
   private static final String TIMELINE = "HELP - MISSION TIMELINE";
-
-  /** The "?" of the band: its box is 14 px wide, 16 px from the right edge, in a 36 px band. */
-  private static final Vector3f BAND_MARK = new Vector3f(1257f, 702f, 0f);
 
   /** On a plain spot of the wizard, which goes from 200 to 1080 px. */
   private static final Vector3f ON_THE_WIZARD = new Vector3f(215f, 300f, 0f);
@@ -135,30 +133,43 @@ class HelpAppStateTest {
   }
 
   // -----------------------------------------------------------------------------------------------
-  // The marks
+  // The menu of the band and the marks of the modals
   // -----------------------------------------------------------------------------------------------
 
   @Test
-  void theMarkOfTheBandOpensAndClosesTheHelp() {
+  void theEntryOfTheMenuOpensAndClosesTheHelp() {
     assertFalse(isShown());
 
-    clickAt(BAND_MARK);
+    chooseHelp();
     assertEquals(GENERAL, title());
 
-    clickAt(BAND_MARK);
+    chooseHelp();
     assertFalse(isShown());
   }
 
   @Test
-  void theFirstClickOnTheMarkWhileAMenuIsOpenOnlyClosesTheMenu() {
-    press(gui, "WINDOWS");
+  void theEntryIsTickedWhileTheHelpIsOpen() {
+    clickOnBar("?");
+    assertFalse(isTicked("Help"));
+    clickOnBar("Help");
+
+    clickOnBar("?");
+    assertTrue(isTicked("Help"));
+    clickOnBar("Help");
+
+    clickOnBar("?");
+    assertFalse(isTicked("Help"));
+  }
+
+  @Test
+  void theQuestionMarkTakesOverFromAnotherOpenMenu() {
+    clickOnBar("WINDOWS");
+
+    clickOnBar("?");
     assertTrue(context.hudSurfaces().isOpen(HudSurface.APP_MENU));
 
-    clickAt(BAND_MARK);
+    clickOnBar("Help");
     assertFalse(context.hudSurfaces().isOpen(HudSurface.APP_MENU));
-    assertFalse(isShown());
-
-    clickAt(BAND_MARK);
     assertTrue(isShown());
   }
 
@@ -184,14 +195,14 @@ class HelpAppStateTest {
     assertTrue(isShown());
   }
 
-  /** The backdrop of the wizard covers the band: its "?" is why the wizard has one of its own. */
+  /** The backdrop of the wizard covers the band, which is why the wizard has a "?" of its own. */
   @Test
-  void theMarkOfTheBandIsOutOfReachUnderAModal() {
+  void theMenuOfTheBandIsOutOfReachUnderAModal() {
     openTheWizard();
 
-    clickAt(BAND_MARK);
+    clickOnBar("?");
 
-    assertFalse(isShown());
+    assertFalse(context.hudSurfaces().isOpen(HudSurface.APP_MENU));
   }
 
   // -----------------------------------------------------------------------------------------------
@@ -231,7 +242,7 @@ class HelpAppStateTest {
 
   @Test
   void theHelpFollowsTheFocusedWindow() {
-    clickAt(BAND_MARK);
+    chooseHelp();
     assertEquals(GENERAL, title());
 
     focus(HudWindow.MISSION_TIMELINE);
@@ -249,7 +260,7 @@ class HelpAppStateTest {
   @Test
   void theLinkGoesToTheGeneralHelpAndBack() {
     focus(HudWindow.MISSION_TIMELINE);
-    clickAt(BAND_MARK);
+    chooseHelp();
     assertEquals(TIMELINE, title());
 
     press(panel(), "General help >");
@@ -262,7 +273,7 @@ class HelpAppStateTest {
   @Test
   void aClickOnTheWindowComesBackToItsHelp() {
     focus(HudWindow.MISSION_TIMELINE);
-    clickAt(BAND_MARK);
+    chooseHelp();
     press(panel(), "General help >");
 
     focus(HudWindow.MISSION_TIMELINE);
@@ -273,7 +284,7 @@ class HelpAppStateTest {
   /** Nothing to come back to. */
   @Test
   void theGeneralHelpHasNoLinkWhenNoWindowIsFocused() {
-    clickAt(BAND_MARK);
+    chooseHelp();
 
     assertEquals(GENERAL, title());
     assertTrue(panel().descendantMatches(Button.class).isEmpty());
@@ -285,7 +296,7 @@ class HelpAppStateTest {
 
   @Test
   void theCrossClosesTheHelp() {
-    clickAt(BAND_MARK);
+    chooseHelp();
     Vector3f corner = panel().getWorldTranslation();
 
     clickAt(corner.add(400f - 16f - 7f, -18f, 0f));
@@ -344,7 +355,7 @@ class HelpAppStateTest {
       String window, float left, float top, float hiddenWidth) {
     focus(window);
 
-    clickAt(BAND_MARK);
+    chooseHelp();
 
     assertStandsAt(left, top);
     assertEquals(hiddenWidth, hiddenWidthOf(AREAS.get(window)));
@@ -367,7 +378,7 @@ class HelpAppStateTest {
   /** Left where it was, it would lie over the cross and the "?" of the wizard. */
   @Test
   void alreadyOpenItStepsAsideForAWizardThatOpens() {
-    clickAt(BAND_MARK);
+    chooseHelp();
     assertEquals(676f, panel().getLocalTranslation().y);
 
     openTheWizard();
@@ -379,7 +390,7 @@ class HelpAppStateTest {
   @Test
   void alreadyOpenItStaysWhereItIsWhenItHidesNothing() {
     focus(HudWindow.TELEMETRY);
-    clickAt(BAND_MARK);
+    chooseHelp();
     assertEquals(16f, panel().getLocalTranslation().x);
 
     focus(HudWindow.MISSION_TIMELINE);
@@ -391,7 +402,7 @@ class HelpAppStateTest {
   /** Even over the window it explains: the user put it there. */
   @Test
   void movedByTheUserItComesBackWhereItWasLeft() {
-    clickAt(BAND_MARK);
+    chooseHelp();
     panel().setLocalTranslation(800f, 600f, depthOfTheHelp());
     frame();
 
@@ -399,11 +410,11 @@ class HelpAppStateTest {
     frame();
     assertStandsAt(800f, 600f);
 
-    clickAt(BAND_MARK);
+    chooseHelp();
     assertTrue(isShown(), "the telemetry was hiding it");
-    clickAt(BAND_MARK);
+    chooseHelp();
     assertFalse(isShown());
-    clickAt(BAND_MARK);
+    chooseHelp();
     assertStandsAt(800f, 600f);
   }
 
@@ -451,7 +462,7 @@ class HelpAppStateTest {
 
   @Test
   void theWizardThatOpensStandsInFrontOfTheHelp() {
-    clickAt(BAND_MARK);
+    chooseHelp();
 
     openTheWizard();
 
@@ -473,7 +484,7 @@ class HelpAppStateTest {
 
   @Test
   void amongTheWindowsTheHelpTakesItsTurnToo() {
-    clickAt(BAND_MARK);
+    chooseHelp();
     float front = depthOfTheHelp();
 
     focus(HudWindow.TELEMETRY);
@@ -535,6 +546,31 @@ class HelpAppStateTest {
   private void escape() {
     context.hudSurfaces().dismissTopmost();
     frame();
+  }
+
+  /** Opens the menu at the right end of the band, and chooses the help in it. */
+  private void chooseHelp() {
+    clickOnBar("?");
+    clickOnBar("Help");
+  }
+
+  /** Clicks a title or an entry of the menu bar where it is drawn, whatever covers it. */
+  private void clickOnBar(String text) {
+    Button button = onBar(text);
+    Vector3f corner = button.getWorldTranslation();
+    Vector3f size = button.getSize();
+    clickAt(new Vector3f(corner.x + size.x / 2f, corner.y - size.y / 2f, 0f));
+  }
+
+  private boolean isTicked(String entry) {
+    return onBar(entry).getControl(GuiControl.class).getComponent("trailing") != null;
+  }
+
+  private Button onBar(String text) {
+    return context.guiGraph().getMissionPanelNode().descendantMatches(Button.class).stream()
+        .filter(candidate -> text.equals(candidate.getText()))
+        .findFirst()
+        .orElseThrow(() -> new AssertionError("nothing on the bar reads " + text));
   }
 
   /** Clicks the "?" of the modal on screen, which is drawn under the help. */
