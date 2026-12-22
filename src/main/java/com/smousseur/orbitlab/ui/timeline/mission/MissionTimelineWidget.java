@@ -4,7 +4,6 @@ import com.jme3.font.BitmapFont;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
-import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.jme3.texture.Texture2D;
@@ -17,24 +16,19 @@ import com.simsilica.lemur.VAlignment;
 import com.simsilica.lemur.component.IconComponent;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
-import com.simsilica.lemur.event.CursorButtonEvent;
-import com.simsilica.lemur.event.CursorEventControl;
-import com.simsilica.lemur.event.CursorMotionEvent;
-import com.simsilica.lemur.event.DefaultCursorListener;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HudWindow;
 import com.smousseur.orbitlab.app.ScreenRect;
 import com.smousseur.orbitlab.app.SimulationClock;
-import com.smousseur.orbitlab.app.converters.TimeConverter;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
-import com.smousseur.orbitlab.simulation.mission.ephemeris.PhaseRun;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.TrajectoryPolyline;
 import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.form.CloseCross;
 import com.smousseur.orbitlab.ui.form.FormStyles;
+import com.smousseur.orbitlab.ui.mission.MissionPhaseShading;
 import com.smousseur.orbitlab.ui.mission.MissionResultText;
 import com.smousseur.orbitlab.ui.timeline.TimelineButton;
 import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
@@ -65,7 +59,8 @@ import org.orekit.time.AbsoluteDate;
  *
  * <p>The widget is dumb about <em>which</em> mission it shows: {@link #bind} is called by {@code
  * MissionTimelineAppState} once per mission-or-ephemeris identity change, and {@link #updateNow}
- * per frame moves nothing but the playhead and its pinned badge.
+ * per frame moves nothing but the playhead and its pinned badge, and greys the phase buttons. What
+ * the pointer does on the track is {@link TrackPointer}'s.
  */
 public final class MissionTimelineWidget implements AutoCloseable {
 
@@ -116,12 +111,12 @@ public final class MissionTimelineWidget implements AutoCloseable {
   private static final float HALO_SIZE = 32f;
   private static final float BADGE_TOP = 25f;
   private static final float BADGE_HEIGHT = 16f;
-  private static final float CAPTURE_TOP = 24f;
-  private static final float CAPTURE_HEIGHT = 28f;
 
   private static final float DOT_SIZE = 8f;
   private static final float START_BUTTON_WIDTH = 74f;
-  private static final float START_BUTTON_HEIGHT = 18f;
+
+  /** Height of the buttons of the header. */
+  static final float BUTTON_HEIGHT = 18f;
 
   /** What the closing cross takes at the end of the header: its icon and the gap before it. */
   private static final float CLOSE_ROOM = CloseCross.ICON_SIZE + 10f;
@@ -129,18 +124,23 @@ public final class MissionTimelineWidget implements AutoCloseable {
   /** Left edge of the START button. */
   static final float START_X = WIDTH - PAD_X - CLOSE_ROOM - START_BUTTON_WIDTH;
 
+  private static final float BUTTON_GAP = 4f;
+
+  /** Left edge of the "next phase" button. */
+  private static final float NEXT_X = START_X - BUTTON_GAP - PhaseStepButton.WIDTH;
+
+  /** Left edge of the "previous phase" button, the first of the header's buttons. */
+  static final float PREVIOUS_X = NEXT_X - BUTTON_GAP - PhaseStepButton.WIDTH;
+
   private static final float NAME_X = PAD_X + DOT_SIZE + 6f;
 
-  /** Gap between two texts of the header, and between the last one and the START button. */
+  /** Gap between two texts of the header, and between the last one and the first button. */
   private static final float HEADING_GAP = 12f;
 
   private static final float CHEVRON_WIDTH = 10f;
   private static final float CHEVRON_HEIGHT = 12f;
   private static final float BADGE_PAD_X = 5f;
   private static final float BADGE_GAP = 3f;
-
-  /** How close to the right bound a cursor must be to hit the truncated-flight terminator. */
-  private static final float TERMINATOR_HIT_PX = 6f;
 
   private static final float TERMINATOR_WIDTH = 3f;
 
@@ -177,7 +177,11 @@ public final class MissionTimelineWidget implements AutoCloseable {
   private final Panel badgeFill;
   private final Label badgeGlyph;
   private final Label badgeLabel;
-  private final Panel capture;
+  private final TrackPointer pointer;
+  private final PhaseTransitionList transitionList;
+  private final RecentSeek recentSeek;
+  private final PhaseStepButton previousPhase;
+  private final PhaseStepButton nextPhase;
 
   /**
    * The two chevrons of the pinned badge, built once. They are fields rather than locals of {@link
@@ -197,6 +201,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
 
   private TimeAxis axis;
   private TrajectoryPolyline trail;
+  private PhaseStops stops = PhaseStops.NONE;
   private boolean truncated;
   private boolean visible;
 
@@ -210,32 +215,8 @@ public final class MissionTimelineWidget implements AutoCloseable {
   private boolean pinnedPast;
 
   /**
-   * The click-vs-drag decision for the capture panel's three intents: a click on the rail, a click
-   * on a cluster of markers, and a drag.
-   */
-  private final ScrubGesture gesture = new ScrubGesture();
-
-  /**
-   * Where the drag has put the indicator, in the widget's local track space. A plain {@code float}
-   * paired with {@link ScrubGesture#isDragging()} rather than a nullable {@code Float}: the gesture
-   * already owns the "is there a drag" bit, and a second, weaker encoding of it would be one more
-   * thing to keep in agreement. Meaningless while no drag is in progress, and never read then.
-   */
-  private float dragX;
-
-  /**
-   * The clock's play state captured when the drag began, to be restored when it ends.
-   *
-   * <p><b>The speed is deliberately not captured with it.</b> START resets the speed to ×1 because
-   * it is a "go back to the beginning and look at the launch" command; a scrub is not, and
-   * resetting the speed on every drag would silently overwrite a setting the user made — many times
-   * per session, since dragging is the cheapest gesture on this widget.
-   */
-  private boolean resumePlaying;
-
-  /**
    * The header line of a mission. The summary is always whole, so whatever does not fit before the
-   * START button is cut from the name.
+   * buttons is cut from the name.
    *
    * @param name the mission name, cut if it must be
    * @param summaryX where the summary starts, in the widget's local space
@@ -248,7 +229,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
      * @param width the width a name takes, in pixels
      */
     static Heading of(String missionName, float summaryWidth, ToDoubleFunction<String> width) {
-      float room = START_X - HEADING_GAP - summaryWidth - HEADING_GAP - NAME_X;
+      float room = PREVIOUS_X - HEADING_GAP - summaryWidth - HEADING_GAP - NAME_X;
       // A label as wide as its text wraps when that text ends with a space: the font measures it
       // short of its last letter.
       String name = MissionResultText.fit(missionName.strip(), room, width);
@@ -267,6 +248,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
     Objects.requireNonNull(context, "context");
     this.clock = context.clock();
     this.parent = context.guiGraph().getTimelineNode();
+    this.recentSeek = new RecentSeek(clock, System::nanoTime);
 
     root = new Container(TimelineStyles.STYLE);
     TbtQuadBackgroundComponent shell = TimelineStyles.capsuleBackground();
@@ -297,6 +279,22 @@ public final class MissionTimelineWidget implements AutoCloseable {
     // it down with everything else under the root.
     Button startButton = buildStartButton();
     root.attachChild(startButton);
+    previousPhase =
+        new PhaseStepButton(
+            root,
+            headerButtonAt(PREVIOUS_X),
+            "glyph-phase-previous.png",
+            "Previous phase",
+            clock,
+            now -> stops.before(recentSeek.earliest(now)));
+    nextPhase =
+        new PhaseStepButton(
+            root,
+            headerButtonAt(NEXT_X),
+            "glyph-phase-next.png",
+            "Next phase",
+            clock,
+            now -> stops.after(recentSeek.latest(now)));
     CloseCross.attach(
         root,
         WIDTH - PAD_X - CloseCross.ICON_SIZE,
@@ -333,12 +331,17 @@ public final class MissionTimelineWidget implements AutoCloseable {
     badgeLabel.setBackground(null);
     badgeLabel.setTextVAlignment(VAlignment.Center);
 
-    capture = new Panel(TRACK_WIDTH, CAPTURE_HEIGHT, TimelineStyles.STYLE);
-    capture.setBackground(new QuadBackgroundComponent(new ColorRGBA(0f, 0f, 0f, 0f)));
-    capture.setSize(capture.getPreferredSize());
-    capture.setLocalTranslation(PAD_X, -CAPTURE_TOP, Z_CAPTURE);
-    root.attachChild(capture);
-    installCursorListener();
+    transitionList = new PhaseTransitionList(parent, clock::seek);
+    pointer =
+        new TrackPointer(
+            root,
+            Z_CAPTURE,
+            clock,
+            markers,
+            tooltip,
+            transitionList,
+            this::moveIndicator,
+            this::windowArea);
   }
 
   /**
@@ -371,6 +374,9 @@ public final class MissionTimelineWidget implements AutoCloseable {
     markers.rebuild(trail, axis, color);
     rebuildTicks();
     rebuildTerminator();
+    transitionList.close();
+    stops = PhaseStops.of(trail);
+    pointer.bind(trail, axis, MissionPhaseShading.shade(color, trail.runs()), truncated);
   }
 
   /**
@@ -389,8 +395,10 @@ public final class MissionTimelineWidget implements AutoCloseable {
     if (axis == null) {
       return;
     }
-    if (gesture.isDragging()) {
-      moveIndicator(dragX);
+    previousPhase.refresh();
+    nextPhase.refresh();
+    if (pointer.isDragging()) {
+      moveIndicator(pointer.dragX());
       return;
     }
     double beforeStart = axis.start().durationFrom(now);
@@ -417,7 +425,8 @@ public final class MissionTimelineWidget implements AutoCloseable {
     if (visible) {
       parent.attachChild(root);
     } else {
-      abandonScrub();
+      pointer.abandonScrub();
+      transitionList.close();
       tooltip.hide();
       root.removeFromParent();
     }
@@ -458,9 +467,23 @@ public final class MissionTimelineWidget implements AutoCloseable {
     return visible;
   }
 
+  /**
+   * @return {@code true} while the list of a group of transitions is open
+   */
+  public boolean isTransitionListOpen() {
+    return transitionList.isOpen();
+  }
+
+  /** Closes the list of a group of transitions; does nothing when it is not open. */
+  public void closeTransitionList() {
+    transitionList.close();
+  }
+
   @Override
   public void close() {
-    abandonScrub();
+    recentSeek.close();
+    pointer.abandonScrub();
+    transitionList.close();
     tooltip.close();
     phaseBar.close();
     markers.clear();
@@ -515,10 +538,8 @@ public final class MissionTimelineWidget implements AutoCloseable {
    */
   private Button buildStartButton() {
     Button button =
-        new TimelineButton(
-            "|< START", 12, START_BUTTON_WIDTH, START_BUTTON_HEIGHT, FormStyles.CYAN);
-    button.setLocalTranslation(
-        START_X, -(HEADER_TOP + (HEADER_HEIGHT - START_BUTTON_HEIGHT) / 2f), Z_SEGMENT);
+        new TimelineButton("|< START", 12, START_BUTTON_WIDTH, BUTTON_HEIGHT, FormStyles.CYAN);
+    button.setLocalTranslation(headerButtonAt(START_X));
     button.addClickCommands(
         source -> {
           if (axis == null) {
@@ -529,6 +550,10 @@ public final class MissionTimelineWidget implements AutoCloseable {
           clock.setSpeed(1.0);
         });
     return button;
+  }
+
+  private static Vector3f headerButtonAt(float x) {
+    return new Vector3f(x, -(HEADER_TOP + (HEADER_HEIGHT - BUTTON_HEIGHT) / 2f), Z_SEGMENT);
   }
 
   private Panel texturedPanel(float width, float height, String texture, ColorRGBA fallback) {
@@ -707,221 +732,9 @@ public final class MissionTimelineWidget implements AutoCloseable {
     panel.setSize(size);
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // Interaction
-  // ---------------------------------------------------------------------------------------------
-
-  /**
-   * One transparent capture panel over the whole track carries both gestures.
-   *
-   * <p>Markers are hit-tested analytically against the cluster positions rather than each carrying
-   * its own listener: that is what makes "a marker's content takes precedence over the bar's" a
-   * single branch instead of a z-order argument, and it costs one pass over a handful of clusters
-   * per cursor move.
-   *
-   * <p><b>All three intents share one press, and {@link ScrubGesture} is what tells them apart.</b>
-   * A rail click, a cluster click and a drag are indistinguishable at button-down — every one of
-   * them is a press at some x — so nothing can be decided there and the seek moves to the release.
-   * The listener below is therefore a pure translation layer: it turns Lemur events into gesture
-   * calls, and gesture verdicts into clock and playhead operations. It holds no state of its own,
-   * which is exactly what makes the state machine unit-testable without a render loop.
-   *
-   * <p>The listener's third parameter is named {@code captured} rather than {@code capture} on
-   * purpose: {@code capture} is this widget's own capture panel, and letting the callback parameter
-   * shadow it would make any future reference to the panel from inside the listener silently read
-   * Lemur's capture spatial instead.
-   */
-  private void installCursorListener() {
-    CursorEventControl.addListenersToSpatial(
-        capture,
-        new DefaultCursorListener() {
-          @Override
-          public void cursorMoved(CursorMotionEvent event, Spatial target, Spatial captured) {
-            if (axis == null) {
-              return;
-            }
-            float trackX = toTrackX(event.getX());
-            switch (gesture.move(trackX, System.currentTimeMillis())) {
-              case BEGIN_DRAG -> {
-                // Taking the play state here, and only here, is what makes the capture a single
-                // event: move() promotes the gesture to a drag exactly once.
-                resumePlaying = clock.isPlaying();
-                clock.pause();
-                dragTo(trackX);
-                clock.seek(axis.xToTime(trackX));
-                event.setConsumed();
-              }
-              case EMIT -> {
-                dragTo(trackX);
-                clock.seek(axis.xToTime(trackX));
-                event.setConsumed();
-              }
-              case TRACK_ONLY -> {
-                // Between two emissions the playhead still follows the cursor at frame rate: the
-                // throttle bounds the seeks, not the feedback.
-                dragTo(trackX);
-                event.setConsumed();
-              }
-              case NONE -> {
-                // Plain hover, or a press that has not cleared the drag threshold yet.
-              }
-            }
-            // The card clears the WHOLE window, and the gap this leaves is not slack, so do not
-            // tighten it back down onto the band. Clearing only the capture band would be nearer
-            // the cursor but would cover this widget's own header — mission name, duration, phase
-            // count, START — which is the identity of the very thing the tooltip is describing, and
-            // the context a reader wants precisely while reading a phase name and a date off it.
-            // The extra distance costs nothing: the card is anchored to the window, not chasing
-            // the pointer vertically.
-            //
-            // Shown on every branch, drag included: a scrub is the moment one most wants to read
-            // the phase and the date being scrubbed to, and the content rules are the hover ones.
-            Camera screen = event.getViewPort().getCamera();
-            tooltip.show(
-                tooltipLines(trackX),
-                event.getX(),
-                windowArea(),
-                new Vector2f(screen.getWidth(), screen.getHeight()));
-          }
-
-          /**
-           * Leaving the 28 px capture band is a normal part of a drag — the pointer is being swept
-           * along a rail, not kept inside a box — and Lemur keeps delivering motion to the capture
-           * spatial for the whole press, which is what {@code ScrubberTrack}'s own drag already
-           * relies on. So the exit only takes the tooltip down when nothing is being dragged;
-           * otherwise it would blink off the moment the gesture became interesting.
-           */
-          @Override
-          public void cursorExited(CursorMotionEvent event, Spatial target, Spatial captured) {
-            if (!gesture.isDragging()) {
-              tooltip.hide();
-            }
-          }
-
-          @Override
-          public void cursorButtonEvent(CursorButtonEvent event, Spatial target, Spatial captured) {
-            if (axis == null || event.getButtonIndex() != 0) {
-              return;
-            }
-            float trackX = toTrackX(event.getX());
-            if (event.isPressed()) {
-              // ScrubGesture.press() documents that it restarts from a drag as readily as from
-              // idle, which means a press can legitimately arrive while a drag is still on the
-              // books — a button-up dropped because the window lost focus mid-sweep, say. The
-              // state machine drops that drag silently; the pause it took is this class's to
-              // undo, and undoing it here is what keeps "paused" and "dragging" from ever coming
-              // apart. A no-op in the nominal case, where no gesture is in progress.
-              abandonScrub();
-              gesture.press(trackX, System.currentTimeMillis());
-              event.setConsumed();
-              return;
-            }
-            switch (gesture.release()) {
-              case CLICK -> {
-                seekToClick(trackX);
-                event.setConsumed();
-              }
-              case COMMIT -> {
-                // The released x, not the last emitted one: the landing must be where the user let
-                // go, to the pixel, however recently the throttle happened to fire.
-                clock.seek(axis.xToTime(trackX));
-                clock.setPlaying(resumePlaying);
-                event.setConsumed();
-              }
-              case NONE -> {
-                // A release with no gesture behind it — a press that started elsewhere, or one
-                // this widget has already abandoned.
-              }
-            }
-          }
-        });
-  }
-
-  /**
-   * The discrete click, a press that never became a drag: a cluster under the cursor seeks to its
-   * <em>first</em> transition rather than to the clicked pixel, because the point of clicking a
-   * group of markers is to land on the event, and the group's own x is an artefact of declustering.
-   * Elsewhere, the pixel is the date.
-   *
-   * @param trackX the released position in the widget's local track space
-   */
-  private void seekToClick(float trackX) {
-    PhaseMarkerCluster cluster = markers.clusterAt(trackX);
-    clock.seek(
-        cluster != null
-            ? trail.timeAt(trail.runs().get(cluster.firstRunIndex()).firstVertex())
-            : axis.xToTime(trackX));
-  }
-
-  /**
-   * Records the drag position and moves the indicator onto it, so {@link #updateNow} keeps drawing
-   * it there on the frames that carry no cursor motion.
-   *
-   * @param trackX the cursor position in the widget's local track space
-   */
-  private void dragTo(float trackX) {
-    dragX = trackX;
-    moveIndicator(trackX);
-  }
-
-  /**
-   * Drops any gesture in progress and undoes the one side effect a drag has on the application: the
-   * pause it took to scrub.
-   *
-   * <p>This is the only exit from a drag that is not a release, and it is not a nicety. The widget
-   * leaves the screen whenever the followed mission stops being available — a recompute clears the
-   * ephemeris, the focus disarms — and if that lands mid-drag, a clock left paused would be paused
-   * by a widget that is no longer on screen to explain it. The user would be left with a frozen
-   * simulation and nothing to click to unfreeze it but the transport controls of another capsule.
-   */
-  private void abandonScrub() {
-    if (gesture.cancel()) {
-      clock.setPlaying(resumePlaying);
-    }
-  }
-
   /** The window itself on screen, without the tooltip, which hangs out of it. */
   private ScreenRect windowArea() {
     Vector3f topLeft = root.getWorldTranslation();
     return new ScreenRect(topLeft.x, topLeft.y - HEIGHT, topLeft.x + WIDTH, topLeft.y);
-  }
-
-  /** Converts a screen x into the widget's local track space. */
-  private float toTrackX(float screenX) {
-    return PAD_X + (screenX - capture.getWorldTranslation().x);
-  }
-
-  /**
-   * What the tooltip says at a given track position: the group's whole list over a cluster, the
-   * stage under the cursor otherwise, plus a truncation notice at the right bound of a partial
-   * flight.
-   */
-  private List<String> tooltipLines(float trackX) {
-    List<String> lines = new ArrayList<>();
-    PhaseMarkerCluster cluster = markers.clusterAt(trackX);
-    if (cluster != null) {
-      lines.add(cluster.isGroup() ? cluster.size() + " transitions" : "Transition");
-      for (int runIndex : cluster.runIndices()) {
-        PhaseRun run = trail.runs().get(runIndex);
-        AbsoluteDate date = trail.timeAt(run.firstVertex());
-        lines.add(
-            run.stageName()
-                + "  "
-                + TimeConverter.formatDate(date)
-                + "  "
-                + TimeAxis.formatOffset(date.durationFrom(axis.start())));
-      }
-      return lines;
-    }
-
-    AbsoluteDate date = axis.xToTime(trackX);
-    PhaseRun run = trail.runs().get(trail.runOf(trail.indexUpTo(date)));
-    lines.add(run.stageName());
-    lines.add(TimeConverter.formatDate(date));
-    lines.add(TimeAxis.formatOffset(date.durationFrom(axis.start())));
-    if (truncated && trackX >= PAD_X + TRACK_WIDTH - TERMINATOR_HIT_PX) {
-      lines.add("Flight truncated before the scheduled end");
-    }
-    return lines;
   }
 }

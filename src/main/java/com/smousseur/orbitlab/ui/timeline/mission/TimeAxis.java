@@ -292,6 +292,34 @@ public final class TimeAxis {
   }
 
   /**
+   * Formats an offset from the window's start down to the second, for a list of transitions: the
+   * two units of {@link #formatOffset} read the same for a coast and the burn that ends it, once
+   * the flight is hours old.
+   *
+   * @param secondsFromStart the offset to format, in seconds
+   * @return {@code "T+0 s"}, {@code "T+2 min 05 s"}, {@code "T+3 d 08 h 02 min 05 s"}…
+   */
+  public static String formatOffsetToTheSecond(double secondsFromStart) {
+    long s = (long) Math.abs(secondsFromStart);
+    if (s < 60) {
+      return "T+" + s + " s";
+    }
+    if (s < 3600) {
+      return String.format(Locale.ROOT, "T+%d min %02d s", s / 60, s % 60);
+    }
+    if (s < 86400) {
+      return String.format(Locale.ROOT, "T+%d h %02d min %02d s", s / 3600, s % 3600 / 60, s % 60);
+    }
+    return String.format(
+        Locale.ROOT,
+        "T+%d d %02d h %02d min %02d s",
+        s / 86400,
+        s % 86400 / 3600,
+        s % 3600 / 60,
+        s % 60);
+  }
+
+  /**
    * Formats the gap shown beside a pinned {@code now} indicator: same truncation rule as an offset,
    * but the second unit is zero-padded and a gap under ten seconds keeps one decimal, because that
    * is the range in which a pinned indicator is about to unpin.

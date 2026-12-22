@@ -75,6 +75,15 @@ class TimeAxisTest {
   }
 
   @Test
+  void anOffsetToTheSecondKeepsItsSecondsHoweverLongTheFlight() {
+    assertEquals("T+0 s", TimeAxis.formatOffsetToTheSecond(0.4));
+    assertEquals("T+7 s", TimeAxis.formatOffsetToTheSecond(7.9));
+    assertEquals("T+3 min 01 s", TimeAxis.formatOffsetToTheSecond(181.0));
+    assertEquals("T+2 h 00 min 05 s", TimeAxis.formatOffsetToTheSecond(7_205.0));
+    assertEquals("T+3 d 08 h 02 min 05 s", TimeAxis.formatOffsetToTheSecond(288_125.0));
+  }
+
+  @Test
   void aNonPositiveWidthIsRejected() {
     assertThrows(IllegalArgumentException.class, () -> new TimeAxis(T0, T0.shiftedBy(60), 14f, 0f));
   }

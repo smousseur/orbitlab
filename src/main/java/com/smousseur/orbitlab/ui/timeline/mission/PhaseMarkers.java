@@ -106,8 +106,8 @@ final class PhaseMarkers {
 
   /**
    * The cluster whose glyph is under the given track x, if any. Used by the widget to give a
-   * marker's content priority over the bar's on hover, and to seek to a group's first transition on
-   * click.
+   * marker's content priority over the bar's on hover, and to go to its transition or list the
+   * group's on click.
    *
    * @param trackX an x in the widget's local space
    * @return the cluster hit, or {@code null}

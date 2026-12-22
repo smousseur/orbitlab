@@ -3,12 +3,14 @@ package com.smousseur.orbitlab.states.time;
 import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
 import com.smousseur.orbitlab.app.ApplicationContext;
+import com.smousseur.orbitlab.app.HudSurface;
 import com.smousseur.orbitlab.app.HudSurfaces;
 import com.smousseur.orbitlab.app.HudWindow;
 import com.smousseur.orbitlab.app.ScreenRect;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
+import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.timeline.TimelineWidget;
 import com.smousseur.orbitlab.ui.timeline.mission.MissionTimelineWidget;
 import org.apache.logging.log4j.LogManager;
@@ -43,6 +45,7 @@ public final class MissionTimelineAppState extends BaseAppState {
 
   private MissionTimelineWidget widget;
   private AutoCloseable windowHandle;
+  private AutoCloseable listHandle;
 
   // Nullable identity of what the widget currently draws. Held as plain nullable fields because
   // Optional is a return type only in this repository.
@@ -75,6 +78,15 @@ public final class MissionTimelineAppState extends BaseAppState {
                       }
                     },
                     this::dismiss));
+    listHandle =
+        context
+            .hudSurfaces()
+            .register(
+                new HudSurface(
+                    HudSurface.TRACK_LIST,
+                    UiLayers.TRACK_LIST,
+                    () -> widget != null && widget.isTransitionListOpen(),
+                    () -> widget.closeTransitionList()));
   }
 
   @Override
@@ -133,6 +145,8 @@ public final class MissionTimelineAppState extends BaseAppState {
     }
     HudSurfaces.closeQuietly(windowHandle, logger);
     windowHandle = null;
+    HudSurfaces.closeQuietly(listHandle, logger);
+    listHandle = null;
     boundMissionId = null;
     boundEphemeris = null;
   }

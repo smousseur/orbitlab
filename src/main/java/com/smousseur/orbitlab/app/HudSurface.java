@@ -70,6 +70,12 @@ public record HudSurface(
    */
   public static final String WORKSPACE_DIALOG = "workspaceDialog";
 
+  /**
+   * Name of the list of transitions the mission timeline opens on a group of markers. Registered by
+   * the window's own app state only.
+   */
+  public static final String TRACK_LIST = "trackList";
+
   public HudSurface {
     Objects.requireNonNull(name, "name");
     Objects.requireNonNull(layerSource, "layerSource");

@@ -28,6 +28,14 @@ class UiLayersTest {
     assertTrue(frontWindow + WINDOW_PART_DEPTH < UiLayers.MENU_CATCHER);
   }
 
+  /** Otherwise a click on a title would open a menu with the list still there. */
+  @Test
+  void theListOfTheTrackAndItsCatcherStandInFrontOfTheMenusAndBehindTheModals() {
+    assertTrue(UiLayers.TRACK_LIST_CATCHER > UiLayers.MENU_DROPDOWN);
+    assertTrue(UiLayers.TRACK_LIST > UiLayers.TRACK_LIST_CATCHER);
+    assertTrue(UiLayers.TRACK_LIST < UiLayers.MODAL_BACKDROP);
+  }
+
   @Test
   void aTooltipStandsInFrontOfADialog() {
     assertTrue(UiLayers.TOOLTIP > UiLayers.DIALOG);
