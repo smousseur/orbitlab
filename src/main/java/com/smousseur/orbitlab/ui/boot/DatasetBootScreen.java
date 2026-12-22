@@ -41,7 +41,7 @@ public final class DatasetBootScreen {
   private static final float PAD = 32f;
   private static final float INNER_WIDTH = WIDTH - 2 * PAD;
 
-  private static final float BRAND_HEIGHT = 18f;
+  private static final int BRAND_HEIGHT = 18;
   private static final float TITLE_HEIGHT = 21f;
   private static final float LINE_HEIGHT = 18f;
   private static final float SMALL_LINE_HEIGHT = 15f;
@@ -299,7 +299,7 @@ public final class DatasetBootScreen {
   /** The wizard's brand line, its subtitle naming this screen. */
   private static Container brandRow() {
     Container brand = row(BRAND_HEIGHT);
-    brand.addChild(UiKit.wizardIcon("icon-brand-globe", BRAND_HEIGHT, BRAND_HEIGHT));
+    brand.addChild(UiKit.brandIcon(BRAND_HEIGHT));
     brand.addChild(UiKit.hSpacer(8));
     brand.addChild(label("ORBITLAB", UiKit.sora(13), FormStyles.ACCENT_BRIGHT));
     brand.addChild(label("  /  ", UiKit.ibmPlexMono(11), FormStyles.TEXT_LO));

@@ -38,8 +38,8 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
- * The menu bar at the left of the band at the top of the screen: one title per menu, a thin divider
- * after the last one, and under each title the menu it opens.
+ * The menu bar in the band at the top of the screen: one title per menu, from the left end of the
+ * band to a thin divider, or at its right end, and under each title the menu it opens.
  *
  * <p>Purely presentation — it holds no open/closed truth and runs no action. Clicks and the pointer
  * entering a title are reported through {@link #setOnTitleClicked}, {@link #setOnTitleEntered},
@@ -48,8 +48,8 @@ import java.util.function.Consumer;
  * #setEnabled}.
  *
  * <p>The titles stand inside the band and nothing of a closed bar goes below it. The breadcrumb
- * starts at {@link AppStyles#BREADCRUMB_START_X_PX}, which is where this bar ends, divider
- * included.
+ * starts at {@link AppStyles#BREADCRUMB_START_X_PX}, which is where the titles of the left end,
+ * divider included.
  *
  * <p>Everything the widget shows comes from the {@code form} style: the titles carry {@code
  * menu.title.button}, the menus {@code menu} and the entries {@code menu.item}. The only calls that
@@ -122,6 +122,8 @@ public final class AppMenuBar implements AutoCloseable {
   private MenuView open;
 
   private float rightEdge;
+  private int screenWidth;
+  private int screenHeight;
 
   private Consumer<String> onTitleClicked = id -> {};
   private Consumer<String> onTitleEntered = id -> {};
@@ -177,22 +179,35 @@ public final class AppMenuBar implements AutoCloseable {
 
   /**
    * Lays the titles end to end from the HUD margin, centred in the band, the divider after them,
-   * and each menu under its own title.
+   * and each menu under its own title. Those of the right end are laid from the other margin, their
+   * menus kept to the same edge: opened from the left of their title, they would leave the screen.
    *
+   * @param screenWidth width of the render surface in pixels
    * @param screenHeight height of the render surface in pixels — the band's top edge, since Lemur's
    *     GUI convention puts the translation at the element's top-left corner
    */
-  public void layout(int screenHeight) {
+  public void layout(int screenWidth, int screenHeight) {
+    this.screenWidth = screenWidth;
+    this.screenHeight = screenHeight;
     float band = AppStyles.BREADCRUMB_BAND_HEIGHT_PX;
     float titleTop = screenHeight - (band - TITLE_HEIGHT) * 0.5f;
     float menuTop = screenHeight - band - DROPDOWN_GAP;
     float x = AppStyles.HUD_MARGIN_PX;
+    float right = screenWidth - AppStyles.HUD_MARGIN_PX;
     for (MenuView menu : menus.values()) {
       Vector3f size = menu.title.getPreferredSize();
       menu.title.setSize(size);
-      menu.title.setLocalTranslation(x, titleTop, UiLayers.MENU_TITLE);
-      menu.dropdown.setLocalTranslation(x, menuTop, UiLayers.MENU_DROPDOWN);
-      x += size.x;
+      float titleLeft = menu.atRightEnd ? right - size.x : x;
+      // Whole pixels, for the text of the entries: the width of a menu is not a whole number.
+      float menuLeft =
+          menu.atRightEnd ? FastMath.floor(right - menu.dropdown.getPreferredSize().x) : titleLeft;
+      menu.title.setLocalTranslation(titleLeft, titleTop, UiLayers.MENU_TITLE);
+      menu.dropdown.setLocalTranslation(menuLeft, menuTop, UiLayers.MENU_DROPDOWN);
+      if (menu.atRightEnd) {
+        right = titleLeft;
+      } else {
+        x += size.x;
+      }
     }
     x += DIVIDER_GAP_BEFORE;
     divider.setLocalTranslation(
@@ -244,8 +259,11 @@ public final class AppMenuBar implements AutoCloseable {
     }
   }
 
-  /** Keeps the outside-click catcher covering the whole screen. Call once per frame. */
+  /** Keeps the titles at their ends of the screen and the catcher over it. Call once per frame. */
   public void update(Camera camera) {
+    if (camera.getWidth() != screenWidth || camera.getHeight() != screenHeight) {
+      layout(camera.getWidth(), camera.getHeight());
+    }
     catcher.update(camera);
   }
 
@@ -268,7 +286,7 @@ public final class AppMenuBar implements AutoCloseable {
     return requireMenu(menuId).dropdown;
   }
 
-  /** Where the bar ends, divider and the room after it included; valid once laid out. */
+  /** Where the titles of the left end, divider and the room after it included, once laid out. */
   float rightEdge() {
     return rightEdge;
   }
@@ -335,12 +353,14 @@ public final class AppMenuBar implements AutoCloseable {
     private final Button title;
     private final Hover titleHover;
     private final Container dropdown;
+    private final boolean atRightEnd;
 
     private MenuView(AppMenuSpec spec) {
+      atRightEnd = spec.atRightEnd();
       title = new Button(spec.title(), TITLE_ID, FormStyles.STYLE);
       title.setTextVAlignment(VAlignment.Center);
       if (spec.hasIcon()) {
-        IconComponent icon = UiKit.tintedIcon(spec.iconName(), ICON_SIZE, FormStyles.TEXT_PRIMARY);
+        IconComponent icon = UiKit.tintedIcon(spec.iconName(), ICON_SIZE, ColorRGBA.White);
         icon.setHAlignment(HAlignment.Left);
         icon.setMargin(TITLE_ICON_HALF_GAP, 0f);
         icon.setOffset(new Vector3f(-TITLE_ICON_HALF_GAP, 0f, 0f));

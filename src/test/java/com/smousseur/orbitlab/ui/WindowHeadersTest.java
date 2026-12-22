@@ -17,6 +17,7 @@ import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.ScreenRect;
 import com.smousseur.orbitlab.engine.events.WorkspaceBrowserMode;
 import com.smousseur.orbitlab.simulation.OrekitService;
+import com.smousseur.orbitlab.ui.about.AboutDialog;
 import com.smousseur.orbitlab.ui.help.HelpPanel;
 import com.smousseur.orbitlab.ui.help.HelpTexts;
 import com.smousseur.orbitlab.ui.mission.display.MissionDisplayPanelWidget;
@@ -113,6 +114,15 @@ class WindowHeadersTest {
         panel.attachTo(context.guiGraph().getModalNode());
         return panel;
       }
+    },
+    ABOUT("ABOUT") {
+      @Override
+      AutoCloseable open(ApplicationContext context) {
+        AboutDialog dialog = new AboutDialog("1.0.0", () -> {});
+        dialog.attachTo(context.guiGraph().getModalNode());
+        dialog.update(SCREEN);
+        return dialog;
+      }
     };
 
     private final String title;
@@ -165,12 +175,13 @@ class WindowHeadersTest {
   }
 
   /**
-   * The "?" of the top of the screen serves every window it can be reached from. The two modals
-   * cover it, and wear their own.
+   * The menu bar opens the help on every window it can be reached from. The wizard and the
+   * workspace browser cover it, and wear a "?" of their own; the About window has nothing to
+   * explain.
    */
   @ParameterizedTest
   @EnumSource(Window.class)
-  void onlyTheModalsWearAQuestionMark(Window window) {
+  void onlyTheModalsToExplainWearAQuestionMark(Window window) {
     Node gui = open(window);
     Panel band = band(gui);
     List<Label> marks =

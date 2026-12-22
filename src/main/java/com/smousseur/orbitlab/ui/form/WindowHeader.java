@@ -79,9 +79,9 @@ public final class WindowHeader {
   }
 
   /**
-   * Puts a "?" before the cross. Only the modals wear one: they cover the one of the band at the
-   * top of the screen, which serves every other window. It takes the place of an action, so a
-   * header offers one or the other.
+   * Puts a "?" before the cross. Only the modals there is something to explain about wear one: they
+   * cover the menu bar, which opens the help on every other window. It takes the place of an
+   * action, so a header offers one or the other.
    *
    * @param onHelp run by a click, which does not move the window
    */

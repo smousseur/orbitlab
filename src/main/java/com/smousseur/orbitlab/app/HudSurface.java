@@ -38,6 +38,9 @@ public record HudSurface(
   /** Name of the quit confirmation. Registered and read by its own app state only. */
   public static final String QUIT_DIALOG = "quitDialog";
 
+  /** Name of the About window. Registered by its own app state only. */
+  public static final String ABOUT_DIALOG = "aboutDialog";
+
   /**
    * Name of the management window's confirmation — deleting a mission, or discarding its
    * trajectory. Registered and read by the window itself.

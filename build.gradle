@@ -1,3 +1,5 @@
+import org.apache.tools.ant.filters.ReplaceTokens
+
 plugins {
     id 'java'
     id 'com.gradleup.shadow' version '8.3.6'
@@ -52,6 +54,16 @@ dependencies {
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
+}
+
+processResources {
+    def appVersion = project.version.toString()
+    inputs.property('appVersion', appVersion)
+    filteringCharset = 'UTF-8'
+    // Not expand(): it would read the ${...} of the same file as its own.
+    filesMatching('application.properties') {
+        filter(ReplaceTokens, tokens: [appVersion: appVersion])
+    }
 }
 
 jacoco {

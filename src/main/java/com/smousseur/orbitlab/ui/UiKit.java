@@ -47,6 +47,7 @@ public final class UiKit {
   private static final String MISSIONS_DIR = "interface/missions";
   private static final String ROSTER_DIR = MISSIONS_DIR + "/roster";
   private static final String COMMON_DIR = "interface/common";
+  private static final String BRAND_DIR = "interface/brand";
   private static final String PNG_EXT = ".png";
 
   private static AssetManager assetManager;
@@ -289,6 +290,17 @@ public final class UiKit {
    */
   public static Container wizardIcon(String name, float width, float height) {
     return iconPlaceholder(WIZARD_DIR + "/" + name + PNG_EXT, width, height);
+  }
+
+  /**
+   * Returns the icon of the application, in its own colours. It is drawn for each size, and the
+   * smaller it is the fewer details it has, so it is never scaled.
+   *
+   * @param side side of the icon in pixels, one of those bundled: <b>16, 18, 24, 32, 48, 64,
+   *     128</b>
+   */
+  public static Container brandIcon(int side) {
+    return iconPlaceholder(BRAND_DIR + "/orbitlab-" + side + PNG_EXT, side, side);
   }
 
   /** Builds a Lemur {@link IconComponent} pointing at a wizard v2 texture. */
