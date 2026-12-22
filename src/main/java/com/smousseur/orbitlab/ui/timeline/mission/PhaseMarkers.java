@@ -16,6 +16,7 @@ import com.smousseur.orbitlab.ui.mission.MissionPhaseShading;
 import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
 import java.util.ArrayList;
 import java.util.List;
+import org.orekit.time.AbsoluteDate;
 
 /**
  * The transition markers of the track: one per phase-run boundary, grouped where the axis has
@@ -70,7 +71,8 @@ final class PhaseMarkers {
   }
 
   /**
-   * Rebuilds every marker for a new trajectory.
+   * Rebuilds every marker for a new trajectory or a new part of it. A transition out of the part
+   * shown has none: the axis would put it at the nearest bound, in a group that is not one.
    *
    * @param trail the mission's display polyline
    * @param axis the projection of the mission's window
@@ -82,8 +84,10 @@ final class PhaseMarkers {
     List<PhaseRun> runs = trail.runs();
     List<PhaseMarkerCluster.Anchor> anchors = new ArrayList<>(Math.max(0, runs.size() - 1));
     for (int i = 1; i < runs.size(); i++) {
-      anchors.add(
-          new PhaseMarkerCluster.Anchor(i, axis.timeToX(trail.timeAt(runs.get(i).firstVertex()))));
+      AbsoluteDate date = trail.timeAt(runs.get(i).firstVertex());
+      if (axis.shows(date)) {
+        anchors.add(new PhaseMarkerCluster.Anchor(i, axis.timeToX(date)));
+      }
     }
 
     float half = PhaseMarkerCluster.MARKER_WIDTH_PX / 2f;
@@ -106,8 +110,8 @@ final class PhaseMarkers {
 
   /**
    * The cluster whose glyph is under the given track x, if any. Used by the widget to give a
-   * marker's content priority over the bar's on hover, and to seek to a group's first transition on
-   * click.
+   * marker's content priority over the bar's on hover, and to go to its transition or list the
+   * group's on click.
    *
    * @param trackX an x in the widget's local space
    * @return the cluster hit, or {@code null}

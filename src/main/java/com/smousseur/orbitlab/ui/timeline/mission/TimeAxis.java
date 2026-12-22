@@ -8,8 +8,8 @@ import java.util.function.ToDoubleFunction;
 import org.orekit.time.AbsoluteDate;
 
 /**
- * The linear map between a mission's time window and the pixels of the timeline track, and the
- * single owner of that projection.
+ * The linear map between a mission's time window, or the part of it the track shows ({@link
+ * TimeView}), and the pixels of the timeline track, and the single owner of that projection.
  *
  * <p><b>Linear, with no deformation.</b> Propulsive phases are ~2% of a GEO's duration, so an
  * honest axis compresses the whole ascent into a handful of pixels. That cost is paid by the
@@ -26,6 +26,7 @@ public final class TimeAxis {
   private final AbsoluteDate start;
   private final AbsoluteDate end;
   private final double durationSeconds;
+  private final TimeView view;
   private final float x0;
   private final float width;
 
@@ -39,6 +40,10 @@ public final class TimeAxis {
    * @throws IllegalArgumentException if the window or the width is not strictly positive
    */
   public TimeAxis(AbsoluteDate start, AbsoluteDate end, float x0, float width) {
+    this(start, end, null, x0, width);
+  }
+
+  private TimeAxis(AbsoluteDate start, AbsoluteDate end, TimeView view, float x0, float width) {
     this.start = Objects.requireNonNull(start, "start");
     this.end = Objects.requireNonNull(end, "end");
     this.durationSeconds = end.durationFrom(start);
@@ -48,8 +53,38 @@ public final class TimeAxis {
     if (!(width > 0f)) {
       throw new IllegalArgumentException("track width must be > 0, got " + width);
     }
+    this.view = view == null ? TimeView.whole(durationSeconds) : view;
     this.x0 = x0;
     this.width = width;
+  }
+
+  /**
+   * The same window and the same track, showing another part of the flight.
+   *
+   * @param shown the part to show, of a flight as long as this one
+   */
+  TimeAxis showing(TimeView shown) {
+    return new TimeAxis(start, end, Objects.requireNonNull(shown, "shown"), x0, width);
+  }
+
+  /** The part of the flight the track shows. */
+  TimeView view() {
+    return view;
+  }
+
+  /** Whether a date is on the part of the flight the track shows. */
+  boolean shows(AbsoluteDate date) {
+    return view.contains(date.durationFrom(start));
+  }
+
+  /**
+   * Reads an offset off the track.
+   *
+   * @param x an x in the widget's local space, clamped into the track
+   * @return the seconds elapsed since {@link #start()} there
+   */
+  double xToOffset(float x) {
+    return view.from() + view.length() * clamp01((x - x0) / (double) width);
   }
 
   /** The window's first date. */
@@ -81,7 +116,8 @@ public final class TimeAxis {
    * Projects a date onto the track.
    *
    * <p>The clamp is not a defensive precaution: it is the specified behaviour of the {@code now}
-   * indicator, which pins itself to whichever bound it has passed.
+   * indicator, which pins itself to whichever bound it has passed. What must not gather at the
+   * bounds has to ask {@link #shows} first.
    *
    * @param date the date to project
    * @return an x within {@code [x0, x0 + width]}
@@ -97,17 +133,17 @@ public final class TimeAxis {
    * @return an x within {@code [x0, x0 + width]}
    */
   public float offsetToX(double secondsFromStart) {
-    return x0 + width * (float) clamp01(secondsFromStart / durationSeconds);
+    return x0 + width * (float) clamp01((secondsFromStart - view.from()) / view.length());
   }
 
   /**
    * Reads a date off the track.
    *
    * @param x an x in the widget's local space, clamped into the track
-   * @return the corresponding date, within {@code [start, end]}
+   * @return the corresponding date, within the part of the flight shown
    */
   public AbsoluteDate xToTime(float x) {
-    return start.shiftedBy(durationSeconds * clamp01((x - x0) / (double) width));
+    return start.shiftedBy(xToOffset(x));
   }
 
   private static double clamp01(double v) {
@@ -144,6 +180,15 @@ public final class TimeAxis {
   };
 
   /**
+   * The steps of a part of the flight, where the wheel goes through every length: the gaps of
+   * {@link #STEPS} would leave three graduations on many of them.
+   */
+  private static final double[] CLOSE_STEPS = {
+    5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800,
+    432000, 864000, 1728000, 2592000
+  };
+
+  /**
    * The graduation step for this window: the smallest table value whose graduation count fits in
    * {@link #MAX_MAJOR_TICKS}. Windows longer than the table's reach (beyond ~10 months) keep
    * extending in whole multiples of the table's largest step ({@code STEPS[STEPS.length - 1]}, 30
@@ -157,7 +202,7 @@ public final class TimeAxis {
    * @return the step in seconds
    */
   public double tickStepSeconds() {
-    for (double step : STEPS) {
+    for (double step : view.isWhole() ? STEPS : CLOSE_STEPS) {
       if (tickCount(step) <= MAX_MAJOR_TICKS) {
         return step;
       }
@@ -171,7 +216,7 @@ public final class TimeAxis {
   }
 
   /**
-   * The major graduations of this window, from {@code T+0} upward.
+   * The major graduations of the part of the flight shown.
    *
    * @return the graduations, in chronological order; never empty
    */
@@ -181,16 +226,55 @@ public final class TimeAxis {
     // narrowing to int here is safe — the unsafe narrowing this class used to do was inside
     // tickCount() itself, see the note there.
     int count = (int) tickCount(step);
+    long first = firstMultiple(step);
+    boolean whole = view.isWhole() || namesEvery(first, count, step);
     List<Tick> ticks = new ArrayList<>(count);
     for (int i = 0; i < count; i++) {
-      double offset = i * step;
-      ticks.add(new Tick(offset, offsetToX(offset), formatTickLabel(offset)));
+      double offset = (first + i) * step;
+      String label = whole ? formatTickLabel(offset) : clockLabel(offset, step, i == 0);
+      ticks.add(new Tick(offset, offsetToX(offset), label));
     }
     return List.copyOf(ticks);
   }
 
+  /** Whether {@link #formatTickLabel} drops nothing from any graduation, and so repeats none. */
+  private static boolean namesEvery(long first, int count, double step) {
+    for (int i = 0; i < count; i++) {
+      long s = Math.round((first + i) * step);
+      long dropped = s < 3600 ? 0 : s < 86400 ? s % 60 : s % 3600;
+      if (dropped != 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /**
-   * The number of graduations a step produces over this window, computed in {@code long}.
+   * A graduation far into the flight and close to the next one, read as a clock: whole for the
+   * first, and only what changes for the others.
+   */
+  private static String clockLabel(double offset, double step, boolean whole) {
+    long s = Math.round(offset);
+    long h = s % 86400 / 3600;
+    long min = s % 3600 / 60;
+    boolean seconds = step < 60;
+    if (!whole) {
+      return seconds
+          ? String.format(Locale.ROOT, "%02d:%02d", min, s % 60)
+          : String.format(Locale.ROOT, "%02d:%02d", h, min);
+    }
+    String day = s < 86400 ? "T+" : "T+" + s / 86400 + "d ";
+    return day
+        + String.format(Locale.ROOT, "%02d:%02d", h, min)
+        + (seconds ? String.format(Locale.ROOT, ":%02d", s % 60) : "");
+  }
+
+  private long firstMultiple(double step) {
+    return (long) Math.ceil(view.from() / step);
+  }
+
+  /**
+   * The number of graduations a step produces over the part shown, computed in {@code long}.
    *
    * <p>A multi-decade mission window at the smallest table step (1 s) overflows {@code int}: the
    * true count is in the billions, so a naive {@code (int)} cast would silently saturate and then
@@ -201,7 +285,7 @@ public final class TimeAxis {
    * instead of hiding it.
    */
   private long tickCount(double step) {
-    return (long) Math.floor(durationSeconds / step) + 1L;
+    return (long) Math.floor(view.to() / step) - firstMultiple(step) + 1L;
   }
 
   /**
@@ -289,6 +373,34 @@ public final class TimeAxis {
       return "T+0";
     }
     return "T+" + twoUnits(s, false);
+  }
+
+  /**
+   * Formats an offset from the window's start down to the second, for a list of transitions: the
+   * two units of {@link #formatOffset} read the same for a coast and the burn that ends it, once
+   * the flight is hours old.
+   *
+   * @param secondsFromStart the offset to format, in seconds
+   * @return {@code "T+0 s"}, {@code "T+2 min 05 s"}, {@code "T+3 d 08 h 02 min 05 s"}…
+   */
+  public static String formatOffsetToTheSecond(double secondsFromStart) {
+    long s = (long) Math.abs(secondsFromStart);
+    if (s < 60) {
+      return "T+" + s + " s";
+    }
+    if (s < 3600) {
+      return String.format(Locale.ROOT, "T+%d min %02d s", s / 60, s % 60);
+    }
+    if (s < 86400) {
+      return String.format(Locale.ROOT, "T+%d h %02d min %02d s", s / 3600, s % 3600 / 60, s % 60);
+    }
+    return String.format(
+        Locale.ROOT,
+        "T+%d d %02d h %02d min %02d s",
+        s / 86400,
+        s % 86400 / 3600,
+        s % 3600 / 60,
+        s % 60);
   }
 
   /**

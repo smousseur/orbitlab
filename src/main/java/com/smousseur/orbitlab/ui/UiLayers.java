@@ -49,6 +49,16 @@ public final class UiLayers {
   /** The open menu. */
   public static final float MENU_DROPDOWN = 140f;
 
+  /**
+   * Full-screen click catcher behind the list of the mission timeline's track. In front of the
+   * titles, unlike the menu's: any click outside the list closes it, one on a title included, so a
+   * menu and the list are never open together.
+   */
+  public static final float TRACK_LIST_CATCHER = 150f;
+
+  /** The list of transitions the track of the mission timeline opens. */
+  public static final float TRACK_LIST = 160f;
+
   /** Backdrop of a modal surface, and the surface itself one unit in front. */
   public static final float MODAL_BACKDROP = 200f;
 

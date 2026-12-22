@@ -12,11 +12,10 @@ package com.smousseur.orbitlab.ui.timeline.mission;
  * <p><b>Why a pixel threshold, not an immediate drag.</b> {@link #DRAG_THRESHOLD_PX} is what lets
  * the existing {@code NAV-2} click gestures keep working unchanged: a press that never moves more
  * than a few pixels before release is indistinguishable from a hand that is merely imprecise, and
- * must still resolve to {@link Release#CLICK} — rail seek or cluster-first-transition seek, exactly
- * as before. Only a motion that clears the threshold commits to being a drag, and once it does, the
- * gesture never reverts to a click even if the cursor wanders back to the origin: a user who has
- * already crossed the threshold is dragging, and a jitter back to the start pixel is not proof they
- * meant a click all along.
+ * must still resolve to {@link Release#CLICK}, whose meaning is the caller's. Only a motion that
+ * clears the threshold commits to being a drag, and once it does, the gesture never reverts to a
+ * click even if the cursor wanders back to the origin: a user who has already crossed the threshold
+ * is dragging, and a jitter back to the start pixel is not proof they meant a click all along.
  *
  * <p><b>Why a time throttle, not an immediate emit.</b> {@code EphemerisWorker.onSeek} already
  * coalesces bursts of seeks one layer down — it stores the latest date in an {@code

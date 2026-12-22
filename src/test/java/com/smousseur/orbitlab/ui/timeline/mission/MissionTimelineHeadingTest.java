@@ -8,7 +8,7 @@ import com.jme3.font.BitmapFont;
 import com.smousseur.orbitlab.ui.timeline.mission.MissionTimelineWidget.Heading;
 import org.junit.jupiter.api.Test;
 
-/** The mission name, its summary and the START button, which share the header line. */
+/** The mission name, its summary and the buttons, which share the header line. */
 class MissionTimelineHeadingTest {
 
   private static final String SUMMARY = "17 h 03 min  ·  12 phases";
@@ -42,12 +42,12 @@ class MissionTimelineHeadingTest {
   }
 
   @Test
-  void aNameTooLongIsCutSoTheSummaryStopsBeforeStart() {
+  void aNameTooLongIsCutSoTheSummaryStopsBeforeTheButtons() {
     Heading heading = heading("A geostationary relay with a name no header line has the room for");
-    assertTrue(heading.name().startsWith("A geostationary relay with a"), heading.name());
+    assertTrue(heading.name().startsWith("A geostationary relay"), heading.name());
     assertTrue(heading.name().endsWith("..."), heading.name());
     assertTrue(
-        heading.summaryX() + SUMMARY_WIDTH < MissionTimelineWidget.START_X,
+        heading.summaryX() + SUMMARY_WIDTH < MissionTimelineWidget.ZOOM_OUT_X,
         "summary starts at " + heading.summaryX());
   }
 }

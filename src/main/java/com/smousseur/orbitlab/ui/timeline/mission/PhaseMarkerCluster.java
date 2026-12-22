@@ -14,8 +14,8 @@ import java.util.Objects;
  * though: letting it inherit that compression would make it unreachable exactly where a user wants
  * to look. Grouping is how the linear axis is paid for.
  *
- * <p><b>The group sits on its first transition, not on its barycentre.</b> What one is aiming at
- * when clicking a cluster is the start of the sequence.
+ * <p><b>The group sits on its first transition, not on its barycentre</b>: that is where the
+ * sequence starts.
  *
  * <p>Free of any JME dependency: run indices and pixel coordinates only.
  */
@@ -53,7 +53,8 @@ public record PhaseMarkerCluster(float x, List<Integer> runIndices) {
   }
 
   /**
-   * The run opened by this cluster's earliest transition — the seek target of a click.
+   * The run opened by this cluster's earliest transition — for a lone marker, the seek target of a
+   * click.
    *
    * @return the first member's run index
    */
