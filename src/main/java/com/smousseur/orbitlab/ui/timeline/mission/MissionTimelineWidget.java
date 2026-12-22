@@ -42,7 +42,7 @@ import org.orekit.time.AbsoluteDate;
  * and closed like the others.
  *
  * <p><b>Twin capsule, not a new visual family.</b> Same 9-slice shell, same cyan chrome; the
- * mission's colour appears only in the content — dot, segments, markers. Two successive missions
+ * mission's colour appears only in the content — segments and markers. Two successive missions
  * therefore change what the widget shows, never what the widget is. The alternatives were measured
  * at real size and rejected: a bare slider is illegible over a lit limb, which is the nominal case
  * and not an edge one, and nothing about it says it is clickable; a {@code FormStyles} card would
@@ -111,7 +111,6 @@ public final class MissionTimelineWidget implements AutoCloseable {
   private static final float BADGE_TOP = 25f;
   private static final float OVERVIEW_TOP = 24f;
 
-  private static final float DOT_SIZE = 8f;
   private static final float START_BUTTON_WIDTH = 74f;
 
   /** Height of the buttons of the header. */
@@ -140,7 +139,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
   /** How many times closer a click brings: from a flight of days to its ascent in six of them. */
   static final double BUTTON_FACTOR = 4.0;
 
-  private static final float NAME_X = PAD_X + DOT_SIZE + 6f;
+  private static final float NAME_X = PAD_X;
 
   /** Gap between two texts of the header, and between the last one and the first button. */
   private static final float HEADING_GAP = 12f;
@@ -162,7 +161,6 @@ public final class MissionTimelineWidget implements AutoCloseable {
 
   private final Label missionName;
   private final Label missionSummary;
-  private final Panel missionDot;
 
   private final PhaseBar phaseBar;
   private final PhaseMarkers markers;
@@ -249,13 +247,6 @@ public final class MissionTimelineWidget implements AutoCloseable {
     root.setSize(size);
     UiKit.shield(root);
     HudWindowRoot.mark(root, HudWindow.MISSION_TIMELINE, HEADER_BAND);
-
-    missionDot = new Panel(DOT_SIZE, DOT_SIZE, TimelineStyles.STYLE);
-    missionDot.setBackground(new QuadBackgroundComponent(FormStyles.CYAN));
-    missionDot.setSize(missionDot.getPreferredSize());
-    missionDot.setLocalTranslation(
-        PAD_X, -(HEADER_TOP + (HEADER_HEIGHT - DOT_SIZE) / 2f), Z_SEGMENT);
-    root.attachChild(missionDot);
 
     missionName = headerLabel(UiKit.sora(13), 13f, FormStyles.TEXT_PRIMARY);
     missionSummary = headerLabel(TimelineStyles.mono(12), 12f, FormStyles.TEXT_LO);
@@ -349,7 +340,6 @@ public final class MissionTimelineWidget implements AutoCloseable {
     // getColor() is nullable until the orchestrator assigns a palette entry; the chrome tint is
     // the only sensible stand-in, and it is what the shell already uses.
     color = entry.getColor() != null ? entry.getColor() : FormStyles.CYAN;
-    missionDot.setBackground(new QuadBackgroundComponent(color));
     String summary =
         TimeAxis.formatGap(axis.durationSeconds()) + "  ·  " + trail.runs().size() + " phases";
     Heading heading =
