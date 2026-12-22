@@ -118,17 +118,86 @@ class HudWindowsTest {
   }
 
   @Test
-  void focusIsTheFrontMostOpenWindow() {
+  void focusIsTheLastWindowClickedOrRequested() {
+    register("a");
+    register("b");
+    register("c");
+
+    windows.bringToFront("c");
+    windows.bringToFront("a");
+
+    assertEquals(Optional.of("a"), windows.focused());
+  }
+
+  /** Both timelines are open from the start, without the user having asked for them. */
+  @Test
+  void anOpenWindowNobodyAskedForHasNoFocus() {
+    register("a");
+    register("b");
+
+    assertEquals(Optional.empty(), windows.focused());
+  }
+
+  @Test
+  void closingTheFocusedWindowGivesTheFocusBackToThePreviousOne() {
     FakeWindow a = register("a");
     FakeWindow b = register("b");
-    FakeWindow c = register("c");
-    c.open = false;
+    register("c");
+    windows.bringToFront("b");
+    windows.bringToFront("a");
 
+    a.close();
     assertEquals(Optional.of("b"), windows.focused());
 
-    a.open = false;
-    b.open = false;
+    b.close();
     assertEquals(Optional.empty(), windows.focused());
+  }
+
+  @Test
+  void aClosedWindowThatComesBackByItselfHasLostItsFocus() {
+    FakeWindow a = register("a");
+    windows.bringToFront("a");
+    a.close();
+
+    a.open = true;
+
+    assertEquals(Optional.empty(), windows.focused());
+  }
+
+  /** A window may be brought to the front one frame before its owner really opens it. */
+  @Test
+  void aWindowRequestedBeforeItOpensTakesTheFocusOnceOpen() {
+    FakeWindow a = register("a");
+    a.open = false;
+
+    windows.bringToFront("a");
+    assertEquals(Optional.empty(), windows.focused());
+
+    a.open = true;
+    assertEquals(Optional.of("a"), windows.focused());
+  }
+
+  /** A click on the window already in front leaves the order alone, and is still a click. */
+  @Test
+  void everyRequestIsCountedEvenOnTheFocusedWindow() {
+    register("a");
+    long before = windows.requests();
+
+    windows.bringToFront("a");
+    windows.bringToFront("a");
+
+    assertEquals(before + 2, windows.requests());
+  }
+
+  @Test
+  void theAreaOfAWindowIsReadByName() {
+    FakeWindow a = register("a");
+    a.area = HERE;
+
+    assertEquals(HERE, windows.drawnArea("a"));
+
+    a.open = false;
+    assertEquals(ScreenRect.EMPTY, windows.drawnArea("a"));
   }
 
   @Test
@@ -240,6 +309,7 @@ class HudWindowsTest {
     register("a");
     FakeWindow b = register("b");
     register("c");
+    windows.bringToFront("c");
     b.close();
 
     b.open = true;
@@ -275,6 +345,7 @@ class HudWindowsTest {
     assertThrows(IllegalArgumentException.class, () -> windows.sendToBack("nope"));
     assertThrows(IllegalArgumentException.class, () -> windows.activateFromMenu("nope", () -> {}));
     assertThrows(IllegalArgumentException.class, () -> windows.close("nope"));
+    assertThrows(IllegalArgumentException.class, () -> windows.drawnArea("nope"));
     assertThrows(IllegalArgumentException.class, () -> register("a"));
   }
 }

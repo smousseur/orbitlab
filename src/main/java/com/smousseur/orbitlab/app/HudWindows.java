@@ -1,9 +1,11 @@
 package com.smousseur.orbitlab.app;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The stacking order of the free HUD windows, held by {@link ApplicationContext}.
@@ -35,6 +37,11 @@ public final class HudWindows {
   private final HudSurfaces surfaces;
   private final List<HudWindow> windows = new ArrayList<>();
 
+  /** The windows clicked or requested since they last closed. */
+  private final Set<String> requested = new HashSet<>();
+
+  private long requests;
+
   /**
    * @param surfaces the registry the windows are also registered in, for {@code ESC}
    */
@@ -65,6 +72,7 @@ public final class HudWindows {
     pushDepths();
     return () -> {
       windows.remove(window);
+      requested.remove(window.name());
       surfaceHandle.close();
       pushDepths();
     };
@@ -80,6 +88,8 @@ public final class HudWindows {
     HudWindow window = require(name);
     windows.remove(window);
     windows.add(window);
+    requested.add(name);
+    requests++;
     pushDepths();
   }
 
@@ -93,6 +103,7 @@ public final class HudWindows {
     HudWindow window = require(name);
     windows.remove(window);
     windows.add(0, window);
+    requested.remove(name);
     pushDepths();
   }
 
@@ -129,17 +140,43 @@ public final class HudWindows {
   }
 
   /**
-   * Returns the window the user is working in: the front-most open one.
+   * Returns the window the user is working in: the last one clicked or requested that is still
+   * open. A window that opened by itself — both timelines are there from the start — has no focus
+   * until the user touches it, and a window that closes loses its own.
    *
-   * @return the name of that window, or empty when none is open
+   * @return the name of that window, or empty when the user has touched none of the open ones
    */
   public Optional<String> focused() {
     for (int i = windows.size() - 1; i >= 0; i--) {
-      if (windows.get(i).isOpen()) {
-        return Optional.of(windows.get(i).name());
+      HudWindow window = windows.get(i);
+      if (requested.contains(window.name()) && window.isOpen()) {
+        return Optional.of(window.name());
       }
     }
     return Optional.empty();
+  }
+
+  /**
+   * Counts the times a window was clicked or requested. It grows on a click on the window already
+   * in front too, which changes neither the order nor {@link #focused()}, so a reader that keeps
+   * the last value it saw can tell that the user came back to a window.
+   *
+   * @return the number of calls to {@link #bringToFront} so far
+   */
+  public long requests() {
+    return requests;
+  }
+
+  /**
+   * Returns the area a window draws on.
+   *
+   * @param name the window
+   * @return its rectangle as it is now, {@link ScreenRect#EMPTY} while it is closed
+   * @throws IllegalArgumentException if no window has that name
+   */
+  public ScreenRect drawnArea(String name) {
+    HudWindow window = require(name);
+    return window.isOpen() ? window.drawnArea().get() : ScreenRect.EMPTY;
   }
 
   /**

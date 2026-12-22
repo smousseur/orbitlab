@@ -10,10 +10,12 @@ import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
 import com.simsilica.lemur.core.GuiComponent;
 import com.smousseur.orbitlab.app.ApplicationContext;
+import com.smousseur.orbitlab.app.ScreenRect;
 import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionContext;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionComposer;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
+import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.form.ModalBackdrop;
 import com.smousseur.orbitlab.ui.form.ModalPlacement;
@@ -65,6 +67,7 @@ public class MissionWizardWidget implements AutoCloseable {
 
   private Runnable onClose = () -> {};
   private Runnable onCancel = () -> {};
+  private Runnable onHelp = () -> {};
   private Consumer<Map<String, Object>> onSubmit = values -> {};
 
   /**
@@ -103,6 +106,7 @@ public class MissionWizardWidget implements AutoCloseable {
     WindowHeader header =
         new WindowHeader(
             editMode ? "EDIT MISSION" : "NEW MISSION", WINDOW_WIDTH, () -> onClose.run());
+    header.addHelp(() -> onHelp.run());
     root.addChild(header.getNode());
 
     Container stepBand = root.addChild(new Container(new BoxLayout(Axis.Y, FillMode.None)));
@@ -189,6 +193,20 @@ public class MissionWizardWidget implements AutoCloseable {
 
   public boolean isVisible() {
     return visible;
+  }
+
+  /**
+   * @return the step on display
+   */
+  public MissionWizardStep currentStep() {
+    return currentStep;
+  }
+
+  /**
+   * @return the rectangle the window covers on the screen, its backdrop left out
+   */
+  public ScreenRect drawnArea() {
+    return HudWindowRoot.drawnArea(root);
   }
 
   public void update(float tpf, Camera cam) {
@@ -395,6 +413,15 @@ public class MissionWizardWidget implements AutoCloseable {
    */
   public void setOnClose(Runnable action) {
     this.onClose = action != null ? action : () -> {};
+  }
+
+  /**
+   * Sets what the header's "?" does.
+   *
+   * @param action the handler, or {@code null} to do nothing
+   */
+  public void setOnHelp(Runnable action) {
+    this.onHelp = action != null ? action : () -> {};
   }
 
   /**

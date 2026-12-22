@@ -76,6 +76,12 @@ public record HudSurface(
    */
   public static final String TRACK_LIST = "trackList";
 
+  /**
+   * Name of the help. Its depth sends it away before the window or the modal it explains, and after
+   * a confirmation. Registered by its own app state only.
+   */
+  public static final String HELP = "help";
+
   public HudSurface {
     Objects.requireNonNull(name, "name");
     Objects.requireNonNull(layerSource, "layerSource");

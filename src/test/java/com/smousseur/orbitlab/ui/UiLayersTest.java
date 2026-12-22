@@ -36,6 +36,14 @@ class UiLayersTest {
     assertTrue(UiLayers.TRACK_LIST < UiLayers.MODAL_BACKDROP);
   }
 
+  /** ESC sends surfaces away in the same order: a confirmation, then the help, then a modal. */
+  @Test
+  void theHelpStandsInFrontOfEverythingButTheDialogs() {
+    assertTrue(UiLayers.HELP > UiLayers.MODAL);
+    assertTrue(UiLayers.HELP > UiLayers.NOTICE);
+    assertTrue(UiLayers.HELP < UiLayers.DIALOG_BACKDROP);
+  }
+
   @Test
   void aTooltipStandsInFrontOfADialog() {
     assertTrue(UiLayers.TOOLTIP > UiLayers.DIALOG);

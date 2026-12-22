@@ -71,6 +71,12 @@ public final class UiLayers {
    */
   public static final float NOTICE = 300f;
 
+  /**
+   * The help: in front of every window, of the modal ones and of the notice cards, since it is read
+   * while using what it explains. Behind a dialog, which asks something first.
+   */
+  public static final float HELP = 350f;
+
   /** A blocking dialog shields whatever modal opened it, hence a second pair above. */
   public static final float DIALOG_BACKDROP = 400f;
 

@@ -17,7 +17,9 @@ import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.InsetsComponent;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
+import com.smousseur.orbitlab.app.ScreenRect;
 import com.smousseur.orbitlab.engine.events.WorkspaceBrowserMode;
+import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.ActionButton;
 import com.smousseur.orbitlab.ui.component.ActionButton.Look;
@@ -97,6 +99,7 @@ public class WorkspaceBrowserWidget implements AutoCloseable {
   private final ValueField nameField;
 
   private Runnable onCancel = () -> {};
+  private Runnable onHelp = () -> {};
   private Runnable onConfirm = () -> {};
   private Consumer<String> onRowClicked = name -> {};
   private Consumer<String> onNameChanged = name -> {};
@@ -149,6 +152,7 @@ public class WorkspaceBrowserWidget implements AutoCloseable {
             mode == WorkspaceBrowserMode.OPEN ? "OPEN WORKSPACE" : "SAVE WORKSPACE",
             WIDTH,
             () -> onCancel.run());
+    header.addHelp(() -> onHelp.run());
     root.addChild(header.getNode());
 
     Container body = root.addChild(new Container(new BoxLayout(Axis.Y, FillMode.None)));
@@ -264,6 +268,13 @@ public class WorkspaceBrowserWidget implements AutoCloseable {
   }
 
   /**
+   * @return the rectangle the window covers on the screen, its backdrop left out
+   */
+  public ScreenRect drawnArea() {
+    return HudWindowRoot.drawnArea(root);
+  }
+
+  /**
    * Advances the window: places it on the first frame, and reports what the user typed.
    *
    * <p>The field is polled rather than listened to. Lemur delivers no change event a caller can
@@ -341,6 +352,11 @@ public class WorkspaceBrowserWidget implements AutoCloseable {
   /** Action run on Cancel, on the close icon and on ESC. The caller closes the window. */
   public void setOnCancel(Runnable action) {
     this.onCancel = action != null ? action : () -> {};
+  }
+
+  /** Action run on the header's "?". */
+  public void setOnHelp(Runnable action) {
+    this.onHelp = action != null ? action : () -> {};
   }
 
   /**
