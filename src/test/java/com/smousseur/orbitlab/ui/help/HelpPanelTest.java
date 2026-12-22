@@ -1,5 +1,6 @@
 package com.smousseur.orbitlab.ui.help;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -25,6 +26,7 @@ import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
 import com.smousseur.orbitlab.ui.HudInputRelay;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.UiLayers;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -34,6 +36,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /** The window of the help, with the texts the application shows. */
@@ -72,7 +75,13 @@ class HelpPanelTest {
   }
 
   static Stream<HelpText> texts() {
-    return Arrays.stream(HelpTopic.values()).map(HelpTexts::of).flatMap(Optional::stream);
+    return Arrays.stream(HelpTopic.values()).map(HelpTexts::of);
+  }
+
+  @ParameterizedTest
+  @EnumSource(HelpTopic.class)
+  void everyTopicHasAText(HelpTopic topic) {
+    assertDoesNotThrow(() -> HelpTexts.of(topic));
   }
 
   @ParameterizedTest
@@ -84,18 +93,27 @@ class HelpPanelTest {
   }
 
   /**
-   * Taller, either of the two pages the user reads over the mission timeline would lie over the end
-   * of it, where its cross is.
+   * The windows that stay open beside the mission timeline, and the general help reached from it.
+   * Taller, their pages would lie over the end of the timeline, where its cross is.
    */
-  @Test
-  void bothPagesReadOverTheMissionTimelineStandAboveIt() {
+  @ParameterizedTest
+  @EnumSource(
+      value = HelpTopic.class,
+      names = {"GENERAL", "MISSIONS_PANEL", "TELEMETRY", "TIME_CAPSULE", "MISSION_TIMELINE"})
+  void thePagesReadOverTheMissionTimelineStandAboveIt(HelpTopic topic) {
     float roomAboveTheTimeline = 720f - AppStyles.HUD_TOP_OFFSET_PX - 158f;
 
-    panel.show(HelpTexts.of(HelpTopic.MISSION_TIMELINE).orElseThrow(), LINK);
-    assertTrue(panel.height() <= roomAboveTheTimeline, "its own takes " + panel.height() + " px");
+    panel.show(HelpTexts.of(topic), "< Mission timeline");
 
-    panel.show(HelpTexts.general(), "< Mission timeline");
-    assertTrue(panel.height() <= roomAboveTheTimeline, "general takes " + panel.height() + " px");
+    assertTrue(panel.height() <= roomAboveTheTimeline, topic + " takes " + panel.height() + " px");
+  }
+
+  /** Taller, it would go back up to the band, over the title bar and the cross of its window. */
+  @Test
+  void theHelpOfTheManagementHoldsUnderItsTitleBar() {
+    panel.show(HelpTexts.of(HelpTopic.MISSION_MANAGEMENT), LINK);
+
+    assertTrue(panel.height() <= 639f, "it takes " + panel.height() + " px");
   }
 
   /** A gesture is written on one line, and would run into its effect. */
@@ -179,6 +197,20 @@ class HelpPanelTest {
     }
   }
 
+  /** The user's move, and not the change of depth of a window brought to the front. */
+  @Test
+  void aChangeOfDepthIsNotAMove() {
+    panel.setDepth(UiLayers.HELP_OVER_MODAL);
+    assertFalse(panel.isMoved());
+    assertEquals(UiLayers.HELP_OVER_MODAL, root().getLocalTranslation().z);
+
+    panel.place(new Vector2f(16f, 676f));
+    assertEquals(UiLayers.HELP_OVER_MODAL, root().getLocalTranslation().z);
+
+    root().move(0f, -1f, 0f);
+    assertTrue(panel.isMoved());
+  }
+
   /** The camera asks the relay before it zooms or turns. */
   @Test
   void theWheelOverThePanelDoesNotZoomTheScene() {
@@ -197,6 +229,8 @@ class HelpPanelTest {
       windows.register(
           new HudWindow(name, () -> true, () -> ScreenRect.EMPTY, depth -> {}, () -> {}));
     }
+    windows.register(
+        new HudWindow(HudWindow.HELP, () -> true, panel::area, panel::setDepth, () -> {}, true));
     windows.bringToFront(HudWindow.TELEMETRY);
     long requests = windows.requests();
 
@@ -205,6 +239,10 @@ class HelpPanelTest {
 
     assertEquals(Optional.of(HudWindow.TELEMETRY), windows.focused());
     assertEquals(requests, windows.requests());
+    assertEquals(
+        UiLayers.WINDOW + 2 * UiLayers.WINDOW_STEP,
+        root().getLocalTranslation().z,
+        "in front of the two others");
   }
 
   private HudInputRelay relayOver(HudWindows windows) {

@@ -20,6 +20,7 @@ import com.smousseur.orbitlab.engine.TextureDiagnostics;
 import com.smousseur.orbitlab.engine.scene.body.lod.Model3dAttacher;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.window.problem.EarthLaunchWindowPlanner;
+import com.smousseur.orbitlab.states.DeveloperKeys;
 import com.smousseur.orbitlab.states.InitAppState;
 import com.smousseur.orbitlab.states.boot.DatasetBootAppState;
 import com.smousseur.orbitlab.states.camera.CameraTransitionAppState;
@@ -44,7 +45,6 @@ import com.smousseur.orbitlab.states.orbits.OrbitInitAppState;
 import com.smousseur.orbitlab.states.orbits.OrbitRuntimeAppState;
 import com.smousseur.orbitlab.states.scene.BreadcrumbWidgetAppState;
 import com.smousseur.orbitlab.states.scene.HoverAppState;
-import com.smousseur.orbitlab.states.scene.MeshCalibrationAppState;
 import com.smousseur.orbitlab.states.scene.PlanetHudMarkersAppState;
 import com.smousseur.orbitlab.states.scene.PlanetPoseAppState;
 import com.smousseur.orbitlab.states.scene.SkyboxAppState;
@@ -78,6 +78,7 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
   private static final String FRAME_WARM_UP_THREAD_NAME = "orekit-frame-warmup";
 
   private final HudInputRelay hudInputRelay = new HudInputRelay();
+  private final DeveloperKeys developerKeys = DeveloperKeys.fromSettings();
 
   /**
    * Application entry point. Configures window settings and starts the JME3 application loop.
@@ -97,9 +98,10 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
 
   @Override
   public void simpleInitApp() {
-    // Hidden by default; SimpleApplication still maps F5 to toggling both back on.
+    // Shown again by F5, when the developer keys answer.
     setDisplayFps(false);
     setDisplayStatView(false);
+    developerKeys.settleThoseOfJme(this);
     // jME delivers events in registration order and Lemur consumes the ones it uses, so the relay
     // has to be registered first to see them.
     inputManager.addRawInputListener(hudInputRelay);
@@ -184,7 +186,7 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     stateManager.attach(new MissionOrchestratorAppState(applicationContext));
     stateManager.attach(new MissionWatchAppState(applicationContext));
     stateManager.attach(new PlanetHudMarkersAppState(applicationContext));
-    stateManager.attach(new MeshCalibrationAppState(applicationContext));
+    developerKeys.attachCalibration(stateManager, applicationContext);
     stateManager.attach(new SolarSystemSceneAppState(applicationContext));
     stateManager.attach(new OrbitInitAppState(applicationContext));
     stateManager.attach(new OrbitRuntimeAppState(applicationContext));

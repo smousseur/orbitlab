@@ -7,8 +7,8 @@ import com.jme3.scene.Node;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HelpState;
 import com.smousseur.orbitlab.app.HelpTopic;
-import com.smousseur.orbitlab.app.HudSurface;
 import com.smousseur.orbitlab.app.HudSurfaces;
+import com.smousseur.orbitlab.app.HudWindow;
 import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.form.HelpMark;
@@ -22,7 +22,6 @@ import com.smousseur.orbitlab.ui.telemetry.TelemetryWidget;
 import com.smousseur.orbitlab.ui.timeline.TimelineWidget;
 import com.smousseur.orbitlab.ui.timeline.mission.MissionTimelineWidget;
 import java.util.Objects;
-import java.util.Optional;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -32,7 +31,8 @@ import org.apache.logging.log4j.Logger;
  *
  * <p>The panel is placed each time it opens, until the user moves it; from then on it stays, and
  * comes back, where they left it. While it has not been moved it also gets out of the way of the
- * window it follows: when the user turns to a window it hides, it is placed again for that one.
+ * window it follows: when the user turns to a window it lies over or under, it is placed again for
+ * that one, where the most of both can be seen.
  */
 public final class HelpAppState extends BaseAppState {
 
@@ -53,7 +53,7 @@ public final class HelpAppState extends BaseAppState {
   private final Node bandMark = new Node("helpMark");
 
   private HelpPanel panel;
-  private AutoCloseable surfaceHandle;
+  private AutoCloseable windowHandle;
 
   private boolean open;
   private Page shown;
@@ -84,17 +84,19 @@ public final class HelpAppState extends BaseAppState {
     HelpMark.attach(bandMark, 0f, 0f, 0f, help::toggle);
     context.guiGraph().getBreadcrumbNode().attachChild(bandMark);
     followScreen(app.getCamera());
-    surfaceHandle =
+    windowHandle =
         context
-            .hudSurfaces()
-            .register(new HudSurface(HudSurface.HELP, UiLayers.HELP, help::isOpen, help::close));
+            .hudWindows()
+            .register(
+                new HudWindow(
+                    HudWindow.HELP, help::isOpen, panel::area, panel::setDepth, help::close, true));
   }
 
   @Override
   protected void cleanup(Application app) {
-    HudSurfaces.closeQuietly(surfaceHandle, LOGGER);
-    surfaceHandle = null;
     context.helpState().close();
+    HudSurfaces.closeQuietly(windowHandle, LOGGER);
+    windowHandle = null;
     panel.close();
     bandMark.removeFromParent();
   }
@@ -135,7 +137,7 @@ public final class HelpAppState extends BaseAppState {
     }
   }
 
-  /** Places the panel again when it hides the window the user has just turned to. */
+  /** Places the panel again when it overlaps the window the user has just turned to. */
   private void stepAside(HelpState help) {
     if (help.subject() != placedFor) {
       placedFor = help.subject();
@@ -174,19 +176,17 @@ public final class HelpAppState extends BaseAppState {
 
   /**
    * The text of the subject with a link to the general help, or the general help with a link back.
-   * A subject without a text of its own is given the general help, and no link: there is nothing to
-   * go back to.
+   * When the general help is the subject itself it has no link: there is nothing to go back to.
    */
   private static Page pageOf(HelpState help) {
     HelpTopic subject = help.subject();
-    Optional<HelpText> own =
-        subject == HelpTopic.GENERAL ? Optional.empty() : HelpTexts.of(subject);
-    if (own.isEmpty()) {
+    if (subject == HelpTopic.GENERAL) {
       return new Page(HelpTexts.general(), null);
     }
+    HelpText own = HelpTexts.of(subject);
     return help.isGeneralAsked()
-        ? new Page(HelpTexts.general(), "< " + own.get().name())
-        : new Page(own.get(), GENERAL_LINK);
+        ? new Page(HelpTexts.general(), "< " + own.name())
+        : new Page(own, GENERAL_LINK);
   }
 
   /** Keeps the "?" at the right end of the band, and the panel within the screen. */

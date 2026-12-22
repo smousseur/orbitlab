@@ -30,6 +30,15 @@ public record ScreenRect(float left, float bottom, float right, float top) {
     return left < other.right && other.left < right && bottom < other.top && other.bottom < top;
   }
 
+  /**
+   * @param x x of a point
+   * @param y y of the point
+   * @return {@code true} if the point is in the rectangle, its edges included
+   */
+  public boolean contains(float x, float y) {
+    return !hasNoArea() && left <= x && x <= right && bottom <= y && y <= top;
+  }
+
   private boolean hasNoArea() {
     return right <= left || top <= bottom;
   }

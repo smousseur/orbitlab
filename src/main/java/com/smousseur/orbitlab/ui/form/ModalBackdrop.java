@@ -22,7 +22,7 @@ import com.smousseur.orbitlab.ui.UiLayers;
  */
 public class ModalBackdrop {
 
-  /** Depth of a first-level modal's backdrop; its window sits one unit in front. */
+  /** Depth of a first-level modal's backdrop; its window stands in front of it. */
   private static final float DEFAULT_Z = UiLayers.MODAL_BACKDROP;
 
   private final Container backdrop;

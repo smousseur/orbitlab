@@ -20,6 +20,7 @@ class HelpStateTest {
   private final HelpState help = new HelpState(windows);
   private final Map<String, Boolean> open = new HashMap<>();
   private HelpTopic step = HelpTopic.WIZARD_MISSION;
+  private ScreenRect helpArea = new ScreenRect(900f, 100f, 1300f, 600f);
   private AutoCloseable wizard;
   private AutoCloseable browser;
 
@@ -38,6 +39,9 @@ class HelpStateTest {
           new HudWindow(
               name, () -> open.get(name), () -> areaOf(name), depth -> {}, () -> close(name)));
     }
+    windows.register(
+        new HudWindow(
+            HudWindow.HELP, help::isOpen, () -> helpArea, depth -> {}, help::close, true));
   }
 
   private void close(String name) {
@@ -130,6 +134,71 @@ class HelpStateTest {
 
     help.toggle();
     assertFalse(help.isOpen());
+  }
+
+  /** Hidden, it would be closed by a user who asks to see it. */
+  @Test
+  void theMarkBringsBackAHelpThatAWindowHides() {
+    helpArea = areaOf(HudWindow.TELEMETRY);
+    help.toggle();
+    windows.bringToFront(HudWindow.TELEMETRY);
+
+    help.toggle();
+    assertTrue(help.isOpen());
+    assertFalse(windows.isCovered(HudWindow.HELP));
+
+    help.toggle();
+    assertFalse(help.isOpen());
+  }
+
+  @Test
+  void theMarkOfTheWizardBringsBackAHelpThatTheWizardHides() {
+    help.toggle();
+    openWizard();
+
+    help.toggle();
+    assertTrue(help.isOpen());
+    assertFalse(windows.isCovered(HudWindow.HELP));
+
+    help.toggle();
+    assertFalse(help.isOpen());
+  }
+
+  @Test
+  void theMarkOfTheWizardClosesAHelpThatStandsBesideIt() {
+    helpArea = new ScreenRect(1100f, 100f, 1500f, 600f);
+    help.toggle();
+    openWizard();
+
+    help.toggle();
+
+    assertFalse(help.isOpen());
+  }
+
+  /** The mark is on the wizard: what it is asked for is the wizard's own page. */
+  @Test
+  void theMarkBringsBackTheHelpOnItsSubject() {
+    openWizard();
+    help.toggle();
+    help.askGeneral();
+    windows.pressModal(300f, 300f);
+
+    help.toggle();
+
+    assertTrue(help.isOpen());
+    assertFalse(help.isGeneralAsked());
+  }
+
+  /** The wizard is up for as long as it speaks, and the help is a window like the others after. */
+  @Test
+  void aModalThatClosesNoLongerHidesTheHelp() throws Exception {
+    help.toggle();
+    wizard = openWizard();
+    assertTrue(windows.isCovered(HudWindow.HELP));
+
+    wizard.close();
+
+    assertFalse(windows.isCovered(HudWindow.HELP));
   }
 
   @Test

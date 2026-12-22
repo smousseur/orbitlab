@@ -8,6 +8,10 @@ import java.util.function.Supplier;
 /**
  * Whether the help is open and what it is about, held by {@link ApplicationContext}.
  *
+ * <p>The help is itself one of {@link HudWindows}, the companion, registered by its owner under
+ * {@link HudWindow#HELP}: the user goes from it to what it explains and back, each coming in front
+ * when it is clicked. This class tells that list when a modal is up.
+ *
  * <p>The subject is the modal that is up, if there is one, and otherwise the free window that has
  * the focus. A modal's owner gives its topic with {@link #explain} when it opens the modal, and
  * withdraws it when it closes it, the way it registers a {@link HudSurface}; a wizard is asked for
@@ -45,14 +49,18 @@ public final class HelpState {
     return open;
   }
 
-  /** What a "?" does: opens the help on its subject, or closes it. */
+  /**
+   * What a "?" does: opens the help on its subject, in front; brings it back in front when
+   * something hides it; closes it otherwise.
+   */
   public void toggle() {
-    open = !open;
     generalAsked = false;
+    windows.activateFromMenu(HudWindow.HELP, () -> open = true);
   }
 
   public void close() {
     open = false;
+    windows.sendToBack(HudWindow.HELP);
   }
 
   /**
@@ -66,7 +74,13 @@ public final class HelpState {
     Owner owner =
         new Owner(Objects.requireNonNull(topic, "topic"), Objects.requireNonNull(area, "area"));
     modals.add(owner);
-    return () -> modals.remove(owner);
+    windows.modalUp(this::subjectArea);
+    return () -> {
+      modals.remove(owner);
+      if (modals.isEmpty()) {
+        windows.modalDown();
+      }
+    };
   }
 
   /**

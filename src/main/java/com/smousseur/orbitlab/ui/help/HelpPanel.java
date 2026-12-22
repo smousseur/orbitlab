@@ -11,12 +11,12 @@ import com.simsilica.lemur.Container;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.Panel;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
-import com.simsilica.lemur.event.CursorEventControl;
 import com.simsilica.lemur.event.DefaultMouseListener;
 import com.simsilica.lemur.event.MouseEventControl;
+import com.smousseur.orbitlab.app.HudWindow;
 import com.smousseur.orbitlab.app.ScreenRect;
+import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiKit;
-import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.component.ActionButton;
 import com.smousseur.orbitlab.ui.component.ActionButton.Look;
 import com.smousseur.orbitlab.ui.component.TextFit;
@@ -32,11 +32,9 @@ import java.util.Objects;
  * The window of the help: a title bar, a text on two columns, and a link at its foot. Its height
  * follows the text, from a top edge that stays where it is; nothing scrolls.
  *
- * <p>It is drawn in front of the windows and of the modals, and blocks nothing around it. It moves
- * like a window without being one of {@code HudWindows}: it hangs with the modals and wears no
- * mark, so a click on it leaves the focus where it was, and the camera leaves the wheel alone over
- * it. It takes the clicks and the wheel for itself, since the window it explains may lie right
- * behind.
+ * <p>It is one of {@code HudWindows}, which gives it its depth: it moves like the others, and comes
+ * in front or goes behind as the user clicks it or another. It blocks nothing around it, but takes
+ * the clicks and the wheel that land on it, since the window it explains may lie right behind.
  *
  * <p>Presentation only: it is told what to write, and reports the two clicks it can receive.
  */
@@ -76,7 +74,7 @@ public final class HelpPanel implements AutoCloseable {
   private final List<Spatial> written = new ArrayList<>();
 
   /** Where the panel was put, to tell whether the user has moved it since. */
-  private final Vector3f placedAt = new Vector3f();
+  private final Vector2f placedAt = new Vector2f();
 
   /**
    * Builds the panel empty and off the screen.
@@ -91,8 +89,7 @@ public final class HelpPanel implements AutoCloseable {
     TbtQuadBackgroundComponent shell = FormStyles.shellBg();
     shell.setMargin(0f, 0f);
     root.setBackground(shell);
-    CursorEventControl.addListenersToSpatial(
-        root, new WindowDragHandler(root, WindowHeader.HEIGHT));
+    HudWindowRoot.mark(root, HudWindow.HELP, WindowHeader.HEIGHT);
     MouseEventControl.addListenersToSpatial(root, new Shield());
   }
 
@@ -185,15 +182,25 @@ public final class HelpPanel implements AutoCloseable {
    * @param corner its top left corner
    */
   public void place(Vector2f corner) {
-    placedAt.set(corner.x, corner.y, UiLayers.HELP);
-    root.setLocalTranslation(placedAt);
+    placedAt.set(corner);
+    root.setLocalTranslation(corner.x, corner.y, root.getLocalTranslation().z);
+  }
+
+  /**
+   * Draws the panel at another depth, without moving it.
+   *
+   * @param z its depth among the windows
+   */
+  public void setDepth(float z) {
+    HudWindowRoot.setDepth(root, z);
   }
 
   /**
    * @return whether the user has moved the panel since it was last placed
    */
   public boolean isMoved() {
-    return !root.getLocalTranslation().equals(placedAt);
+    Vector3f at = root.getLocalTranslation();
+    return at.x != placedAt.x || at.y != placedAt.y;
   }
 
   /**

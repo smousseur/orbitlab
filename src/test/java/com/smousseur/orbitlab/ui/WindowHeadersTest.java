@@ -1,10 +1,12 @@
 package com.smousseur.orbitlab.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
+import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.simsilica.lemur.Label;
@@ -183,6 +185,19 @@ class WindowHeadersTest {
       float middle = left(mark) + mark.getSize().x / 2f;
       assertEquals(left(cross) + cross.getSize().x / 2f - 24f, middle, 0.5f, "beside the cross");
       assertEquals(middle(band), middle(mark), 0.5f);
+    }
+  }
+
+  /** Further in front, a part would be drawn over the next window, and would take its clicks. */
+  @ParameterizedTest
+  @EnumSource(Window.class)
+  void noPartStandsFurtherInFrontThanTheLayersAllow(Window window) {
+    Node gui = open(window);
+    Node root = (Node) rootOf(band(gui));
+
+    for (Geometry part : root.descendantMatches(Geometry.class)) {
+      float depth = part.getWorldTranslation().z - root.getWorldTranslation().z;
+      assertTrue(depth <= UiLayersTest.WINDOW_PART_DEPTH, part + " stands " + depth + " in front");
     }
   }
 

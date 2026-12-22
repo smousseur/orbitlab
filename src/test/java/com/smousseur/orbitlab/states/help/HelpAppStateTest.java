@@ -6,8 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.jme3.app.state.BaseAppState;
 import com.jme3.collision.CollisionResults;
+import com.jme3.input.MouseInput;
+import com.jme3.input.event.MouseButtonEvent;
 import com.jme3.math.Ray;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.Camera;
+import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.simsilica.lemur.Button;
@@ -28,6 +32,8 @@ import com.smousseur.orbitlab.states.mission.AppMenuBarAppState;
 import com.smousseur.orbitlab.states.mission.MissionWizardAppState;
 import com.smousseur.orbitlab.states.mission.WorkspaceAppState;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
+import com.smousseur.orbitlab.ui.HudInputRelay;
+import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.SimulatedPointer;
 import com.smousseur.orbitlab.ui.UiLayers;
 import java.nio.file.Path;
@@ -55,6 +61,11 @@ class HelpAppStateTest {
   /** The "?" of the band: its box is 14 px wide, 16 px from the right edge, in a 36 px band. */
   private static final Vector3f BAND_MARK = new Vector3f(1257f, 702f, 0f);
 
+  /** On a plain spot of the wizard, which goes from 200 to 1080 px. */
+  private static final Vector3f ON_THE_WIZARD = new Vector3f(215f, 300f, 0f);
+
+  private static final Vector3f ON_THE_HELP_BESIDE_THE_WIZARD = new Vector3f(1100f, 600f, 0f);
+
   private static final Map<String, ScreenRect> AREAS =
       Map.of(
           HudWindow.MISSION_PANEL, new ScreenRect(16f, 449f, 366f, 671f),
@@ -71,6 +82,7 @@ class HelpAppStateTest {
   private ApplicationContext context;
   private HelpState help;
   private List<BaseAppState> states;
+  private HudInputRelay relay;
   private final Map<String, Boolean> open = new HashMap<>();
 
   @BeforeAll
@@ -112,6 +124,8 @@ class HelpAppStateTest {
             new MissionWizardAppState(context),
             new HelpAppState(context));
     states.forEach(state -> state.initialize(app.getStateManager(), app));
+    relay = new HudInputRelay();
+    relay.connect(gui, modal(), context.hudWindows(), new Camera(1280, 720));
     frame();
   }
 
@@ -256,10 +270,9 @@ class HelpAppStateTest {
     assertEquals(TIMELINE, title());
   }
 
-  /** Nothing to come back to: the general help stands in for a text that does not exist. */
+  /** Nothing to come back to. */
   @Test
-  void aWindowWithoutATextShowsTheGeneralHelpWithoutALink() {
-    focus(HudWindow.TELEMETRY);
+  void theGeneralHelpHasNoLinkWhenNoWindowIsFocused() {
     clickAt(BAND_MARK);
 
     assertEquals(GENERAL, title());
@@ -281,6 +294,19 @@ class HelpAppStateTest {
   }
 
   @Test
+  void escapeSendsAwayTheWizardFirstWhenItIsInFrontOfTheHelp() {
+    openTheWizard();
+    pressTheMark();
+    clickAt(ON_THE_WIZARD);
+
+    escape();
+
+    assertTrue(context.hudSurfaces().isOpen(HudSurface.DISCARD_DIALOG), "the wizard asks first");
+    assertTrue(isShown());
+  }
+
+  /** The click on the cross of the wizard turned to it: the help is asked for again. */
+  @Test
   void escapeSendsAwayTheConfirmationThenTheHelpThenTheWizard() {
     openTheWizard();
     pressTheMark();
@@ -290,6 +316,7 @@ class HelpAppStateTest {
     escape();
     assertFalse(context.hudSurfaces().isOpen(HudSurface.DISCARD_DIALOG));
     assertTrue(isShown());
+    clickAt(ON_THE_HELP_BESIDE_THE_WIZARD);
 
     escape();
     assertFalse(isShown());
@@ -319,7 +346,7 @@ class HelpAppStateTest {
 
     clickAt(BAND_MARK);
 
-    assertEquals(new Vector3f(left, top, UiLayers.HELP), panel().getLocalTranslation());
+    assertStandsAt(left, top);
     assertEquals(hiddenWidth, hiddenWidthOf(AREAS.get(window)));
   }
 
@@ -327,14 +354,14 @@ class HelpAppStateTest {
   void overTheModalsItLeavesTheirTitleBarInSight() {
     openTheWizard();
     pressTheMark();
-    assertEquals(new Vector3f(864f, 664f, UiLayers.HELP), panel().getLocalTranslation());
+    assertStandsAt(864f, 664f);
     pressTheMark();
     escape();
     press(modal(), "Discard");
 
     openTheBrowser();
     pressTheMark();
-    assertEquals(new Vector3f(864f, 556f, UiLayers.HELP), panel().getLocalTranslation());
+    assertStandsAt(864f, 556f);
   }
 
   /** Left where it was, it would lie over the cross and the "?" of the wizard. */
@@ -346,7 +373,7 @@ class HelpAppStateTest {
     openTheWizard();
     frame();
 
-    assertEquals(new Vector3f(864f, 664f, UiLayers.HELP), panel().getLocalTranslation());
+    assertStandsAt(864f, 664f);
   }
 
   @Test
@@ -365,17 +392,113 @@ class HelpAppStateTest {
   @Test
   void movedByTheUserItComesBackWhereItWasLeft() {
     clickAt(BAND_MARK);
-    Vector3f left = new Vector3f(800f, 600f, UiLayers.HELP);
-    panel().setLocalTranslation(left);
+    panel().setLocalTranslation(800f, 600f, depthOfTheHelp());
     frame();
 
     focus(HudWindow.TELEMETRY);
     frame();
-    assertEquals(left, panel().getLocalTranslation());
+    assertStandsAt(800f, 600f);
 
     clickAt(BAND_MARK);
+    assertTrue(isShown(), "the telemetry was hiding it");
     clickAt(BAND_MARK);
-    assertEquals(left, panel().getLocalTranslation());
+    assertFalse(isShown());
+    clickAt(BAND_MARK);
+    assertStandsAt(800f, 600f);
+  }
+
+  private void assertStandsAt(float left, float top) {
+    Vector3f at = panel().getLocalTranslation();
+    assertEquals(new Vector3f(left, top, at.z), at);
+  }
+
+  // -----------------------------------------------------------------------------------------------
+  // In front or behind
+  // -----------------------------------------------------------------------------------------------
+
+  /** The help keeps 184 px in sight beside the wizard, enough to click it back. */
+  @Test
+  void theUserGoesFromTheWizardToItsHelpAndBack() {
+    openTheWizard();
+    pressTheMark();
+    assertTrue(depthOfTheHelp() > UiLayers.MODAL);
+
+    clickAt(ON_THE_WIZARD);
+    assertTrue(isShown());
+    assertTrue(depthOfTheHelp() < UiLayers.MODAL);
+    assertTrue(depthOfTheHelp() > UiLayers.MODAL_BACKDROP, "neither darkened nor out of reach");
+
+    clickAt(ON_THE_HELP_BESIDE_THE_WIZARD);
+    assertTrue(depthOfTheHelp() > UiLayers.MODAL);
+    assertEquals(HelpTopic.WIZARD_MISSION, help.subject());
+  }
+
+  /**
+   * The lists of the wizard open far in front of it, and stay open when the user goes elsewhere.
+   */
+  @Test
+  void anOpenListOfTheWizardGoesBehindTheHelpWithIt() {
+    openTheWizard();
+    press(modal(), "SITE");
+    float closed = frontOfTheWizard();
+    press(modal(), "Kourou - French Guiana");
+    assertTrue(frontOfTheWizard() > closed, "the list is open");
+
+    pressTheMark();
+
+    assertTrue(frontOfTheWizard() < depthOfTheHelp());
+  }
+
+  @Test
+  void theWizardThatOpensStandsInFrontOfTheHelp() {
+    clickAt(BAND_MARK);
+
+    openTheWizard();
+
+    assertTrue(isShown());
+    assertTrue(depthOfTheHelp() < UiLayers.MODAL);
+  }
+
+  @Test
+  void theMarkOfTheWizardBringsTheHelpBackInFront() {
+    openTheWizard();
+    pressTheMark();
+    clickAt(ON_THE_WIZARD);
+
+    pressTheMark();
+
+    assertTrue(isShown());
+    assertTrue(depthOfTheHelp() > UiLayers.MODAL);
+  }
+
+  @Test
+  void amongTheWindowsTheHelpTakesItsTurnToo() {
+    clickAt(BAND_MARK);
+    float front = depthOfTheHelp();
+
+    focus(HudWindow.TELEMETRY);
+
+    assertEquals(front - UiLayers.WINDOW_STEP, depthOfTheHelp());
+    assertEquals("HELP - TELEMETRY", title());
+  }
+
+  /** Depth of the front-most part of the wizard. */
+  private float frontOfTheWizard() {
+    Node wizard =
+        (Node)
+            modal().getChildren().stream()
+                .filter(surface -> surface.getLocalTranslation().z == UiLayers.MODAL)
+                .findFirst()
+                .orElseThrow();
+    return (float)
+        wizard.descendantMatches(Geometry.class).stream()
+            .mapToDouble(part -> part.getWorldTranslation().z)
+            .max()
+            .orElseThrow();
+  }
+
+  private float depthOfTheHelp() {
+    return panel().getLocalTranslation().z;
   }
 
   private float hiddenWidthOf(ScreenRect window) {
@@ -434,8 +557,14 @@ class HelpAppStateTest {
     frame();
   }
 
-  /** Clicks a point of the screen: Lemur hands the click to the front-most element that listens. */
+  /**
+   * Clicks a point of the screen: the relay sees the press first, then Lemur hands the click to the
+   * front-most element that listens.
+   */
   private void clickAt(Vector3f point) {
+    relay.onMouseButtonEvent(
+        new MouseButtonEvent(MouseInput.BUTTON_LEFT, true, (int) point.x, (int) point.y));
+    gui.updateGeometricState();
     CollisionResults hits = new CollisionResults();
     gui.collideWith(new Ray(new Vector3f(point.x, point.y, 1000f), Vector3f.UNIT_Z.negate()), hits);
     assertTrue(hits.size() > 0, "nothing at " + point);
@@ -477,7 +606,7 @@ class HelpAppStateTest {
   }
 
   private static boolean isTheHelp(Spatial surface) {
-    return surface.getLocalTranslation().z == UiLayers.HELP;
+    return HudWindow.HELP.equals(HudWindowRoot.nameOf(surface));
   }
 
   private String title() {

@@ -8,7 +8,6 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 
 /** The texts of the help, written in {@value #RESOURCE}. */
 public final class HelpTexts {
@@ -32,13 +31,13 @@ public final class HelpTexts {
 
   /**
    * @param topic what to explain
-   * @return its text, or empty for a topic that has none yet, for which {@link #general} stands in
+   * @return its text
    */
-  public static Optional<HelpText> of(HelpTopic topic) {
-    return Optional.ofNullable(TEXTS.get(Objects.requireNonNull(topic, "topic")));
+  public static HelpText of(HelpTopic topic) {
+    return Objects.requireNonNull(TEXTS.get(topic), () -> "No help text for " + topic);
   }
 
   public static HelpText general() {
-    return of(HelpTopic.GENERAL).orElseThrow();
+    return of(HelpTopic.GENERAL);
   }
 }
