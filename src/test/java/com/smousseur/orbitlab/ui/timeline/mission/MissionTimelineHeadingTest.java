@@ -44,10 +44,10 @@ class MissionTimelineHeadingTest {
   @Test
   void aNameTooLongIsCutSoTheSummaryStopsBeforeTheButtons() {
     Heading heading = heading("A geostationary relay with a name no header line has the room for");
-    assertTrue(heading.name().startsWith("A geostationary relay with a"), heading.name());
+    assertTrue(heading.name().startsWith("A geostationary relay"), heading.name());
     assertTrue(heading.name().endsWith("..."), heading.name());
     assertTrue(
-        heading.summaryX() + SUMMARY_WIDTH < MissionTimelineWidget.PREVIOUS_X,
+        heading.summaryX() + SUMMARY_WIDTH < MissionTimelineWidget.ZOOM_OUT_X,
         "summary starts at " + heading.summaryX());
   }
 }

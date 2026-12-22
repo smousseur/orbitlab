@@ -2,18 +2,15 @@ package com.smousseur.orbitlab.ui.timeline.mission;
 
 import com.jme3.font.BitmapFont;
 import com.jme3.math.ColorRGBA;
-import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.jme3.texture.Texture2D;
 import com.simsilica.lemur.Button;
 import com.simsilica.lemur.Container;
-import com.simsilica.lemur.HAlignment;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.Panel;
 import com.simsilica.lemur.VAlignment;
-import com.simsilica.lemur.component.IconComponent;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
 import com.smousseur.orbitlab.app.ApplicationContext;
@@ -35,6 +32,7 @@ import com.smousseur.orbitlab.ui.timeline.TimelineStyles;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.ToDoubleFunction;
 import org.orekit.time.AbsoluteDate;
 
@@ -59,8 +57,9 @@ import org.orekit.time.AbsoluteDate;
  *
  * <p>The widget is dumb about <em>which</em> mission it shows: {@link #bind} is called by {@code
  * MissionTimelineAppState} once per mission-or-ephemeris identity change, and {@link #updateNow}
- * per frame moves nothing but the playhead and its pinned badge, and greys the phase buttons. What
- * the pointer does on the track is {@link TrackPointer}'s.
+ * per frame moves nothing but the playhead and its badge, and greys the buttons, unless the part of
+ * the flight shown has changed. What the pointer does on the track is {@link TrackPointer}'s, and
+ * {@link ViewGestures}'s when it changes that part.
  */
 public final class MissionTimelineWidget implements AutoCloseable {
 
@@ -110,7 +109,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
   private static final float HALO_TOP = 17f;
   private static final float HALO_SIZE = 32f;
   private static final float BADGE_TOP = 25f;
-  private static final float BADGE_HEIGHT = 16f;
+  private static final float OVERVIEW_TOP = 24f;
 
   private static final float DOT_SIZE = 8f;
   private static final float START_BUTTON_WIDTH = 74f;
@@ -127,28 +126,26 @@ public final class MissionTimelineWidget implements AutoCloseable {
   private static final float BUTTON_GAP = 4f;
 
   /** Left edge of the "next phase" button. */
-  private static final float NEXT_X = START_X - BUTTON_GAP - PhaseStepButton.WIDTH;
+  private static final float NEXT_X = START_X - BUTTON_GAP - TrackButton.WIDTH;
 
-  /** Left edge of the "previous phase" button, the first of the header's buttons. */
-  static final float PREVIOUS_X = NEXT_X - BUTTON_GAP - PhaseStepButton.WIDTH;
+  /** Left edge of the "previous phase" button. */
+  private static final float PREVIOUS_X = NEXT_X - BUTTON_GAP - TrackButton.WIDTH;
+
+  /** Left edge of the "zoom in" button. */
+  private static final float ZOOM_IN_X = PREVIOUS_X - BUTTON_GAP - TrackButton.WIDTH;
+
+  /** Left edge of the "zoom out" button, the first of the header's buttons. */
+  static final float ZOOM_OUT_X = ZOOM_IN_X - BUTTON_GAP - TrackButton.WIDTH;
+
+  /** How many times closer a click brings: from a flight of days to its ascent in six of them. */
+  static final double BUTTON_FACTOR = 4.0;
 
   private static final float NAME_X = PAD_X + DOT_SIZE + 6f;
 
   /** Gap between two texts of the header, and between the last one and the first button. */
   private static final float HEADING_GAP = 12f;
 
-  private static final float CHEVRON_WIDTH = 10f;
-  private static final float CHEVRON_HEIGHT = 12f;
-  private static final float BADGE_PAD_X = 5f;
-  private static final float BADGE_GAP = 3f;
-
   private static final float TERMINATOR_WIDTH = 3f;
-
-  /**
-   * Opaque: the amber edge of the badge is a plain quad that lies under all of its inside, and
-   * would tint anything less, taking contrast from the text.
-   */
-  private static final ColorRGBA BADGE_BACKGROUND = new ColorRGBA(0.016f, 0.039f, 0.071f, 1f);
 
   private static final float Z_RAIL = 1f;
   private static final float Z_SEGMENT = 2f;
@@ -173,27 +170,17 @@ public final class MissionTimelineWidget implements AutoCloseable {
 
   private final Panel playhead;
   private final Panel halo;
-  private final Panel badgeFrame;
-  private final Panel badgeFill;
-  private final Label badgeGlyph;
-  private final Label badgeLabel;
+  private final EdgeBadge badge;
+  private final OverviewStrip overview;
+  private final ViewGestures viewGestures;
+  private final ViewFollower follower = new ViewFollower();
   private final TrackPointer pointer;
   private final PhaseTransitionList transitionList;
   private final RecentSeek recentSeek;
-  private final PhaseStepButton previousPhase;
-  private final PhaseStepButton nextPhase;
-
-  /**
-   * The two chevrons of the pinned badge, built once. They are fields rather than locals of {@link
-   * #showPinned} because that method runs every frame for as long as {@code now} is outside the
-   * window, and a fresh {@code IconComponent} per frame would allocate a material and a texture
-   * binding for a glyph that only ever alternates between two fixed shapes. Either may be {@code
-   * null} when its texture is missing, the way every textured element of this package tolerates an
-   * absent asset.
-   */
-  private final IconComponent chevronBefore;
-
-  private final IconComponent chevronAfter;
+  private final TrackButton previousPhase;
+  private final TrackButton nextPhase;
+  private final TrackButton zoomIn;
+  private final TrackButton zoomOut;
 
   private final List<Spatial> ticks = new ArrayList<>();
 
@@ -205,14 +192,14 @@ public final class MissionTimelineWidget implements AutoCloseable {
   private boolean truncated;
   private boolean visible;
 
-  /**
-   * Which of the two pinned states the badge currently carries, so the chevron is only swapped on
-   * an actual change of direction. {@code pinned} is false whenever the solid playhead is the
-   * indicator on screen, which makes the first frame of a pinning always set the glyph.
-   */
-  private boolean pinned;
+  /** The mission's palette entry, or the chrome tint while it has none. */
+  private ColorRGBA color = FormStyles.CYAN;
 
-  private boolean pinnedPast;
+  /**
+   * Whether the part shown has changed since the track was drawn. A single frame can bring several
+   * turns of the wheel, and drawing the track is what costs.
+   */
+  private boolean stale;
 
   /**
    * The header line of a mission. The summary is always whole, so whatever does not fit before the
@@ -229,7 +216,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
      * @param width the width a name takes, in pixels
      */
     static Heading of(String missionName, float summaryWidth, ToDoubleFunction<String> width) {
-      float room = PREVIOUS_X - HEADING_GAP - summaryWidth - HEADING_GAP - NAME_X;
+      float room = ZOOM_OUT_X - HEADING_GAP - summaryWidth - HEADING_GAP - NAME_X;
       // A label as wide as its text wraps when that text ends with a space: the font measures it
       // short of its last letter.
       String name = MissionResultText.fit(missionName.strip(), room, width);
@@ -280,21 +267,37 @@ public final class MissionTimelineWidget implements AutoCloseable {
     Button startButton = buildStartButton();
     root.attachChild(startButton);
     previousPhase =
-        new PhaseStepButton(
+        new TrackButton(
             root,
             headerButtonAt(PREVIOUS_X),
             "glyph-phase-previous.png",
             "Previous phase",
-            clock,
-            now -> stops.before(recentSeek.earliest(now)));
+            () -> previousStop().isPresent(),
+            () -> previousStop().ifPresent(clock::seek));
     nextPhase =
-        new PhaseStepButton(
+        new TrackButton(
             root,
             headerButtonAt(NEXT_X),
             "glyph-phase-next.png",
             "Next phase",
-            clock,
-            now -> stops.after(recentSeek.latest(now)));
+            () -> nextStop().isPresent(),
+            () -> nextStop().ifPresent(clock::seek));
+    zoomIn =
+        new TrackButton(
+            root,
+            headerButtonAt(ZOOM_IN_X),
+            "+",
+            "Zoom in",
+            () -> axis != null && axis.view().canZoomIn(),
+            () -> zoomByButton(BUTTON_FACTOR));
+    zoomOut =
+        new TrackButton(
+            root,
+            headerButtonAt(ZOOM_OUT_X),
+            "-",
+            "Zoom out",
+            () -> axis != null && !axis.view().isWhole(),
+            () -> zoomByButton(1.0 / BUTTON_FACTOR));
     CloseCross.attach(
         root,
         WIDTH - PAD_X - CloseCross.ICON_SIZE,
@@ -314,22 +317,8 @@ public final class MissionTimelineWidget implements AutoCloseable {
     playhead.setLocalTranslation(PAD_X, -PLAYHEAD_TOP, Z_PLAYHEAD);
     root.attachChild(playhead);
 
-    badgeFrame = new Panel(40f, BADGE_HEIGHT, TimelineStyles.STYLE);
-    badgeFrame.setBackground(new QuadBackgroundComponent(FormStyles.WARNING));
-    badgeFrame.setSize(badgeFrame.getPreferredSize());
-    badgeFill = new Panel(38f, BADGE_HEIGHT - 2f, TimelineStyles.STYLE);
-    badgeFill.setBackground(new QuadBackgroundComponent(BADGE_BACKGROUND));
-    badgeFill.setSize(badgeFill.getPreferredSize());
-    chevronBefore = chevron("glyph-before.png");
-    chevronAfter = chevron("glyph-after.png");
-    badgeGlyph = new Label("", TimelineStyles.STYLE);
-    badgeGlyph.setBackground(null);
-    badgeLabel = new Label("", TimelineStyles.STYLE);
-    badgeLabel.setFont(TimelineStyles.mono(12));
-    badgeLabel.setFontSize(12f);
-    badgeLabel.setColor(FormStyles.WARNING);
-    badgeLabel.setBackground(null);
-    badgeLabel.setTextVAlignment(VAlignment.Center);
+    badge = new EdgeBadge(root, BADGE_TOP, Z_BADGE);
+    overview = new OverviewStrip(root, OVERVIEW_TOP, Z_SEGMENT);
 
     transitionList = new PhaseTransitionList(parent, clock::seek);
     pointer =
@@ -342,6 +331,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
             transitionList,
             this::moveIndicator,
             this::windowArea);
+    viewGestures = new ViewGestures(root, pointer.track(), new ViewMover());
   }
 
   /**
@@ -358,7 +348,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
 
     // getColor() is nullable until the orchestrator assigns a palette entry; the chrome tint is
     // the only sensible stand-in, and it is what the shell already uses.
-    ColorRGBA color = entry.getColor() != null ? entry.getColor() : FormStyles.CYAN;
+    color = entry.getColor() != null ? entry.getColor() : FormStyles.CYAN;
     missionDot.setBackground(new QuadBackgroundComponent(color));
     String summary =
         TimeAxis.formatGap(axis.durationSeconds()) + "  ·  " + trail.runs().size() + " phases";
@@ -370,13 +360,14 @@ public final class MissionTimelineWidget implements AutoCloseable {
     showHeader(missionName, heading.name(), NAME_X);
     showHeader(missionSummary, summary, heading.summaryX());
 
-    phaseBar.rebuild(trail, axis, color);
-    markers.rebuild(trail, axis, color);
-    rebuildTicks();
-    rebuildTerminator();
+    ColorRGBA[] shades = MissionPhaseShading.shade(color, trail.runs());
+    overview.rebuild(trail, axis, shades);
+    viewGestures.abandon();
+    drawTrack();
     transitionList.close();
     stops = PhaseStops.of(trail);
-    pointer.bind(trail, axis, MissionPhaseShading.shade(color, trail.runs()), truncated);
+    pointer.bind(trail, axis, shades, truncated);
+    follower.changedByHand(axis.view());
   }
 
   /**
@@ -395,8 +386,15 @@ public final class MissionTimelineWidget implements AutoCloseable {
     if (axis == null) {
       return;
     }
-    previousPhase.refresh();
-    nextPhase.refresh();
+    if (!pointer.isDragging()) {
+      follow(now);
+    }
+    if (stale) {
+      drawTrack();
+    }
+    for (TrackButton button : List.of(previousPhase, nextPhase, zoomOut, zoomIn)) {
+      button.refresh();
+    }
     if (pointer.isDragging()) {
       moveIndicator(pointer.dragX());
       return;
@@ -404,11 +402,88 @@ public final class MissionTimelineWidget implements AutoCloseable {
     double beforeStart = axis.start().durationFrom(now);
     double afterEnd = now.durationFrom(axis.end());
     if (beforeStart > 0) {
-      showPinned(false, beforeStart);
+      hidePlayhead();
+      badge.outOfFlight(false, beforeStart);
     } else if (afterEnd > 0) {
-      showPinned(true, afterEnd);
+      hidePlayhead();
+      badge.outOfFlight(true, afterEnd);
+    } else if (!axis.shows(now)) {
+      hidePlayhead();
+      badge.outOfView(-beforeStart > axis.view().to());
     } else {
       moveIndicator(axis.timeToX(now));
+    }
+  }
+
+  /** Takes the part shown along with the clock, when it has to go. */
+  private void follow(AbsoluteDate now) {
+    TimeView view = axis.view();
+    AbsoluteDate jump = recentSeek.takeJump().orElse(null);
+    if (jump != null) {
+      view = follower.jumped(view, jump.durationFrom(axis.start()));
+    }
+    double speed = clock.isPlaying() ? clock.speed() : 0.0;
+    look(follower.ran(view, now.durationFrom(axis.start()), speed));
+  }
+
+  /** Shows another part of the flight, from the next drawing on. */
+  private void look(TimeView view) {
+    if (view.equals(axis.view())) {
+      return;
+    }
+    axis = axis.showing(view);
+    pointer.look(axis);
+    transitionList.close();
+    stale = true;
+  }
+
+  /** Draws all that depends on the part of the flight shown. */
+  private void drawTrack() {
+    phaseBar.rebuild(trail, axis, color);
+    markers.rebuild(trail, axis, color);
+    rebuildTicks();
+    rebuildTerminator();
+    overview.show(axis);
+    stale = false;
+  }
+
+  /** A button has no place on the track to zoom around: it takes the clock's, or the middle. */
+  private void zoomByButton(double factor) {
+    TimeView view = axis.view();
+    double now = clock.now().durationFrom(axis.start());
+    double anchor = view.contains(now) ? now : view.from() + view.length() / 2.0;
+    changeByHand(view.zoomed(factor, anchor));
+  }
+
+  private void changeByHand(TimeView view) {
+    look(view);
+    follower.changedByHand(view);
+  }
+
+  private Optional<AbsoluteDate> previousStop() {
+    return stops.before(recentSeek.earliest(clock.now()));
+  }
+
+  private Optional<AbsoluteDate> nextStop() {
+    return stops.after(recentSeek.latest(clock.now()));
+  }
+
+  /** What the wheel and the right button do, except while a drag reads dates off the track. */
+  private final class ViewMover implements ViewGestures.Target {
+
+    @Override
+    public void zoom(double factor, float x) {
+      if (axis != null && !pointer.isDragging()) {
+        changeByHand(axis.view().zoomed(factor, axis.xToOffset(x)));
+      }
+    }
+
+    @Override
+    public void slide(float pixels) {
+      if (axis != null && !pointer.isDragging()) {
+        TimeView view = axis.view();
+        changeByHand(view.movedBy(-pixels * view.length() / axis.width()));
+      }
     }
   }
 
@@ -426,6 +501,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
       parent.attachChild(root);
     } else {
       pointer.abandonScrub();
+      viewGestures.abandon();
       transitionList.close();
       tooltip.hide();
       root.removeFromParent();
@@ -509,25 +585,6 @@ public final class MissionTimelineWidget implements AutoCloseable {
     label.setText(text);
     resize(label, label.getFont().getLineWidth(text), HEADER_HEIGHT);
     moveTo(label, x, HEADER_TOP, Z_SEGMENT);
-  }
-
-  /**
-   * One of the badge's two chevrons, tinted through {@code IconComponent.setColor} the way {@code
-   * LiveIndicator} tints its live dot.
-   *
-   * @param texture the glyph's file name under {@code interface/timeline/}
-   * @return the icon, or {@code null} when the texture is missing
-   */
-  private static IconComponent chevron(String texture) {
-    if (TimelineStyles.tex(texture) == null) {
-      return null;
-    }
-    IconComponent icon = new IconComponent("interface/timeline/" + texture);
-    icon.setIconSize(new Vector2f(CHEVRON_WIDTH, CHEVRON_HEIGHT));
-    icon.setHAlignment(HAlignment.Center);
-    icon.setVAlignment(VAlignment.Center);
-    icon.setColor(FormStyles.WARNING);
-    return icon;
   }
 
   /**
@@ -621,7 +678,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
     if (terminator != null) {
       terminator.removeFromParent();
     }
-    if (!truncated) {
+    if (!truncated || !axis.shows(axis.end())) {
       terminator = null;
       return;
     }
@@ -637,59 +694,6 @@ public final class MissionTimelineWidget implements AutoCloseable {
   // ---------------------------------------------------------------------------------------------
 
   /**
-   * Pins the indicator to a bound with the gap it is off by.
-   *
-   * <p>The chevron points <em>outward</em> and is a frankly different shape from the solid
-   * playhead: an indicator pinned to a bound and one sitting exactly on it must be tellable apart,
-   * or the widget lies. The badge carries its own opaque plate because an amber gap laid straight
-   * over a LEO's final phase — a light green covering 99.7% of the track — is unreadable; and it is
-   * anchored on the bound with its width following its text, because a plate sized by eye on the
-   * text length runs off the end of the capsule.
-   *
-   * @param past whether {@code now} is past the end (as opposed to before the start)
-   * @param gapSeconds the gap to the bound
-   */
-  private void showPinned(boolean past, double gapSeconds) {
-    playhead.removeFromParent();
-    halo.removeFromParent();
-
-    // ASCII hyphen, not U+2212 MINUS SIGN: share-tech-mono carries no glyph for 8722 (45 and 43
-    // are there), so the typographic minus would render as a hole and the badge would read
-    // "T 4.2 s".
-    String text = (past ? "T+" : "T-") + TimeAxis.formatGap(gapSeconds);
-    badgeLabel.setText(text);
-    float textWidth = TimelineStyles.mono(12).getLineWidth(text);
-    float badgeWidth = 2 * BADGE_PAD_X + CHEVRON_WIDTH + BADGE_GAP + textWidth;
-
-    if (!pinned || pinnedPast != past) {
-      badgeGlyph.setIcon(past ? chevronAfter : chevronBefore);
-      // Lemur places an icon when its label is sized: one set afterwards is never drawn.
-      resize(badgeGlyph, CHEVRON_WIDTH, CHEVRON_HEIGHT);
-      pinnedPast = past;
-    }
-
-    float left = past ? PAD_X + TRACK_WIDTH - badgeWidth : PAD_X;
-    resize(badgeFrame, badgeWidth, BADGE_HEIGHT);
-    moveTo(badgeFrame, left, BADGE_TOP, Z_BADGE);
-    resize(badgeFill, badgeWidth - 2f, BADGE_HEIGHT - 2f);
-    moveTo(badgeFill, left + 1f, BADGE_TOP + 1f, Z_BADGE + 0.1f);
-    moveTo(
-        badgeGlyph,
-        left + BADGE_PAD_X,
-        BADGE_TOP + (BADGE_HEIGHT - CHEVRON_HEIGHT) / 2f,
-        Z_BADGE + 0.2f);
-    resize(badgeLabel, textWidth, BADGE_HEIGHT - 2f);
-    moveTo(
-        badgeLabel, left + BADGE_PAD_X + CHEVRON_WIDTH + BADGE_GAP, BADGE_TOP + 1f, Z_BADGE + 0.2f);
-
-    attachIfNeeded(badgeFrame);
-    attachIfNeeded(badgeFill);
-    attachIfNeeded(badgeGlyph);
-    attachIfNeeded(badgeLabel);
-    pinned = true;
-  }
-
-  /**
    * Puts the solid indicator at a track position, unpinning it first if it was pinned to a bound.
    *
    * <p>The clamp is what keeps a drag that runs off the end of the capture band from carrying the
@@ -700,20 +704,17 @@ public final class MissionTimelineWidget implements AutoCloseable {
    * @param trackX the position in the widget's local track space, clamped into the track
    */
   private void moveIndicator(float trackX) {
-    hidePinned();
+    badge.hide();
+    attachIfNeeded(halo);
+    attachIfNeeded(playhead);
     float x = Math.max(axis.x0(), Math.min(trackX, axis.x0() + axis.width()));
     moveTo(playhead, x - PLAYHEAD_WIDTH / 2f, PLAYHEAD_TOP, Z_PLAYHEAD);
     moveTo(halo, x - HALO_SIZE / 2f, HALO_TOP, Z_HALO);
   }
 
-  private void hidePinned() {
-    badgeFrame.removeFromParent();
-    badgeFill.removeFromParent();
-    badgeGlyph.removeFromParent();
-    badgeLabel.removeFromParent();
-    attachIfNeeded(halo);
-    attachIfNeeded(playhead);
-    pinned = false;
+  private void hidePlayhead() {
+    playhead.removeFromParent();
+    halo.removeFromParent();
   }
 
   private void attachIfNeeded(Spatial spatial) {

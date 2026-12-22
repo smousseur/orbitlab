@@ -3,6 +3,8 @@ package com.smousseur.orbitlab.ui.timeline.mission;
 import com.smousseur.orbitlab.app.SimulationClock;
 import com.smousseur.orbitlab.core.OrbitlabException;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
 import org.orekit.time.AbsoluteDate;
 
@@ -27,6 +29,7 @@ final class RecentSeek implements AutoCloseable {
   private final LongSupplier nanoTime;
   private final AutoCloseable subscription;
   private volatile Jump last;
+  private final AtomicReference<AbsoluteDate> untaken = new AtomicReference<>();
 
   /**
    * @param clock the clock whose jumps are followed
@@ -39,6 +42,7 @@ final class RecentSeek implements AutoCloseable {
             event -> {
               if (event instanceof SimulationClock.SeekPerformed seek) {
                 last = new Jump(seek.newTime(), nanoTime.getAsLong());
+                untaken.set(seek.newTime());
               }
             });
   }
@@ -61,6 +65,13 @@ final class RecentSeek implements AutoCloseable {
   AbsoluteDate latest(AbsoluteDate now) {
     Jump jump = held();
     return jump != null && jump.date().isAfter(now) ? jump.date() : now;
+  }
+
+  /**
+   * @return where the clock was last sent since the previous call, or empty if it was not
+   */
+  Optional<AbsoluteDate> takeJump() {
+    return Optional.ofNullable(untaken.getAndSet(null));
   }
 
   private Jump held() {

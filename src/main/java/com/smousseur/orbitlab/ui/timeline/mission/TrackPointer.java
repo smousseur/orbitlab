@@ -149,6 +149,16 @@ final class TrackPointer {
     transitions = List.copyOf(rows);
   }
 
+  /** Reads the same trajectory through another projection, the part shown having changed. */
+  void look(TimeAxis axis) {
+    this.axis = axis;
+  }
+
+  /** The panel that covers the track, for the gestures that are not this class's. */
+  Panel track() {
+    return capture;
+  }
+
   /**
    * @return {@code true} while a drag owns the now indicator
    */
@@ -249,7 +259,8 @@ final class TrackPointer {
     lines.add(TimeConverter.formatDate(date));
     lines.add(TimeAxis.formatOffset(date.durationFrom(axis.start())));
     float rightBound = MissionTimelineWidget.PAD_X + MissionTimelineWidget.TRACK_WIDTH;
-    if (truncated && trackX >= rightBound - TERMINATOR_HIT_PX) {
+    boolean endShown = axis.shows(axis.end());
+    if (truncated && endShown && trackX >= rightBound - TERMINATOR_HIT_PX) {
       lines.add("Flight truncated before the scheduled end");
     }
     return lines;
