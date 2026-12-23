@@ -309,8 +309,8 @@ public class ApplicationContext {
   }
 
   /**
-   * Returns what the cursor hovers: written by the icon and scene listeners and by the hover state,
-   * read by the mission icons for the hover freeze. Render thread only.
+   * Returns what the cursor hovers: written by the icon and scene listeners and by the hover state.
+   * Render thread only.
    *
    * @return the hover state
    */

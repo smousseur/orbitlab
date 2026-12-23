@@ -159,8 +159,8 @@ class OrbitScreenProjectorTest {
 
     List<ProjectedOrbit> projected = projector.project(camera, orbits, 1);
 
-    assertEquals(SolarSystemBody.EARTH, projected.get(0).body());
-    assertEquals(SolarSystemBody.MARS, projected.get(1).body());
+    assertEquals(new HoverSubject.Body(SolarSystemBody.EARTH), projected.get(0).subject());
+    assertEquals(new HoverSubject.Body(SolarSystemBody.MARS), projected.get(1).subject());
   }
 
   /**

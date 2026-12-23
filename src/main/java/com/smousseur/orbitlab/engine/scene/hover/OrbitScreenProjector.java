@@ -75,7 +75,8 @@ public final class OrbitScreenProjector {
       if (geometry == null || geometry.getCullHint() == Spatial.CullHint.Always) {
         continue;
       }
-      ProjectedOrbit orbit = outputs.computeIfAbsent(body, ProjectedOrbit::new);
+      ProjectedOrbit orbit =
+          outputs.computeIfAbsent(body, key -> new ProjectedOrbit(new HoverSubject.Body(key)));
       projectInto(orbit, camera, geometry, stride);
       projected.add(orbit);
     }

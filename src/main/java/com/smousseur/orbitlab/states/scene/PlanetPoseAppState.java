@@ -26,6 +26,7 @@ import com.smousseur.orbitlab.engine.scene.body.EclipseGeometry;
 import com.smousseur.orbitlab.engine.scene.body.LodView;
 import com.smousseur.orbitlab.engine.scene.body.lod.Model3dView;
 import com.smousseur.orbitlab.engine.scene.graph.SceneGraph;
+import com.smousseur.orbitlab.engine.scene.hover.HoverSubject;
 import com.smousseur.orbitlab.engine.scene.planet.PlanetPresenter;
 import com.smousseur.orbitlab.engine.view.JmeVectorAdapter;
 import com.smousseur.orbitlab.simulation.ephemeris.service.EphemerisServiceRegistry;
@@ -291,10 +292,11 @@ public final class PlanetPoseAppState extends BaseAppState {
    * hover state resolves the icon against the orbits and pushes the planet's intensity back.
    */
   private void onIconHover(SolarSystemBody body, boolean entered) {
+    HoverSubject subject = new HoverSubject.Body(body);
     if (entered) {
-      context.hoverState().iconEntered(body);
+      context.hoverState().iconEntered(subject);
     } else {
-      context.hoverState().iconExited(body);
+      context.hoverState().iconExited(subject);
     }
   }
 

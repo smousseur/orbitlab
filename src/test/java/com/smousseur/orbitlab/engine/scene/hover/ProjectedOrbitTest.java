@@ -10,7 +10,7 @@ class ProjectedOrbitTest {
 
   @Test
   void refusesAPointBeyondItsCount() {
-    ProjectedOrbit orbit = new ProjectedOrbit(SolarSystemBody.MARS);
+    ProjectedOrbit orbit = new ProjectedOrbit(new HoverSubject.Body(SolarSystemBody.MARS));
     orbit.reset(4);
     orbit.add(1f, 1f);
     orbit.add(2f, 2f);

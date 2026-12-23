@@ -47,23 +47,23 @@ public final class OrbitHoverDetector {
    * @param orbits the orbits on screen; an orbit that is not drawn is simply absent
    * @param cursorX horizontal cursor position, in pixels
    * @param cursorY vertical cursor position, in pixels, from the bottom of the screen
-   * @param current the orbit lit until now, or {@code null} when none is
-   * @return the orbit to light, or empty when the cursor designates none
+   * @param current what was lit until now, or {@code null} when nothing was
+   * @return the subject whose orbit is to light, or empty when the cursor designates none
    */
-  public Optional<SolarSystemBody> pick(
-      List<ProjectedOrbit> orbits, float cursorX, float cursorY, SolarSystemBody current) {
+  public Optional<HoverSubject> pick(
+      List<ProjectedOrbit> orbits, float cursorX, float cursorY, HoverSubject current) {
     float currentDistance = Float.POSITIVE_INFINITY;
-    SolarSystemBody closest = null;
+    HoverSubject closest = null;
     float closestDistance = Float.POSITIVE_INFINITY;
     for (ProjectedOrbit orbit : orbits) {
       if (!orbit.isNear(cursorX, cursorY, exitPx)) {
         continue;
       }
       float distance = orbit.distanceTo(cursorX, cursorY);
-      if (orbit.body() == current) {
+      if (orbit.subject().equals(current)) {
         currentDistance = distance;
       } else if (distance <= enterPx && distance < closestDistance) {
-        closest = orbit.body();
+        closest = orbit.subject();
         closestDistance = distance;
       }
     }

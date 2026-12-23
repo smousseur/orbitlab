@@ -1,6 +1,5 @@
 package com.smousseur.orbitlab.engine.scene.hover;
 
-import com.smousseur.orbitlab.core.SolarSystemBody;
 import java.util.Objects;
 
 /**
@@ -17,7 +16,7 @@ import java.util.Objects;
  */
 public final class ProjectedOrbit {
 
-  private final SolarSystemBody body;
+  private final HoverSubject subject;
   private float[] xy = new float[0];
   private int count;
   private float minX;
@@ -25,8 +24,8 @@ public final class ProjectedOrbit {
   private float maxX;
   private float maxY;
 
-  ProjectedOrbit(SolarSystemBody body) {
-    this.body = Objects.requireNonNull(body, "body");
+  ProjectedOrbit(HoverSubject subject) {
+    this.subject = Objects.requireNonNull(subject, "subject");
     reset(0);
   }
 
@@ -66,10 +65,10 @@ public final class ProjectedOrbit {
   }
 
   /**
-   * @return the body this orbit belongs to
+   * @return what this orbit belongs to
    */
-  public SolarSystemBody body() {
-    return body;
+  public HoverSubject subject() {
+    return subject;
   }
 
   /**

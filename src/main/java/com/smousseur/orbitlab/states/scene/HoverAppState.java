@@ -13,9 +13,11 @@ import com.smousseur.orbitlab.engine.HoverConfig;
 import com.smousseur.orbitlab.engine.scene.body.BodyView;
 import com.smousseur.orbitlab.engine.scene.graph.SceneGraph;
 import com.smousseur.orbitlab.engine.scene.hover.HoverDim;
-import com.smousseur.orbitlab.engine.scene.hover.HoverFade;
+import com.smousseur.orbitlab.engine.scene.hover.HoverFades;
 import com.smousseur.orbitlab.engine.scene.hover.HoverResolver;
+import com.smousseur.orbitlab.engine.scene.hover.HoverSubject;
 import com.smousseur.orbitlab.engine.scene.hover.HoverTarget;
+import com.smousseur.orbitlab.engine.scene.hover.Hoverable;
 import com.smousseur.orbitlab.engine.scene.hover.OrbitHalo;
 import com.smousseur.orbitlab.engine.scene.hover.OrbitHoverDetector;
 import com.smousseur.orbitlab.engine.scene.hover.OrbitScreenProjector;
@@ -23,14 +25,17 @@ import com.smousseur.orbitlab.engine.scene.planet.PlanetPresenter;
 import com.smousseur.orbitlab.ui.SceneHoverSensor;
 import java.util.Collection;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
- * Resolves, once a frame, which planet the cursor designates — by its icon or by its orbit — lights
- * that planet's icon and orbit in a fade, and dims the other bodies meanwhile.
+ * Resolves, once a frame, what the cursor designates — a planet, by its icon or by its orbit, or an
+ * object of a mission, by its icon — and lights it in a fade. While a planet is lit, the other
+ * bodies are dimmed.
  *
  * <p>Each frame, in order:
  *
@@ -39,14 +44,16 @@ import java.util.Set;
  *       variant, see {@link OrbitHalo};
  *   <li>the hover is frozen while the camera turns or flies, so that nothing sweeping under a still
  *       cursor lights up;
- *   <li>{@link HoverResolver} designates a planet from the facts the listeners recorded in {@link
- *       HoverState}; the orbit detection it may ask for projects the orbit ribbons through the far
- *       camera — the one they are drawn with — and searches them around the cursor;
- *   <li>every planet's fade moves toward lit or unlit, in real time;
+ *   <li>{@link HoverResolver} designates one subject from the facts the listeners recorded in
+ *       {@link HoverState}; the orbit detection it may ask for projects the orbit ribbons through
+ *       the far camera — the one they are drawn with — and searches them around the cursor;
+ *   <li>the fade of every planet and of every mission object moves toward lit or unlit, in real
+ *       time, see {@link HoverFades};
  *   <li>each planet's intensity is pushed to its view and to its orbit's halo, together with how
  *       far it trails the most lit planet, which dims its icon and its orbit — see {@link
  *       HoverDim}. The most lit intensity has to be known before anything is pushed, hence the two
  *       passes;
+ *   <li>each mission object is handed its intensity, see {@link Hoverable};
  *   <li>the scene sensor follows the screen's size.
  * </ol>
  *
@@ -54,10 +61,12 @@ import java.util.Set;
  * press on its icon does.
  *
  * <p><b>Attach order matters.</b> This state runs after the orbit camera, whose pose it projects
- * through, and before the mission orchestrator and the planet markers: the freeze the mission icons
- * read and the intensities the icons are sized from must be set before the icons are placed. The
- * Moon's orbit node is moved later in the frame, by the orbit runtime, so the Moon's orbit is
- * detected where it was drawn one frame earlier.
+ * through; after the mission orchestrator, so that the mission objects it lights are those this
+ * frame draws; and before the planet markers, since the intensities the planet icons are sized from
+ * must be set before the icons are placed. The mission icons have been placed already by then: they
+ * show their intensity one frame later than the planets do. The Moon's orbit node is moved later in
+ * the frame, by the orbit runtime, so the Moon's orbit is detected where it was drawn one frame
+ * earlier.
  */
 public final class HoverAppState extends BaseAppState {
 
@@ -73,7 +82,8 @@ public final class HoverAppState extends BaseAppState {
   private final HoverResolver.OrbitPicker orbitPicker = this::pickOrbit;
   private final Map<SolarSystemBody, Geometry> ribbons = new EnumMap<>(SolarSystemBody.class);
   private final Map<SolarSystemBody, OrbitHalo> halos = new EnumMap<>(SolarSystemBody.class);
-  private final Map<SolarSystemBody, HoverFade> fades = new EnumMap<>(SolarSystemBody.class);
+  private final HoverFades fades;
+  private final Set<HoverSubject> present = new HashSet<>();
 
   private InputManager inputManager;
   private Camera camera;
@@ -91,9 +101,7 @@ public final class HoverAppState extends BaseAppState {
     this.state = context.hoverState();
     this.orbitBodies = context.config().orbitBodies();
     this.detector = new OrbitHoverDetector(config.enterPx(), config.exitPx());
-    for (SolarSystemBody body : SolarSystemBody.values()) {
-      fades.put(body, HoverFade.of(config));
-    }
+    this.fades = new HoverFades(config);
   }
 
   @Override
@@ -121,21 +129,25 @@ public final class HoverAppState extends BaseAppState {
             .orElse(null);
     state.update(target, frozen);
 
-    SolarSystemBody lit = target == null ? null : target.body();
     Collection<PlanetPresenter> planets = context.getPlanets().values();
-    float strongest = 0f;
-    for (PlanetPresenter presenter : planets) {
-      SolarSystemBody body = presenter.body();
-      strongest = Math.max(strongest, fades.get(body).advance(body == lit, tpf));
-    }
-    pushLooks(planets, strongest);
+    present.clear();
+    planets.forEach(presenter -> present.add(subjectOf(presenter)));
+    forEachMissionObject(object -> present.add(object.subject()));
+    fades.advance(present, target == null ? null : target.subject(), tpf);
+
+    pushLooks(planets);
+    forEachMissionObject(object -> object.setHoverIntensity(fades.intensity(object.subject())));
     sensor.update(camera);
   }
 
-  private void pushLooks(Collection<PlanetPresenter> planets, float strongest) {
+  private void pushLooks(Collection<PlanetPresenter> planets) {
+    float strongest = 0f;
+    for (PlanetPresenter presenter : planets) {
+      strongest = Math.max(strongest, fades.intensity(subjectOf(presenter)));
+    }
     for (PlanetPresenter presenter : planets) {
       SolarSystemBody body = presenter.body();
-      float intensity = fades.get(body).intensity();
+      float intensity = fades.intensity(subjectOf(presenter));
       BodyView view = presenter.view();
       view.setHoverIntensity(intensity);
       view.setHoverDim(HoverDim.of(strongest, intensity, config.iconDimAlpha()));
@@ -147,7 +159,15 @@ public final class HoverAppState extends BaseAppState {
     }
   }
 
-  private Optional<SolarSystemBody> pickOrbit(SolarSystemBody current) {
+  private static HoverSubject subjectOf(PlanetPresenter presenter) {
+    return new HoverSubject.Body(presenter.body());
+  }
+
+  private void forEachMissionObject(Consumer<Hoverable> action) {
+    context.missionRenderers().values().forEach(renderer -> renderer.forEachHoverable(action));
+  }
+
+  private Optional<HoverSubject> pickOrbit(HoverSubject current) {
     Vector2f cursor = inputManager.getCursorPosition();
     return detector.pick(
         projector.project(camera, ribbons, config.detectionStride()), cursor.x, cursor.y, current);
@@ -173,7 +193,14 @@ public final class HoverAppState extends BaseAppState {
   }
 
   private void onScenePressed() {
-    state.routeScenePress(body -> context.cameraTransition().requestPlanet(body));
+    state.routeScenePress(this::flyTo);
+  }
+
+  private void flyTo(HoverSubject subject) {
+    switch (subject) {
+      case HoverSubject.Body planet -> context.cameraTransition().requestPlanet(planet.body());
+      case HoverSubject.Craft craft -> context.focusController().select(craft.object());
+    }
   }
 
   @Override
