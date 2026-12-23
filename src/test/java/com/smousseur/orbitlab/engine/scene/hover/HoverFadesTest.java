@@ -70,4 +70,22 @@ class HoverFadesTest {
     fades.advance(ALL, ROCKET, SHORT);
     assertTrue(fades.intensity(ROCKET) < 1f, "lit from rest, not from where it was");
   }
+
+  /** The strongest is what the others are dimmed by, whether it is a planet or a mission's. */
+  @Test
+  void knowsTheMostLitOfAllSubjects() {
+    assertEquals(0f, fades.strongest(), "before anything was there");
+
+    fades.advance(ALL, null, LONG);
+    assertEquals(0f, fades.strongest(), "nothing lit");
+
+    fades.advance(ALL, ROCKET, LONG);
+    assertEquals(1f, fades.strongest(), "a rocket lit");
+
+    fades.advance(ALL, MARS, SHORT);
+    assertEquals(
+        Math.max(fades.intensity(ROCKET), fades.intensity(MARS)),
+        fades.strongest(),
+        "from one to the other");
+  }
 }

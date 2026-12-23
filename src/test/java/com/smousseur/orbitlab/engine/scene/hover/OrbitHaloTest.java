@@ -133,6 +133,23 @@ class OrbitHaloTest {
     assertEquals(0.36f, floatOf(ribbon, "HaloAlpha"), TOLERANCE);
   }
 
+  /** A landed object's trace fades out for good, whether or not something else is hovered. */
+  @Test
+  void fadesOutAndDimsAtTheSameTime() {
+    Material ribbon = orbitRibbon(new ColorRGBA(0.2f, 0.3f, 0.4f, 0.8f));
+    OrbitHalo halo = new OrbitHalo(ribbon, CONFIG);
+
+    halo.setDim(0.5f);
+    halo.setOpacity(0.25f);
+    assertColor(new ColorRGBA(0.2f, 0.3f, 0.4f, 0.1f), colorOf(ribbon));
+
+    halo.setDim(1f);
+    assertColor(new ColorRGBA(0.2f, 0.3f, 0.4f, 0.2f), colorOf(ribbon));
+
+    halo.setOpacity(1f);
+    assertColor(new ColorRGBA(0.2f, 0.3f, 0.4f, 0.8f), colorOf(ribbon));
+  }
+
   private static Material orbitRibbon(float widthPx) {
     return AssetFactory.get().createRibbon(ColorRGBA.Blue, widthPx, false);
   }

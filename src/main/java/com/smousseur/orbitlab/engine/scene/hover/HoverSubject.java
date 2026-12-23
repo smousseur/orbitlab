@@ -25,7 +25,7 @@ public sealed interface HoverSubject {
   }
 
   /**
-   * An object of a mission, designated by its icon.
+   * An object of a mission, designated by its icon or by its trace.
    *
    * @param object the object, addressed as the camera and the telemetry address it
    */

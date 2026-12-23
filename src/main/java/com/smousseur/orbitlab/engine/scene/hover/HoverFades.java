@@ -51,4 +51,15 @@ public final class HoverFades {
     HoverFade fade = fades.get(subject);
     return fade == null ? 0f : fade.intensity();
   }
+
+  /**
+   * @return the highest hover intensity among all the subjects, in {@code [0,1]}
+   */
+  public float strongest() {
+    float strongest = 0f;
+    for (HoverFade fade : fades.values()) {
+      strongest = Math.max(strongest, fade.intensity());
+    }
+    return strongest;
+  }
 }

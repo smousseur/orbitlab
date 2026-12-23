@@ -1,15 +1,18 @@
 package com.smousseur.orbitlab.engine;
 
 /**
- * Tuning of the hover over planets and their orbits: the band the cursor must reach an orbit
- * within, how often the orbit polylines are sampled to find it, how fast a planet fades in and out,
- * how its icon and its orbit look once lit, and how far the other bodies fade back meanwhile.
+ * Tuning of the hover over planets and their orbits, and over the missions' objects and their
+ * traces, which answer the same way: the band the cursor must reach an orbit within, how often the
+ * orbit polylines are sampled to find it, how fast a subject fades in and out, how its icon and its
+ * orbit look once lit, and how far the others fade back meanwhile. What is said of an orbit below
+ * holds for a trace.
  *
  * @param enterPx the screen distance, in pixels, within which an orbit is lit (must be positive)
  * @param exitPx the screen distance, in pixels, beyond which the lit orbit goes out; at least
  *     {@code enterPx}, the gap between the two being the hysteresis that keeps an orbit from
  *     flickering on its edge
- * @param detectionStride read one orbit point in this many when projecting the orbits (at least 1)
+ * @param detectionStride read one orbit point in this many when projecting the orbits (at least 1);
+ *     the traces, sampled more loosely, are always read whole
  * @param fadeInTauSec time constant of the fade toward lit, in real seconds (must be positive)
  * @param fadeOutTauSec time constant of the fade toward unlit, in real seconds (must be positive)
  * @param fadeSnap distance to its target under which the fade lands on it exactly
@@ -22,9 +25,9 @@ package com.smousseur.orbitlab.engine;
  *     [0,1]}
  * @param haloPx the full width of the halo around a lit orbit, in pixels (must be positive)
  * @param haloPeakAlpha the halo's opacity on the orbit's axis once fully lit, in {@code [0,1]}
- * @param orbitDimAlpha the opacity the other orbits fall to while a planet is fully lit, in {@code
+ * @param orbitDimAlpha the opacity the other orbits fall to while a subject is fully lit, in {@code
  *     [0,1]}
- * @param iconDimAlpha the opacity the other icons fall to while a planet is fully lit, in {@code
+ * @param iconDimAlpha the opacity the other icons fall to while a subject is fully lit, in {@code
  *     [0,1]}
  */
 public record HoverConfig(

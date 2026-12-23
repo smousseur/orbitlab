@@ -13,6 +13,7 @@ import com.smousseur.orbitlab.app.view.RenderContext;
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.engine.AssetFactory;
+import com.smousseur.orbitlab.engine.HoverConfig;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.TrajectoryArc;
@@ -55,7 +56,7 @@ class PhaseNodeMarkersTest {
   @BeforeEach
   void setUp() {
     nearOrbitsNode = new Node("nearOrbitsNode");
-    renderer = new MissionTrajectoryRenderer("test-mission", MISSION);
+    renderer = new MissionTrajectoryRenderer("test-mission", MISSION, HoverConfig.defaults());
     renderer.initialize(nearOrbitsNode);
   }
 

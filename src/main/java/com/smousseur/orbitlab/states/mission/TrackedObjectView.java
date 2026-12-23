@@ -3,6 +3,7 @@ package com.smousseur.orbitlab.states.mission;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
+import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.smousseur.orbitlab.app.ApplicationContext;
@@ -55,10 +56,15 @@ final class TrackedObjectView implements Hoverable {
   private final HoverSubject subject;
 
   /**
-   * How lit the hover wants this object's icon, kept until the next {@link #updateFromPoint} shows
-   * it.
+   * How lit the hover wants this object, kept with the two factors below until the next {@link
+   * #updateFromPoint} shows them.
    */
   private float hoverIntensity;
+
+  /** How far this object's icon and its trace fade back while something else is hovered. */
+  private float iconDim = 1f;
+
+  private float traceDim = 1f;
 
   /**
    * Whether this object shows its far-range icon on top of its close-range 3D mesh. Always {@code
@@ -220,7 +226,7 @@ final class TrackedObjectView implements Hoverable {
             : null;
 
     MissionTrajectoryRenderer trajectoryRenderer =
-        new MissionTrajectoryRenderer(trajectoryId, trajectoryColor);
+        new MissionTrajectoryRenderer(trajectoryId, trajectoryColor, hoverConfig);
     trajectoryRenderer.initialize(context.sceneGraph().nearOrbitsNode());
 
     TrackedObjectView tracked =
@@ -522,6 +528,8 @@ final class TrackedObjectView implements Hoverable {
     // Before the screen update, which places the icon from its size.
     this.view.setLabelShownAtRest(labelShownAtRest);
     this.view.setHoverIntensity(hoverIntensity);
+    this.view.setHoverDim(iconDim);
+    trajectoryRenderer.setHoverLook(hoverIntensity, traceDim);
     this.view.updateScreen(cam, true);
     Model3dView model = this.view.getModel3dView();
     volume.update(
@@ -586,8 +594,15 @@ final class TrackedObjectView implements Hoverable {
   }
 
   @Override
-  public void setHoverIntensity(float intensity) {
+  public Geometry trace() {
+    return trajectoryRenderer.geometry();
+  }
+
+  @Override
+  public void setHoverLook(float intensity, float iconDim, float traceDim) {
     this.hoverIntensity = intensity;
+    this.iconDim = iconDim;
+    this.traceDim = traceDim;
   }
 
   /**

@@ -4,6 +4,7 @@ import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
 import com.jme3.input.InputManager;
 import com.jme3.math.Vector2f;
+import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Geometry;
 import com.smousseur.orbitlab.app.ApplicationContext;
@@ -12,6 +13,7 @@ import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.engine.HoverConfig;
 import com.smousseur.orbitlab.engine.scene.body.BodyView;
 import com.smousseur.orbitlab.engine.scene.graph.SceneGraph;
+import com.smousseur.orbitlab.engine.scene.hover.GlobeCover;
 import com.smousseur.orbitlab.engine.scene.hover.HoverDim;
 import com.smousseur.orbitlab.engine.scene.hover.HoverFades;
 import com.smousseur.orbitlab.engine.scene.hover.HoverResolver;
@@ -21,6 +23,7 @@ import com.smousseur.orbitlab.engine.scene.hover.Hoverable;
 import com.smousseur.orbitlab.engine.scene.hover.OrbitHalo;
 import com.smousseur.orbitlab.engine.scene.hover.OrbitHoverDetector;
 import com.smousseur.orbitlab.engine.scene.hover.OrbitScreenProjector;
+import com.smousseur.orbitlab.engine.scene.hover.ScreenCover;
 import com.smousseur.orbitlab.engine.scene.planet.PlanetPresenter;
 import com.smousseur.orbitlab.ui.SceneHoverSensor;
 import java.util.Collection;
@@ -34,8 +37,8 @@ import java.util.function.Consumer;
 
 /**
  * Resolves, once a frame, what the cursor designates — a planet, by its icon or by its orbit, or an
- * object of a mission, by its icon — and lights it in a fade. While a planet is lit, the other
- * bodies are dimmed.
+ * object of a mission, by its icon or by its trace — and lights it in a fade, icon and line
+ * together. While something is lit, all the rest is dimmed, planets and missions alike.
  *
  * <p>Each frame, in order:
  *
@@ -45,28 +48,29 @@ import java.util.function.Consumer;
  *   <li>the hover is frozen while the camera turns or flies, so that nothing sweeping under a still
  *       cursor lights up;
  *   <li>{@link HoverResolver} designates one subject from the facts the listeners recorded in
- *       {@link HoverState}; the orbit detection it may ask for projects the orbit ribbons through
- *       the far camera — the one they are drawn with — and searches them around the cursor;
+ *       {@link HoverState}; the detection of the lines it may ask for projects the orbits through
+ *       the far camera and the traces through the near one — those they are drawn with — and
+ *       searches them around the cursor, leaving out what the globe hides, see {@link GlobeCover};
  *   <li>the fade of every planet and of every mission object moves toward lit or unlit, in real
  *       time, see {@link HoverFades};
- *   <li>each planet's intensity is pushed to its view and to its orbit's halo, together with how
- *       far it trails the most lit planet, which dims its icon and its orbit — see {@link
- *       HoverDim}. The most lit intensity has to be known before anything is pushed, hence the two
- *       passes;
- *   <li>each mission object is handed its intensity, see {@link Hoverable};
+ *   <li>each planet's intensity is pushed to its view and to its orbit's halo, and each mission
+ *       object's to the object, see {@link Hoverable}, together with how far it trails the most lit
+ *       of them all, which dims its icon and its line — see {@link HoverDim};
  *   <li>the scene sensor follows the screen's size.
  * </ol>
  *
- * <p>A left press over the scene on a planet designated by its orbit flies to that planet, as a
- * press on its icon does.
+ * <p>A left press over the scene on what is designated by its line does what a press on its icon
+ * does: the camera flies to it, and the telemetry follows a mission's object.
  *
  * <p><b>Attach order matters.</b> This state runs after the orbit camera, whose pose it projects
- * through; after the mission orchestrator, so that the mission objects it lights are those this
- * frame draws; and before the planet markers, since the intensities the planet icons are sized from
- * must be set before the icons are placed. The mission icons have been placed already by then: they
- * show their intensity one frame later than the planets do. The Moon's orbit node is moved later in
- * the frame, by the orbit runtime, so the Moon's orbit is detected where it was drawn one frame
- * earlier.
+ * the orbits through; after the mission orchestrator, so that the mission objects it lights, and
+ * the traces it searches, are those this frame draws; and before the planet markers, since the
+ * intensities the planet icons are sized from must be set before the icons are placed. The missions
+ * have been placed already by then: they show their look one frame later than the planets do.
+ *
+ * <p>What moves later in the frame is searched where it was drawn one frame earlier: the Moon's
+ * orbit, whose node the orbit runtime moves, and the traces while the wheel zooms, since the near
+ * camera copies the far one at the end of the frame. Turning and flying freeze the hover anyway.
  */
 public final class HoverAppState extends BaseAppState {
 
@@ -92,8 +96,8 @@ public final class HoverAppState extends BaseAppState {
   /**
    * Creates the hover state.
    *
-   * @param context the application context, for the hover state, the cameras, the planets and the
-   *     orbit layer
+   * @param context the application context, for the hover state, the cameras, the planets, the
+   *     missions and the orbit layer
    */
   public HoverAppState(ApplicationContext context) {
     this.context = Objects.requireNonNull(context, "context");
@@ -135,16 +139,20 @@ public final class HoverAppState extends BaseAppState {
     forEachMissionObject(object -> present.add(object.subject()));
     fades.advance(present, target == null ? null : target.subject(), tpf);
 
-    pushLooks(planets);
-    forEachMissionObject(object -> object.setHoverIntensity(fades.intensity(object.subject())));
+    float strongest = fades.strongest();
+    pushLooks(planets, strongest);
+    forEachMissionObject(
+        object -> {
+          float intensity = fades.intensity(object.subject());
+          object.setHoverLook(
+              intensity,
+              HoverDim.of(strongest, intensity, config.iconDimAlpha()),
+              HoverDim.of(strongest, intensity, config.orbitDimAlpha()));
+        });
     sensor.update(camera);
   }
 
-  private void pushLooks(Collection<PlanetPresenter> planets) {
-    float strongest = 0f;
-    for (PlanetPresenter presenter : planets) {
-      strongest = Math.max(strongest, fades.intensity(subjectOf(presenter)));
-    }
+  private void pushLooks(Collection<PlanetPresenter> planets, float strongest) {
     for (PlanetPresenter presenter : planets) {
       SolarSystemBody body = presenter.body();
       float intensity = fades.intensity(subjectOf(presenter));
@@ -169,8 +177,26 @@ public final class HoverAppState extends BaseAppState {
 
   private Optional<HoverSubject> pickOrbit(HoverSubject current) {
     Vector2f cursor = inputManager.getCursorPosition();
-    return detector.pick(
-        projector.project(camera, ribbons, config.detectionStride()), cursor.x, cursor.y, current);
+    projector.lookAround(cursor.x, cursor.y, config.exitPx());
+    projector.addOrbits(camera, ribbons, config.detectionStride());
+    Camera nearCamera = context.nearCamera();
+    forEachMissionObject(
+        object -> projector.addTrace(nearCamera, object.subject(), object.trace()));
+    return detector.pick(projector.projected(), cursor.x, cursor.y, current, coverOfTheGlobe());
+  }
+
+  /**
+   * What the globe hides: nothing while the body at the centre of the scene is only an icon. Where
+   * its globe is drawn, it is drawn over the orbits, which belong to the far view.
+   */
+  private ScreenCover coverOfTheGlobe() {
+    SolarSystemBody centre = context.focusView().renderCentreBody();
+    PlanetPresenter presenter = context.getPlanets().get(centre);
+    if (presenter == null || !presenter.view().isShowing3d()) {
+      return ScreenCover.NONE;
+    }
+    Vector3f place = presenter.view().nearSpatial().getWorldTranslation();
+    return GlobeCover.of(context.nearCamera(), centre, place);
   }
 
   /**

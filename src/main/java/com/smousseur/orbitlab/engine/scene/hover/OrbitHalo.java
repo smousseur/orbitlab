@@ -7,14 +7,18 @@ import com.smousseur.orbitlab.engine.HoverConfig;
 import java.util.Objects;
 
 /**
- * An orbit ribbon's halo: switches the ribbon's material to its halo variant once, then shows on it
- * the hover intensity of the ribbon's planet, as {@link OrbitHoverLook} computes it, and how far
- * the orbit fades back while another body is lit, as {@link HoverDim} computes it.
+ * The halo of an orbit's ribbon, or of a mission's trace: switches the ribbon's material to its
+ * halo variant once, then shows on it the hover intensity of what the ribbon belongs to, as {@link
+ * OrbitHoverLook} computes it, and how far it fades back while something else is lit, as {@link
+ * HoverDim} computes it.
  *
  * <p>The rest width and the colour are the ribbon's own, read from its material when the halo is
  * created, so the orbit grows from whatever width it was built with and fades from its own colour.
  * The two looks are independent: the intensity drives the halo's uniforms, the dimming the alpha of
  * the colour, which the halo variant multiplies into the core and the halo alike.
+ *
+ * <p>That alpha is written here and nowhere else: a ribbon that also fades for a reason of its own,
+ * as the trace of a landed object does, says so through {@link #setOpacity}.
  */
 public final class OrbitHalo {
 
@@ -27,6 +31,7 @@ public final class OrbitHalo {
   private final ColorRGBA baseColor;
   private float intensity;
   private float dim = 1f;
+  private float opacity = 1f;
 
   /**
    * Switches a ribbon to its halo variant, at rest.
@@ -43,7 +48,7 @@ public final class OrbitHalo {
   }
 
   /**
-   * Shows how strongly the ribbon's planet is hovered. The material is only touched when the
+   * Shows how strongly what the ribbon belongs to is hovered. The material is only touched when the
    * intensity changes, so a resting orbit costs nothing.
    *
    * @param intensity the hover intensity, 0 at rest and 1 fully lit
@@ -60,9 +65,21 @@ public final class OrbitHalo {
   }
 
   /**
-   * Shows how far the orbit fades back while another body is lit. The colour is set anew rather
-   * than written into, since the one the ribbon was built with may be shared; and only when the
-   * dimming changes.
+   * Scales the ribbon's opacity for a reason of its own, which the dimming adds to.
+   *
+   * @param opacity the opacity factor, 1 for a ribbon that is not fading
+   */
+  public void setOpacity(float opacity) {
+    if (opacity == this.opacity) {
+      return;
+    }
+    this.opacity = opacity;
+    showOpacity();
+  }
+
+  /**
+   * Shows how far the ribbon fades back while something else is lit. The material is only touched
+   * when the dimming changes.
    *
    * @param dim the opacity factor, 1 for an orbit that is not dimmed
    */
@@ -71,6 +88,15 @@ public final class OrbitHalo {
       return;
     }
     this.dim = dim;
-    ribbon.setColor(COLOR, new ColorRGBA(baseColor.r, baseColor.g, baseColor.b, baseColor.a * dim));
+    showOpacity();
+  }
+
+  /**
+   * Sets the colour anew rather than writing into it: the ribbon may have been built with a shared
+   * one.
+   */
+  private void showOpacity() {
+    ribbon.setColor(
+        COLOR, new ColorRGBA(baseColor.r, baseColor.g, baseColor.b, baseColor.a * dim * opacity));
   }
 }

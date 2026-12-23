@@ -11,7 +11,9 @@ import com.smousseur.orbitlab.app.view.RenderContext;
 import com.smousseur.orbitlab.app.view.RenderTransform;
 import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.engine.AssetFactory;
+import com.smousseur.orbitlab.engine.HoverConfig;
 import com.smousseur.orbitlab.engine.scene.RibbonMeshBuilder;
+import com.smousseur.orbitlab.engine.scene.hover.OrbitHalo;
 import com.smousseur.orbitlab.engine.scene.planet.GroundCorrection;
 import com.smousseur.orbitlab.engine.view.JmeVectorAdapter;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.TrajectoryPolyline;
@@ -52,6 +54,7 @@ public final class MissionTrajectoryRenderer {
 
   private final String id;
   private final ColorRGBA color;
+  private final HoverConfig hover;
 
   /**
    * Staging for one frame's points, in render units, before the builder expands them into pairs.
@@ -80,9 +83,18 @@ public final class MissionTrajectoryRenderer {
   private ColorRGBA[] runColors;
   private PhaseNodeMarkers markers;
 
-  public MissionTrajectoryRenderer(String id, ColorRGBA color) {
+  /** The ribbon's halo, which owns the opacity of the whole ribbon. */
+  private OrbitHalo halo;
+
+  /**
+   * @param id the owning object's id, for the names of the geometries
+   * @param color the mission's colour, shaded per phase along the ribbon
+   * @param hover the hover configuration, for the look of a lit trace
+   */
+  public MissionTrajectoryRenderer(String id, ColorRGBA color, HoverConfig hover) {
     this.id = Objects.requireNonNull(id, "id");
     this.color = Objects.requireNonNull(color, "color");
+    this.hover = Objects.requireNonNull(hover, "hover");
   }
 
   /**
@@ -105,6 +117,7 @@ public final class MissionTrajectoryRenderer {
     // still depth-tested, and therefore still disappears behind the central body.
     lineGeometry.setQueueBucket(RenderQueue.Bucket.Transparent);
     nearOrbitsNode.attachChild(lineGeometry);
+    halo = new OrbitHalo(mat, hover);
 
     markers = new PhaseNodeMarkers();
     markers.initialize(nearOrbitsNode, id);
@@ -125,15 +138,35 @@ public final class MissionTrajectoryRenderer {
   }
 
   /**
+   * Shows how this trace is hovered: lit as a planet's orbit is, or faded back with the markers it
+   * carries while something else is.
+   *
+   * @param intensity the hover intensity, 0 at rest and 1 fully lit
+   * @param dim the opacity factor, 1 for a trace that is not dimmed
+   */
+  void setHoverLook(float intensity, float dim) {
+    halo.setIntensity(intensity);
+    halo.setDim(dim);
+    markers.setDim(dim);
+  }
+
+  /**
+   * @return the ribbon, culled while the trace is not drawn
+   */
+  Geometry geometry() {
+    return lineGeometry;
+  }
+
+  /**
    * Scales the whole ribbon's alpha, for the debris touchdown fade. The base {@code Color} is white
    * and the shader multiplies it into every vertex colour, so its alpha scales the trace uniformly
-   * without disturbing the per-phase shading.
+   * without disturbing the per-phase shading. The dimming of the hover adds to it.
    *
    * @param opacity the alpha multiplier, 1 opaque and 0 invisible
    */
   public void setOpacity(float opacity) {
-    if (lineGeometry != null) {
-      lineGeometry.getMaterial().setColor("Color", new ColorRGBA(1f, 1f, 1f, opacity));
+    if (halo != null) {
+      halo.setOpacity(opacity);
     }
   }
 
