@@ -42,7 +42,7 @@ public final class HudWindows {
 
   /**
    * Depth of the companion behind a modal: in front of the backdrop, so that it stays readable and
-   * a click on it brings it back.
+   * a click on it brings it back. A second modal opened over the first darkens it with the first.
    */
   public static final float COMPANION_UNDER_MODAL_DEPTH = 190f;
 

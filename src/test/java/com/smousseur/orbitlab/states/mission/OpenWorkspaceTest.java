@@ -78,6 +78,42 @@ class OpenWorkspaceTest {
     assertEquals("OrbitLab", workspace.title(List.of()), "no mission, and no file to update");
   }
 
+  @Test
+  void theMissionsToBeSavedAreNamed() {
+    workspace.hold("w1", List.of(ALPHA, BRAVO));
+    WorkspaceMission computed =
+        mission("Alpha", true, new WorkspaceSolution(Map.of("ascent", new double[] {0.1}), null));
+    WorkspaceMission charlie = mission("Charlie", true, null);
+
+    assertEquals(List.of(), workspace.unsaved(List.of(ALPHA, BRAVO)));
+    assertEquals(List.of("Alpha", "Charlie"), workspace.unsaved(List.of(computed, BRAVO, charlie)));
+    assertEquals(List.of("Bravo (removed)"), workspace.unsaved(List.of(ALPHA)));
+  }
+
+  /** The file has the old name until it is saved again. */
+  @Test
+  void aMissionRenamedIsNamedBothWays() {
+    workspace.hold("w1", List.of(ALPHA));
+
+    assertEquals(List.of("Bravo", "Alpha (removed)"), workspace.unsaved(List.of(BRAVO)));
+  }
+
+  @Test
+  void withoutAWorkspaceNoMissionIsNothingToSave() {
+    assertEquals(List.of("Alpha"), workspace.unsaved(List.of(ALPHA)));
+    assertEquals(List.of(), workspace.unsaved(List.of()));
+  }
+
+  /** A file written by hand may name two missions alike. */
+  @Test
+  void ofTwoMissionsNamedAlikeTheOneDeletedIsMissed() {
+    WorkspaceMission other =
+        mission("Alpha", true, new WorkspaceSolution(Map.of("ascent", new double[] {0.1}), null));
+    workspace.hold("w1", List.of(ALPHA, other));
+
+    assertEquals(List.of("Alpha (removed)"), workspace.unsaved(List.of(ALPHA)));
+  }
+
   private static WorkspaceMission mission(
       String name, boolean visible, WorkspaceSolution solution) {
     return new WorkspaceMission.Geo(

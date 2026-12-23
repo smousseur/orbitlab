@@ -253,14 +253,14 @@ public final class WorkspaceSession {
 
   /**
    * The solutions to write for this mission: those of its trajectory or, for a mission of a
-   * workspace that is still to be flown again, those it came with. {@code null} when it has
-   * neither.
+   * workspace that is still to be flown again or could not be, those it came with. {@code null}
+   * when it has neither.
    */
   private static WorkspaceSolution solutionOf(MissionEntry entry) {
     return entry
         .getOptimizerResult()
         .map(result -> MissionSolutions.from(result, entry.getFlownLauncherLoads()))
-        .or(entry::getPendingSolutions)
+        .or(entry::getSolutionsOfItsFile)
         .map(solutions -> new WorkspaceSolution(solutions.vectors(), solutions.launcherLoads()))
         .orElse(null);
   }

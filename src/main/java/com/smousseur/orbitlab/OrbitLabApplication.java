@@ -16,9 +16,11 @@ import com.smousseur.orbitlab.app.dataset.DatasetChecker;
 import com.smousseur.orbitlab.app.dataset.DatasetInstallConfig;
 import com.smousseur.orbitlab.app.dataset.DatasetInstaller;
 import com.smousseur.orbitlab.app.settings.SettingsStore;
+import com.smousseur.orbitlab.engine.ApplicationWindow;
 import com.smousseur.orbitlab.engine.AssetFactory;
 import com.smousseur.orbitlab.engine.TextureDiagnostics;
 import com.smousseur.orbitlab.engine.WindowIcon;
+import com.smousseur.orbitlab.engine.events.EventBus;
 import com.smousseur.orbitlab.engine.scene.body.lod.Model3dAttacher;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.window.problem.EarthLaunchWindowPlanner;
@@ -84,6 +86,9 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
 
   private final HudInputRelay hudInputRelay = new HudInputRelay();
   private final DeveloperKeys developerKeys = DeveloperKeys.fromSettings();
+
+  /** The simulation once it is started, or {@code null} while the dataset is being installed. */
+  private ApplicationContext simulation;
 
   /**
    * Application entry point. Configures window settings and starts the JME3 application loop.
@@ -163,6 +168,7 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
    * are attached with it, by {@link #openViews}.
    */
   void attachStates(ApplicationContext applicationContext, SettingsStore settingsStore) {
+    simulation = applicationContext;
     // First: the states below open on what it reads, and it writes before any of them is torn down.
     stateManager.attach(new SettingsAppState(applicationContext, settingsStore));
     stateManager.attach(new InitAppState());
@@ -226,6 +232,21 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     // again before the first frame this one sees them, and after the wizard, which opens in its
     // own update and must not find the cards over its buttons on that frame.
     stateManager.attach(new NoticeAppState(applicationContext));
+  }
+
+  /**
+   * Called by jME when the window is asked to close, by its cross or by Alt+F4: goes the way of the
+   * menu's <i>Quit</i>, which asks first when something is not saved. The window closes at once
+   * while there is no simulation, hence no mission.
+   */
+  @Override
+  public void requestClose(boolean esc) {
+    if (simulation == null) {
+      super.requestClose(esc);
+      return;
+    }
+    ApplicationWindow.keepOpen(context);
+    simulation.eventBus().publishUiNavigation(new EventBus.UiNavigationEvent.QuitApplication());
   }
 
   private void openViews(ApplicationContext applicationContext) {

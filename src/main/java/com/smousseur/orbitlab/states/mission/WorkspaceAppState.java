@@ -12,6 +12,7 @@ import com.smousseur.orbitlab.app.HudSurface;
 import com.smousseur.orbitlab.app.HudSurfaces;
 import com.smousseur.orbitlab.app.settings.SettingsFile;
 import com.smousseur.orbitlab.app.settings.SettingsStore;
+import com.smousseur.orbitlab.engine.ApplicationWindow;
 import com.smousseur.orbitlab.engine.events.EventBus;
 import com.smousseur.orbitlab.engine.events.WorkspaceBrowserMode;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
@@ -25,8 +26,8 @@ import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceFile;
 import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceMission;
 import com.smousseur.orbitlab.ui.Shortcuts;
 import com.smousseur.orbitlab.ui.UiLayers;
-import com.smousseur.orbitlab.ui.component.ActionButton.Look;
 import com.smousseur.orbitlab.ui.form.ConfirmDialog;
+import com.smousseur.orbitlab.ui.form.UnsavedWork;
 import com.smousseur.orbitlab.ui.mission.wizard.WizardPrefill;
 import com.smousseur.orbitlab.ui.mission.workspace.WorkspaceBrowserWidget;
 import java.util.ArrayList;
@@ -47,6 +48,9 @@ import org.apache.logging.log4j.Logger;
  * <p>It also remembers which workspace is open, so that Ctrl+S and the menu write it again without
  * a window, and says in the title of the application which one it is and whether it has to be
  * saved.
+ *
+ * <p>The missions are left in two ways, by quitting and by opening another workspace, and neither
+ * loses anything without a word: {@link #leaveThen} asks first.
  *
  * <p><b>The file is entirely converted before a single current mission is destroyed.</b> {@link
  * WorkspaceSession#restore} has already returned its entries by the time anything is removed, so a
@@ -96,6 +100,9 @@ public final class WorkspaceAppState extends BaseAppState {
   /** Held while the browser is open: what makes it the subject of the help. */
   private AutoCloseable helpHandle;
 
+  /** What waits for the missions to be saved, or {@code null} when saving is all that is asked. */
+  private Runnable onceSaved;
+
   private ConfirmDialog confirmDialog;
   private AutoCloseable confirmDialogHandle;
 
@@ -119,7 +126,7 @@ public final class WorkspaceAppState extends BaseAppState {
             .register(
                 new HudSurface(
                     HudSurface.WORKSPACE_BROWSER,
-                    UiLayers.MODAL,
+                    () -> browser == null ? UiLayers.MODAL : browser.depth(),
                     this::isBrowserVisible,
                     this::closeBrowser));
     inputManager = app.getInputManager();
@@ -159,11 +166,12 @@ public final class WorkspaceAppState extends BaseAppState {
           .name()
           .ifPresentOrElse(this::saveWorkspace, () -> openBrowser(WorkspaceBrowserMode.SAVE));
     }
+    if (context.eventBus().pollQuitApplication() != null) {
+      leaveThen(null, getApplication()::stop);
+    }
     titleAge += tpf;
     if (titleAge >= TITLE_SECONDS) {
-      showTitle(
-          WorkspaceSession.missionsOf(
-              context.missionContext().getMissions(), WizardPrefill::fromEntry));
+      showTitle(currentMissions());
     }
     if (confirmDialog != null) {
       confirmDialog.update(getApplication().getCamera());
@@ -171,6 +179,12 @@ public final class WorkspaceAppState extends BaseAppState {
     if (browser != null) {
       browser.update(tpf, getApplication().getCamera());
     }
+  }
+
+  /** The missions a save would write now. */
+  private List<WorkspaceMission> currentMissions() {
+    return WorkspaceSession.missionsOf(
+        context.missionContext().getMissions(), WizardPrefill::fromEntry);
   }
 
   private void showTitle(List<WorkspaceMission> missions) {
@@ -197,7 +211,8 @@ public final class WorkspaceAppState extends BaseAppState {
     closeBrowser();
 
     model = listing(mode);
-    browser = new WorkspaceBrowserWidget(mode);
+    browser =
+        new WorkspaceBrowserWidget(mode, context.hudSurfaces().isOpen(HudSurface.MISSION_WIZARD));
     browser.setOnCancel(this::closeBrowser);
     browser.setOnConfirm(this::confirmSelection);
     browser.setOnRowClicked(
@@ -239,6 +254,7 @@ public final class WorkspaceAppState extends BaseAppState {
     HudSurfaces.closeQuietly(helpHandle, logger);
     helpHandle = null;
     model = null;
+    onceSaved = null;
   }
 
   /**
@@ -276,10 +292,9 @@ public final class WorkspaceAppState extends BaseAppState {
   /**
    * Runs the confirm button: straight through, or behind a question when something would be lost.
    *
-   * <p>Two irreversible gestures, two confirmations, on the pattern already in place for
-   * <i>Quit</i> and for a mission deletion: opening replaces the missions on screen, saving over
-   * another workspace replaces its file. The open one is written again without a question, as it is
-   * by <i>Save workspace</i>.
+   * <p>Two irreversible gestures, two questions: opening replaces the missions on screen, saving
+   * over another workspace replaces its file. The open one is written again without a question, as
+   * it is by <i>Save workspace</i>.
    */
   private void confirmSelection() {
     if (model == null) return;
@@ -289,18 +304,87 @@ public final class WorkspaceAppState extends BaseAppState {
     if (model.mode() == WorkspaceBrowserMode.SAVE) {
       boolean isOpenOne = openWorkspace.name().filter(name::equals).isPresent();
       if (model.wouldOverwrite() && !isOpenOne) {
-        askThen(ConfirmDialog.forLossOf("Overwrite", name), () -> saveWorkspace(name));
+        askThen(ConfirmDialog.forLossOf("Overwrite", name), () -> saveUnder(name));
       } else {
-        saveWorkspace(name);
+        saveUnder(name);
       }
       return;
     }
-    if (context.missionContext().getMissions().isEmpty()) {
-      openWorkspace(name);
-    } else {
-      askThen(
-          new ConfirmDialog("Replace the current missions?", "Replace", Look.DANGER),
-          () -> openWorkspace(name));
+    leaveThen(name, () -> openWorkspace(name));
+  }
+
+  /** Saves under the name given in the browser, then goes on with what was waiting for it. */
+  private void saveUnder(String name) {
+    Runnable next = onceSaved;
+    if (saveWorkspace(name) && next != null) {
+      next.run();
+    }
+  }
+
+  /**
+   * Leaves the missions of the session for something else, at once when nothing would be lost, and
+   * otherwise once the user has said what becomes of them. A question already on screen is
+   * cancelled first: the cross of the window can be clicked over any of them. So is the list that
+   * was waiting for a name to leave them.
+   *
+   * @param opening the workspace they are left for, or {@code null} to quit
+   * @param next what to do once they are saved or given up
+   */
+  private void leaveThen(String opening, Runnable next) {
+    context
+        .hudSurfaces()
+        .topmostOpen()
+        .filter(surface -> surface.layer() >= UiLayers.DIALOG)
+        .ifPresent(HudSurface::dismiss);
+    if (onceSaved != null) {
+      closeBrowser();
+    }
+
+    // Before the missions are read: one that ends in between has published its result by the time
+    // it no longer counts, and would otherwise be neither under way nor to be saved.
+    int computations = computationsToLose();
+    UnsavedWork work =
+        new UnsavedWork(
+            openWorkspace.name().orElse(null),
+            opening,
+            openWorkspace.unsaved(currentMissions()),
+            computations);
+    if (work.isNone()) {
+      next.run();
+      return;
+    }
+    askThen(ConfirmDialog.forUnsaved(work), () -> saveThen(next));
+    confirmDialog.setOnDiscard(
+        () -> {
+          closeConfirmDialog();
+          next.run();
+        });
+    ApplicationWindow.bringToFront(getApplication().getContext());
+  }
+
+  /**
+   * How many computations leaving the missions would stop for good, launch window searches
+   * included. A mission flown again from its workspace is not one: its file holds what it flies.
+   *
+   * <p>Told by the progress and not by the status, which says a mission is ready a moment before
+   * its trajectory is there to be saved.
+   */
+  private int computationsToLose() {
+    return (int)
+        context.missionContext().getMissions().stream()
+            .filter(entry -> entry.getProgress().isPresent())
+            .filter(entry -> entry.getPendingSolutions().isEmpty())
+            .count();
+  }
+
+  /** Saves the open workspace, or asks for the name of a new one, and only then goes on. */
+  private void saveThen(Runnable next) {
+    String name = openWorkspace.name().orElse(null);
+    if (name == null) {
+      openBrowser(WorkspaceBrowserMode.SAVE);
+      onceSaved = next;
+    } else if (saveWorkspace(name)) {
+      next.run();
     }
   }
 
@@ -337,7 +421,12 @@ public final class WorkspaceAppState extends BaseAppState {
     confirmDialogHandle = null;
   }
 
-  private void saveWorkspace(String name) {
+  /**
+   * Writes the missions under a name, and tells how it went on a card.
+   *
+   * @return whether the file holds them all
+   */
+  private boolean saveWorkspace(String name) {
     try {
       WorkspaceCapture captured =
           WorkspaceSession.capture(
@@ -357,6 +446,7 @@ public final class WorkspaceAppState extends BaseAppState {
         context.eventBus().publishNotice(leftOut(name, captured.leftOut()));
       }
       closeBrowser();
+      return captured.leftOut().isEmpty();
     } catch (RuntimeException e) {
       // Caught wide, and on purpose: this runs on the render thread, where an escaping exception
       // takes the frame loop with it. The window stays open on a failure — the user still has the
@@ -367,6 +457,7 @@ public final class WorkspaceAppState extends BaseAppState {
           .publishNotice(
               new EventBus.Notice(
                   "Could not save \"", name, "\"", MissionEntry.describeFailure(e)));
+      return false;
     }
   }
 

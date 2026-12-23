@@ -35,9 +35,10 @@ import java.util.Set;
  * <p>The cards stand between the modal windows and the dialogs: in front of every window, darkened
  * and out of reach under a dialog that asks something. The wizard reaches down to their corner,
  * where its buttons are: the cards are put away while it is open, and a success does not pass
- * meanwhile. "Watch" is greyed while the workspace browser is open, since the camera would leave
- * behind a window waiting for an answer. ESC leaves the cards alone: they are not surfaces it sends
- * away.
+ * meanwhile. They come back over it for a failure told while it is open, which is a save that
+ * failed on the way out: the application stays open, and nothing else says why. "Watch" is greyed
+ * while either is open, since the camera would leave behind a window waiting for an answer. ESC
+ * leaves the cards alone: they are not surfaces it sends away.
  */
 public final class NoticeAppState extends BaseAppState {
 
@@ -57,6 +58,9 @@ public final class NoticeAppState extends BaseAppState {
   private final Node layer = new Node(NODE_NAME);
   private Node modalNode;
 
+  /** Whether the cards stand in front of the wizard, until the last failure is dismissed. */
+  private boolean overTheWizard;
+
   /**
    * @param context the application context
    */
@@ -73,17 +77,19 @@ public final class NoticeAppState extends BaseAppState {
 
   @Override
   public void update(float tpf) {
-    readTheBus();
+    boolean wizardOpen = context.hudSurfaces().isOpen(HudSurface.MISSION_WIZARD);
+    overTheWizard = readTheBus() || overTheWizard;
     MissionNotices.Observation observation =
         missions.observe(context.missionContext().getMissions());
     observation.gone().forEach(queue::removeOwnedBy);
     for (MissionNotices.Notice notice : observation.notices()) {
       queue.add(notice.content(), notice.mission(), isLasting(notice.content()));
     }
-    boolean putAway = context.hudSurfaces().isOpen(HudSurface.MISSION_WIZARD);
+    overTheWizard &= wizardOpen && queue.shown().stream().anyMatch(NoticeQueue.Notice::lasting);
+    boolean putAway = wizardOpen && !overTheWizard;
     queue.advance(putAway ? 0f : tpf, pointed());
     show(!putAway);
-    draw();
+    draw(!wizardOpen && !context.hudSurfaces().isOpen(HudSurface.WORKSPACE_BROWSER));
   }
 
   /** Detached rather than culled: Lemur still picks a geometry that is not drawn. */
@@ -95,13 +101,17 @@ public final class NoticeAppState extends BaseAppState {
     }
   }
 
-  private void readTheBus() {
+  /**
+   * @return whether a failure came in
+   */
+  private boolean readTheBus() {
     EventBus bus = context.eventBus();
     for (EventBus.RelaunchedMissions relaunched = bus.pollRelaunchedMissions();
         relaunched != null;
         relaunched = bus.pollRelaunchedMissions()) {
       missions.relaunched(relaunched.missionIds());
     }
+    boolean hasFailed = false;
     for (EventBus.Notice notice = bus.pollNotice(); notice != null; notice = bus.pollNotice()) {
       // It may be the next save that failed, which "saved" beside it would deny.
       queue.removeOwnedBy(LAST_SAVE);
@@ -109,12 +119,14 @@ public final class NoticeAppState extends BaseAppState {
           Content.failure(notice.before(), notice.name(), notice.after(), notice.reason()),
           null,
           true);
+      hasFailed = true;
     }
     for (EventBus.WorkspaceSaved saved = bus.pollWorkspaceSaved();
         saved != null;
         saved = bus.pollWorkspaceSaved()) {
       tellSaved(saved.name());
     }
+    return hasFailed;
   }
 
   /**
@@ -149,8 +161,10 @@ public final class NoticeAppState extends BaseAppState {
   /**
    * Builds the cards that came in, drops those that left, and stacks the others from the bottom
    * right corner, the newest at the bottom.
+   *
+   * @param watchable whether the camera may leave for the mission of a card
    */
-  private void draw() {
+  private void draw(boolean watchable) {
     List<NoticeQueue.Notice<Content>> shown = queue.shown();
     Set<Long> kept = new HashSet<>();
     for (NoticeQueue.Notice<Content> notice : shown) {
@@ -170,7 +184,6 @@ public final class NoticeAppState extends BaseAppState {
 
     float left = getApplication().getCamera().getWidth() - MARGIN - NoticeCard.WIDTH;
     float bottom = MARGIN;
-    boolean watchable = !context.hudSurfaces().isOpen(HudSurface.WORKSPACE_BROWSER);
     for (int i = shown.size() - 1; i >= 0; i--) {
       NoticeCard card = cards.get(shown.get(i).id());
       float height = card.getSize().y;

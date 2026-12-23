@@ -2,6 +2,7 @@ package com.smousseur.orbitlab.ui.form;
 
 import com.jme3.font.BitmapFont;
 import com.jme3.input.event.MouseButtonEvent;
+import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
@@ -27,8 +28,9 @@ import java.util.function.ToDoubleFunction;
 
 /**
  * Minimal confirmation modal: a single question, a Cancel button and a button that says what it
- * does. It has no close button — the ways out are the two buttons and ESC, which is the keyboard
- * equivalent of Cancel, so the caller always learns the outcome.
+ * does. {@link #forUnsaved} adds a line under the question and a third answer. It has no close
+ * button — the ways out are its buttons and ESC, which is the keyboard equivalent of Cancel, so the
+ * caller always learns the outcome.
  *
  * <p>Its own {@link ModalBackdrop} sits above whatever modal opened it (see {@link
  * UiLayers#DIALOG_BACKDROP}) and swallows every mouse event, which is what makes the dialog modal
@@ -42,17 +44,24 @@ import java.util.function.ToDoubleFunction;
 public class ConfirmDialog implements AutoCloseable {
 
   private static final float WIDTH = 380f;
-  private static final float HEIGHT = 120f;
+
+  /** Three buttons and their gaps do not hold in the width of the other questions. */
+  private static final float UNSAVED_WIDTH = 460f;
+
   private static final float PAD_X = 24f;
   private static final float PAD_Y = 22f;
-  private static final float INNER_WIDTH = WIDTH - 2 * PAD_X;
   private static final float QUESTION_HEIGHT = 24f;
+  private static final float DETAIL_HEIGHT = 20f;
+  private static final float ABOVE_BUTTONS = 18f;
   private static final float BUTTON_GAP = 12f;
 
   private final ModalBackdrop backdrop;
   private final Container root;
+  private final float width;
+  private final float height;
 
   private Runnable onConfirm = () -> {};
+  private Runnable onDiscard = () -> {};
   private Runnable onCancel = () -> {};
   private boolean visible = false;
 
@@ -62,14 +71,31 @@ public class ConfirmDialog implements AutoCloseable {
    * @param look {@link Look#DANGER} when confirming loses something, {@link Look#PRIMARY} otherwise
    */
   public ConfirmDialog(String question, String verb, Look look) {
+    this(WIDTH, question, "", new ActionButton(verb, look));
+  }
+
+  /**
+   * @param width the width of the window
+   * @param question what is asked
+   * @param detail what is said under the question, or an empty text
+   * @param answers the buttons at the right of Cancel, the confirming one last
+   */
+  private ConfirmDialog(float width, String question, String detail, ActionButton... answers) {
     Objects.requireNonNull(question, "question");
-    Objects.requireNonNull(verb, "verb");
+    float innerWidth = innerWidth(width);
+    this.width = width;
+    this.height =
+        2 * PAD_Y
+            + QUESTION_HEIGHT
+            + (detail.isEmpty() ? 0f : DETAIL_HEIGHT)
+            + ABOVE_BUTTONS
+            + ActionButton.HEIGHT;
 
     // No click callback: the backdrop only shields, it never dismisses.
     backdrop = new ModalBackdrop(UiLayers.DIALOG_BACKDROP);
 
     root = new Container(new BoxLayout(Axis.Y, FillMode.None), FormStyles.STYLE);
-    root.setPreferredSize(new Vector3f(WIDTH, HEIGHT, 0));
+    root.setPreferredSize(new Vector3f(width, height, 0));
     // The padding is the 9-slice's margin: the skin is drawn over the whole box and the children
     // inside the margin, whereas insets would shrink the skin itself.
     TbtQuadBackgroundComponent shell = FormStyles.shellBg();
@@ -77,29 +103,29 @@ public class ConfirmDialog implements AutoCloseable {
     root.setBackground(shell);
     root.setBorder(null);
 
-    Label questionLabel = root.addChild(new Label(question, FormStyles.STYLE));
-    questionLabel.setPreferredSize(new Vector3f(INNER_WIDTH, QUESTION_HEIGHT, 0));
-    questionLabel.setFont(questionFont());
-    questionLabel.setColor(FormStyles.TEXT_PRIMARY);
-    questionLabel.setTextHAlignment(HAlignment.Center);
-    questionLabel.setTextVAlignment(VAlignment.Center);
-
-    root.addChild(UiKit.vSpacer(HEIGHT - 2 * PAD_Y - QUESTION_HEIGHT - ActionButton.HEIGHT));
+    root.addChild(
+        line(question, questionFont(), FormStyles.TEXT_PRIMARY, innerWidth, QUESTION_HEIGHT));
+    if (!detail.isEmpty()) {
+      root.addChild(
+          line(detail, detailFont(), FormStyles.TEXT_SECONDARY, innerWidth, DETAIL_HEIGHT));
+    }
+    root.addChild(UiKit.vSpacer(ABOVE_BUTTONS));
 
     Container buttons = root.addChild(new Container(new BoxLayout(Axis.X, FillMode.None)));
     buttons.setBackground(null);
-    buttons.setPreferredSize(new Vector3f(INNER_WIDTH, ActionButton.HEIGHT, 0));
+    buttons.setPreferredSize(new Vector3f(innerWidth, ActionButton.HEIGHT, 0));
 
-    float clusterWidth = 2 * ActionButton.WIDTH + BUTTON_GAP;
-    buttons.addChild(UiKit.hSpacer((INNER_WIDTH - clusterWidth) / 2f));
+    float clusterWidth = ActionButton.WIDTH + answers.length * (BUTTON_GAP + ActionButton.WIDTH);
+    buttons.addChild(UiKit.hSpacer((innerWidth - clusterWidth) / 2f));
 
     Button cancelButton = buttons.addChild(new ActionButton("Cancel", Look.OUTLINE));
     cancelButton.addClickCommands(src -> onCancel.run());
 
-    buttons.addChild(UiKit.hSpacer(BUTTON_GAP));
-
-    Button confirmButton = buttons.addChild(new ActionButton(verb, look));
-    confirmButton.addClickCommands(src -> onConfirm.run());
+    for (ActionButton answer : answers) {
+      buttons.addChild(UiKit.hSpacer(BUTTON_GAP));
+      buttons.addChild(answer);
+    }
+    answers[answers.length - 1].addClickCommands(src -> onConfirm.run());
 
     // Mouse on the dialog shell must not leak through to the backdrop.
     MouseEventControl.addListenersToSpatial(
@@ -110,6 +136,21 @@ public class ConfirmDialog implements AutoCloseable {
             event.setConsumed();
           }
         });
+  }
+
+  private static float innerWidth(float width) {
+    return width - 2 * PAD_X;
+  }
+
+  private static Label line(
+      String text, BitmapFont font, ColorRGBA color, float width, float height) {
+    Label line = new Label(text, FormStyles.STYLE);
+    line.setPreferredSize(new Vector3f(width, height, 0));
+    line.setFont(font);
+    line.setColor(color);
+    line.setTextHAlignment(HAlignment.Center);
+    line.setTextVAlignment(VAlignment.Center);
+    return line;
   }
 
   /**
@@ -141,8 +182,28 @@ public class ConfirmDialog implements AutoCloseable {
     return asking("Stop computing", mission, "Stop");
   }
 
+  /**
+   * Asks what becomes of the missions before they are left: confirming saves them, and {@link
+   * #setOnDiscard} is told when they are given up instead.
+   *
+   * @param work what would be lost
+   */
+  public static ConfirmDialog forUnsaved(UnsavedWork work) {
+    float room = innerWidth(UNSAVED_WIDTH);
+    ActionButton discard = new ActionButton("Don't save", Look.DANGER);
+    ConfirmDialog dialog =
+        new ConfirmDialog(
+            UNSAVED_WIDTH,
+            work.question(room, questionFont()::getLineWidth),
+            work.detail(room, detailFont()::getLineWidth),
+            discard,
+            new ActionButton("Save", Look.PRIMARY));
+    discard.addClickCommands(src -> dialog.onDiscard.run());
+    return dialog;
+  }
+
   private static ConfirmDialog asking(String loss, String name, String verb) {
-    String question = question(loss, name, INNER_WIDTH, questionFont()::getLineWidth);
+    String question = question(loss, name, innerWidth(WIDTH), questionFont()::getLineWidth);
     return new ConfirmDialog(question, verb, Look.DANGER);
   }
 
@@ -158,6 +219,10 @@ public class ConfirmDialog implements AutoCloseable {
 
   private static BitmapFont questionFont() {
     return UiKit.sora(13);
+  }
+
+  private static BitmapFont detailFont() {
+    return UiKit.sora(12);
   }
 
   public void attachTo(Node modalNode) {
@@ -191,14 +256,22 @@ public class ConfirmDialog implements AutoCloseable {
     this.onConfirm = action != null ? action : () -> {};
   }
 
+  /**
+   * Action run when the user clicks the button that gives up what could be saved. The caller is
+   * responsible for closing the dialog.
+   */
+  public void setOnDiscard(Runnable action) {
+    this.onDiscard = action != null ? action : () -> {};
+  }
+
   /** Action run when the user clicks Cancel. The caller is responsible for closing the dialog. */
   public void setOnCancel(Runnable action) {
     this.onCancel = action != null ? action : () -> {};
   }
 
   private void centerOnScreen(int screenWidth, int screenHeight) {
-    float x = Math.round((screenWidth - WIDTH) / 2f);
-    float y = Math.round((screenHeight + HEIGHT) / 2f);
+    float x = Math.round((screenWidth - width) / 2f);
+    float y = Math.round((screenHeight + height) / 2f);
     root.setLocalTranslation(x, y, UiLayers.DIALOG);
   }
 }

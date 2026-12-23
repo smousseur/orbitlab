@@ -100,6 +100,13 @@ public final class MissionEntry {
   private volatile MissionSolutions pendingSolutions;
 
   /**
+   * Those of {@link #pendingSolutions} that could not be flown. No computation reads them; they are
+   * kept so that a save does not erase them from the workspace, the only place that holds them,
+   * until a result or another composition replaces them.
+   */
+  private volatile MissionSolutions failedSolutions;
+
+  /**
    * Creates a mission entry from a spec, composing the mission for the default {@link
    * OptimizationType#FAST} mode. This is the path that supports recomposition in another mode.
    *
@@ -184,6 +191,9 @@ public final class MissionEntry {
    */
   public void setOptimizerResult(MissionOptimizerResult result) {
     this.optimizerResult = result;
+    if (result != null) {
+      this.failedSolutions = null;
+    }
   }
 
   /**
@@ -461,12 +471,24 @@ public final class MissionEntry {
   }
 
   /**
+   * Returns the solutions this mission came with from its workspace, whether they are still to be
+   * flown or could not be: what a save writes again while no result has replaced them.
+   *
+   * @return an optional containing the solutions, or empty when it came with none, or when a result
+   *     or another composition has replaced them
+   */
+  public Optional<MissionSolutions> getSolutionsOfItsFile() {
+    MissionSolutions pending = pendingSolutions;
+    return Optional.ofNullable(pending != null ? pending : failedSolutions);
+  }
+
+  /**
    * Posts solutions to be replayed instead of searched for on the next computation.
    *
    * <p>Set after the mode has been applied, never before: {@link
    * #setOptimizationType(OptimizationType)} recomposes and therefore drops them, together with
-   * everything else the previous composition produced. A computation that fails drops them too, see
-   * {@link #computationFailed(Throwable)}.
+   * everything else the previous composition produced. A computation that fails no longer has them
+   * flown either, see {@link #computationFailed(Throwable)}.
    *
    * @param pendingSolutions the solutions to replay, or {@code null} to drop them
    */
@@ -527,12 +549,18 @@ public final class MissionEntry {
 
   /**
    * Records that the computation of this mission failed. The solutions it was flying, if any, are
-   * dropped: kept, every later computation would fly them again and fail the same way.
+   * no longer pending: every later computation would fly them again and fail the same way. They are
+   * only kept to be saved, see {@link #getSolutionsOfItsFile()}.
    *
    * @param cause the failure
    */
   public void computationFailed(Throwable cause) {
-    this.pendingSolutions = null;
+    MissionSolutions flown = pendingSolutions;
+    if (flown != null) {
+      // Kept before they are dropped: a save on the render thread finds them at any time.
+      this.failedSolutions = flown;
+      this.pendingSolutions = null;
+    }
     // Status first, error last. Mission.status is a plain field, so the volatile write to lastError
     // is the only publication edge the computing thread has: a render thread that sees the error is
     // then guaranteed to see FAILED too. Reversed, it could read the new error beside a stale
@@ -548,7 +576,7 @@ public final class MissionEntry {
    * computation may have left its stages half solved.
    *
    * <p>The solutions it was flying, if any, are kept: nothing says they are wrong, and the next
-   * computation flies them again.
+   * computation flies them again. So are those that had failed before, which are still to be saved.
    */
   public void computationStopped() {
     if (spec == null) {
@@ -561,8 +589,10 @@ public final class MissionEntry {
       return;
     }
     MissionSolutions flown = pendingSolutions;
+    MissionSolutions failed = failedSolutions;
     publish(recomposed);
     this.pendingSolutions = flown;
+    this.failedSolutions = failed;
   }
 
   /**
@@ -683,6 +713,7 @@ public final class MissionEntry {
     // MissionSolutions.covers() would not always catch it, since two compositions can share their
     // stage keys.
     this.pendingSolutions = null;
+    this.failedSolutions = null;
   }
 
   private void forgetResult() {
