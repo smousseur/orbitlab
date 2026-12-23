@@ -17,7 +17,7 @@ import java.util.Objects;
 
 /**
  * A card that says something happened: a computation that succeeded, with "Watch" to go and see it,
- * or a failure, with its reason.
+ * a workspace saved, or a failure, with its reason.
  *
  * <p>Every card has the same width and is as tall as what it says. Its title holds on one line, the
  * name it carries cut when it has to be; the reason holds on {@link #REASON_LINES} lines at most,
@@ -78,6 +78,14 @@ public final class NoticeCard extends Container {
      */
     public static Content ready(String mission) {
       return new Content(Tone.SUCCESS, "", mission, " is ready", null, true);
+    }
+
+    /**
+     * @param workspace the name of the workspace written
+     * @return the card of a workspace that was saved, with nothing to click but its cross
+     */
+    public static Content saved(String workspace) {
+      return new Content(Tone.SUCCESS, "\"", workspace, "\" saved", null, false);
     }
 
     /**

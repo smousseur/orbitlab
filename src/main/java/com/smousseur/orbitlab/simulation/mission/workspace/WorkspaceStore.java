@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -121,6 +122,9 @@ public final class WorkspaceStore {
   /**
    * Writes one workspace, replacing any file of the same name.
    *
+   * <p>It is written whole beside the file, which it then takes the place of: a write that is cut
+   * short leaves the workspace as it was.
+   *
    * @param name the workspace name
    * @param file the workspace to write
    * @throws OrbitlabException if the name is invalid or the file cannot be written
@@ -128,10 +132,13 @@ public final class WorkspaceStore {
   public void write(String name, WorkspaceFile file) {
     Objects.requireNonNull(file, "file");
     Path path = pathFor(name);
+    Path temporary = path.resolveSibling(path.getFileName() + ".tmp");
     String json = WorkspaceCodec.write(file);
     try {
       Files.createDirectories(directory);
-      Files.writeString(path, json, StandardCharsets.UTF_8);
+      Files.writeString(temporary, json, StandardCharsets.UTF_8);
+      Files.move(
+          temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
     } catch (IOException e) {
       throw new OrbitlabException("Cannot write workspace '" + name + "': " + cause(e), e);
     }

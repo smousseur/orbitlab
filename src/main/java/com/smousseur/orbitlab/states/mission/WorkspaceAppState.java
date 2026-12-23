@@ -2,6 +2,10 @@ package com.smousseur.orbitlab.states.mission;
 
 import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
+import com.jme3.input.InputManager;
+import com.jme3.input.KeyInput;
+import com.jme3.input.controls.ActionListener;
+import com.jme3.input.controls.KeyTrigger;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HelpTopic;
 import com.smousseur.orbitlab.app.HudSurface;
@@ -18,6 +22,8 @@ import com.smousseur.orbitlab.simulation.mission.workspace.WorkspaceLoadReport;
 import com.smousseur.orbitlab.simulation.mission.workspace.WorkspaceSession;
 import com.smousseur.orbitlab.simulation.mission.workspace.WorkspaceStore;
 import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceFile;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceMission;
+import com.smousseur.orbitlab.ui.Shortcuts;
 import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.component.ActionButton.Look;
 import com.smousseur.orbitlab.ui.form.ConfirmDialog;
@@ -38,6 +44,10 @@ import org.apache.logging.log4j.Logger;
  * through {@link EventBus} and {@link ApplicationContext}, and the project rule against {@code
  * getState()} admits no exception here.
  *
+ * <p>It also remembers which workspace is open, so that Ctrl+S and the menu write it again without
+ * a window, and says in the title of the application which one it is and whether it has to be
+ * saved.
+ *
  * <p><b>The file is entirely converted before a single current mission is destroyed.</b> {@link
  * WorkspaceSession#restore} has already returned its entries by the time anything is removed, so a
  * corrupt or half-readable file costs a message and nothing else — never the session on screen.
@@ -46,9 +56,38 @@ public final class WorkspaceAppState extends BaseAppState {
 
   private static final Logger logger = LogManager.getLogger(WorkspaceAppState.class);
 
+  private static final String ACTION_CTRL = "workspace.ctrl";
+  private static final String ACTION_SAVE = "workspace.save";
+
+  /**
+   * How often the missions are compared with those of the open workspace. Ten missions take 0.6 ms
+   * to write down: too much to be spent on every frame, nothing once a second.
+   */
+  private static final float TITLE_SECONDS = 1f;
+
   private final ApplicationContext context;
   private final WorkspaceStore store;
   private final SettingsStore settings;
+  private final OpenWorkspace openWorkspace = new OpenWorkspace();
+
+  /** jME maps single keys, never two at once: whether Ctrl is held is kept here. */
+  private final ActionListener saveKeys =
+      new ActionListener() {
+        private boolean ctrlHeld;
+
+        @Override
+        public void onAction(String name, boolean isPressed, float tpf) {
+          if (ACTION_CTRL.equals(name)) {
+            ctrlHeld = isPressed;
+          } else if (isPressed && ctrlHeld && !Shortcuts.areMuted(context.hudSurfaces())) {
+            context.eventBus().publishUiNavigation(new EventBus.UiNavigationEvent.SaveWorkspace());
+          }
+        }
+      };
+
+  private InputManager inputManager;
+  private String title;
+  private float titleAge;
 
   private WorkspaceBrowserModel model;
   private WorkspaceBrowserWidget browser;
@@ -83,10 +122,19 @@ public final class WorkspaceAppState extends BaseAppState {
                     UiLayers.MODAL,
                     this::isBrowserVisible,
                     this::closeBrowser));
+    inputManager = app.getInputManager();
+    inputManager.addMapping(
+        ACTION_CTRL, new KeyTrigger(KeyInput.KEY_LCONTROL), new KeyTrigger(KeyInput.KEY_RCONTROL));
+    inputManager.addMapping(ACTION_SAVE, new KeyTrigger(KeyInput.KEY_S));
+    inputManager.addListener(saveKeys, ACTION_CTRL, ACTION_SAVE);
   }
 
   @Override
   protected void cleanup(Application app) {
+    inputManager.removeListener(saveKeys);
+    inputManager.deleteMapping(ACTION_CTRL);
+    inputManager.deleteMapping(ACTION_SAVE);
+    inputManager = null;
     closeConfirmDialog();
     closeBrowser();
     HudSurfaces.closeQuietly(surfaceHandle, logger);
@@ -106,11 +154,31 @@ public final class WorkspaceAppState extends BaseAppState {
     if (open != null) {
       openBrowser(open.mode());
     }
+    if (context.eventBus().pollSaveWorkspace() != null) {
+      openWorkspace
+          .name()
+          .ifPresentOrElse(this::saveWorkspace, () -> openBrowser(WorkspaceBrowserMode.SAVE));
+    }
+    titleAge += tpf;
+    if (titleAge >= TITLE_SECONDS) {
+      showTitle(
+          WorkspaceSession.missionsOf(
+              context.missionContext().getMissions(), WizardPrefill::fromEntry));
+    }
     if (confirmDialog != null) {
       confirmDialog.update(getApplication().getCamera());
     }
     if (browser != null) {
       browser.update(tpf, getApplication().getCamera());
+    }
+  }
+
+  private void showTitle(List<WorkspaceMission> missions) {
+    titleAge = 0f;
+    String current = openWorkspace.title(missions);
+    if (!current.equals(title)) {
+      title = current;
+      getApplication().getContext().setTitle(current);
     }
   }
 
@@ -209,8 +277,9 @@ public final class WorkspaceAppState extends BaseAppState {
    * Runs the confirm button: straight through, or behind a question when something would be lost.
    *
    * <p>Two irreversible gestures, two confirmations, on the pattern already in place for
-   * <i>Quit</i> and for a mission deletion: opening replaces the missions on screen, saving over an
-   * existing name replaces a file.
+   * <i>Quit</i> and for a mission deletion: opening replaces the missions on screen, saving over
+   * another workspace replaces its file. The open one is written again without a question, as it is
+   * by <i>Save workspace</i>.
    */
   private void confirmSelection() {
     if (model == null) return;
@@ -218,7 +287,8 @@ public final class WorkspaceAppState extends BaseAppState {
     if (name == null) return;
 
     if (model.mode() == WorkspaceBrowserMode.SAVE) {
-      if (model.wouldOverwrite()) {
+      boolean isOpenOne = openWorkspace.name().filter(name::equals).isPresent();
+      if (model.wouldOverwrite() && !isOpenOne) {
         askThen(ConfirmDialog.forLossOf("Overwrite", name), () -> saveWorkspace(name));
       } else {
         saveWorkspace(name);
@@ -279,7 +349,11 @@ public final class WorkspaceAppState extends BaseAppState {
       store.write(name, file);
       settings.write(SettingsFile.of(context.displaySettings(), context.windowPlaces()));
       logger.info("Workspace '{}' saved with {} mission(s)", name, file.missions().size());
-      if (!captured.leftOut().isEmpty()) {
+      openWorkspace.hold(name, file.missions());
+      showTitle(file.missions());
+      if (captured.leftOut().isEmpty()) {
+        context.eventBus().publishWorkspaceSaved(name);
+      } else {
         context.eventBus().publishNotice(leftOut(name, captured.leftOut()));
       }
       closeBrowser();
@@ -372,6 +446,16 @@ public final class WorkspaceAppState extends BaseAppState {
     for (MissionEntry entry : report.missions()) {
       missionContext.addMission(entry);
     }
+    // The restored missions alone: those they replace are still in the context until the
+    // orchestrator has served their deletion.
+    List<WorkspaceMission> restored =
+        WorkspaceSession.missionsOf(report.missions(), WizardPrefill::fromEntry);
+    if (report.isWhole()) {
+      openWorkspace.hold(name, restored);
+    } else {
+      openWorkspace.holdWithoutName(restored);
+    }
+    showTitle(restored);
     if (report.hasClockDate()) {
       context.clock().seek(report.clockDate());
     }

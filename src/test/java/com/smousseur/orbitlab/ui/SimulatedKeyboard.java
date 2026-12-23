@@ -77,6 +77,15 @@ public final class SimulatedKeyboard extends DummyKeyInput {
     listeners.update(0f);
   }
 
+  /** Presses and releases a key while another one is held, Ctrl for instance: it writes nothing. */
+  public void typeHolding(int held, int key) {
+    events.add(new KeyInputEvent(held, '\0', true, false));
+    events.add(new KeyInputEvent(key, '\0', true, false));
+    events.add(new KeyInputEvent(key, '\0', false, false));
+    events.add(new KeyInputEvent(held, '\0', false, false));
+    listeners.update(0f);
+  }
+
   @Override
   public void setInputListener(RawInputListener listener) {
     this.listener = listener;

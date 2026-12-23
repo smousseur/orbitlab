@@ -126,6 +126,32 @@ class WorkspaceBrowserModelTest {
     assertTrue(model.wouldOverwrite());
   }
 
+  /** Windows and macOS keep one file for both names: the second would replace the first. */
+  @Test
+  void aNameThatOnlyDiffersByItsCaseIsTheOneListed() {
+    WorkspaceBrowserModel model = model(WorkspaceBrowserMode.SAVE);
+
+    model.setTypedName("ALPHA");
+
+    assertTrue(model.wouldOverwrite());
+    assertEquals("alpha", model.targetName().orElseThrow());
+  }
+
+  /** Linux keeps both: the name as it is typed comes first. */
+  @Test
+  void amongTwoNamesThatOnlyDifferByTheirCaseTheOneTypedIsTaken() {
+    WorkspaceBrowserModel model =
+        new WorkspaceBrowserModel(
+            WorkspaceBrowserMode.SAVE,
+            List.of(
+                new WorkspaceBrowserModel.Entry("Alpha", null, 0),
+                new WorkspaceBrowserModel.Entry("alpha", null, 0)));
+
+    model.setTypedName("alpha");
+
+    assertEquals("alpha", model.targetName().orElseThrow());
+  }
+
   /** Clicking a row is how overwriting is made one gesture rather than a re-typing exercise. */
   @Test
   void saveModeFillsTheNameFromTheClickedRow() {

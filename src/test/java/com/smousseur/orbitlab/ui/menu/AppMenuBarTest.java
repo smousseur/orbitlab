@@ -187,7 +187,12 @@ class AppMenuBarTest {
         AppMenuBarAppState.MENUS.stream().map(AppMenuSpec::title).toList());
     assertEquals(
         List.of(
-            List.of("New mission...", "Open workspace...", "Save workspace...", "Quit"),
+            List.of(
+                "New mission...",
+                "Open workspace...",
+                "Save workspace",
+                "Save workspace as...",
+                "Quit"),
             List.of(
                 "Missions",
                 "Mission management",

@@ -2,11 +2,14 @@ package com.smousseur.orbitlab.simulation.mission.workspace;
 
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceFile;
+import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceMission;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The thin Jackson envelope around {@link WorkspaceFile}: text in, DTO out, and back.
@@ -34,6 +37,9 @@ public final class WorkspaceCodec {
   private static final ObjectMapper MAPPER =
       JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
 
+  private static final ObjectMapper CONTENT_MAPPER =
+      JsonMapper.builder().enable(JsonNodeFeature.WRITE_PROPERTIES_SORTED).build();
+
   private WorkspaceCodec() {}
 
   /**
@@ -48,6 +54,27 @@ public final class WorkspaceCodec {
       return MAPPER.writeValueAsString(file);
     } catch (JacksonException e) {
       throw new OrbitlabException("Cannot write the workspace: " + e.getMessage(), e);
+    }
+  }
+
+  /**
+   * Writes down one mission for it to be compared with another state of itself.
+   *
+   * <p>Whether the mission is shown is left aside: opening a workspace shows the first mission
+   * flown again even when it was saved hidden. The order of the solved stages is too, since it is
+   * the one they were solved in.
+   *
+   * @param mission the mission to write down
+   * @return a text two missions share when a save would write the same of both
+   * @throws OrbitlabException if the mission cannot be serialised
+   */
+  public static String contentOf(WorkspaceMission mission) {
+    try {
+      ObjectNode tree = CONTENT_MAPPER.valueToTree(mission);
+      tree.remove("visible");
+      return CONTENT_MAPPER.writeValueAsString(tree);
+    } catch (JacksonException e) {
+      throw new OrbitlabException("Cannot write the mission: " + e.getMessage(), e);
     }
   }
 

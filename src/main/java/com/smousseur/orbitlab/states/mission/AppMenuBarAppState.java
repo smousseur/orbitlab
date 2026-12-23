@@ -43,8 +43,11 @@ public final class AppMenuBarAppState extends BaseAppState {
   /** Opens the workspace browser to read a saved session. */
   private static final String ITEM_OPEN_WORKSPACE = "openWorkspace";
 
-  /** Opens the workspace browser to write the current session. */
+  /** Writes the open workspace again, or opens the browser when there is none. */
   private static final String ITEM_SAVE_WORKSPACE = "saveWorkspace";
+
+  /** Opens the workspace browser to write the current session under a name. */
+  private static final String ITEM_SAVE_WORKSPACE_AS = "saveWorkspaceAs";
 
   /** Quits the application, behind a confirmation. */
   private static final String ITEM_QUIT = "quit";
@@ -126,7 +129,9 @@ public final class AppMenuBarAppState extends BaseAppState {
                       AppMenuItem.action(
                           ITEM_OPEN_WORKSPACE, "Open workspace...", "workspace/icon-open"),
                       AppMenuItem.action(
-                          ITEM_SAVE_WORKSPACE, "Save workspace...", "workspace/icon-save"),
+                          ITEM_SAVE_WORKSPACE, "Save workspace", "workspace/icon-save"),
+                      AppMenuItem.action(
+                          ITEM_SAVE_WORKSPACE_AS, "Save workspace as...", "workspace/icon-save-as"),
                       AppMenuItem.action(ITEM_QUIT, "Quit", "common/icon-close")
                           .withSeparatorBefore()))
               .withIcon("brand/orbitlab-16"),
@@ -238,7 +243,8 @@ public final class AppMenuBarAppState extends BaseAppState {
       case ITEM_NEW_MISSION -> publish(new EventBus.UiNavigationEvent.OpenMissionWizard());
       case ITEM_OPEN_WORKSPACE ->
           publish(new EventBus.UiNavigationEvent.OpenWorkspaceBrowser(WorkspaceBrowserMode.OPEN));
-      case ITEM_SAVE_WORKSPACE ->
+      case ITEM_SAVE_WORKSPACE -> publish(new EventBus.UiNavigationEvent.SaveWorkspace());
+      case ITEM_SAVE_WORKSPACE_AS ->
           publish(new EventBus.UiNavigationEvent.OpenWorkspaceBrowser(WorkspaceBrowserMode.SAVE));
       case ITEM_QUIT -> publish(new EventBus.UiNavigationEvent.QuitApplication());
       case ITEM_MISSION_PANEL -> activatePanel();
