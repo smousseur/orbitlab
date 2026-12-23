@@ -543,6 +543,29 @@ public final class MissionEntry {
   }
 
   /**
+   * Records that the user stopped the computation of this mission, which goes back to {@code DRAFT}
+   * with no reason to show: a stop is not a failure. The mission is composed again, since the
+   * computation may have left its stages half solved.
+   *
+   * <p>The solutions it was flying, if any, are kept: nothing says they are wrong, and the next
+   * computation flies them again.
+   */
+  public void computationStopped() {
+    if (spec == null) {
+      forgetResult();
+      mission.setStatus(MissionStatus.DRAFT);
+      return;
+    }
+    Mission recomposed = recompose(spec, optimizationType, "Stop");
+    if (recomposed == null) {
+      return;
+    }
+    MissionSolutions flown = pendingSolutions;
+    publish(recomposed);
+    this.pendingSolutions = flown;
+  }
+
+  /**
    * Sets the optimization type, chosen one included. When the mode actually changes and this entry
    * carries a {@link MissionSpec}, the mission is recomposed for the new mode and any previous
    * computation is invalidated: the recomposed mission starts in {@code DRAFT}, so status-gated

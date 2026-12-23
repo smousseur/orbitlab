@@ -83,6 +83,12 @@ public final class FormStyles {
 
   public static final ColorRGBA DESTRUCTIVE_HOVER = srgb(0xcf2222);
 
+  /**
+   * The square that stops what is under way. The red {@link #DANGER} is written as, which comes out
+   * pink and serves here under the pointer.
+   */
+  public static final ColorRGBA STOP = srgb(0xef4444);
+
   /** Edge of a button carrying a secondary action, which has no inside until it is hovered. */
   public static final ColorRGBA EDGE = srgb(0x2b5680);
 

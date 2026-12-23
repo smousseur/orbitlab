@@ -13,6 +13,7 @@ import com.smousseur.orbitlab.simulation.mission.detector.ReentryGuard;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicReference;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -154,6 +155,7 @@ final class StageLegRunner {
    * @param stageEntry the state the stage starts from
    * @param mission the parent mission
    * @return the flight
+   * @throws CancellationException if the computation this flight belongs to was stopped
    */
   StageFlight fly(MissionStage stage, SpacecraftState stageEntry, Mission mission) {
 
@@ -232,6 +234,8 @@ final class StageLegRunner {
       SpacecraftState exit;
       try {
         exit = propagator.propagate(endDate.date());
+      } catch (CancellationException stop) {
+        throw stop;
       } catch (Exception e) {
         legs.add(new Leg(context, legEntry, legEntry, null));
         return new StageFlight(legs, endDate.date(), endDate.isStageCutoff(), e);

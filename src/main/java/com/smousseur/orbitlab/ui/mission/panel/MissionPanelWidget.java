@@ -35,6 +35,7 @@ import com.smousseur.orbitlab.ui.timeline.TimelineWidget;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.orekit.time.AbsoluteDate;
@@ -42,8 +43,8 @@ import org.orekit.time.AbsoluteDate;
 /**
  * Non-modal mission management window: orchestrates a {@link WindowHeader}, a {@link
  * MissionListView} and a {@link PanelFooter}, at the depth {@code HudWindows} gives it. Per-row
- * actions (Edit / Compute / Delete) and the footer's next step (Compute, then Watch) are routed to
- * {@link MissionContext} and the {@link EventBus}.
+ * actions (Edit / Compute or Stop / Delete) and the footer's next step (Compute, then Watch) are
+ * routed to {@link MissionContext} and the {@link EventBus}.
  *
  * <p>It carries no backdrop: the scene below stays live and only the window's own bounds swallow
  * clicks. Its confirmation is another matter — a {@link ConfirmDialog} is blocking by nature and
@@ -74,6 +75,7 @@ public class MissionPanelWidget implements AutoCloseable {
   private final Node modalNode;
 
   private ConfirmDialog confirmDialog;
+  private BooleanSupplier questionRelevant = () -> true;
   private AutoCloseable confirmDialogHandle;
 
   /** Position the window opens at; null means "centre it". Set by the app state on reopening. */
@@ -170,6 +172,9 @@ public class MissionPanelWidget implements AutoCloseable {
   public void update(float tpf, Camera cam) {
     if (!visible) return;
     place(cam.getWidth(), cam.getHeight());
+    if (confirmDialog != null && !questionRelevant.getAsBoolean()) {
+      closeConfirmDialog();
+    }
     if (confirmDialog != null) {
       confirmDialog.update(cam);
     }
@@ -217,6 +222,11 @@ public class MissionPanelWidget implements AutoCloseable {
       }
 
       @Override
+      public void onStop(MissionId missionId) {
+        missionContext.findMission(missionId).ifPresent(entry -> stop(entry));
+      }
+
+      @Override
       public void onSetMode(MissionId missionId, OptimizationType type) {
         missionContext
             .findMission(missionId)
@@ -255,16 +265,44 @@ public class MissionPanelWidget implements AutoCloseable {
   }
 
   /**
+   * Stops the computation of a mission, or takes it out of the queue. The computation goes on while
+   * the user is asked, and the question leaves with it if it ends first.
+   */
+  private void stop(MissionEntry entry) {
+    askThen(
+        ConfirmDialog.forStopOf(entry.mission().getName()),
+        () -> eventBus.publishMissionAction(entry.id(), EventBus.MissionAction.STOP),
+        () -> isComputing(entry.id()));
+  }
+
+  private boolean isComputing(MissionId missionId) {
+    return missionContext
+        .findMission(missionId)
+        .filter(entry -> entry.mission().getStatus() == MissionStatus.COMPUTING)
+        .isPresent();
+  }
+
+  private void askThen(ConfirmDialog dialog, Runnable action) {
+    askThen(dialog, action, () -> true);
+  }
+
+  /**
    * Opens a confirmation. Nothing is done until the user confirms; the dialog's own backdrop
    * shields this window meanwhile, so no second confirmation can stack.
    *
    * <p>The dialog registers itself as a surface, so ESC cancels it the same way the Cancel button
    * does — and, being the higher layer, it is sent away before the window underneath it.
+   *
+   * @param dialog the question
+   * @param action what confirming does
+   * @param relevant whether the question still makes sense; the first frame it does not, the dialog
+   *     closes as if it were cancelled
    */
-  private void askThen(ConfirmDialog dialog, Runnable action) {
+  private void askThen(ConfirmDialog dialog, Runnable action, BooleanSupplier relevant) {
     if (confirmDialog != null) return;
 
     confirmDialog = dialog;
+    questionRelevant = relevant;
     confirmDialog.setOnCancel(this::closeConfirmDialog);
     confirmDialog.setOnConfirm(
         () -> {

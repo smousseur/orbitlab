@@ -379,6 +379,10 @@ public final class OrekitService {
    * force list it had before PHY-1, in the same order, and the lot's non-regression is a property
    * of the type rather than a measurement.
    *
+   * <p><b>On a thread whose work can be stopped</b> (see {@link StopSignal}), the propagator also
+   * gets a watcher that reads the signal at each step. It touches neither the forces nor the
+   * integrator: a watched propagation ends on the same bits as an unwatched one.
+   *
    * @param context the flight context: central body, third bodies, and any atmosphere
    * @param maxStep integrator maximum step in seconds (must satisfy the late-ignition invariant)
    * @return a new numerical propagator with the body's gravity field
@@ -401,6 +405,7 @@ public final class OrekitService {
     }
     addPerturbers(propagator, gravity);
     addDrag(propagator, context);
+    StopSignal.watch(propagator);
     return propagator;
   }
 

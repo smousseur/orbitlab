@@ -161,6 +161,64 @@ class MissionEntryLaunchTest {
     assertEquals("the upper stage runs dry", entry.getLastError().orElseThrow());
   }
 
+  @Test
+  void aStoppedComputationGivesTheMissionBackAsItWasComposed() {
+    MissionEntry entry = computed();
+    entry.chooseOptimizationType(BALANCED);
+    entry.prepareComputation();
+    Mission underWay = entry.mission();
+    underWay.setStatus(MissionStatus.COMPUTING);
+    int revision = entry.compositionRevision();
+
+    entry.computationStopped();
+
+    assertNotSame(underWay, entry.mission(), "the stages of a stopped one may be half solved");
+    assertEquals(MissionStatus.DRAFT, entry.mission().getStatus());
+    assertEquals(BALANCED, entry.getOptimizationType());
+    assertEquals(BALANCED, entry.getChosenOptimizationType());
+    assertTrue(entry.compositionRevision() > revision, "the window draws it again");
+    MissionEntry direct = new MissionEntry(spec(MissionType.LEO));
+    direct.setOptimizationType(BALANCED);
+    assertEquals(chain(direct), chain(entry));
+    assertForgotten(entry);
+  }
+
+  @Test
+  void aStopIsNotAFailure() {
+    MissionEntry entry = new MissionEntry(spec(MissionType.LEO));
+    entry.prepareComputation();
+
+    entry.computationStopped();
+
+    assertTrue(entry.getLastError().isEmpty());
+    assertEquals(0, entry.failureCount());
+  }
+
+  /** They are still good: only a computation that fails on them condemns them. */
+  @Test
+  void aStoppedComputationKeepsTheSolutionsItWasFlying() {
+    MissionEntry entry = new MissionEntry(spec(MissionType.LEO));
+    MissionSolutions solutions = new MissionSolutions(Map.of("stage", new double[] {1}), null);
+    entry.setPendingSolutions(solutions);
+    entry.prepareComputation();
+
+    entry.computationStopped();
+
+    assertSame(solutions, entry.getPendingSolutions().orElseThrow());
+  }
+
+  @Test
+  void aStoppedMissionThatCannotBeComposedAgainIsADraftToo() {
+    MissionEntry entry = new MissionEntry(new MissionEntry(spec(MissionType.LEO)).mission());
+    entry.prepareComputation();
+    entry.mission().setStatus(MissionStatus.COMPUTING);
+
+    entry.computationStopped();
+
+    assertEquals(MissionStatus.DRAFT, entry.mission().getStatus());
+    assertForgotten(entry);
+  }
+
   @ParameterizedTest
   @EnumSource(MissionType.class)
   void aMissionComposedAtLaunchIsTheOneADirectChangeOfModeComposes(MissionType type) {

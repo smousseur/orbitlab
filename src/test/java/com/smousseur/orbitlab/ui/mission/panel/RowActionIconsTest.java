@@ -46,6 +46,20 @@ class RowActionIconsTest {
   }
 
   @Test
+  void theSquareThatStopsIsRedAtRestToo() {
+    Container square = RowActionIcons.stopIcon(() -> clicks++);
+    assertEquals("icon-action-stop-white", drawing(square));
+    assertEquals(FormStyles.STOP, tint(square));
+
+    SimulatedPointer.enter(square);
+    assertEquals(FormStyles.DANGER, tint(square));
+
+    SimulatedPointer.click(square);
+    assertEquals(1, clicks);
+    assertEquals(List.of("Stop"), ShownTooltips.saidBy(RowActionIcons.stopIcon(() -> {})));
+  }
+
+  @Test
   void answersAClickOnce() {
     Container pencil = pencil(true);
 

@@ -6,6 +6,7 @@ import com.smousseur.orbitlab.simulation.mission.progress.MissionProgressListene
 import com.smousseur.orbitlab.simulation.mission.progress.OptimizationStep;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -512,6 +513,7 @@ public class CMAESTrajectoryOptimizer implements TrajectoryOptimizer {
             bestVars = result.bestVariables().clone();
           }
         } catch (Exception e) {
+          rethrowStop(e);
           logger.warn("Exploration {} failed: {}", run + 1, e.getMessage());
           totalEvals += parallelBudget / 4;
           remainingEvals -= parallelBudget / 4;
@@ -610,6 +612,7 @@ public class CMAESTrajectoryOptimizer implements TrajectoryOptimizer {
             break;
           }
         } catch (Exception e) {
+          rethrowStop(e);
           logger.warn("Refinement pass {} failed: {}", pass + 1, e.getMessage());
         }
       }
@@ -630,7 +633,23 @@ public class CMAESTrajectoryOptimizer implements TrajectoryOptimizer {
     try {
       return problem.computeCost(problem.propagate(point));
     } catch (Exception e) {
+      rethrowStop(e);
       return CMAESRunExecutor.EXCEPTION_PENALTY_COST;
+    }
+  }
+
+  /**
+   * Lets a stopped computation out of a {@code catch} that takes any error for a bad candidate or a
+   * failed run.
+   *
+   * @param failure what was caught: the stop itself, or the failure of the run it ended
+   */
+  private static void rethrowStop(Exception failure) {
+    if (failure instanceof CancellationException stop) {
+      throw stop;
+    }
+    if (failure.getCause() instanceof CancellationException stop) {
+      throw stop;
     }
   }
 

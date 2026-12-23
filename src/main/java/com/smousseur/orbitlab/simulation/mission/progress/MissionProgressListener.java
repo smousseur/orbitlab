@@ -1,5 +1,7 @@
 package com.smousseur.orbitlab.simulation.mission.progress;
 
+import com.smousseur.orbitlab.simulation.StopSignal;
+
 /**
  * Sink the optimization chain reports its advancement to. Handed down as a nullable constructor
  * parameter from the orchestrator to {@code CMAESRunExecutor}, on the pattern of {@code
@@ -50,6 +52,29 @@ public interface MissionProgressListener {
       @Override
       public void onEvaluation() {
         delegate.onEvaluation();
+      }
+    };
+  }
+
+  /**
+   * Wraps a listener so that an evaluation about to start is given up when the computation is asked
+   * to stop. The evaluations run on threads the signal does not follow, see {@link StopSignal}.
+   *
+   * @param signal the signal read at each evaluation
+   * @param delegate the listener to forward everything to
+   * @return a listener whose {@link #onEvaluation()} throws once the signal is raised
+   */
+  static MissionProgressListener stoppedBy(StopSignal signal, MissionProgressListener delegate) {
+    return new MissionProgressListener() {
+      @Override
+      public void onProgress(MissionProgressEvent event) {
+        delegate.onProgress(event);
+      }
+
+      @Override
+      public void onEvaluation() {
+        delegate.onEvaluation();
+        signal.check();
       }
     };
   }

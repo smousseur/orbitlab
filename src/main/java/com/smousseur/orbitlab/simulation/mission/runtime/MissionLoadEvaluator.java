@@ -10,6 +10,7 @@ import com.smousseur.orbitlab.simulation.mission.progress.MissionProgressListene
 import com.smousseur.orbitlab.simulation.mission.stage.StageNames;
 import com.smousseur.orbitlab.simulation.mission.vehicle.StagePropellant;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
 import java.util.function.Function;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -314,6 +315,8 @@ public final class MissionLoadEvaluator implements PropellantLoadOptimizer.Evalu
     try {
       result =
           new MissionOptimizer(mission, optimizerMaxEvaluations, seed, innerProgress).optimize();
+    } catch (CancellationException stop) {
+      throw stop;
     } catch (RuntimeException e) {
       // An under-resourced load whose ascent/transfer cannot reach orbit makes the inner optimizer
       // fail. That is a feasibility signal (keep λ up), not an error to bubble up.

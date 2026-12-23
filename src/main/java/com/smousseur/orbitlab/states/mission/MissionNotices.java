@@ -51,10 +51,14 @@ final class MissionNotices {
    */
   record Observation(List<Notice> notices, Set<MissionId> gone) {}
 
-  /** What was last told of a mission: how many failures it had, and which trajectory. */
+  /**
+   * What was last told of a mission: how many failures it had, and which trajectory. Whether it was
+   * computing tells a stopped computation, which goes back to a draft, from one yet to begin.
+   */
   private static final class Seen {
     private int failures;
     private MissionEphemeris trajectory;
+    private boolean computing;
 
     private Seen(int failures, MissionEphemeris trajectory) {
       this.failures = failures;
@@ -67,7 +71,7 @@ final class MissionNotices {
 
   /**
    * Marks missions an opened workspace computes again by itself: their next trajectory gives no
-   * card, their failure does, and either ends the mark.
+   * card, their failure does, and either ends the mark, as does a stop.
    *
    * @param missionIds the missions computed again
    */
@@ -115,6 +119,10 @@ final class MissionNotices {
       seen.put(entry.id(), new Seen(failures, trajectory));
       return null;
     }
+    if (before.computing && status == MissionStatus.DRAFT) {
+      relaunched.remove(entry.id());
+    }
+    before.computing = status == MissionStatus.COMPUTING;
     if (status == MissionStatus.FAILED && reason != null && failures != before.failures) {
       before.failures = failures;
       relaunched.remove(entry.id());

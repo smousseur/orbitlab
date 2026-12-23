@@ -139,6 +139,32 @@ class MissionNoticesTest {
   }
 
   @Test
+  void aStoppedComputationGivesNoCard() {
+    entry.mission().setStatus(MissionStatus.COMPUTING);
+    frame();
+
+    entry.computationStopped();
+
+    assertEquals(List.of(), frame());
+  }
+
+  /** The workspace asked for the computation that was stopped, not for the next one. */
+  @Test
+  void aComputationAskedAfterAStopIsAnnouncedAgain() {
+    notices.relaunched(Set.of(entry.id()));
+    frame();
+    entry.mission().setStatus(MissionStatus.COMPUTING);
+    frame();
+    entry.computationStopped();
+    frame();
+
+    entry.mission().setStatus(MissionStatus.READY);
+    entry.setEphemeris(SyntheticFlight.overOneMinute());
+
+    assertEquals(List.of(Content.ready("LEO-001")), frame());
+  }
+
+  @Test
   void aMissionRemovedIsToldGone() {
     frame();
 

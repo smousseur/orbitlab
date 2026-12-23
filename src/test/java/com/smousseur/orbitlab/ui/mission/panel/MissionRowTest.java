@@ -1,6 +1,7 @@
 package com.smousseur.orbitlab.ui.mission.panel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.jme3.math.ColorRGBA;
@@ -102,14 +103,40 @@ class MissionRowTest {
   }
 
   @Test
-  void aComputingMissionLeavesEveryIconInert() {
+  void aComputingMissionCanOnlyBeStopped() {
     mission.mission().setStatus(MissionStatus.COMPUTING);
     MissionRow row = row();
 
-    for (String name : DRAWINGS) {
+    for (String name :
+        List.of("icon-action-edit-white", "mode-fast-white", "icon-action-delete-white")) {
       assertEquals(FormStyles.DISABLED_ICON, tint(row, name), name);
     }
-    assertEquals(List.of(row.getNode()), SimulatedPointer.targets(row.getNode()));
+    Spatial stop = target(row, "icon-action-stop-white");
+    assertEquals(List.of(row.getNode(), stop), SimulatedPointer.targets(row.getNode()));
+    SimulatedPointer.click(stop);
+    assertEquals(List.of("stop"), asked);
+  }
+
+  /** Neither a dead arrow beside the square, nor a square beside a mission at rest. */
+  @Test
+  void theSquareStandsWhereComputeWas() {
+    float compute = laidOutAt("icon-action-compute-white");
+    assertThrows(AssertionError.class, () -> drawing(row(), "icon-action-stop-white"));
+
+    mission.mission().setStatus(MissionStatus.COMPUTING);
+
+    assertEquals(compute, laidOutAt("icon-action-stop-white"));
+    assertThrows(AssertionError.class, () -> drawing(row(), "icon-action-compute-white"));
+  }
+
+  /** How far from the left edge of the row a drawing stands. */
+  private float laidOutAt(String name) {
+    MissionRow row = row();
+    row.getNode().updateLogicalState(0.016f);
+    row.getNode().updateGeometricState();
+    float x = drawing(row, name).getWorldTranslation().x;
+    assertTrue(x > 0, () -> name + " is not laid out");
+    return x;
   }
 
   @Test
@@ -226,6 +253,11 @@ class MissionRowTest {
     @Override
     public void onCompute(MissionId missionId) {
       asked.add("compute");
+    }
+
+    @Override
+    public void onStop(MissionId missionId) {
+      asked.add("stop");
     }
 
     @Override

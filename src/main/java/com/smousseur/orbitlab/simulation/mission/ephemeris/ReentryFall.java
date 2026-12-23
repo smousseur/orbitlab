@@ -9,6 +9,7 @@ import com.smousseur.orbitlab.simulation.gravity.GravitationalContext;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AerodynamicProperties;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
@@ -75,6 +76,7 @@ public final class ReentryFall {
    * @param stageName the stage name every sample carries
    * @return the fall's samples, at a fixed step and closed on the final flown state; flagged
    *     incomplete when the propagation failed before the ground or the bound
+   * @throws CancellationException if the computation this fall belongs to was stopped
    */
   public static MissionEphemeris fly(
       SpacecraftState start,
@@ -113,6 +115,8 @@ public final class ReentryFall {
       if (points.isEmpty() || !points.getLast().time().equals(end.getDate())) {
         points.add(sampleOf(end, ellipsoid, stageName));
       }
+    } catch (CancellationException stop) {
+      throw stop;
     } catch (RuntimeException e) {
       // A fall is display-only, so a numerical failure in its propagation must never fail the
       // mission computation — an NRLMSISE00 re-entry throw once climbed all the way to the

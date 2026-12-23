@@ -13,6 +13,7 @@ import com.smousseur.orbitlab.ui.component.Hover;
 import com.smousseur.orbitlab.ui.component.Tooltip;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 final class RowActionIcons {
 
@@ -48,12 +49,36 @@ final class RowActionIcons {
    */
   static Container actionIcon(
       String name, String action, ColorRGBA pointedTint, boolean enabled, Runnable onClick) {
+    return icon(name, action, state -> tint(state, pointedTint), enabled, onClick);
+  }
+
+  /**
+   * The square that stops the computation of the mission it stands beside. It is red without the
+   * pointer too, unlike the other drawings of a row: it has to be found at a glance.
+   *
+   * @param onClick run by a click
+   */
+  static Container stopIcon(Runnable onClick) {
+    return icon(
+        "stop",
+        "Stop",
+        state -> state == Hover.State.REST ? FormStyles.STOP : tint(state, FormStyles.DANGER),
+        true,
+        onClick);
+  }
+
+  private static Container icon(
+      String name,
+      String action,
+      Function<Hover.State, ColorRGBA> tint,
+      boolean enabled,
+      Runnable onClick) {
     QuadBackgroundComponent drawing = UiKit.rosterFlat("icon-action-" + name + "-white");
     Container icon = new Container();
     icon.setPreferredSize(new Vector3f(ICON_SIZE, ICON_SIZE, 0));
     icon.setBackground(drawing);
 
-    Consumer<Hover.State> painter = state -> drawing.setColor(tint(state, pointedTint));
+    Consumer<Hover.State> painter = state -> drawing.setColor(tint.apply(state));
     if (enabled) {
       Tooltip.on(icon, action);
       Hover.on(icon, painter, onClick);
