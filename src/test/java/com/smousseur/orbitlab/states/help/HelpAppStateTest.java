@@ -25,6 +25,7 @@ import com.smousseur.orbitlab.app.HelpTopic;
 import com.smousseur.orbitlab.app.HudSurface;
 import com.smousseur.orbitlab.app.HudWindow;
 import com.smousseur.orbitlab.app.ScreenRect;
+import com.smousseur.orbitlab.app.settings.SettingsStore;
 import com.smousseur.orbitlab.engine.events.EventBus;
 import com.smousseur.orbitlab.engine.events.WorkspaceBrowserMode;
 import com.smousseur.orbitlab.simulation.OrekitService;
@@ -74,7 +75,7 @@ class HelpAppStateTest {
 
   private static HeadlessInterface app;
 
-  @TempDir private Path workspaces;
+  @TempDir private Path home;
 
   private Node gui;
   private ApplicationContext context;
@@ -118,7 +119,10 @@ class HelpAppStateTest {
     states =
         List.of(
             new AppMenuBarAppState(context),
-            new WorkspaceAppState(context, new WorkspaceStore(workspaces)),
+            new WorkspaceAppState(
+                context,
+                new WorkspaceStore(home.resolve("workspaces")),
+                new SettingsStore(home.resolve("settings.json"))),
             new MissionWizardAppState(context),
             new HelpAppState(context));
     states.forEach(state -> state.initialize(app.getStateManager(), app));

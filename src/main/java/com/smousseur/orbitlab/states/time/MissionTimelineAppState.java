@@ -26,7 +26,7 @@ import org.apache.logging.log4j.Logger;
  * mission back to {@code DRAFT} on a recomputation, R9 then disarms the focus, and the widget
  * simply disappears — it never holds a window whose ephemeris no longer exists.
  *
- * <p><b>Whether it is wanted is a session preference</b>, held by {@code DisplaySettings} like the
+ * <p><b>Whether it is wanted is a display setting</b>, held by {@code DisplaySettings} like the
  * telemetry's: {@code ESC} and the application menu turn it off, the menu turns it back on, and it
  * survives a change of followed mission. It stays as it was left while there is no mission to show.
  *

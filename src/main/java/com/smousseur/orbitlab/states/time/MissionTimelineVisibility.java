@@ -57,12 +57,12 @@ public final class MissionTimelineVisibility {
   }
 
   /**
-   * The mission actually on screen: the available one, gated by the session's preference.
+   * The mission actually on screen: the available one, gated by the display setting.
    *
-   * <p>The preference is condition 1 and is held by {@code DisplaySettings}, not by {@code
-   * MissionEntry}: it belongs to the session and survives a change of followed mission. It also
-   * stays as it is while conditions 2 to 5 are false, so returning to a followed mission finds the
-   * track as it was left.
+   * <p>The setting is condition 1 and is held by {@code DisplaySettings}, not by {@code
+   * MissionEntry}: it does not belong to a mission and survives a change of the followed one. It
+   * also stays as it is while conditions 2 to 5 are false, so returning to a followed mission finds
+   * the track as it was left.
    *
    * @param context the mission context
    * @param wanted whether the user wants the track on screen

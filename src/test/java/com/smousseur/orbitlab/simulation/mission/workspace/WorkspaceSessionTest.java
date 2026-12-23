@@ -3,7 +3,9 @@ package com.smousseur.orbitlab.simulation.mission.workspace;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.jme3.math.ColorRGBA;
+import com.smousseur.orbitlab.app.DisplaySettings;
 import com.smousseur.orbitlab.app.converters.TimeConverter;
+import com.smousseur.orbitlab.app.settings.SavedDisplay;
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
@@ -96,8 +98,15 @@ class WorkspaceSessionTest {
   }
 
   private static WorkspaceFile capture(List<MissionEntry> entries) {
+    return capture(entries, new DisplaySettings());
+  }
+
+  private static WorkspaceFile capture(List<MissionEntry> entries, DisplaySettings display) {
     return WorkspaceSession.capture(
-            entries, WizardPrefill::fromEntry, TimeConverter.parseUtcDate(CLOCK_DATE).orElseThrow())
+            entries,
+            WizardPrefill::fromEntry,
+            TimeConverter.parseUtcDate(CLOCK_DATE).orElseThrow(),
+            display)
         .file();
   }
 
@@ -116,7 +125,8 @@ class WorkspaceSessionTest {
               }
               return WizardPrefill.fromEntry(entry);
             },
-            null);
+            null,
+            new DisplaySettings());
 
     assertEquals(
         List.of("First"), captured.file().missions().stream().map(WorkspaceMission::name).toList());
@@ -164,6 +174,17 @@ class WorkspaceSessionTest {
         restored.spec().orElseThrow().configuration().propellantLoads(),
         0.0,
         "the vehicle must not be resized by a save and a load");
+  }
+
+  @Test
+  void restoresWhatWasShown() {
+    DisplaySettings shown = new DisplaySettings();
+    shown.setDebrisVisible(true);
+    shown.setTimelineVisible(false);
+
+    WorkspaceLoadReport report = WorkspaceSession.restore(capture(List.of(), shown));
+
+    assertEquals(SavedDisplay.of(shown), report.display());
   }
 
   /** Without it the screen is black: the orchestrator hides any mission launching after "now". */
@@ -364,7 +385,11 @@ class WorkspaceSessionTest {
     missions.set(0, withAtmosphere((WorkspaceMission.EarthOrbit) missions.get(0), "PLASMA"));
     WorkspaceFile file =
         new WorkspaceFile(
-            captured.formatVersion(), captured.savedAt(), captured.clockDate(), missions);
+            captured.formatVersion(),
+            captured.savedAt(),
+            captured.clockDate(),
+            captured.display(),
+            missions);
 
     WorkspaceLoadReport report = WorkspaceSession.restore(file);
 
@@ -408,7 +433,11 @@ class WorkspaceSessionTest {
     missions.set(1, withUnknownLauncher((WorkspaceMission.EarthOrbit) missions.get(1)));
     WorkspaceFile file =
         new WorkspaceFile(
-            captured.formatVersion(), captured.savedAt(), captured.clockDate(), missions);
+            captured.formatVersion(),
+            captured.savedAt(),
+            captured.clockDate(),
+            captured.display(),
+            missions);
 
     WorkspaceLoadReport report = WorkspaceSession.restore(file);
 
@@ -449,7 +478,8 @@ class WorkspaceSessionTest {
   void futureFormatVersionIsRefusedWhole() {
     WorkspaceFile captured = capture(List.of(entry("First", OptimizationType.FAST, null)));
     WorkspaceFile fromTheFuture =
-        new WorkspaceFile(99, captured.savedAt(), captured.clockDate(), captured.missions());
+        new WorkspaceFile(
+            99, captured.savedAt(), captured.clockDate(), captured.display(), captured.missions());
 
     OrbitlabException failure =
         assertThrows(OrbitlabException.class, () -> WorkspaceSession.restore(fromTheFuture));

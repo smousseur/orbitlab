@@ -2,6 +2,7 @@ package com.smousseur.orbitlab.simulation.mission.workspace;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.smousseur.orbitlab.app.settings.SavedDisplay;
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceFile;
@@ -66,6 +67,7 @@ class WorkspaceCodecTest {
         WorkspaceFile.CURRENT_FORMAT_VERSION,
         "2026-08-21T14:32:10Z",
         "2030-03-01T05:30:00Z",
+        SavedDisplay.NONE,
         List.of(missions));
   }
 
@@ -100,6 +102,32 @@ class WorkspaceCodecTest {
     WorkspaceFile read = WorkspaceCodec.read(WorkspaceCodec.write(fileOf(original)));
 
     assertEquals(original, read.missions().getFirst());
+  }
+
+  @Test
+  void whatIsShown_survivesTheJson() {
+    SavedDisplay shown = new SavedDisplay(true, false, true, false, true, false, null);
+    WorkspaceFile original =
+        new WorkspaceFile(WorkspaceFile.CURRENT_FORMAT_VERSION, null, null, shown, List.of());
+
+    assertEquals(shown, WorkspaceCodec.read(WorkspaceCodec.write(original)).display());
+  }
+
+  /** The shape of the files written before the block existed, copied rather than generated. */
+  @Test
+  void aFileWithoutWhatIsShown_saysNothingOfIt() {
+    WorkspaceFile read =
+        WorkspaceCodec.read(
+            """
+            {
+              "formatVersion" : 1,
+              "savedAt" : "2026-11-23T14:32:10Z",
+              "clockDate" : "2030-03-01T05:30:00Z",
+              "missions" : [ ]
+            }
+            """);
+
+    assertEquals(SavedDisplay.NONE, read.display());
   }
 
   /** The two branches of the sealed hierarchy are told apart by the {@code type} they carry. */

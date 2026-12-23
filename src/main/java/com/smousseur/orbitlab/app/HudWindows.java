@@ -202,7 +202,7 @@ public final class HudWindows {
 
   /**
    * Returns the window the user is working in: the last one clicked or requested that is still
-   * open. A window that opened by itself — both timelines are there from the start — has no focus
+   * open. A window that opened by itself — the timelines can be there from the start — has no focus
    * until the user touches it, and a window that closes loses its own.
    *
    * @return the name of that window, or empty when the user has touched none of the open ones

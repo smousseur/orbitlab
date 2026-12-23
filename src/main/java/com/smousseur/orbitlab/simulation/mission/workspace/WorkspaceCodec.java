@@ -26,8 +26,8 @@ import tools.jackson.databind.json.JsonMapper;
  * has no component for is read without it, and saved back without it, with nothing said. That is a
  * silent degradation, and the version gate is the only thing that refuses one; a field added
  * without moving {@link WorkspaceFile#CURRENT_FORMAT_VERSION} is therefore a field an older build
- * loses quietly. The deorbit toggle and the lunar plane were added that way, deliberately, and say
- * so on their own records.
+ * loses quietly. The deorbit toggle, the lunar plane and what is shown were added that way,
+ * deliberately, and say so on their own records.
  */
 public final class WorkspaceCodec {
 

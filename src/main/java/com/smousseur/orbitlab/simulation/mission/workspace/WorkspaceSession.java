@@ -1,7 +1,9 @@
 package com.smousseur.orbitlab.simulation.mission.workspace;
 
+import com.smousseur.orbitlab.app.DisplaySettings;
 import com.smousseur.orbitlab.app.OrekitTime;
 import com.smousseur.orbitlab.app.converters.TimeConverter;
+import com.smousseur.orbitlab.app.settings.SavedDisplay;
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
 import com.smousseur.orbitlab.simulation.mission.OptimizationType;
@@ -54,14 +56,17 @@ public final class WorkspaceSession {
    * @param entries the missions currently open, in roster order
    * @param prefill turns an entry into its wizard values, i.e. {@code WizardPrefill::fromEntry}
    * @param clockDate the simulation clock at save time, or {@code null}
+   * @param display what is shown at save time
    * @return the workspace to write, and the missions it leaves out
    */
   public static WorkspaceCapture capture(
       List<MissionEntry> entries,
       Function<MissionEntry, Map<String, Object>> prefill,
-      AbsoluteDate clockDate) {
+      AbsoluteDate clockDate,
+      DisplaySettings display) {
     Objects.requireNonNull(entries, "entries");
     Objects.requireNonNull(prefill, "prefill");
+    Objects.requireNonNull(display, "display");
 
     List<WorkspaceMission> missions = new ArrayList<>();
     List<WorkspaceCapture.LeftOut> leftOut = new ArrayList<>();
@@ -84,6 +89,7 @@ public final class WorkspaceSession {
             WorkspaceFile.CURRENT_FORMAT_VERSION,
             TimeConverter.toUtcIsoString(OrekitTime.utcNow()),
             clockDate == null ? null : TimeConverter.toUtcIsoString(clockDate),
+            SavedDisplay.of(display),
             missions);
     return new WorkspaceCapture(file, leftOut);
   }
@@ -98,7 +104,7 @@ public final class WorkspaceSession {
    * saved.
    *
    * @param file the workspace as read
-   * @return the rebuilt missions, the clock to restore, and the rejections
+   * @return the rebuilt missions, the clock and the display to restore, and the rejections
    * @throws OrbitlabException if the file was written by a later format version
    */
   public static WorkspaceLoadReport restore(WorkspaceFile file) {
@@ -123,7 +129,7 @@ public final class WorkspaceSession {
         logger.warn("Mission '{}' was rejected: {}", mission.name(), e.getMessage(), e);
       }
     }
-    return new WorkspaceLoadReport(entries, clockDateOf(file), rejections);
+    return new WorkspaceLoadReport(entries, clockDateOf(file), file.display(), rejections);
   }
 
   private static MissionEntry restoreMission(WorkspaceMission mission) {

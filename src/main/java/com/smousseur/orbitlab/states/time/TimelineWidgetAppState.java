@@ -13,7 +13,7 @@ import org.apache.logging.log4j.Logger;
 /**
  * Owns the time capsule window: its visibility and its place in the window list.
  *
- * <p><b>Whether it is wanted is a session preference</b>, held by {@code DisplaySettings} like the
+ * <p><b>Whether it is wanted is a display setting</b>, held by {@code DisplaySettings} like the
  * telemetry's: its cross, {@code ESC} and the application menu turn it off, the menu turns it back
  * on. Closed, the clock keeps running and its keyboard shortcuts keep working.
  *
