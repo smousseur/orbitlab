@@ -3,8 +3,8 @@ package com.smousseur.orbitlab.engine.scene.hover;
 import com.smousseur.orbitlab.engine.HoverConfig;
 
 /**
- * How a planet's orbit looks at a given hover intensity: its core thickens and blends toward white,
- * under a halo that rises from nothing.
+ * How an orbit or a trace looks at a given hover intensity: its core thickens and blends toward
+ * white, under a halo that rises from nothing.
  *
  * <p>The intensity is applied as it is, without the ease the icon gets, as in the mockup the hover
  * was designed on. At rest the halo's opacity is exactly zero, which is what keeps the ribbon's

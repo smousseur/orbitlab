@@ -12,6 +12,7 @@ import com.smousseur.orbitlab.app.view.RenderContext;
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.engine.AssetFactory;
+import com.smousseur.orbitlab.engine.HoverConfig;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
@@ -162,7 +163,8 @@ class CoRotatingTrailTest {
     TrajectoryPolyline trail = groundTrail(10_000.0, 10_000.0);
     AbsoluteDate now = epoch.shiftedBy(LATER_S);
     Node node = new Node("near");
-    MissionTrajectoryRenderer renderer = new MissionTrajectoryRenderer("m", ColorRGBA.White);
+    MissionTrajectoryRenderer renderer =
+        new MissionTrajectoryRenderer("m", ColorRGBA.White, HoverConfig.defaults());
     renderer.initialize(node);
     RenderContext ctx = RenderContext.planet(SolarSystemBody.EARTH);
     Vector3D tip = trail.positionAt(1, SolarSystemBody.EARTH);

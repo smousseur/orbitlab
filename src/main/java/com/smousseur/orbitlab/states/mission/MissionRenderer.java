@@ -18,6 +18,7 @@ import com.smousseur.orbitlab.engine.scene.PlanetRadius;
 import com.smousseur.orbitlab.engine.scene.body.BodyRenderConfig;
 import com.smousseur.orbitlab.engine.scene.body.EclipseGeometry;
 import com.smousseur.orbitlab.engine.scene.body.LodView;
+import com.smousseur.orbitlab.engine.scene.hover.Hoverable;
 import com.smousseur.orbitlab.engine.scene.planet.GroundCorrection;
 import com.smousseur.orbitlab.engine.scene.planet.PlanetDrawnRotation;
 import com.smousseur.orbitlab.engine.scene.spacecraft.LauncherAssets;
@@ -41,6 +42,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.orekit.time.AbsoluteDate;
 import org.orekit.utils.Constants;
@@ -284,6 +286,7 @@ public final class MissionRenderer {
         TrackedObjectView.create(
             context,
             config,
+            primaryObject(),
             entry.id().toString(),
             trajectoryColor,
             this::onSpacecraftSelected,
@@ -427,7 +430,15 @@ public final class MissionRenderer {
    * camera.
    */
   private void onSpacecraftSelected() {
-    context.focusController().select(new FollowedObject.Primary(entry.id()));
+    context.focusController().select(primaryObject());
+  }
+
+  private FollowedObject primaryObject() {
+    return new FollowedObject.Primary(entry.id());
+  }
+
+  private FollowedObject objectOf(DebrisTrack track) {
+    return new FollowedObject.Debris(entry.id(), track.role(), track.exemplarIndex());
   }
 
   /**
@@ -439,11 +450,19 @@ public final class MissionRenderer {
   private Runnable debrisSelectHandler(DebrisTrack track) {
     return () -> {
       if (context.displaySettings().isDebrisVisible()) {
-        context
-            .focusController()
-            .select(new FollowedObject.Debris(entry.id(), track.role(), track.exemplarIndex()));
+        context.focusController().select(objectOf(track));
       }
     };
+  }
+
+  /**
+   * Hands every object of this mission to the hover: the primary, then its pieces.
+   *
+   * @param action what to do with each
+   */
+  public void forEachHoverable(Consumer<Hoverable> action) {
+    action.accept(primary);
+    debrisViews.forEach(action);
   }
 
   /**
@@ -1410,6 +1429,7 @@ public final class MissionRenderer {
           TrackedObjectView.create(
               context,
               config,
+              objectOf(track),
               entry.id() + "-debris-" + i,
               trajectoryColor,
               debrisSelectHandler(track),

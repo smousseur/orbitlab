@@ -183,6 +183,7 @@ public final class LodView implements BodyView {
    *
    * @return {@code true} when the 3D model was chosen, {@code false} before the first update
    */
+  @Override
   public boolean isShowing3d() {
     return lastShow3d;
   }

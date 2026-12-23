@@ -3,6 +3,7 @@ package com.smousseur.orbitlab.states.mission;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
+import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.smousseur.orbitlab.app.ApplicationContext;
@@ -16,6 +17,8 @@ import com.smousseur.orbitlab.engine.ReentryFxConfig;
 import com.smousseur.orbitlab.engine.scene.body.BodyRenderConfig;
 import com.smousseur.orbitlab.engine.scene.body.LodView;
 import com.smousseur.orbitlab.engine.scene.body.lod.Model3dView;
+import com.smousseur.orbitlab.engine.scene.hover.HoverSubject;
+import com.smousseur.orbitlab.engine.scene.hover.Hoverable;
 import com.smousseur.orbitlab.engine.scene.spacecraft.NozzlePlumeView;
 import com.smousseur.orbitlab.engine.scene.spacecraft.PayloadMounts;
 import com.smousseur.orbitlab.engine.scene.spacecraft.PieceGeometry;
@@ -23,6 +26,7 @@ import com.smousseur.orbitlab.engine.scene.spacecraft.PlumeDrive;
 import com.smousseur.orbitlab.engine.scene.spacecraft.ReentryVolumeView;
 import com.smousseur.orbitlab.engine.scene.spacecraft.SpacecraftPresenter;
 import com.smousseur.orbitlab.engine.view.JmeVectorAdapter;
+import com.smousseur.orbitlab.simulation.mission.FollowedObject;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.TrajectoryPolyline;
 import java.util.Optional;
@@ -42,20 +46,25 @@ import org.orekit.time.AbsoluteDate;
  * onto its {@link #view()}. A debris is built with no click handler (it is not focusable in L1) and
  * pushes no occluder.
  */
-final class TrackedObjectView {
+final class TrackedObjectView implements Hoverable {
 
   private final SpacecraftPresenter presenter;
   private final LodView view;
   private final MissionTrajectoryRenderer trajectoryRenderer;
 
-  /**
-   * This object's icon hover. Held here rather than in the shared hover state, which resolves the
-   * planets only: a mission icon lights from its own listener, and borrows nothing from the planets
-   * but their freeze.
-   */
-  private final MissionIconHover iconHover;
+  /** What the shared hover knows this object as; its icon reports the cursor under that name. */
+  private final HoverSubject subject;
 
-  private final HoverState hoverState;
+  /**
+   * How lit the hover wants this object, kept with the two factors below until the next {@link
+   * #updateFromPoint} shows them.
+   */
+  private float hoverIntensity;
+
+  /** How far this object's icon and its trace fade back while something else is hovered. */
+  private float iconDim = 1f;
+
+  private float traceDim = 1f;
 
   /**
    * Whether this object shows its far-range icon on top of its close-range 3D mesh. Always {@code
@@ -139,15 +148,13 @@ final class TrackedObjectView {
       SpacecraftPresenter presenter,
       LodView view,
       MissionTrajectoryRenderer trajectoryRenderer,
-      MissionIconHover iconHover,
-      HoverState hoverState,
+      HoverSubject subject,
       ReentryVolumeView volume,
       NozzlePlumeView plume) {
     this.presenter = presenter;
     this.view = view;
     this.trajectoryRenderer = trajectoryRenderer;
-    this.iconHover = iconHover;
-    this.hoverState = hoverState;
+    this.subject = subject;
     this.volume = volume;
     this.plume = plume;
   }
@@ -159,6 +166,7 @@ final class TrackedObjectView {
    *
    * @param context the application context
    * @param config the render configuration (id, name, colour, drawn radius, mesh, scale context)
+   * @param object which object of the mission this is, for the hover its icon reports
    * @param trajectoryId the discriminator for this object's ribbon geometry name — unique per
    *     object
    * @param trajectoryColor the ribbon colour
@@ -173,6 +181,7 @@ final class TrackedObjectView {
   static TrackedObjectView create(
       ApplicationContext context,
       BodyRenderConfig config,
+      FollowedObject object,
       String trajectoryId,
       ColorRGBA trajectoryColor,
       Runnable onClick,
@@ -180,7 +189,8 @@ final class TrackedObjectView {
       boolean withPlume) {
     Node guiNode = context.guiGraph().getPlanetBillboardsNode();
     HoverConfig hoverConfig = context.getEngineConfig().hover();
-    MissionIconHover iconHover = new MissionIconHover(hoverConfig);
+    HoverState hoverState = context.hoverState();
+    HoverSubject subject = new HoverSubject.Craft(object);
     LodView view =
         new LodView(
             guiNode,
@@ -188,7 +198,13 @@ final class TrackedObjectView {
             hoverConfig,
             context.model3dAttacher(),
             onClick,
-            iconHover::setHovered,
+            entered -> {
+              if (entered) {
+                hoverState.iconEntered(subject);
+              } else {
+                hoverState.iconExited(subject);
+              }
+            },
             null);
     SpacecraftPresenter presenter = new SpacecraftPresenter(config.id(), view);
     presenter.setVisible(true);
@@ -210,12 +226,11 @@ final class TrackedObjectView {
             : null;
 
     MissionTrajectoryRenderer trajectoryRenderer =
-        new MissionTrajectoryRenderer(trajectoryId, trajectoryColor);
+        new MissionTrajectoryRenderer(trajectoryId, trajectoryColor, hoverConfig);
     trajectoryRenderer.initialize(context.sceneGraph().nearOrbitsNode());
 
     TrackedObjectView tracked =
-        new TrackedObjectView(
-            presenter, view, trajectoryRenderer, iconHover, context.hoverState(), volume, plume);
+        new TrackedObjectView(presenter, view, trajectoryRenderer, subject, volume, plume);
     tracked.loadModelAsync(config.modelPath());
     return tracked;
   }
@@ -512,7 +527,9 @@ final class TrackedObjectView {
     this.view.setIconFallbackEnabled(secondaryDisplay);
     // Before the screen update, which places the icon from its size.
     this.view.setLabelShownAtRest(labelShownAtRest);
-    this.view.setHoverIntensity(iconHover.advance(hoverState.isFrozen(), tpf));
+    this.view.setHoverIntensity(hoverIntensity);
+    this.view.setHoverDim(iconDim);
+    trajectoryRenderer.setHoverLook(hoverIntensity, traceDim);
     this.view.updateScreen(cam, true);
     Model3dView model = this.view.getModel3dView();
     volume.update(
@@ -569,6 +586,23 @@ final class TrackedObjectView {
    */
   void setLabelShownAtRest(boolean shown) {
     this.labelShownAtRest = shown;
+  }
+
+  @Override
+  public HoverSubject subject() {
+    return subject;
+  }
+
+  @Override
+  public Geometry trace() {
+    return trajectoryRenderer.geometry();
+  }
+
+  @Override
+  public void setHoverLook(float intensity, float iconDim, float traceDim) {
+    this.hoverIntensity = intensity;
+    this.iconDim = iconDim;
+    this.traceDim = traceDim;
   }
 
   /**

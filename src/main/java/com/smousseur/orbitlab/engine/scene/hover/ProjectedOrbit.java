@@ -1,148 +1,126 @@
 package com.smousseur.orbitlab.engine.scene.hover;
 
-import com.smousseur.orbitlab.core.SolarSystemBody;
+import java.util.Arrays;
 import java.util.Objects;
 
 /**
- * One orbit as it lands on the screen: a polyline in pixels, with its bounding box.
+ * What passes by the cursor of one orbit, or of one mission's trace, as it lands on the screen: a
+ * polyline in pixels, with the depth of its points.
  *
- * <p><b>A point that could not be projected breaks the polyline.</b> It is stored as {@code NaN},
- * and no segment touching it is ever measured: a point outside the camera's depth range is not
- * drawn, and a segment reaching it would be measured against a position the screen does not show.
- * The bounding box covers the valid points only.
+ * <p><b>An invalid point breaks the polyline.</b> It is stored as {@code NaN}, and no segment
+ * touching it is ever measured: it stands where the line leaves the reach of the cursor, or the
+ * camera's depth range.
  *
- * <p><b>Mutable, and reused.</b> {@link OrbitScreenProjector} refills the same instance on every
- * call, so that once the coordinates array has grown to the orbit's size a frame costs no
- * allocation — the projection runs every frame for ten rings of 4 096 points.
+ * <p><b>Mutable, and reused.</b> {@link RibbonScan} refills the same instance on every call, so
+ * that a frame costs no allocation once the array has grown to what passes by the cursor.
  */
 public final class ProjectedOrbit {
 
-  private final SolarSystemBody body;
-  private float[] xy = new float[0];
+  /** What a point takes in the array: its two screen coordinates and its depth. */
+  private static final int STRIDE = 3;
+
+  private final HoverSubject subject;
+  private final boolean inFarView;
+  private float[] points = new float[0];
   private int count;
-  private float minX;
-  private float minY;
-  private float maxX;
-  private float maxY;
-
-  ProjectedOrbit(SolarSystemBody body) {
-    this.body = Objects.requireNonNull(body, "body");
-    reset(0);
-  }
 
   /**
-   * Empties the polyline and makes room for {@code capacity} points, growing the array only when it
-   * is too small.
-   *
-   * @param capacity the number of points about to be added
+   * @param subject what the line belongs to
+   * @param inFarView whether it is drawn in the far view, and so lies behind all the near view
+   *     shows whatever its own depth
    */
-  void reset(int capacity) {
-    if (xy.length < capacity * 2) {
-      xy = new float[capacity * 2];
-    }
+  ProjectedOrbit(HoverSubject subject, boolean inFarView) {
+    this.subject = Objects.requireNonNull(subject, "subject");
+    this.inFarView = inFarView;
+  }
+
+  /** Empties the polyline. */
+  void reset() {
     count = 0;
-    minX = Float.POSITIVE_INFINITY;
-    minY = Float.POSITIVE_INFINITY;
-    maxX = Float.NEGATIVE_INFINITY;
-    maxY = Float.NEGATIVE_INFINITY;
   }
 
   /**
-   * Appends a point, in pixels; {@code NaN} marks a point that could not be projected.
+   * Makes room for more points, keeping those already there.
+   *
+   * @param more the number of points about to be added
+   */
+  void makeRoomFor(int more) {
+    int needed = (count + more) * STRIDE;
+    if (points.length < needed) {
+      points = Arrays.copyOf(points, Math.max(needed, points.length * 2));
+    }
+  }
+
+  /**
+   * Appends a point, in pixels; {@code NaN} breaks the polyline.
    *
    * @param x horizontal screen coordinate
    * @param y vertical screen coordinate, from the bottom of the screen as in JME
+   * @param depth its view depth
    */
-  void add(float x, float y) {
-    xy[count * 2] = x;
-    xy[count * 2 + 1] = y;
+  void add(float x, float y, float depth) {
+    int offset = count * STRIDE;
+    points[offset] = x;
+    points[offset + 1] = y;
+    points[offset + 2] = inFarView ? Float.POSITIVE_INFINITY : depth;
     count++;
-    if (!Float.isNaN(x) && !Float.isNaN(y)) {
-      minX = Math.min(minX, x);
-      minY = Math.min(minY, y);
-      maxX = Math.max(maxX, x);
-      maxY = Math.max(maxY, y);
-    }
   }
 
   /**
-   * @return the body this orbit belongs to
+   * @return what this orbit belongs to
    */
-  public SolarSystemBody body() {
-    return body;
+  public HoverSubject subject() {
+    return subject;
   }
 
   /**
-   * @return the number of points in the polyline, invalid ones included
+   * @return whether nothing of it passes by the cursor
    */
-  public int pointCount() {
-    return count;
+  boolean isEmpty() {
+    return count == 0;
   }
 
   /**
-   * @param i the point index, below {@link #pointCount()} — the array beyond it still holds what an
-   *     earlier, longer projection left there
-   * @return its horizontal screen coordinate, {@code NaN} for an invalid point
-   */
-  public float x(int i) {
-    return xy[Objects.checkIndex(i, count) * 2];
-  }
-
-  /**
-   * @param i the point index, below {@link #pointCount()}
-   * @return its vertical screen coordinate, {@code NaN} for an invalid point
-   */
-  public float y(int i) {
-    return xy[Objects.checkIndex(i, count) * 2 + 1];
-  }
-
-  /**
-   * Whether a screen point lies inside the bounding box of the valid points, grown by {@code
-   * marginPx} on every side. Always false for a polyline without a valid point.
+   * Distance from a screen point to what is seen of the polyline: the nearest of its segments that
+   * is not hidden where it passes closest to that point. A segment touching an invalid point is
+   * never measured.
    *
    * @param px horizontal screen coordinate
    * @param py vertical screen coordinate
-   * @param marginPx the margin added around the box
-   * @return true when the point is inside the grown box
+   * @param limit the distance, in pixels, beyond which a segment does not count
+   * @param cover what is drawn over the polyline
+   * @return the distance in pixels, or {@link Float#POSITIVE_INFINITY} when nothing is seen of it
+   *     within {@code limit}
    */
-  public boolean isNear(float px, float py, float marginPx) {
-    return px >= minX - marginPx
-        && px <= maxX + marginPx
-        && py >= minY - marginPx
-        && py <= maxY + marginPx;
-  }
-
-  /**
-   * Distance from a screen point to the nearest segment whose two ends are valid.
-   *
-   * @param px horizontal screen coordinate
-   * @param py vertical screen coordinate
-   * @return the distance in pixels, or {@link Float#POSITIVE_INFINITY} when no segment is valid
-   */
-  public float distanceTo(float px, float py) {
-    float best = Float.POSITIVE_INFINITY;
-    for (int i = 1; i < count; i++) {
-      float ax = xy[i * 2 - 2];
-      float ay = xy[i * 2 - 1];
-      float bx = xy[i * 2];
-      float by = xy[i * 2 + 1];
-      if (Float.isNaN(ax) || Float.isNaN(ay) || Float.isNaN(bx) || Float.isNaN(by)) {
-        continue;
+  public float distanceTo(float px, float py, float limit, ScreenCover cover) {
+    float best = Math.nextUp(limit * limit);
+    boolean found = false;
+    for (int i = STRIDE; i < count * STRIDE; i += STRIDE) {
+      float ax = points[i - STRIDE];
+      float ay = points[i - STRIDE + 1];
+      float dx = points[i] - ax;
+      float dy = points[i + 1] - ay;
+      float t = closest(px - ax, py - ay, dx, dy);
+      float cx = ax + t * dx;
+      float cy = ay + t * dy;
+      float squared = (cx - px) * (cx - px) + (cy - py) * (cy - py);
+      if (squared < best && depthAt(t, points[i - 1], points[i + 2]) <= cover.depthAt(cx, cy)) {
+        best = squared;
+        found = true;
       }
-      best = Math.min(best, squaredDistanceToSegment(px, py, ax, ay, bx, by));
     }
-    return (float) Math.sqrt(best);
+    return found ? (float) Math.sqrt(best) : Float.POSITIVE_INFINITY;
   }
 
-  private static float squaredDistanceToSegment(
-      float px, float py, float ax, float ay, float bx, float by) {
-    float dx = bx - ax;
-    float dy = by - ay;
+  /** Where along a segment, from 0 to 1, a point given from its start is closest to it. */
+  private static float closest(float px, float py, float dx, float dy) {
     float lengthSquared = dx * dx + dy * dy;
-    float t = lengthSquared > 0f ? ((px - ax) * dx + (py - ay) * dy) / lengthSquared : 0f;
-    t = Math.max(0f, Math.min(1f, t));
-    float cx = ax + t * dx - px;
-    float cy = ay + t * dy - py;
-    return cx * cx + cy * cy;
+    float t = lengthSquared > 0f ? (px * dx + py * dy) / lengthSquared : 0f;
+    return Math.max(0f, Math.min(1f, t));
+  }
+
+  /** The depth of a point of a segment: in perspective, its inverse is what runs evenly. */
+  private static float depthAt(float t, float from, float to) {
+    return 1f / ((1f - t) / from + t / to);
   }
 }

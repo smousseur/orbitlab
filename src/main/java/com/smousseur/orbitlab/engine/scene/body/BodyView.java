@@ -63,6 +63,15 @@ public interface BodyView {
   void updateScreen(Camera cam, boolean allow3d);
 
   /**
+   * Whether the last {@link #updateScreen} chose this body's 3D model over its icon.
+   *
+   * @return {@code true} when the model was chosen; {@code false} by default, for views without one
+   */
+  default boolean isShowing3d() {
+    return false;
+  }
+
+  /**
    * Sets the visibility of this body view.
    *
    * @param visible {@code true} to show, {@code false} to hide

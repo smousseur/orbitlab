@@ -182,12 +182,12 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     // After the camera whose attitude it copies: the stars would otherwise lag a frame behind the
     // scene, which shows as soon as the view turns with a rocket in fast motion.
     stateManager.attach(new SkyboxAppState(applicationContext));
-    // After the camera it projects through, before the mission icons and the planet markers it
-    // sets the hover freeze and intensities for.
-    stateManager.attach(new HoverAppState(applicationContext));
 
     stateManager.attach(new MissionOrchestratorAppState(applicationContext));
     stateManager.attach(new MissionWatchAppState(applicationContext));
+    // After the camera it projects through and the missions it lights, before the planet markers it
+    // sets the intensities for.
+    stateManager.attach(new HoverAppState(applicationContext));
     stateManager.attach(new PlanetHudMarkersAppState(applicationContext));
     developerKeys.attachCalibration(stateManager, applicationContext);
     stateManager.attach(new SolarSystemSceneAppState(applicationContext));

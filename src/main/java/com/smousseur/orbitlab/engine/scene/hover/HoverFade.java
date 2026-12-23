@@ -3,7 +3,8 @@ package com.smousseur.orbitlab.engine.scene.hover;
 import com.smousseur.orbitlab.engine.HoverConfig;
 
 /**
- * The hover intensity of one planet or one mission icon, in {@code [0,1]}: 0 at rest, 1 fully lit.
+ * The hover intensity of one planet or one mission object, in {@code [0,1]}: 0 at rest, 1 fully
+ * lit.
  *
  * <p>It is an exponential smoothing toward its target, {@code h += (target − h)·(1 − e^(−dt/τ))},
  * with a shorter time constant in than out, and it lands exactly on its target once within {@code

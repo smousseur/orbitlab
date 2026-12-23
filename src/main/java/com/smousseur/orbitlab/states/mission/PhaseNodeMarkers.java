@@ -1,8 +1,10 @@
 package com.smousseur.orbitlab.states.mission;
 
 import com.jme3.material.Material;
+import com.jme3.material.RenderState.BlendMode;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.queue.RenderQueue.Bucket;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Mesh;
 import com.jme3.scene.Node;
@@ -46,6 +48,7 @@ final class PhaseNodeMarkers {
 
   private Geometry geometry;
   private TrajectoryPolyline boundTrail;
+  private float dim = 1f;
 
   /**
    * Creates the point mesh and attaches it beside the trajectory line.
@@ -151,6 +154,24 @@ final class PhaseNodeMarkers {
     if (geometry != null) {
       geometry.setCullHint(visible ? Spatial.CullHint.Inherit : Spatial.CullHint.Always);
     }
+  }
+
+  /**
+   * Fades the markers back with their trace while something else is hovered. They are blended only
+   * meanwhile: at rest they are opaque, and drawn before the trace they sit on.
+   *
+   * @param dim the opacity factor, 1 for markers that are not dimmed
+   */
+  void setDim(float dim) {
+    if (dim == this.dim) {
+      return;
+    }
+    this.dim = dim;
+    boolean blended = dim < 1f;
+    Material material = geometry.getMaterial();
+    material.setColor("Color", new ColorRGBA(1f, 1f, 1f, dim));
+    material.getAdditionalRenderState().setBlendMode(blended ? BlendMode.Alpha : BlendMode.Off);
+    geometry.setQueueBucket(blended ? Bucket.Transparent : Bucket.Inherit);
   }
 
   /** Detaches the marker geometry from the scene. */
