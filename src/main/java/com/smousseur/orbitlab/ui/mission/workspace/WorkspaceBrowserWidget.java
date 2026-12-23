@@ -21,6 +21,7 @@ import com.smousseur.orbitlab.app.ScreenRect;
 import com.smousseur.orbitlab.engine.events.WorkspaceBrowserMode;
 import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiKit;
+import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.component.ActionButton;
 import com.smousseur.orbitlab.ui.component.ActionButton.Look;
 import com.smousseur.orbitlab.ui.component.Hover;
@@ -92,6 +93,7 @@ public class WorkspaceBrowserWidget implements AutoCloseable {
   private final Container paginationSlot;
   private final PaginationBar pagination;
   private final Button confirmButton;
+  private final float depth;
   private final float innerWidth;
   private final int pageSize;
 
@@ -132,11 +134,22 @@ public class WorkspaceBrowserWidget implements AutoCloseable {
    * @param mode which mode the window opens in; it never changes afterwards
    */
   public WorkspaceBrowserWidget(WorkspaceBrowserMode mode) {
+    this(mode, false);
+  }
+
+  /**
+   * @param mode which mode the window opens in; it never changes afterwards
+   * @param isOverAModal whether another modal is up, which this one is then drawn in front of
+   */
+  public WorkspaceBrowserWidget(WorkspaceBrowserMode mode, boolean isOverAModal) {
     Objects.requireNonNull(mode, "mode");
+    this.depth = isOverAModal ? UiLayers.MODAL_OVER_MODAL : UiLayers.MODAL;
     this.innerWidth = WIDTH - 2 * PAD_X;
     this.pageSize = pageSizeFor(mode);
 
-    backdrop = new ModalBackdrop();
+    backdrop =
+        new ModalBackdrop(
+            isOverAModal ? UiLayers.MODAL_OVER_MODAL_BACKDROP : UiLayers.MODAL_BACKDROP);
 
     root = new Container(new BoxLayout(Axis.Y, FillMode.None), FormStyles.STYLE);
     root.setPreferredSize(new Vector3f(WIDTH, HEIGHT, 0));
@@ -145,7 +158,7 @@ public class WorkspaceBrowserWidget implements AutoCloseable {
     root.setBorder(null);
     FormStyles.clearMargin(root.getBackground());
 
-    placement = new ModalPlacement(root, WindowHeader.HEIGHT);
+    placement = new ModalPlacement(root, WindowHeader.HEIGHT, depth);
 
     WindowHeader header =
         new WindowHeader(
@@ -265,6 +278,13 @@ public class WorkspaceBrowserWidget implements AutoCloseable {
 
   public boolean isVisible() {
     return visible;
+  }
+
+  /**
+   * @return the depth the window is drawn at
+   */
+  public float depth() {
+    return depth;
   }
 
   /**

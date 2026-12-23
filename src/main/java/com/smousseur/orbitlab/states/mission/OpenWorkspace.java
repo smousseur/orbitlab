@@ -2,6 +2,7 @@ package com.smousseur.orbitlab.states.mission;
 
 import com.smousseur.orbitlab.simulation.mission.workspace.WorkspaceCodec;
 import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceMission;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -22,7 +23,10 @@ final class OpenWorkspace {
   /** The name it is saved under, or {@code null} while none is open. */
   private String name;
 
-  private List<String> held = List.of();
+  private List<Held> held = List.of();
+
+  /** A mission as the file has it: its name, and all that a save writes of it. */
+  private record Held(String name, String content) {}
 
   /**
    * @return the name of the open workspace, or empty when none is
@@ -55,14 +59,38 @@ final class OpenWorkspace {
   }
 
   /**
+   * Names the missions a save would change in the workspace, in their order, then those it would
+   * remove from it. A mission renamed is told by both names: the file has the old one.
+   *
+   * @param missions the missions a save would write now
+   * @return their names, or an empty list when there is nothing to save
+   */
+  List<String> unsaved(List<WorkspaceMission> missions) {
+    if (name == null && missions.isEmpty()) {
+      return List.of();
+    }
+    List<Held> gone = new ArrayList<>(held);
+    List<String> changed = new ArrayList<>();
+    for (Held mission : contents(missions)) {
+      if (!gone.remove(mission)) {
+        changed.add(mission.name());
+      }
+    }
+    List<String> unsaved = new ArrayList<>(changed);
+    for (Held mission : gone) {
+      if (!changed.contains(mission.name())) {
+        unsaved.add(mission.name() + " (removed)");
+      }
+    }
+    return unsaved;
+  }
+
+  /**
    * @param missions the missions a save would write now
    * @return whether closing would lose something
    */
   boolean hasToBeSaved(List<WorkspaceMission> missions) {
-    if (name == null && missions.isEmpty()) {
-      return false;
-    }
-    return !held.equals(contents(missions));
+    return !unsaved(missions).isEmpty();
   }
 
   /**
@@ -73,7 +101,9 @@ final class OpenWorkspace {
     return APPLICATION + (name == null ? "" : " - " + name) + (hasToBeSaved(missions) ? " *" : "");
   }
 
-  private static List<String> contents(List<WorkspaceMission> missions) {
-    return missions.stream().map(WorkspaceCodec::contentOf).toList();
+  private static List<Held> contents(List<WorkspaceMission> missions) {
+    return missions.stream()
+        .map(mission -> new Held(mission.name(), WorkspaceCodec.contentOf(mission)))
+        .toList();
   }
 }

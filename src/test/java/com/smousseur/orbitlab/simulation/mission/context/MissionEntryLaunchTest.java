@@ -147,16 +147,19 @@ class MissionEntryLaunchTest {
     assertForgotten(entry);
   }
 
-  /** Kept, they would be flown again by every later launch, and fail again. */
+  /** Still to be flown, they would fail every later launch. Lost, no file would have them. */
   @Test
-  void aFailedComputationForgetsTheSolutionsItWasFlying() {
+  void aFailedComputationNoLongerFliesItsSolutionsButKeepsThemToBeSaved() {
     MissionEntry entry = new MissionEntry(spec(MissionType.LEO));
-    entry.setPendingSolutions(new MissionSolutions(Map.of("stage", new double[] {1}), null));
+    MissionSolutions solutions = new MissionSolutions(Map.of("stage", new double[] {1}), null);
+    entry.setPendingSolutions(solutions);
     entry.prepareComputation();
+    assertSame(solutions, entry.getSolutionsOfItsFile().orElseThrow());
 
     entry.computationFailed(new IllegalStateException("the upper stage runs dry"));
 
     assertTrue(entry.getPendingSolutions().isEmpty());
+    assertSame(solutions, entry.getSolutionsOfItsFile().orElseThrow());
     assertEquals(MissionStatus.FAILED, entry.mission().getStatus());
     assertEquals("the upper stage runs dry", entry.getLastError().orElseThrow());
   }
@@ -192,6 +195,52 @@ class MissionEntryLaunchTest {
 
     assertTrue(entry.getLastError().isEmpty());
     assertEquals(0, entry.failureCount());
+  }
+
+  @Test
+  void neitherAStopNorAnotherFailureLosesTheSolutionsThatFailed() {
+    MissionEntry entry = failedOnTheSolutionsOfItsFile();
+    MissionSolutions solutions = entry.getSolutionsOfItsFile().orElseThrow();
+
+    entry.prepareComputation();
+    entry.computationStopped();
+    assertSame(solutions, entry.getSolutionsOfItsFile().orElseThrow(), "stopped");
+    assertTrue(entry.getPendingSolutions().isEmpty(), "not flown again");
+
+    entry.prepareComputation();
+    entry.computationFailed(new IllegalStateException("the upper stage runs dry"));
+    assertSame(solutions, entry.getSolutionsOfItsFile().orElseThrow(), "failed");
+  }
+
+  /** The next launch forgets the result: the old solutions must not come back in its place. */
+  @Test
+  void aResultReplacesTheSolutionsThatFailed() {
+    MissionEntry entry = failedOnTheSolutionsOfItsFile();
+    entry.prepareComputation();
+    entry.setOptimizerResult(new MissionOptimizerResult(Map.of()));
+
+    entry.prepareComputation();
+
+    assertTrue(entry.getSolutionsOfItsFile().isEmpty());
+  }
+
+  @Test
+  void aLaunchInAnotherModeDropsTheSolutionsThatFailed() {
+    MissionEntry entry = failedOnTheSolutionsOfItsFile();
+    entry.chooseOptimizationType(BALANCED);
+    assertTrue(entry.getSolutionsOfItsFile().isPresent(), "a choice alone changes nothing");
+
+    entry.prepareComputation();
+
+    assertTrue(entry.getSolutionsOfItsFile().isEmpty());
+  }
+
+  private static MissionEntry failedOnTheSolutionsOfItsFile() {
+    MissionEntry entry = new MissionEntry(spec(MissionType.LEO));
+    entry.setPendingSolutions(new MissionSolutions(Map.of("stage", new double[] {1}), null));
+    entry.prepareComputation();
+    entry.computationFailed(new IllegalStateException("the upper stage runs dry"));
+    return entry;
   }
 
   /** They are still good: only a computation that fails on them condemns them. */

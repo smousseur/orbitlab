@@ -35,9 +35,6 @@ public record HudSurface(
   /** Name of the application menu's dropdown. Registered and read by its own app state only. */
   public static final String APP_MENU = "appMenu";
 
-  /** Name of the quit confirmation. Registered and read by its own app state only. */
-  public static final String QUIT_DIALOG = "quitDialog";
-
   /** Name of the About window. Registered by its own app state only. */
   public static final String ABOUT_DIALOG = "aboutDialog";
 
@@ -48,9 +45,10 @@ public record HudSurface(
   public static final String MISSION_DIALOG = "missionDialog";
 
   /**
-   * Name of the mission creation wizard. Registered by its own app state, and read by it and by the
-   * notice cards, which are put away while it is open; being a modal, it stands between the
-   * management window and any dialog opened on top of it.
+   * Name of the mission creation wizard. Registered by its own app state, and read by it, by the
+   * notice cards, which are put away while it is open, and by the workspace browser, which then
+   * opens in front of it; being a modal, it stands between the management window and any dialog
+   * opened on top of it.
    */
   public static final String MISSION_WIZARD = "missionWizard";
 
@@ -62,14 +60,16 @@ public record HudSurface(
 
   /**
    * Name of the workspace browser. A modal, so it stands where the wizard does: above the
-   * management window, below any dialog opened on top of it. Registered by its own app state, and
-   * read by it and by the notice cards, whose "Watch" is greyed while it is open.
+   * management window, below any dialog opened on top of it. Leaving the application with the
+   * wizard open may open it in front of the wizard. Registered by its own app state, and read by it
+   * and by the notice cards, whose "Watch" is greyed while it is open.
    */
   public static final String WORKSPACE_BROWSER = "workspaceBrowser";
 
   /**
-   * Name of the workspace browser's confirmation — replacing a session, or overwriting a file.
-   * Registered and read by the workspace app state only.
+   * Name of the questions about workspaces — saving the missions before they are left, by quitting
+   * or by opening another workspace, or overwriting a file. Registered and read by the workspace
+   * app state only.
    */
   public static final String WORKSPACE_DIALOG = "workspaceDialog";
 

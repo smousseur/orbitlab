@@ -10,7 +10,6 @@ import com.jme3.input.controls.KeyTrigger;
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
 import com.smousseur.orbitlab.app.ApplicationContext;
-import com.smousseur.orbitlab.app.HudSurface;
 import com.smousseur.orbitlab.app.HudSurfaces;
 import com.smousseur.orbitlab.app.HudWindow;
 import com.smousseur.orbitlab.app.ScreenRect;
@@ -20,20 +19,16 @@ import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.context.MissionContext;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.ui.AppStyles;
-import com.smousseur.orbitlab.ui.UiLayers;
-import com.smousseur.orbitlab.ui.component.ActionButton.Look;
-import com.smousseur.orbitlab.ui.form.ConfirmDialog;
 import com.smousseur.orbitlab.ui.mission.display.MissionDisplayPanelWidget;
 import java.util.Objects;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 /**
- * Owns the non-modal {@link MissionDisplayPanelWidget}, the ESC key and the quit confirmation.
- * Drains telemetry focus events, applies the panel's auto-coherence rules ({@link
- * MissionDisplayPanelRules}), and forwards UI actions through the {@link EventBus}. The panel is
- * opened by {@link EventBus.UiNavigationEvent.OpenMissionDisplay} and the confirmation by {@link
- * EventBus.UiNavigationEvent.QuitApplication}, both published by the menu bar of {@link
+ * Owns the non-modal {@link MissionDisplayPanelWidget} and the ESC key. Drains telemetry focus
+ * events, applies the panel's auto-coherence rules ({@link MissionDisplayPanelRules}), and forwards
+ * UI actions through the {@link EventBus}. The panel is opened by {@link
+ * EventBus.UiNavigationEvent.OpenMissionDisplay}, published by the menu bar of {@link
  * AppMenuBarAppState}.
  */
 public final class MissionDisplayPanelAppState extends BaseAppState implements ActionListener {
@@ -49,8 +44,6 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
   private Node parentNode;
   private InputManager inputManager;
   private AutoCloseable panelHandle;
-  private AutoCloseable quitDialogHandle;
-  private ConfirmDialog quitDialog;
 
   public MissionDisplayPanelAppState(ApplicationContext context) {
     this.context = Objects.requireNonNull(context, "context");
@@ -85,8 +78,7 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
 
     // ESC sends away the topmost open surface, and nothing else. SimpleApplication binds the same
     // key to quitting the application and its listener cannot be unregistered from here, so this
-    // one owns the key outright; quitting has moved to the menu's Quit entry, behind a
-    // confirmation.
+    // one owns the key outright; quitting is the menu's Quit entry, or the cross of the window.
     inputManager = app.getInputManager();
     if (inputManager.hasMapping(SimpleApplication.INPUT_MAPPING_EXIT)) {
       inputManager.deleteMapping(SimpleApplication.INPUT_MAPPING_EXIT);
@@ -114,12 +106,6 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
       }
       widget.update();
     }
-    if (context.eventBus().pollQuitApplication() != null) {
-      confirmQuit();
-    }
-    if (quitDialog != null) {
-      quitDialog.update(getApplication().getCamera());
-    }
   }
 
   @Override
@@ -129,7 +115,6 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
       inputManager.deleteMapping(ACTION_DISMISS);
       inputManager = null;
     }
-    closeQuitDialog();
     if (widget != null) {
       widget.close();
       widget = null;
@@ -163,43 +148,6 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
    */
   private void publishOpenManagement() {
     context.eventBus().publishUiNavigation(new EventBus.UiNavigationEvent.OpenMissionManagement());
-  }
-
-  /**
-   * Opens the quit confirmation. The dialog registers itself as a surface, so ESC cancels it the
-   * same way the Cancel button does.
-   */
-  private void confirmQuit() {
-    if (quitDialog != null) return;
-
-    quitDialog = new ConfirmDialog("Quit OrbitLab?", "Quit", Look.PRIMARY);
-    quitDialog.setOnCancel(this::closeQuitDialog);
-    quitDialog.setOnConfirm(
-        () -> {
-          closeQuitDialog();
-          getApplication().stop();
-        });
-    quitDialog.attachTo(context.guiGraph().getModalNode());
-    // Registered only now: before attachTo, isVisible() (and the dialog itself) would report
-    // open with nothing yet on screen, which HudSurface's contract does not allow.
-    quitDialogHandle =
-        context
-            .hudSurfaces()
-            .register(
-                new HudSurface(
-                    HudSurface.QUIT_DIALOG,
-                    UiLayers.DIALOG,
-                    quitDialog::isVisible,
-                    this::closeQuitDialog));
-  }
-
-  private void closeQuitDialog() {
-    if (quitDialog != null) {
-      quitDialog.close();
-      quitDialog = null;
-    }
-    HudSurfaces.closeQuietly(quitDialogHandle, logger);
-    quitDialogHandle = null;
   }
 
   private MissionDisplayPanelWidget.RowListener buildRowListener() {

@@ -49,7 +49,7 @@ public final class AppMenuBarAppState extends BaseAppState {
   /** Opens the workspace browser to write the current session under a name. */
   private static final String ITEM_SAVE_WORKSPACE_AS = "saveWorkspaceAs";
 
-  /** Quits the application, behind a confirmation. */
+  /** Quits the application, as the cross of its window does. */
   private static final String ITEM_QUIT = "quit";
 
   /**

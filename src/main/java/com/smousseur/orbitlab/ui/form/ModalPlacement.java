@@ -24,6 +24,7 @@ import java.util.Objects;
 public final class ModalPlacement {
 
   private final Spatial root;
+  private final float depth;
 
   private boolean placed;
   private int lastWidth;
@@ -37,7 +38,19 @@ public final class ModalPlacement {
    * @param headerHeight height of the header, kept on screen when the modal is moved
    */
   public ModalPlacement(Spatial root, float headerHeight) {
+    this(root, headerHeight, UiLayers.MODAL);
+  }
+
+  /**
+   * The same at another depth than the usual one, for a modal opened while another one is up.
+   *
+   * @param root the modal's root, with its preferred size already set
+   * @param headerHeight height of the header, kept on screen when the modal is moved
+   * @param depth depth of the modal, one of the constants of {@link UiLayers}
+   */
+  public ModalPlacement(Spatial root, float headerHeight, float depth) {
     this.root = Objects.requireNonNull(root, "root");
+    this.depth = depth;
     CursorEventControl.addListenersToSpatial(
         root, new WindowDragHandler(root, headerHeight, WindowDragHandler.TopBound.MODAL));
     // Lemur's default listener consumes every button, which is all that is asked of it here.
@@ -61,8 +74,6 @@ public final class ModalPlacement {
     // The preferred size: the layout that resolves the rendered one has not run on the first frame.
     Vector3f size = root.getControl(GuiControl.class).getPreferredSize();
     root.setLocalTranslation(
-        Math.round((screenWidth - size.x) / 2f),
-        Math.round((screenHeight + size.y) / 2f),
-        UiLayers.MODAL);
+        Math.round((screenWidth - size.x) / 2f), Math.round((screenHeight + size.y) / 2f), depth);
   }
 }

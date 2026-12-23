@@ -318,15 +318,22 @@ class WorkspaceSessionTest {
     assertWrittenAs(original, reopened);
   }
 
+  /** Its file is the only place left that holds them: saved without them, they would be lost. */
   @Test
-  void aReopenedMissionThatCouldNotBeFlownAgainIsSavedWithoutSolutions() {
+  void aReopenedMissionThatCouldNotBeFlownAgainIsSavedAsItWasUntilComputedInAnotherMode() {
     MissionEntry saved = entry("First", OptimizationType.BALANCED, ColorRGBA.Cyan);
     fakeOptimizerResult(saved);
-    MissionEntry reopened = WorkspaceSession.restore(capture(List.of(saved))).missions().getFirst();
+    saved.setFlownLauncherLoads(saved.spec().orElseThrow().configuration().propellantLoads());
+    WorkspaceFile original = capture(List.of(saved));
+    MissionEntry reopened = WorkspaceSession.restore(original).missions().getFirst();
     reopened.prepareComputation();
-    reopened.computationFailed(new IllegalStateException("the upper stage runs dry"));
-    reopened.chooseOptimizationType(OptimizationType.FAST);
 
+    reopened.computationFailed(new IllegalStateException("the upper stage runs dry"));
+    assertWrittenAs(original, reopened);
+    reopened.chooseOptimizationType(OptimizationType.FAST);
+    assertWrittenAs(original, reopened);
+
+    reopened.prepareComputation();
     assertWrittenWithoutSolutions("FAST", reopened);
   }
 

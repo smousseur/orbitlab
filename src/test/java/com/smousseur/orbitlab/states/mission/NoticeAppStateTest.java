@@ -109,6 +109,42 @@ class NoticeAppStateTest {
     assertEquals(1, layer.getQuantity());
   }
 
+  /**
+   * The wizard can only be open then if a save failed on the way out: nothing else would say it.
+   */
+  @Test
+  void aFailureToldWhileTheWizardIsOpenComesInFrontOfItUntilDismissed() {
+    wizardOpen.set(true);
+    fail("w1");
+    state.update(FRAME);
+    assertEquals(1, layer().getQuantity());
+
+    SimulatedPointer.click(crossOf(card(0)));
+    state.update(FRAME);
+    assertNull(layer());
+  }
+
+  @Test
+  void aFailureToldBeforeTheWizardOpensIsPutAway() {
+    fail("w1");
+    state.update(FRAME);
+    wizardOpen.set(true);
+    state.update(FRAME);
+
+    assertNull(layer());
+  }
+
+  @Test
+  void watchIsGreyedBesideAFailureInFrontOfTheWizard() {
+    computed();
+    state.update(FRAME);
+    wizardOpen.set(true);
+    fail("w1");
+    state.update(FRAME);
+
+    assertFalse(watch().isEnabled());
+  }
+
   @Test
   void watchIsGreyedWhileTheWorkspaceBrowserIsOpen() {
     computed();

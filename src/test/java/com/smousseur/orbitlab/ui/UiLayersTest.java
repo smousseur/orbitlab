@@ -16,6 +16,9 @@ class UiLayersTest {
    */
   static final float WINDOW_PART_DEPTH = 9f;
 
+  /** How far in front of the modal it belongs to a {@code PopupList} opens. */
+  private static final float MODAL_LIST_DEPTH = 100f;
+
   @Test
   void aWindowsPartsStayUnderTheNextWindow() {
     assertTrue(WINDOW_PART_DEPTH < UiLayers.WINDOW_STEP);
@@ -49,6 +52,21 @@ class UiLayersTest {
     assertTrue(UiLayers.HELP_OVER_MODAL > UiLayers.MODAL);
     assertTrue(UiLayers.HELP_OVER_MODAL > UiLayers.NOTICE);
     assertTrue(UiLayers.HELP_OVER_MODAL + WINDOW_PART_DEPTH < UiLayers.DIALOG_BACKDROP);
+  }
+
+  /** The lists of the wizard open {@value #MODAL_LIST_DEPTH} units in front of it. */
+  @Test
+  void aModalOpenedOverTheWizardStandsInFrontOfItsListsAndBehindTheHelp() {
+    assertTrue(UiLayers.MODAL_OVER_MODAL_BACKDROP > UiLayers.MODAL + MODAL_LIST_DEPTH);
+    assertTrue(UiLayers.MODAL_OVER_MODAL > UiLayers.MODAL_OVER_MODAL_BACKDROP);
+    assertTrue(UiLayers.MODAL_OVER_MODAL + WINDOW_PART_DEPTH < UiLayers.HELP_OVER_MODAL);
+  }
+
+  /** The card of a save that failed there is to be read, and its cross clicked. */
+  @Test
+  void theNoticesStandInFrontOfAModalOpenedOverAnother() {
+    assertTrue(UiLayers.NOTICE > UiLayers.MODAL_OVER_MODAL + WINDOW_PART_DEPTH);
+    assertTrue(UiLayers.NOTICE + WINDOW_PART_DEPTH < UiLayers.HELP_OVER_MODAL);
   }
 
   @Test

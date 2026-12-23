@@ -143,7 +143,7 @@ public final class EventBus {
      */
     record OpenMissionDisplay() implements UiNavigationEvent {}
 
-    /** Request to quit the application, which asks for a confirmation first. */
+    /** Request to quit the application, which asks first when something is not saved. */
     record QuitApplication() implements UiNavigationEvent {}
 
     /** Request to open the window that says which version of the application runs. */
