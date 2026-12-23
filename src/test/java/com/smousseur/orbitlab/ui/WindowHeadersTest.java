@@ -75,7 +75,7 @@ class WindowHeadersTest {
       AutoCloseable open(ApplicationContext context) {
         MissionDisplayPanelWidget widget = new MissionDisplayPanelWidget(context);
         widget.attachTo(context.guiGraph().getMissionPanelNode());
-        widget.layoutTopLeft(SCREEN.getHeight(), AppStyles.HUD_TOP_OFFSET_PX);
+        widget.layoutTopLeft(SCREEN.getWidth(), SCREEN.getHeight(), AppStyles.HUD_TOP_OFFSET_PX);
         return widget;
       }
     },
@@ -108,7 +108,7 @@ class WindowHeadersTest {
     HELP("HELP - GENERAL") {
       @Override
       AutoCloseable open(ApplicationContext context) {
-        HelpPanel panel = new HelpPanel(() -> {}, () -> {});
+        HelpPanel panel = new HelpPanel(context.windowPlaces(), () -> {}, () -> {});
         panel.show(HelpTexts.general(), null);
         panel.place(new Vector2f(864f, 676f));
         panel.attachTo(context.guiGraph().getModalNode());

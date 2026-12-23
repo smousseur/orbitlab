@@ -1,6 +1,7 @@
 package com.smousseur.orbitlab.ui.mission.display;
 
 import com.jme3.math.ColorRGBA;
+import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import com.simsilica.lemur.Axis;
@@ -14,6 +15,7 @@ import com.simsilica.lemur.component.InsetsComponent;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HudWindow;
 import com.smousseur.orbitlab.app.ScreenRect;
+import com.smousseur.orbitlab.app.WindowPlaces;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.context.MissionContext;
@@ -53,6 +55,7 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
   static final String EMPTY_TEXT = "No computed mission yet";
 
   private final MissionContext missionContext;
+  private final WindowPlaces places;
   private final Container root;
   private final Container content;
   private final Container body;
@@ -89,6 +92,7 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
   public MissionDisplayPanelWidget(ApplicationContext context) {
     Objects.requireNonNull(context, "context");
     this.missionContext = context.missionContext();
+    this.places = context.windowPlaces();
 
     root = new Container(new BoxLayout(Axis.Y, FillMode.None), FormStyles.STYLE);
     root.setPreferredSize(new Vector3f(WINDOW_WIDTH, WINDOW_HEIGHT, 0));
@@ -96,7 +100,7 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
     FormStyles.clearMargin(root.getBackground());
     root.setInsetsComponent(new InsetsComponent(new Insets3f(OUTER_Y, 0, OUTER_Y, 0)));
     UiKit.shield(root);
-    HudWindowRoot.mark(root, HudWindow.MISSION_PANEL, HEADER_BAND);
+    HudWindowRoot.mark(root, HudWindow.MISSION_PANEL, HEADER_BAND, places);
 
     WindowHeader header = new WindowHeader("MISSIONS", WINDOW_WIDTH, () -> onClose.run());
     header.addAction("Manage", () -> onManageClicked.run());
@@ -208,15 +212,16 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
   }
 
   /**
-   * Positions the panel top-left, under the band at the top of the screen, the way the telemetry
-   * window stands in the other corner.
+   * Places the panel where the user left it, or, when it was never moved, top-left, under the band
+   * at the top of the screen, the way the telemetry window stands in the other corner.
    *
+   * @param screenWidth width of the render surface in pixels
    * @param screenHeight height of the render surface in pixels
    * @param topOffset pixels between the top of the screen and the top of the panel
    */
-  public void layoutTopLeft(int screenHeight, float topOffset) {
-    root.setLocalTranslation(
-        AppStyles.HUD_MARGIN_PX, screenHeight - topOffset, root.getLocalTranslation().z);
+  public void layoutTopLeft(int screenWidth, int screenHeight, float topOffset) {
+    Vector2f topLeft = new Vector2f(AppStyles.HUD_MARGIN_PX, screenHeight - topOffset);
+    HudWindowRoot.place(root, places, topLeft, screenWidth, screenHeight);
   }
 
   /**

@@ -3,6 +3,7 @@ package com.smousseur.orbitlab.simulation.mission.workspace;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.smousseur.orbitlab.app.converters.TimeConverter;
+import com.smousseur.orbitlab.app.settings.SavedDisplay;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.MissionHorizon;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
@@ -102,6 +103,7 @@ class WorkspaceRoundTripTest {
             WorkspaceFile.CURRENT_FORMAT_VERSION,
             "2026-08-21T14:32:10Z",
             "2030-03-01T05:30:00Z",
+            SavedDisplay.NONE,
             List.of(dto));
 
     WorkspaceMission read = WorkspaceCodec.read(WorkspaceCodec.write(file)).missions().getFirst();
@@ -265,6 +267,7 @@ class WorkspaceRoundTripTest {
                 WorkspaceFile.CURRENT_FORMAT_VERSION,
                 "2026-08-21T14:32:10Z",
                 "2030-03-01T05:30:00Z",
+                SavedDisplay.NONE,
                 List.of(
                     WorkspaceMapper.toWorkspaceMission(
                         entry, WizardPrefill.fromEntry(entry), null))));

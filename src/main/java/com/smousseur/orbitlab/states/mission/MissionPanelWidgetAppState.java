@@ -2,7 +2,6 @@ package com.smousseur.orbitlab.states.mission;
 
 import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
-import com.jme3.math.Vector3f;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HudSurfaces;
 import com.smousseur.orbitlab.app.HudWindow;
@@ -23,9 +22,8 @@ import org.apache.logging.log4j.Logger;
  * from the menu entry when nothing covers it, and from "Watch"; the last three reach {@link
  * #closePanel()} through the window list.
  *
- * <p>The window is built and destroyed on each opening, so its position is remembered here rather
- * than by the widget: centred the first time, then reopened where the user left it, and back to the
- * centre when the application restarts.
+ * <p>The window is built and destroyed on each opening: it opens at its place in {@link
+ * com.smousseur.orbitlab.app.WindowPlaces}, or centred as long as the user has not moved it.
  */
 public final class MissionPanelWidgetAppState extends BaseAppState {
 
@@ -34,9 +32,6 @@ public final class MissionPanelWidgetAppState extends BaseAppState {
   private final ApplicationContext context;
   private MissionPanelWidget panel;
   private AutoCloseable windowHandle;
-
-  /** Where the window was when it was last closed; null until it has been opened once. */
-  private Vector3f lastPosition;
 
   public MissionPanelWidgetAppState(ApplicationContext context) {
     this.context = Objects.requireNonNull(context, "context");
@@ -52,6 +47,11 @@ public final class MissionPanelWidgetAppState extends BaseAppState {
                     HudWindow.MISSION_MANAGEMENT,
                     () -> panel != null,
                     () -> panel == null ? ScreenRect.EMPTY : panel.drawnArea(),
+                    () -> {
+                      if (panel != null) {
+                        panel.placeAgain();
+                      }
+                    },
                     z -> {
                       if (panel != null) {
                         panel.setDepth(z);
@@ -87,7 +87,6 @@ public final class MissionPanelWidgetAppState extends BaseAppState {
   private void openPanel() {
     if (panel != null) return;
     panel = new MissionPanelWidget(context);
-    panel.setInitialPosition(lastPosition);
     panel.setOnClose(this::closePanel);
     panel.setOnNewMission(
         () ->
@@ -99,7 +98,6 @@ public final class MissionPanelWidgetAppState extends BaseAppState {
 
   private void closePanel() {
     if (panel != null) {
-      lastPosition = panel.getPosition();
       panel.close();
       panel = null;
       context.hudWindows().sendToBack(HudWindow.MISSION_MANAGEMENT);

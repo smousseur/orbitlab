@@ -5,6 +5,10 @@ package com.smousseur.orbitlab.app;
  * renderers each frame. Held in {@link ApplicationContext}, like {@link
  * com.smousseur.orbitlab.app.view.FocusView}, so a state can push a preference and another can read
  * it without a {@code getState(...)} hop.
+ *
+ * <p>The values below are those of a first launch. What the user leaves is kept from one launch to
+ * the next, and with each workspace, by {@link com.smousseur.orbitlab.app.settings.SavedDisplay}: a
+ * setting added here has to be added there.
  */
 public final class DisplaySettings {
 

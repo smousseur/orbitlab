@@ -2,6 +2,7 @@ package com.smousseur.orbitlab.states.time;
 
 import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
+import com.jme3.renderer.Camera;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HudSurface;
 import com.smousseur.orbitlab.app.HudSurfaces;
@@ -26,7 +27,7 @@ import org.apache.logging.log4j.Logger;
  * mission back to {@code DRAFT} on a recomputation, R9 then disarms the focus, and the widget
  * simply disappears — it never holds a window whose ephemeris no longer exists.
  *
- * <p><b>Whether it is wanted is a session preference</b>, held by {@code DisplaySettings} like the
+ * <p><b>Whether it is wanted is a display setting</b>, held by {@code DisplaySettings} like the
  * telemetry's: {@code ESC} and the application menu turn it off, the menu turns it back on, and it
  * survives a change of followed mission. It stays as it was left while there is no mission to show.
  *
@@ -62,7 +63,7 @@ public final class MissionTimelineAppState extends BaseAppState {
   @Override
   protected void initialize(Application app) {
     widget = new MissionTimelineWidget(context, this::dismiss);
-    widget.layoutAboveCapsule(app.getCamera().getWidth(), capsuleTop());
+    place();
     widget.setVisible(false);
     windowHandle =
         context
@@ -72,6 +73,7 @@ public final class MissionTimelineAppState extends BaseAppState {
                     HudWindow.MISSION_TIMELINE,
                     () -> widget != null && widget.isVisible(),
                     () -> widget == null ? ScreenRect.EMPTY : widget.drawnArea(),
+                    this::place,
                     z -> {
                       if (widget != null) {
                         widget.setDepth(z);
@@ -87,6 +89,11 @@ public final class MissionTimelineAppState extends BaseAppState {
                     UiLayers.TRACK_LIST,
                     () -> widget != null && widget.isTransitionListOpen(),
                     () -> widget.closeTransitionList()));
+  }
+
+  private void place() {
+    Camera screen = getApplication().getCamera();
+    widget.layoutAboveCapsule(screen.getWidth(), screen.getHeight(), capsuleTop());
   }
 
   @Override

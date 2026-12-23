@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import com.jme3.input.MouseInput;
+import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.jme3.renderer.ViewPort;
@@ -17,6 +18,9 @@ import com.simsilica.lemur.event.CursorButtonEvent;
 import com.simsilica.lemur.event.CursorEventControl;
 import com.simsilica.lemur.event.CursorMotionEvent;
 import com.smousseur.orbitlab.app.ScreenRect;
+import com.smousseur.orbitlab.app.WindowPlaces;
+import com.smousseur.orbitlab.app.WindowPlaces.Place;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -69,15 +73,16 @@ class HudWindowRootTest {
   private static final float HEADER = 36f;
 
   private final ViewPort viewPort = new ViewPort("gui", new Camera(1280, 720));
+  private final WindowPlaces places = new WindowPlaces();
 
   /** A marked 300x200 root, the way a widget leaves it. */
-  private static Node marked(float left, float top) {
+  private Node marked(float left, float top) {
     Node root = window(left, top);
     GuiControl control = new GuiControl(new GuiComponent[0]);
     control.setPreferredSize(new Vector3f(300f, 200f, 0f));
     root.addControl(control);
     root.setQueueBucket(RenderQueue.Bucket.Gui);
-    HudWindowRoot.mark(root, "window", HEADER);
+    HudWindowRoot.mark(root, "window", HEADER, places);
     return root;
   }
 
@@ -115,6 +120,60 @@ class HudWindowRootTest {
     move(root, 200f, -400f);
 
     assertEquals(HEADER, root.getLocalTranslation().y, EPS);
+  }
+
+  @Test
+  void aDragIsKeptWithinTheBounds() {
+    Node root = marked(50f, 600f);
+
+    press(root, true, 200f, 450f);
+    move(root, 260f, -400f);
+
+    assertEquals(Map.of("window", new Place(110f, HEADER)), places.all());
+  }
+
+  /** Lemur can tell again where the pointer is while it does not move. */
+  @Test
+  void aPressThatDoesNotMoveTheWindowKeepsNothing() {
+    Node root = marked(50f, 600f);
+
+    press(root, true, 200f, 450f);
+    move(root, 200f, 450f);
+    press(root, false, 200f, 450f);
+
+    assertEquals(Map.of(), places.all());
+  }
+
+  @Test
+  void aWindowIsPutWhereTheUserLeftItAtTheDepthItHas() {
+    Node root = marked(0f, 0f);
+    HudWindowRoot.setDepth(root, 60f);
+    places.keep("window", 700f, 500f);
+
+    HudWindowRoot.place(root, places, new Vector2f(50f, 600f), 1280, 720);
+
+    assertEquals(new Vector3f(700f, 500f, 60f), root.getLocalTranslation());
+  }
+
+  @Test
+  void aWindowNeverMovedIsPutWhereItFirstOpens() {
+    Node root = marked(0f, 0f);
+    HudWindowRoot.setDepth(root, 60f);
+
+    HudWindowRoot.place(root, places, new Vector2f(50f, 600f), 1280, 720);
+
+    assertEquals(new Vector3f(50f, 600f, 60f), root.getLocalTranslation());
+    assertEquals(Map.of(), places.all());
+  }
+
+  /** On a screen too small for it, the first drag would otherwise make it jump from the cursor. */
+  @Test
+  void aWindowThatFirstOpensOutOfBoundsIsBroughtBackToo() {
+    Node root = marked(0f, 0f);
+
+    HudWindowRoot.place(root, places, new Vector2f(50f, 900f), 1280, 720);
+
+    assertEquals(684f, root.getLocalTranslation().y, EPS);
   }
 
   @Test

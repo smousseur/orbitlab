@@ -1,6 +1,7 @@
 package com.smousseur.orbitlab.ui.telemetry;
 
 import com.jme3.font.BitmapFont;
+import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import com.simsilica.lemur.Axis;
@@ -18,6 +19,7 @@ import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HudWindow;
 import com.smousseur.orbitlab.app.ScreenRect;
+import com.smousseur.orbitlab.app.WindowPlaces;
 import com.smousseur.orbitlab.simulation.mission.FollowedObject;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
@@ -74,6 +76,7 @@ public class TelemetryWidget implements AutoCloseable {
   private static final float PHASE_HEIGHT = 14f;
 
   private final Node telemetryNode;
+  private final WindowPlaces places;
   private final Container root;
   private boolean attached;
 
@@ -109,6 +112,7 @@ public class TelemetryWidget implements AutoCloseable {
     Objects.requireNonNull(context, "context");
     this.onReturnToPrimary = Objects.requireNonNull(onReturnToPrimary, "onReturnToPrimary");
     this.telemetryNode = context.guiGraph().getTelemetryNode();
+    this.places = context.windowPlaces();
 
     this.root = new Container(new BoxLayout(Axis.Y, FillMode.None), FormStyles.STYLE);
     this.root.setBackground(FormStyles.shellBg());
@@ -117,7 +121,7 @@ public class TelemetryWidget implements AutoCloseable {
     this.root.setInsetsComponent(
         new InsetsComponent(new Insets3f(OUTER_Y, OUTER_X, OUTER_Y, OUTER_X)));
     UiKit.shield(root);
-    HudWindowRoot.mark(root, HudWindow.TELEMETRY, HEADER_BAND);
+    HudWindowRoot.mark(root, HudWindow.TELEMETRY, HEADER_BAND, places);
     telemetryNode.attachChild(root);
     this.attached = true;
 
@@ -371,13 +375,19 @@ public class TelemetryWidget implements AutoCloseable {
     attached = visible;
   }
 
+  /**
+   * Places the widget where the user left it, or top right when it was never moved.
+   *
+   * @param screenWidth width of the render surface in pixels
+   * @param screenHeight height of the render surface in pixels
+   */
   public void layoutTopRight(int screenWidth, int screenHeight) {
     var size = root.getPreferredSize();
     float x = screenWidth - size.x - MARGIN_PX;
     // The breadcrumb band owns the top of the screen across its full width, so the top-right corner
     // anchors under it exactly as the MISSIONS panel does on the other side.
     float y = screenHeight - AppStyles.HUD_TOP_OFFSET_PX;
-    root.setLocalTranslation(x, y, root.getLocalTranslation().z);
+    HudWindowRoot.place(root, places, new Vector2f(x, y), screenWidth, screenHeight);
   }
 
   /**

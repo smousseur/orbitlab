@@ -15,14 +15,17 @@ import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.dataset.DatasetChecker;
 import com.smousseur.orbitlab.app.dataset.DatasetInstallConfig;
 import com.smousseur.orbitlab.app.dataset.DatasetInstaller;
+import com.smousseur.orbitlab.app.settings.SettingsStore;
 import com.smousseur.orbitlab.engine.AssetFactory;
 import com.smousseur.orbitlab.engine.TextureDiagnostics;
 import com.smousseur.orbitlab.engine.WindowIcon;
 import com.smousseur.orbitlab.engine.scene.body.lod.Model3dAttacher;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.window.problem.EarthLaunchWindowPlanner;
+import com.smousseur.orbitlab.simulation.mission.workspace.WorkspaceStore;
 import com.smousseur.orbitlab.states.DeveloperKeys;
 import com.smousseur.orbitlab.states.InitAppState;
+import com.smousseur.orbitlab.states.SettingsAppState;
 import com.smousseur.orbitlab.states.boot.DatasetBootAppState;
 import com.smousseur.orbitlab.states.camera.CameraTransitionAppState;
 import com.smousseur.orbitlab.states.camera.FloatingOriginAppState;
@@ -151,6 +154,17 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     // the first frame would add to it the loading that came before: seconds it never loses again.
     timer.reset();
     ApplicationContext applicationContext = new ApplicationContext(this, rootNode, guiNode);
+    attachStates(applicationContext, SettingsStore.inUserHome());
+    openViews(applicationContext);
+  }
+
+  /**
+   * Attaches the states, in the order they are initialised and closed. The two that hang on a view
+   * are attached with it, by {@link #openViews}.
+   */
+  void attachStates(ApplicationContext applicationContext, SettingsStore settingsStore) {
+    // First: the states below open on what it reads, and it writes before any of them is torn down.
+    stateManager.attach(new SettingsAppState(applicationContext, settingsStore));
     stateManager.attach(new InitAppState());
     stateManager.attach(new SimulationClockAppState(applicationContext));
     stateManager.attach(new EphemerisAppState(applicationContext));
@@ -166,6 +180,7 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
         applicationContext.guiGraph().getGuiFrame(),
         applicationContext.guiGraph().getModalNode(),
         applicationContext.hudWindows(),
+        applicationContext.windowPlaces(),
         cam);
     OrbitCameraAppState orbitCam =
         new OrbitCameraAppState(
@@ -200,7 +215,8 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     stateManager.attach(new AppMenuBarAppState(applicationContext));
     stateManager.attach(new MissionDisplayPanelAppState(applicationContext));
     stateManager.attach(new MissionPanelWidgetAppState(applicationContext));
-    stateManager.attach(new WorkspaceAppState(applicationContext));
+    stateManager.attach(
+        new WorkspaceAppState(applicationContext, WorkspaceStore.inUserHome(), settingsStore));
     stateManager.attach(new LightningAppState(applicationContext));
     stateManager.attach(wizardState);
     // After the states whose modals it explains: it reads the step they show on the same frame.
@@ -210,7 +226,9 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     // again before the first frame this one sees them, and after the wizard, which opens in its
     // own update and must not find the cards over its buttons on that frame.
     stateManager.attach(new NoticeAppState(applicationContext));
+  }
 
+  private void openViews(ApplicationContext applicationContext) {
     cam.setLocation(new Vector3f(0f, 0f, 9000f));
     cam.lookAt(Vector3f.ZERO, Vector3f.UNIT_Y);
 

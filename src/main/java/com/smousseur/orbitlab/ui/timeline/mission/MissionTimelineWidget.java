@@ -2,6 +2,7 @@ package com.smousseur.orbitlab.ui.timeline.mission;
 
 import com.jme3.font.BitmapFont;
 import com.jme3.math.ColorRGBA;
+import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
@@ -17,6 +18,7 @@ import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HudWindow;
 import com.smousseur.orbitlab.app.ScreenRect;
 import com.smousseur.orbitlab.app.SimulationClock;
+import com.smousseur.orbitlab.app.WindowPlaces;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.TrajectoryPolyline;
@@ -38,8 +40,8 @@ import org.orekit.time.AbsoluteDate;
 
 /**
  * The mission track: a second capsule of 600×72, showing the followed mission on a linear time
- * axis. It is a free window: it opens 8 px above the time capsule, and from there is moved, raised
- * and closed like the others.
+ * axis. It is a free window: it first opens 8 px above where the time capsule does, and is moved,
+ * raised and closed like the others.
  *
  * <p><b>Twin capsule, not a new visual family.</b> Same 9-slice shell, same cyan chrome; the
  * mission's colour appears only in the content — segments and markers. Two successive missions
@@ -157,6 +159,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
 
   private final SimulationClock clock;
   private final Node parent;
+  private final WindowPlaces places;
   private final Container root;
 
   private final Label missionName;
@@ -233,6 +236,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
     Objects.requireNonNull(context, "context");
     this.clock = context.clock();
     this.parent = context.guiGraph().getTimelineNode();
+    this.places = context.windowPlaces();
     this.recentSeek = new RecentSeek(clock, System::nanoTime);
 
     root = new Container(TimelineStyles.STYLE);
@@ -246,7 +250,7 @@ public final class MissionTimelineWidget implements AutoCloseable {
     root.setPreferredSize(size);
     root.setSize(size);
     UiKit.shield(root);
-    HudWindowRoot.mark(root, HudWindow.MISSION_TIMELINE, HEADER_BAND);
+    HudWindowRoot.mark(root, HudWindow.MISSION_TIMELINE, HEADER_BAND, places);
 
     missionName = headerLabel(UiKit.sora(13), 13f, FormStyles.TEXT_PRIMARY);
     missionSummary = headerLabel(TimelineStyles.mono(12), 12f, FormStyles.TEXT_LO);
@@ -499,15 +503,17 @@ public final class MissionTimelineWidget implements AutoCloseable {
   }
 
   /**
-   * Places the widget where it first opens: just above the time capsule, centred like it.
+   * Places the widget where the user left it, or, when it was never moved, just above where the
+   * time capsule first opens, centred like it.
    *
    * @param screenWidth the render surface width in pixels
+   * @param screenHeight the render surface height in pixels
    * @param capsuleBandTop the y of the top edge of the time capsule, in screen space
    */
-  public void layoutAboveCapsule(int screenWidth, float capsuleBandTop) {
+  public void layoutAboveCapsule(int screenWidth, int screenHeight, float capsuleBandTop) {
     float x = (screenWidth - WIDTH) * 0.5f;
-    root.setLocalTranslation(
-        x, capsuleBandTop + AppStyles.HUD_STACK_GAP_PX + HEIGHT, root.getLocalTranslation().z);
+    float y = capsuleBandTop + AppStyles.HUD_STACK_GAP_PX + HEIGHT;
+    HudWindowRoot.place(root, places, new Vector2f(x, y), screenWidth, screenHeight);
   }
 
   /**

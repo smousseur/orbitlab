@@ -15,6 +15,7 @@ import com.jme3.scene.Spatial;
 import com.jme3.scene.Spatial.CullHint;
 import com.simsilica.lemur.event.DefaultRawInputListener;
 import com.smousseur.orbitlab.app.HudWindows;
+import com.smousseur.orbitlab.app.WindowPlaces;
 import com.smousseur.orbitlab.ui.form.WindowDragHandler;
 import java.util.Objects;
 import java.util.Optional;
@@ -58,6 +59,7 @@ public final class HudInputRelay extends DefaultRawInputListener {
   private Node guiFrame;
   private Node modalNode;
   private HudWindows windows;
+  private WindowPlaces places;
   private Camera camera;
 
   private boolean altDown;
@@ -75,12 +77,15 @@ public final class HudInputRelay extends DefaultRawInputListener {
    * @param guiFrame the node every GUI surface hangs under, which the ray is cast into
    * @param modalNode the node modals live in, a descendant of {@code guiFrame}
    * @param windows the window list that holds the order
+   * @param places where a window is kept each time it is dragged
    * @param camera the GUI camera, for the bounds of a drag
    */
-  public void connect(Node guiFrame, Node modalNode, HudWindows windows, Camera camera) {
+  public void connect(
+      Node guiFrame, Node modalNode, HudWindows windows, WindowPlaces places, Camera camera) {
     this.guiFrame = Objects.requireNonNull(guiFrame, "guiFrame");
     this.modalNode = Objects.requireNonNull(modalNode, "modalNode");
     this.windows = Objects.requireNonNull(windows, "windows");
+    this.places = Objects.requireNonNull(places, "places");
     this.camera = Objects.requireNonNull(camera, "camera");
   }
 
@@ -162,6 +167,7 @@ public final class HudInputRelay extends DefaultRawInputListener {
       draggedRoot = null;
       return;
     }
+    Vector3f before = draggedRoot.getLocalTranslation().clone();
     draggedRoot.setLocalTranslation(
         rootAtStart.x + (event.getX() - cursorXAtStart),
         rootAtStart.y + (event.getY() - cursorYAtStart),
@@ -171,6 +177,9 @@ public final class HudInputRelay extends DefaultRawInputListener {
         camera.getWidth(),
         camera.getHeight(),
         HudWindowRoot.headerHeightOf(draggedRoot));
+    if (!before.equals(draggedRoot.getLocalTranslation())) {
+      HudWindowRoot.keep(draggedRoot, places);
+    }
   }
 
   private Hit hit(float x, float y) {

@@ -2,6 +2,7 @@ package com.smousseur.orbitlab.states.time;
 
 import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
+import com.jme3.renderer.Camera;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HudSurfaces;
 import com.smousseur.orbitlab.app.HudWindow;
@@ -13,7 +14,7 @@ import org.apache.logging.log4j.Logger;
 /**
  * Owns the time capsule window: its visibility and its place in the window list.
  *
- * <p><b>Whether it is wanted is a session preference</b>, held by {@code DisplaySettings} like the
+ * <p><b>Whether it is wanted is a display setting</b>, held by {@code DisplaySettings} like the
  * telemetry's: its cross, {@code ESC} and the application menu turn it off, the menu turns it back
  * on. Closed, the clock keeps running and its keyboard shortcuts keep working.
  *
@@ -39,7 +40,7 @@ public final class TimelineWidgetAppState extends BaseAppState {
   @Override
   protected void initialize(Application app) {
     widget = new TimelineWidget(context, this::dismiss);
-    widget.layoutBottomCenter(app.getCamera().getWidth(), app.getCamera().getHeight());
+    place();
     windowHandle =
         context
             .hudWindows()
@@ -48,12 +49,18 @@ public final class TimelineWidgetAppState extends BaseAppState {
                     HudWindow.TIMELINE,
                     () -> widget != null && widget.isVisible(),
                     () -> widget == null ? ScreenRect.EMPTY : widget.drawnArea(),
+                    this::place,
                     z -> {
                       if (widget != null) {
                         widget.setDepth(z);
                       }
                     },
                     this::dismiss));
+  }
+
+  private void place() {
+    Camera screen = getApplication().getCamera();
+    widget.layoutBottomCenter(screen.getWidth(), screen.getHeight());
   }
 
   @Override

@@ -56,21 +56,11 @@ public final class WindowDragHandler extends DragHandler {
   private final Spatial window;
   private final float headerHeight;
   private final TopBound top;
+  private final Runnable onMoved;
 
   /**
-   * Drags a free window, which stops under the band.
+   * Drags a window whose place matters to nobody else.
    *
-   * @param window the spatial actually moved — the window root, not the header grabbed
-   * @param headerHeight height of the header, kept fully on screen at all times
-   * @throws NullPointerException if {@code window} is null
-   * @throws IllegalArgumentException if {@code headerHeight} is negative, which would let the
-   *     header itself leave the bottom of the screen
-   */
-  public WindowDragHandler(Spatial window, float headerHeight) {
-    this(window, headerHeight, TopBound.FREE_WINDOW);
-  }
-
-  /**
    * @param window the spatial actually moved — the window root, not the header grabbed
    * @param headerHeight height of the header, kept fully on screen at all times
    * @param top how high the window may go
@@ -79,8 +69,22 @@ public final class WindowDragHandler extends DragHandler {
    *     header itself leave the bottom of the screen
    */
   public WindowDragHandler(Spatial window, float headerHeight, TopBound top) {
+    this(window, headerHeight, top, () -> {});
+  }
+
+  /**
+   * @param window the spatial actually moved — the window root, not the header grabbed
+   * @param headerHeight height of the header, kept fully on screen at all times
+   * @param top how high the window may go
+   * @param onMoved run each time a drag has changed the place of the window, once within bounds
+   * @throws NullPointerException if {@code window}, {@code top} or {@code onMoved} is null
+   * @throws IllegalArgumentException if {@code headerHeight} is negative, which would let the
+   *     header itself leave the bottom of the screen
+   */
+  public WindowDragHandler(Spatial window, float headerHeight, TopBound top, Runnable onMoved) {
     this.window = Objects.requireNonNull(window, "window");
     this.top = Objects.requireNonNull(top, "top");
+    this.onMoved = Objects.requireNonNull(onMoved, "onMoved");
     if (headerHeight < 0f) {
       throw new IllegalArgumentException("headerHeight cannot be negative: " + headerHeight);
     }
@@ -93,6 +97,7 @@ public final class WindowDragHandler extends DragHandler {
 
   @Override
   public void cursorMoved(CursorMotionEvent event, Spatial target, Spatial capture) {
+    Vector3f before = window.getLocalTranslation().clone();
     super.cursorMoved(event, target, capture);
     if (!isDragging() || capture == null) {
       return;
@@ -103,6 +108,9 @@ public final class WindowDragHandler extends DragHandler {
         event.getViewPort().getCamera().getHeight(),
         headerHeight,
         top);
+    if (!before.equals(window.getLocalTranslation())) {
+      onMoved.run();
+    }
   }
 
   /**

@@ -2,6 +2,7 @@ package com.smousseur.orbitlab.states.mission;
 
 import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
+import com.jme3.renderer.Camera;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HudSurfaces;
 import com.smousseur.orbitlab.app.HudWindow;
@@ -42,7 +43,7 @@ public final class TelemetryWidgetAppState extends BaseAppState {
             missionId -> context.focusController().select(new FollowedObject.Primary(missionId)),
             this::dismiss);
     widget.setVisible(false);
-    widget.layoutTopRight(app.getCamera().getWidth(), app.getCamera().getHeight());
+    place();
     windowHandle =
         context
             .hudWindows()
@@ -51,12 +52,18 @@ public final class TelemetryWidgetAppState extends BaseAppState {
                     HudWindow.TELEMETRY,
                     () -> widget != null && widget.isVisible(),
                     () -> widget == null ? ScreenRect.EMPTY : widget.drawnArea(),
+                    this::place,
                     z -> {
                       if (widget != null) {
                         widget.setDepth(z);
                       }
                     },
                     this::dismiss));
+  }
+
+  private void place() {
+    Camera screen = getApplication().getCamera();
+    widget.layoutTopRight(screen.getWidth(), screen.getHeight());
   }
 
   @Override

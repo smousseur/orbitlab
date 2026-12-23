@@ -6,6 +6,8 @@ import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HelpTopic;
 import com.smousseur.orbitlab.app.HudSurface;
 import com.smousseur.orbitlab.app.HudSurfaces;
+import com.smousseur.orbitlab.app.settings.SettingsFile;
+import com.smousseur.orbitlab.app.settings.SettingsStore;
 import com.smousseur.orbitlab.engine.events.EventBus;
 import com.smousseur.orbitlab.engine.events.WorkspaceBrowserMode;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
@@ -46,6 +48,7 @@ public final class WorkspaceAppState extends BaseAppState {
 
   private final ApplicationContext context;
   private final WorkspaceStore store;
+  private final SettingsStore settings;
 
   private WorkspaceBrowserModel model;
   private WorkspaceBrowserWidget browser;
@@ -57,17 +60,16 @@ public final class WorkspaceAppState extends BaseAppState {
   private ConfirmDialog confirmDialog;
   private AutoCloseable confirmDialogHandle;
 
-  public WorkspaceAppState(ApplicationContext context) {
-    this(context, WorkspaceStore.inUserHome());
-  }
-
   /**
    * @param context the application context
    * @param store where workspaces are read and written
+   * @param settings where the settings of the application are kept, written with each workspace
    */
-  public WorkspaceAppState(ApplicationContext context, WorkspaceStore store) {
+  public WorkspaceAppState(
+      ApplicationContext context, WorkspaceStore store, SettingsStore settings) {
     this.context = Objects.requireNonNull(context, "context");
     this.store = Objects.requireNonNull(store, "store");
+    this.settings = Objects.requireNonNull(settings, "settings");
   }
 
   @Override
@@ -271,9 +273,11 @@ public final class WorkspaceAppState extends BaseAppState {
           WorkspaceSession.capture(
               context.missionContext().getMissions(),
               WizardPrefill::fromEntry,
-              context.clock().now());
+              context.clock().now(),
+              context.displaySettings());
       WorkspaceFile file = captured.file();
       store.write(name, file);
+      settings.write(SettingsFile.of(context.displaySettings(), context.windowPlaces()));
       logger.info("Workspace '{}' saved with {} mission(s)", name, file.missions().size());
       if (!captured.leftOut().isEmpty()) {
         context.eventBus().publishNotice(leftOut(name, captured.leftOut()));
@@ -371,6 +375,7 @@ public final class WorkspaceAppState extends BaseAppState {
     if (report.hasClockDate()) {
       context.clock().seek(report.clockDate());
     }
+    report.display().applyTo(context.displaySettings());
     // Submitted last, once every mission is registered: the orchestrator resolves the request
     // against the context, and a mission not yet in it would simply be dropped.
     Set<MissionId> relaunched = new HashSet<>();

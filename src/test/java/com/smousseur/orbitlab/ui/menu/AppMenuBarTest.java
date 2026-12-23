@@ -29,6 +29,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * Where the menu bar stands in the band at the top of the screen, and where its menus open, with
@@ -42,8 +44,8 @@ class AppMenuBarTest {
   /** Top of the band's lower edge, which no title and no closed menu may go below. */
   private static final float BAND_BOTTOM = SCREEN_HEIGHT - AppStyles.BREADCRUMB_BAND_HEIGHT_PX;
 
-  /** The tallest open menu: WINDOWS, five entries, no rule. */
-  private static final float TALLEST_MENU = 176f;
+  /** The tallest open menu: WINDOWS, six entries and a rule. */
+  private static final float TALLEST_MENU = 221f;
 
   /** SHOW with its four boxes, as the design measures it: four entries, no rule. */
   private static final float SHOW_HEIGHT = 144f;
@@ -186,7 +188,13 @@ class AppMenuBarTest {
     assertEquals(
         List.of(
             List.of("New mission...", "Open workspace...", "Save workspace...", "Quit"),
-            List.of("Missions", "Mission management", "Telemetry", "Timeline", "Mission timeline"),
+            List.of(
+                "Missions",
+                "Mission management",
+                "Telemetry",
+                "Timeline",
+                "Mission timeline",
+                "Reset positions"),
             List.of("Orbits", "Trajectories", "Debris", "Labels"),
             List.of("Help", "About")),
         AppMenuBarAppState.MENUS.stream()
@@ -208,13 +216,15 @@ class AppMenuBarTest {
         "every other menu closes after a choice");
   }
 
-  @Test
-  void quitStandsApartBehindARule() {
-    List<AppMenuItem> orbitlab = AppMenuBarAppState.MENUS.getFirst().items();
+  @ParameterizedTest
+  @CsvSource({"ORBITLAB, Quit", "WINDOWS, Reset positions"})
+  void theLastEntryStandsApartBehindARule(String title, String last) {
+    List<AppMenuItem> entries = menu(title).items();
 
-    assertTrue(orbitlab.getLast().separatorBefore());
+    assertEquals(last, entries.getLast().label());
+    assertTrue(entries.getLast().separatorBefore());
     assertTrue(
-        orbitlab.subList(0, orbitlab.size() - 1).stream().noneMatch(AppMenuItem::separatorBefore));
+        entries.subList(0, entries.size() - 1).stream().noneMatch(AppMenuItem::separatorBefore));
   }
 
   @Test

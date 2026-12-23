@@ -202,7 +202,7 @@ public final class HudWindows {
 
   /**
    * Returns the window the user is working in: the last one clicked or requested that is still
-   * open. A window that opened by itself — both timelines are there from the start — has no focus
+   * open. A window that opened by itself — the timelines can be there from the start — has no focus
    * until the user touches it, and a window that closes loses its own.
    *
    * @return the name of that window, or empty when the user has touched none of the open ones
@@ -262,8 +262,8 @@ public final class HudWindows {
   }
 
   /**
-   * Closes a window the way its own close button would, so whatever its owner does on closing — a
-   * remembered position, sending it to the back — happens as well. A closed window is left alone.
+   * Closes a window the way its own close button would, so whatever its owner does on closing, such
+   * as sending it to the back, happens as well. A closed window is left alone.
    *
    * @param name the window
    * @throws IllegalArgumentException if no window has that name
@@ -273,6 +273,11 @@ public final class HudWindows {
     if (window.isOpen()) {
       window.closeAction().run();
     }
+  }
+
+  /** Puts every window at its place, open or closed. Neither the order nor the focus changes. */
+  public void placeAll() {
+    windows.forEach(window -> window.placeAction().run());
   }
 
   private boolean isBesideAModal(HudWindow window) {

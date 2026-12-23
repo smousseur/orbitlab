@@ -1,6 +1,7 @@
 package com.smousseur.orbitlab.ui.mission.panel;
 
 import com.jme3.input.event.MouseButtonEvent;
+import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
@@ -17,6 +18,7 @@ import com.smousseur.orbitlab.app.HudSurface;
 import com.smousseur.orbitlab.app.HudSurfaces;
 import com.smousseur.orbitlab.app.HudWindow;
 import com.smousseur.orbitlab.app.ScreenRect;
+import com.smousseur.orbitlab.app.WindowPlaces;
 import com.smousseur.orbitlab.engine.events.EventBus;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
@@ -66,6 +68,7 @@ public class MissionPanelWidget implements AutoCloseable {
   private final MissionContext missionContext;
   private final EventBus eventBus;
   private final HudSurfaces hudSurfaces;
+  private final WindowPlaces places;
 
   private final Container root;
   private final MissionListView listView;
@@ -77,9 +80,6 @@ public class MissionPanelWidget implements AutoCloseable {
   private ConfirmDialog confirmDialog;
   private BooleanSupplier questionRelevant = () -> true;
   private AutoCloseable confirmDialogHandle;
-
-  /** Position the window opens at; null means "centre it". Set by the app state on reopening. */
-  private Vector3f initialPosition;
 
   private boolean placed = false;
   private int lastWidth;
@@ -106,6 +106,7 @@ public class MissionPanelWidget implements AutoCloseable {
     this.missionContext = context.missionContext();
     this.eventBus = context.eventBus();
     this.hudSurfaces = context.hudSurfaces();
+    this.places = context.windowPlaces();
     this.modalNode = context.guiGraph().getModalNode();
 
     root = new Container(new BoxLayout(Axis.Y, FillMode.None), FormStyles.STYLE);
@@ -114,7 +115,7 @@ public class MissionPanelWidget implements AutoCloseable {
     root.getInsetsComponent().setInsets(new Insets3f(0, 0, 0, 0));
     root.setBorder(null);
     FormStyles.clearMargin(root.getBackground());
-    HudWindowRoot.mark(root, HudWindow.MISSION_MANAGEMENT, WindowHeader.HEIGHT);
+    HudWindowRoot.mark(root, HudWindow.MISSION_MANAGEMENT, WindowHeader.HEIGHT, places);
 
     WindowHeader header = new WindowHeader("MISSION MANAGEMENT", WINDOW_WIDTH, () -> onClose.run());
 
@@ -449,25 +450,6 @@ public class MissionPanelWidget implements AutoCloseable {
   }
 
   /**
-   * Sets where the window appears when it is next shown. Passing {@code null} centres it.
-   *
-   * @param position a translation previously read from {@link #getPosition()}
-   */
-  public void setInitialPosition(Vector3f position) {
-    this.initialPosition = position == null ? null : position.clone();
-  }
-
-  /**
-   * Returns the window's current translation, so the app state can reopen it where the user left
-   * it. The window itself keeps no memory across instances.
-   *
-   * @return a copy of the current local translation
-   */
-  public Vector3f getPosition() {
-    return root.getLocalTranslation().clone();
-  }
-
-  /**
    * Draws the window at the depth the window list assigned to it.
    *
    * @param z the depth
@@ -483,43 +465,36 @@ public class MissionPanelWidget implements AutoCloseable {
     return HudWindowRoot.drawnArea(root);
   }
 
+  /** Has the next frame place the window as if it were its first. */
+  public void placeAgain() {
+    placed = false;
+  }
+
   /**
    * Places the window on its first frame, then leaves it alone: after that the user moves it, with
    * {@link WindowDragHandler} or with the ALT drag of {@code HudInputRelay}, and the window list
    * sets its depth. A resize moves it again, and it only clamps: the window is pulled back inside
    * the new bounds without cancelling where the user put it.
    *
-   * <p>Both first-placement branches are clamped. A remembered position was recorded against
-   * whatever surface the window was last closed on, and resizing while the window is closed changes
-   * the bounds without this method ever seeing the resize — {@code lastWidth} and {@code
-   * lastHeight} are seeded on the first call, so the resize branch never fires for it. The other
-   * position is centred in the room between the band at the top of the screen and the time capsule,
-   * which is in front of this window and would hide its footer. It needs the clamp too: on a screen
-   * shorter than the window, the band and the capsule together it lands above the top bound, and
-   * the first pixel of the first drag would then snap the window away from the cursor.
+   * <p>The first placement is the one the user gave, or, when the window was never moved, centred
+   * in the room between the band at the top of the screen and the time capsule, which is in front
+   * of this window and would hide its footer.
    */
   private void place(int screenWidth, int screenHeight) {
     if (!placed) {
       placed = true;
       lastWidth = screenWidth;
       lastHeight = screenHeight;
-      float z = root.getLocalTranslation().z;
-      if (initialPosition != null) {
-        // Only x and y come from the remembered position: z is the depth the window list gave the
-        // root, and a remembered z would be the one of the last opening.
-        root.setLocalTranslation(initialPosition.x, initialPosition.y, z);
-      } else {
-        root.setLocalTranslation(
-            Math.round((screenWidth - WINDOW_WIDTH) / 2f),
-            Math.round(
-                (TimelineWidget.CAPSULE_TOP_PX
-                        + screenHeight
-                        - AppStyles.BREADCRUMB_BAND_HEIGHT_PX
-                        + WINDOW_HEIGHT)
-                    / 2f),
-            z);
-      }
-      WindowDragHandler.clamp(root, screenWidth, screenHeight, WindowHeader.HEIGHT);
+      Vector2f centred =
+          new Vector2f(
+              Math.round((screenWidth - WINDOW_WIDTH) / 2f),
+              Math.round(
+                  (TimelineWidget.CAPSULE_TOP_PX
+                          + screenHeight
+                          - AppStyles.BREADCRUMB_BAND_HEIGHT_PX
+                          + WINDOW_HEIGHT)
+                      / 2f));
+      HudWindowRoot.place(root, places, centred, screenWidth, screenHeight);
       return;
     }
     if (screenWidth != lastWidth || screenHeight != lastHeight) {

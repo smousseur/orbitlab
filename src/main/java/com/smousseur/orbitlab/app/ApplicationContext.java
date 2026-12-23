@@ -46,6 +46,7 @@ public class ApplicationContext {
   private final DisplaySettings displaySettings = new DisplaySettings();
   private final HudSurfaces hudSurfaces = new HudSurfaces();
   private final HudWindows hudWindows = new HudWindows(hudSurfaces);
+  private final WindowPlaces windowPlaces = new WindowPlaces();
   private final HelpState helpState = new HelpState(hudWindows);
   private final HoverState hoverState = new HoverState();
   private final FocusController focusController;
@@ -295,6 +296,15 @@ public class ApplicationContext {
    */
   public HudWindows hudWindows() {
     return hudWindows;
+  }
+
+  /**
+   * Returns where the user has put the windows, read each time one of them is placed.
+   *
+   * @return the places of the windows that were moved
+   */
+  public WindowPlaces windowPlaces() {
+    return windowPlaces;
   }
 
   /**

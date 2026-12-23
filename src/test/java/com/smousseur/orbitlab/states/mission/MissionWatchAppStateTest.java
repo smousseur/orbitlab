@@ -39,7 +39,12 @@ class MissionWatchAppStateTest {
           .hudWindows()
           .register(
               new HudWindow(
-                  name, () -> true, () -> new ScreenRect(0f, 0f, 1f, 1f), z -> {}, () -> {}));
+                  name,
+                  () -> true,
+                  () -> new ScreenRect(0f, 0f, 1f, 1f),
+                  () -> {},
+                  z -> {},
+                  () -> {}));
     }
     Mission mission = new StubMission();
     mission.setStatus(MissionStatus.READY);

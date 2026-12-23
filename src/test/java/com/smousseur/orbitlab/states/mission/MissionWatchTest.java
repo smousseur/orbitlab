@@ -260,7 +260,8 @@ class MissionWatchTest {
     context
         .hudWindows()
         .register(
-            new HudWindow(name, open, () -> SOMEWHERE, z -> depths.put(name, z), closeAction));
+            new HudWindow(
+                name, open, () -> SOMEWHERE, () -> {}, z -> depths.put(name, z), closeAction));
   }
 
   private void clockAt(AbsoluteDate date, double speed, boolean playing) {
