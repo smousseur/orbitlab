@@ -33,6 +33,8 @@ public class MissionListView {
 
     void onCompute(MissionId missionId);
 
+    void onStop(MissionId missionId);
+
     void onSetMode(MissionId missionId, OptimizationType type);
 
     void onDelete(MissionId missionId);
@@ -292,6 +294,9 @@ public class MissionListView {
 
       @Override
       public void onCompute(MissionId missionId) {}
+
+      @Override
+      public void onStop(MissionId missionId) {}
 
       @Override
       public void onSetMode(MissionId missionId, OptimizationType type) {}

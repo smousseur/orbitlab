@@ -194,6 +194,80 @@ class MissionPanelWidgetTest {
   }
 
   @Test
+  void aComputationIsNotStoppedBeforeTheQuestionIsAnswered() {
+    MissionEntry computing = computing("Coastal imager");
+
+    SimulatedPointer.click(drawing("icon-action-stop-white"));
+    frame();
+
+    assertEquals("Stop computing \"Coastal imager\"?", question().getText());
+    assertEquals(
+        FormStyles.DESTRUCTIVE,
+        ((TbtQuadBackgroundComponent) button("Stop").getBorder()).getColor());
+    assertNull(context.eventBus().pollMissionAction());
+
+    press("Stop");
+
+    assertFalse(asking());
+    EventBus.MissionActionRequest request = context.eventBus().pollMissionAction();
+    assertEquals(computing.id(), request.missionId());
+    assertEquals(EventBus.MissionAction.STOP, request.action());
+    assertNull(context.eventBus().pollMissionAction());
+  }
+
+  @Test
+  void cancelLetsTheComputationGoOn() {
+    computing("Coastal imager");
+    SimulatedPointer.click(drawing("icon-action-stop-white"));
+
+    press("Cancel");
+
+    assertFalse(asking());
+    assertNull(context.eventBus().pollMissionAction());
+  }
+
+  @Test
+  void theQuestionGoesAwayWithTheComputationItIsAbout() {
+    MissionEntry computing = computing("Coastal imager");
+    computing("Polar survey");
+    for (MissionStatus end : List.of(MissionStatus.READY, MissionStatus.FAILED)) {
+      computing.mission().setStatus(MissionStatus.COMPUTING);
+      frame();
+      SimulatedPointer.click(drawing("icon-action-stop-white"));
+      frame();
+      assertTrue(asking(), end::name);
+
+      computing.mission().setStatus(end);
+      frame();
+
+      assertFalse(asking(), end::name);
+    }
+    assertNull(context.eventBus().pollMissionAction());
+  }
+
+  @Test
+  void theQuestionGoesAwayWithItsMission() {
+    MissionEntry computing = computing("Coastal imager");
+    SimulatedPointer.click(drawing("icon-action-stop-white"));
+
+    context.missionContext().removeMission(computing.id());
+    frame();
+
+    assertFalse(asking());
+  }
+
+  /** Only the question about a computation ends with one. */
+  @Test
+  void theOtherQuestionsWaitForTheirAnswer() {
+    computed("Coastal imager");
+    compute();
+
+    frame();
+
+    assertTrue(asking());
+  }
+
+  @Test
   void aClickOnARowSelectsTheMissionForTheWholeSession() {
     MissionEntry imager = mission("Coastal imager");
 
@@ -423,6 +497,13 @@ class MissionPanelWidgetTest {
     MissionEntry entry = mission(name);
     entry.setEphemeris(SyntheticFlight.overOneMinute());
     entry.mission().setStatus(MissionStatus.READY);
+    frame();
+    return entry;
+  }
+
+  private MissionEntry computing(String name) {
+    MissionEntry entry = mission(name);
+    entry.mission().setStatus(MissionStatus.COMPUTING);
     frame();
     return entry;
   }

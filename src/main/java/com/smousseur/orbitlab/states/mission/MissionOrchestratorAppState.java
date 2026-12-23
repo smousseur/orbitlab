@@ -7,6 +7,7 @@ import com.jme3.renderer.Camera;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.view.RenderContext;
 import com.smousseur.orbitlab.engine.events.EventBus;
+import com.smousseur.orbitlab.simulation.StopSignal;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
@@ -19,14 +20,17 @@ import com.smousseur.orbitlab.simulation.mission.planner.MissionPlan;
 import com.smousseur.orbitlab.simulation.mission.planner.MissionPlanOptimizer;
 import com.smousseur.orbitlab.simulation.mission.planner.PropellantSizing;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
+import com.smousseur.orbitlab.simulation.mission.progress.MissionProgressListener;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionComputeResult;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionSolutions;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.orekit.time.AbsoluteDate;
@@ -40,6 +44,10 @@ public final class MissionOrchestratorAppState extends BaseAppState {
   private static final Logger logger = LogManager.getLogger(MissionOrchestratorAppState.class);
 
   private final ApplicationContext context;
+
+  /** The computations under way or waiting their turn, each one removed by whoever ends it. */
+  private final Set<Computation> computations = ConcurrentHashMap.newKeySet();
+
   private ExecutorService optimizationExecutor;
 
   public MissionOrchestratorAppState(ApplicationContext context) {
@@ -142,6 +150,7 @@ public final class MissionOrchestratorAppState extends BaseAppState {
       switch (request.action()) {
         case OPTIMIZE ->
             context.missionContext().findMission(id).ifPresent(this::submitForComputation);
+        case STOP -> context.missionContext().findMission(id).ifPresent(this::stopComputationsOf);
         case TOGGLE_VISIBLE ->
             context
                 .missionContext()
@@ -195,8 +204,13 @@ public final class MissionOrchestratorAppState extends BaseAppState {
     MissionProgress progress = new MissionProgress();
     entry.setProgress(progress);
 
+    Computation computation = new Computation(entry);
+    computations.add(computation);
     optimizationExecutor.submit(
         () -> {
+          if (!computation.take()) {
+            return;
+          }
           try {
             progress.start();
             logger.info(
@@ -208,7 +222,10 @@ public final class MissionOrchestratorAppState extends BaseAppState {
 
             // The planner is selected from the entry's optimization mode; FAST reproduces the
             // legacy fixed-load path (analytic composition, single CMA-ES pass at budgeted loads).
-            MissionPlan plan = new MissionPlanOptimizer(entry, launchDate, progress).compute();
+            StopSignal signal = computation.signal;
+            MissionProgressListener listener = MissionProgressListener.stoppedBy(signal, progress);
+            MissionPlan plan =
+                signal.watchOver(new MissionPlanOptimizer(entry, launchDate, listener)::compute);
             MissionComputeResult result = plan.computation();
             // In PRECISE the loads were searched, not derived, and the sizing is the only place
             // they exist as such: kept here as absolute kilograms so a workspace saves the vehicle
@@ -231,6 +248,10 @@ public final class MissionOrchestratorAppState extends BaseAppState {
                 mission.getName(),
                 entry.id().shortForm());
           } catch (Exception e) {
+            if (computation.signal.isRaised()) {
+              giveUp(computation);
+              return;
+            }
             entry.computationFailed(e);
             logger.error(
                 "Computation failed for mission '{}' [{}]",
@@ -238,12 +259,67 @@ public final class MissionOrchestratorAppState extends BaseAppState {
                 entry.id().shortForm(),
                 e);
           } finally {
+            computations.remove(computation);
             // Last, after the terminal status and after the error: the display reads the progress
             // only while the status says COMPUTING, so clearing it early would leave a window
-            // showing a stale phase under a status that has already moved on.
-            entry.setProgress(null);
+            // showing a stale phase under a status that has already moved on. A stopped mission may
+            // already carry the progress of its next computation, which is not this one's to clear.
+            if (entry.getProgress().orElse(null) == progress) {
+              entry.setProgress(null);
+            }
           }
         });
+  }
+
+  /** Stops the computations of a mission, the one under way as well as the one waiting its turn. */
+  private void stopComputationsOf(MissionEntry entry) {
+    computations.stream().filter(c -> c.entry == entry).forEach(this::stop);
+  }
+
+  /**
+   * Asks a computation to stop. The one under way ends on its own thread, a moment later; the one
+   * waiting its turn ends here, since the executor may not reach it for minutes.
+   */
+  private void stop(Computation computation) {
+    computation.signal.raise();
+    if (computation.take()) {
+      computations.remove(computation);
+      giveUp(computation);
+    }
+  }
+
+  /**
+   * Gives a mission back once its computation is stopped. The progress goes first: as soon as the
+   * mission is a draft, the user can launch it again and attach another one.
+   */
+  private static void giveUp(Computation computation) {
+    MissionEntry entry = computation.entry;
+    entry.setProgress(null);
+    entry.computationStopped();
+    logger.info(
+        "Computation stopped for mission '{}' [{}]",
+        entry.mission().getName(),
+        entry.id().shortForm());
+  }
+
+  /**
+   * One computation the user asked for, until it ends.
+   *
+   * <p>Either the computation thread takes it, to run it, or a stop does while it is still waiting:
+   * the first one there keeps it, so that a mission stopped before its turn is never computed.
+   */
+  private static final class Computation {
+    private final MissionEntry entry;
+    private final StopSignal signal = new StopSignal();
+    private final AtomicBoolean taken = new AtomicBoolean();
+
+    private Computation(MissionEntry entry) {
+      this.entry = entry;
+    }
+
+    private boolean take() {
+      return taken.compareAndSet(false, true);
+    }
   }
 
   /**
@@ -309,6 +385,9 @@ public final class MissionOrchestratorAppState extends BaseAppState {
   }
 
   private void cleanupRemovedMissions(Set<MissionId> activeMissionIds) {
+    computations.stream()
+        .filter(computation -> !activeMissionIds.contains(computation.entry.id()))
+        .forEach(this::stop);
     // Snapshot the ids: disposeRenderer() mutates the registry we are walking.
     List<MissionId> staleIds =
         context.missionRenderers().keySet().stream()
@@ -323,6 +402,7 @@ public final class MissionOrchestratorAppState extends BaseAppState {
   @Override
   protected void cleanup(Application app) {
     List.copyOf(context.missionRenderers().keySet()).forEach(this::disposeRenderer);
+    computations.forEach(this::stop);
     if (optimizationExecutor != null) {
       optimizationExecutor.shutdownNow();
     }

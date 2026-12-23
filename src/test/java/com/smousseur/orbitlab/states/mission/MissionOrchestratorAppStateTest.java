@@ -3,6 +3,7 @@ package com.smousseur.orbitlab.states.mission;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -26,6 +27,7 @@ import com.smousseur.orbitlab.ui.HeadlessInterface;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -95,6 +97,120 @@ class MissionOrchestratorAppStateTest {
     assertEquals(MissionStatus.FAILED, mission.mission().getStatus());
     assertTrue(mission.getEphemeris().isEmpty());
     assertTrue(mission.getPendingSolutions().isEmpty());
+  }
+
+  @Test
+  void aStopGivesTheMissionBackAsADraft() throws InterruptedException {
+    MissionEntry mission = computed();
+    launch(mission);
+    awaitUnderWay(mission);
+    Mission underWay = mission.mission();
+
+    stop(mission);
+    await(() -> mission.mission().getStatus() != MissionStatus.COMPUTING);
+    await(() -> mission.getProgress().isEmpty());
+    state.cleanup();
+
+    assertEquals(MissionStatus.DRAFT, mission.mission().getStatus());
+    assertNotSame(underWay, mission.mission());
+    assertTrue(mission.getEphemeris().isEmpty());
+    assertTrue(mission.getLastError().isEmpty());
+  }
+
+  @Test
+  void aMissionWaitingItsTurnStopsAtOnceAndNeverHasIt() throws InterruptedException {
+    MissionEntry first = computed();
+    MissionEntry second = computed();
+    launch(first);
+    launch(second);
+    awaitUnderWay(first);
+
+    stop(second);
+
+    assertEquals(MissionStatus.DRAFT, second.mission().getStatus());
+    assertTrue(second.getProgress().isEmpty());
+    assertEquals(MissionStatus.COMPUTING, first.mission().getStatus(), "the other one goes on");
+
+    MissionEntry third = computed();
+    launch(third);
+    stop(first);
+    awaitUnderWay(third);
+    state.cleanup();
+
+    assertEquals(MissionStatus.DRAFT, second.mission().getStatus());
+  }
+
+  /** Deleted, or replaced by the missions of another workspace. */
+  @Test
+  void aMissionThatLeavesTheSessionGivesItsTurnToTheNext() throws InterruptedException {
+    MissionEntry first = computed();
+    MissionEntry second = computed();
+    launch(first);
+    launch(second);
+    awaitUnderWay(first);
+
+    context.missionContext().removeMission(first.id());
+    state.update(0.016f);
+
+    awaitUnderWay(second);
+    state.cleanup();
+  }
+
+  /** The first computation may still be giving up when the second one is asked for. */
+  @Test
+  void aStoppedMissionCanBeComputedAgainAtOnce() throws InterruptedException {
+    MissionEntry mission = computed();
+    launch(mission);
+    awaitUnderWay(mission);
+    stop(mission);
+    await(() -> mission.mission().getStatus() == MissionStatus.DRAFT);
+
+    launch(mission);
+    awaitUnderWay(mission);
+
+    assertEquals(MissionStatus.COMPUTING, mission.mission().getStatus());
+    state.cleanup();
+  }
+
+  @Test
+  void leavingTheApplicationEndsTheComputationUnderWay() throws InterruptedException {
+    MissionEntry mission = computed();
+    launch(mission);
+    awaitUnderWay(mission);
+
+    state.cleanup();
+
+    await(() -> mission.getProgress().isEmpty());
+  }
+
+  @Test
+  void aStopThatComesAfterTheEndChangesNothing() {
+    MissionEntry mission = computed();
+    Mission flown = mission.mission();
+
+    stop(mission);
+    state.cleanup();
+
+    assertSame(flown, mission.mission());
+    assertEquals(MissionStatus.READY, flown.getStatus());
+    assertTrue(mission.getEphemeris().isPresent());
+  }
+
+  private void stop(MissionEntry mission) {
+    context.eventBus().publishMissionAction(mission.id(), EventBus.MissionAction.STOP);
+    state.update(0.016f);
+  }
+
+  /** Waits for the search itself, past the preparation of the computation. */
+  private static void awaitUnderWay(MissionEntry mission) throws InterruptedException {
+    await(() -> mission.getProgress().map(p -> p.evaluations() > 0).orElse(false));
+  }
+
+  private static void await(BooleanSupplier condition) throws InterruptedException {
+    for (int i = 0; i < 1_000 && !condition.getAsBoolean(); i++) {
+      Thread.sleep(10);
+    }
+    assertTrue(condition.getAsBoolean(), "still not so after ten seconds");
   }
 
   private MissionEntry computed() {

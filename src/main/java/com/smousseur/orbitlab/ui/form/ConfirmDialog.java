@@ -132,6 +132,15 @@ public class ConfirmDialog implements AutoCloseable {
     return asking("Discard the trajectory of", mission, "Discard");
   }
 
+  /**
+   * The same before the computation of a mission is stopped, and what it has found so far lost.
+   *
+   * @param mission the name of the mission
+   */
+  public static ConfirmDialog forStopOf(String mission) {
+    return asking("Stop computing", mission, "Stop");
+  }
+
   private static ConfirmDialog asking(String loss, String name, String verb) {
     String question = question(loss, name, INNER_WIDTH, questionFont()::getLineWidth);
     return new ConfirmDialog(question, verb, Look.DANGER);

@@ -193,7 +193,8 @@ class MissionRow {
       MissionId missionId,
       MissionStatus status,
       MissionListView.RowListener listener) {
-    boolean deletable = status != MissionStatus.COMPUTING;
+    boolean computing = status == MissionStatus.COMPUTING;
+    boolean deletable = !computing;
     boolean editableStatus = deletable && !status.isSearchingWindow();
     boolean editable = editableStatus && entry.spec().isPresent();
 
@@ -217,12 +218,14 @@ class MissionRow {
     actions.addChild(UiKit.hSpacer(RowActionIcons.ICON_GAP));
     actions.addChild(
         RowActionIcons.vCenter(
-            RowActionIcons.actionIcon(
-                "compute",
-                "Compute",
-                FormStyles.ACCENT_BRIGHT,
-                editableStatus,
-                () -> listener.onCompute(missionId)),
+            computing
+                ? RowActionIcons.stopIcon(() -> listener.onStop(missionId))
+                : RowActionIcons.actionIcon(
+                    "compute",
+                    "Compute",
+                    FormStyles.ACCENT_BRIGHT,
+                    editableStatus,
+                    () -> listener.onCompute(missionId)),
             HEIGHT));
     actions.addChild(UiKit.hSpacer(RowActionIcons.ICON_GAP));
     actions.addChild(

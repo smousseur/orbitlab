@@ -4,14 +4,24 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.simulation.OrekitService;
+import com.smousseur.orbitlab.simulation.StopSignal;
+import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.TrajectoryArc;
 import com.smousseur.orbitlab.simulation.mission.objective.FlybyObjective;
 import com.smousseur.orbitlab.simulation.mission.objective.OrbitInsertionObjective;
+import com.smousseur.orbitlab.simulation.mission.operation.MissionComposer;
+import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
+import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
+import com.smousseur.orbitlab.simulation.mission.progress.MissionProgressListener;
+import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
+import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.StagePropellant;
+import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -63,6 +73,41 @@ class MissionLoadEvaluatorTest {
       alts.add(a);
     }
     return ephemerisOf(stages, alts);
+  }
+
+  // ── evaluate ────────────────────────────────────────────────────────────
+
+  /** A load whose flight fails is refused and the sweep goes on; a stop is not such a failure. */
+  @Test
+  void aStoppedComputationIsNotAnInfeasibleLoad() {
+    MissionSpec spec =
+        MissionSpec.EarthOrbit.dueEast(
+            "Swept",
+            LaunchConfiguration.fullyLoaded(Launchers.FALCON_HEAVY, Spacecraft.LEGACY),
+            400_000.0,
+            400_000.0,
+            "Kourou",
+            5.23,
+            -52.77,
+            0.0,
+            null);
+    double[] loads = spec.configuration().propellantLoads();
+    StopSignal signal = new StopSignal();
+    signal.raise();
+    MissionLoadEvaluator evaluator =
+        new MissionLoadEvaluator(
+            scaled -> MissionComposer.compose(spec, OptimizationType.PRECISE),
+            loads,
+            new boolean[loads.length],
+            AbsoluteDate.J2000_EPOCH,
+            MissionLoadEvaluator.DEFAULT_SIZING_MAX_EVALUATIONS,
+            42L,
+            TOL,
+            MissionLoadEvaluator.DEFAULT_RESIDUAL_FLOOR_RATIO,
+            null,
+            MissionProgressListener.stoppedBy(signal, new MissionProgress()));
+
+    assertThrows(CancellationException.class, () -> evaluator.evaluate(1.0, null));
   }
 
   // ── objectiveMet ────────────────────────────────────────────────────────
