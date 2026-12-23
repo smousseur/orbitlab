@@ -13,6 +13,8 @@ import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.DisplaySettings;
 import com.smousseur.orbitlab.app.HudSurface;
+import com.smousseur.orbitlab.app.HudWindow;
+import com.smousseur.orbitlab.app.WindowPlaces.Place;
 import com.smousseur.orbitlab.app.settings.SavedDisplay;
 import com.smousseur.orbitlab.app.settings.SettingsStore;
 import com.smousseur.orbitlab.engine.events.EventBus;
@@ -30,6 +32,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -87,6 +90,17 @@ class WorkspaceDisplayTest {
 
     assertEquals(shown(), workspaces.read(NAME).display());
     assertEquals(shown(), settings.read().display());
+  }
+
+  @Test
+  void savingKeepsThePlacesOfTheWindowsInTheSettingsAlone() throws IOException {
+    context.windowPlaces().keep(HudWindow.TELEMETRY, 900f, 640f);
+
+    save();
+
+    assertEquals(Map.of(HudWindow.TELEMETRY, new Place(900f, 640f)), settings.read().windows());
+    Path workspace = home.resolve("workspaces").resolve(NAME + ".json");
+    assertFalse(Files.readString(workspace).contains("windows"));
   }
 
   @Test

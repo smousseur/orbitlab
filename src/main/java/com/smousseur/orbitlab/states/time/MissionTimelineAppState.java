@@ -2,6 +2,7 @@ package com.smousseur.orbitlab.states.time;
 
 import com.jme3.app.Application;
 import com.jme3.app.state.BaseAppState;
+import com.jme3.renderer.Camera;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HudSurface;
 import com.smousseur.orbitlab.app.HudSurfaces;
@@ -62,7 +63,7 @@ public final class MissionTimelineAppState extends BaseAppState {
   @Override
   protected void initialize(Application app) {
     widget = new MissionTimelineWidget(context, this::dismiss);
-    widget.layoutAboveCapsule(app.getCamera().getWidth(), capsuleTop());
+    place();
     widget.setVisible(false);
     windowHandle =
         context
@@ -72,6 +73,7 @@ public final class MissionTimelineAppState extends BaseAppState {
                     HudWindow.MISSION_TIMELINE,
                     () -> widget != null && widget.isVisible(),
                     () -> widget == null ? ScreenRect.EMPTY : widget.drawnArea(),
+                    this::place,
                     z -> {
                       if (widget != null) {
                         widget.setDepth(z);
@@ -87,6 +89,11 @@ public final class MissionTimelineAppState extends BaseAppState {
                     UiLayers.TRACK_LIST,
                     () -> widget != null && widget.isTransitionListOpen(),
                     () -> widget.closeTransitionList()));
+  }
+
+  private void place() {
+    Camera screen = getApplication().getCamera();
+    widget.layoutAboveCapsule(screen.getWidth(), screen.getHeight(), capsuleTop());
   }
 
   @Override

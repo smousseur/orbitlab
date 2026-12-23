@@ -7,6 +7,7 @@ import com.jme3.input.InputManager;
 import com.jme3.input.KeyInput;
 import com.jme3.input.controls.ActionListener;
 import com.jme3.input.controls.KeyTrigger;
+import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HudSurface;
@@ -59,9 +60,7 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
   protected void initialize(Application app) {
     parentNode = context.guiGraph().getMissionPanelNode();
     widget = new MissionDisplayPanelWidget(context);
-    // Under the breadcrumb band, not against the top edge: the band is permanent and reserves its
-    // own height.
-    widget.layoutTopLeft(app.getCamera().getHeight(), AppStyles.HUD_TOP_OFFSET_PX);
+    place();
     widget.setOnManageClicked(this::publishOpenManagement);
     widget.setOnClose(this::closePanel);
     widget.setOnHideAll(this::handleHideAll);
@@ -76,6 +75,7 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
                     HudWindow.MISSION_PANEL,
                     () -> widget != null && widget.isVisible(),
                     () -> widget == null ? ScreenRect.EMPTY : widget.drawnArea(),
+                    this::place,
                     z -> {
                       if (widget != null) {
                         widget.setDepth(z);
@@ -93,6 +93,15 @@ public final class MissionDisplayPanelAppState extends BaseAppState implements A
     }
     inputManager.addMapping(ACTION_DISMISS, new KeyTrigger(KeyInput.KEY_ESCAPE));
     inputManager.addListener(this, ACTION_DISMISS);
+  }
+
+  /**
+   * Under the breadcrumb band, not against the top edge: the band is permanent and reserves its own
+   * height.
+   */
+  private void place() {
+    Camera screen = getApplication().getCamera();
+    widget.layoutTopLeft(screen.getWidth(), screen.getHeight(), AppStyles.HUD_TOP_OFFSET_PX);
   }
 
   @Override

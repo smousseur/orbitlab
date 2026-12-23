@@ -37,11 +37,22 @@ class HelpStateTest {
       open.put(name, true);
       windows.register(
           new HudWindow(
-              name, () -> open.get(name), () -> areaOf(name), depth -> {}, () -> close(name)));
+              name,
+              () -> open.get(name),
+              () -> areaOf(name),
+              () -> {},
+              depth -> {},
+              () -> close(name)));
     }
     windows.register(
         new HudWindow(
-            HudWindow.HELP, help::isOpen, () -> helpArea, depth -> {}, help::close, true));
+            HudWindow.HELP,
+            help::isOpen,
+            () -> helpArea,
+            () -> {},
+            depth -> {},
+            help::close,
+            true));
   }
 
   private void close(String name) {

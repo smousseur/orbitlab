@@ -110,6 +110,7 @@ class HelpAppStateTest {
                       name,
                       () -> open.get(name),
                       () -> area,
+                      () -> {},
                       depth -> {},
                       () -> {
                         open.put(name, false);
@@ -127,7 +128,8 @@ class HelpAppStateTest {
             new HelpAppState(context));
     states.forEach(state -> state.initialize(app.getStateManager(), app));
     relay = new HudInputRelay();
-    relay.connect(gui, modal(), context.hudWindows(), new Camera(1280, 720));
+    relay.connect(
+        gui, modal(), context.hudWindows(), context.windowPlaces(), new Camera(1280, 720));
     frame();
   }
 
@@ -422,6 +424,35 @@ class HelpAppStateTest {
     assertStandsAt(800f, 600f);
   }
 
+  /** Forgotten with the places of the others: it steps aside again, until it is moved again. */
+  @Test
+  void theResetOfThePositionsLetsItFindItsPlaceAgain() {
+    chooseHelp();
+    panel().setLocalTranslation(300f, 500f, depthOfTheHelp());
+    frame();
+
+    chooseReset();
+    assertStandsAt(864f, 676f);
+
+    openTheWizard();
+    frame();
+    assertStandsAt(864f, 664f);
+  }
+
+  @Test
+  void theResetOfThePositionsHoldsForTheHelpClosedToo() {
+    chooseHelp();
+    panel().setLocalTranslation(300f, 500f, depthOfTheHelp());
+    frame();
+    chooseHelp();
+
+    chooseReset();
+    assertFalse(isShown());
+
+    chooseHelp();
+    assertStandsAt(864f, 676f);
+  }
+
   private void assertStandsAt(float left, float top) {
     Vector3f at = panel().getLocalTranslation();
     assertEquals(new Vector3f(left, top, at.z), at);
@@ -556,6 +587,11 @@ class HelpAppStateTest {
   private void chooseHelp() {
     clickOnBar("?");
     clickOnBar("Help");
+  }
+
+  private void chooseReset() {
+    clickOnBar("WINDOWS");
+    clickOnBar("Reset positions");
   }
 
   /** Clicks a title or an entry of the menu bar where it is drawn, whatever covers it. */

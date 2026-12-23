@@ -315,13 +315,17 @@ class WindowDragHandlerTest {
 
   @Test
   void aNullWindowIsRejectedAtConstruction() {
-    assertThrows(NullPointerException.class, () -> new WindowDragHandler(null, HEADER));
+    assertThrows(
+        NullPointerException.class,
+        () -> new WindowDragHandler(null, HEADER, TopBound.FREE_WINDOW));
   }
 
   @Test
   void aNegativeHeaderHeightIsRejectedAtConstruction() {
     Node window = laidOutWindow(0f, 0f);
-    assertThrows(IllegalArgumentException.class, () -> new WindowDragHandler(window, -1f));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new WindowDragHandler(window, -1f, TopBound.FREE_WINDOW));
   }
 
   @Test

@@ -27,7 +27,8 @@ import org.apache.logging.log4j.Logger;
  * <p>The panel is placed each time it opens, until the user moves it; from then on it stays, and
  * comes back, where they left it. While it has not been moved it also gets out of the way of the
  * window it follows: when the user turns to a window it lies over or under, it is placed again for
- * that one, where the most of both can be seen.
+ * that one, where the most of both can be seen. Once every window has been put back in its place,
+ * it is as if the panel had never been moved.
  */
 public final class HelpAppState extends BaseAppState {
 
@@ -68,14 +69,20 @@ public final class HelpAppState extends BaseAppState {
   @Override
   protected void initialize(Application app) {
     HelpState help = context.helpState();
-    panel = new HelpPanel(this::followLink, help::close);
+    panel = new HelpPanel(context.windowPlaces(), this::followLink, help::close);
     followScreen(app.getCamera());
     windowHandle =
         context
             .hudWindows()
             .register(
                 new HudWindow(
-                    HudWindow.HELP, help::isOpen, panel::area, panel::setDepth, help::close, true));
+                    HudWindow.HELP,
+                    help::isOpen,
+                    panel::area,
+                    this::placeAgain,
+                    panel::setDepth,
+                    help::close,
+                    true));
   }
 
   @Override
@@ -119,6 +126,18 @@ public final class HelpAppState extends BaseAppState {
     } else {
       moved = moved || panel.isMoved();
       stepAside(help);
+    }
+  }
+
+  /**
+   * Takes the panel off, for its next frame to open it as if the user had never moved it. Placed at
+   * once, it could be placed for a window that is not back in its own place yet.
+   */
+  private void placeAgain() {
+    moved = false;
+    if (open) {
+      panel.close();
+      open = false;
     }
   }
 

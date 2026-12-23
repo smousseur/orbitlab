@@ -154,7 +154,15 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     // the first frame would add to it the loading that came before: seconds it never loses again.
     timer.reset();
     ApplicationContext applicationContext = new ApplicationContext(this, rootNode, guiNode);
-    SettingsStore settingsStore = SettingsStore.inUserHome();
+    attachStates(applicationContext, SettingsStore.inUserHome());
+    openViews(applicationContext);
+  }
+
+  /**
+   * Attaches the states, in the order they are initialised and closed. The two that hang on a view
+   * are attached with it, by {@link #openViews}.
+   */
+  void attachStates(ApplicationContext applicationContext, SettingsStore settingsStore) {
     // First: the states below open on what it reads, and it writes before any of them is torn down.
     stateManager.attach(new SettingsAppState(applicationContext, settingsStore));
     stateManager.attach(new InitAppState());
@@ -172,6 +180,7 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
         applicationContext.guiGraph().getGuiFrame(),
         applicationContext.guiGraph().getModalNode(),
         applicationContext.hudWindows(),
+        applicationContext.windowPlaces(),
         cam);
     OrbitCameraAppState orbitCam =
         new OrbitCameraAppState(
@@ -217,7 +226,9 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     // again before the first frame this one sees them, and after the wizard, which opens in its
     // own update and must not find the cards over its buttons on that frame.
     stateManager.attach(new NoticeAppState(applicationContext));
+  }
 
+  private void openViews(ApplicationContext applicationContext) {
     cam.setLocation(new Vector3f(0f, 0f, 9000f));
     cam.lookAt(Vector3f.ZERO, Vector3f.UNIT_Y);
 

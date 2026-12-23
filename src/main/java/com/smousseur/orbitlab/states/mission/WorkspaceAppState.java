@@ -277,7 +277,7 @@ public final class WorkspaceAppState extends BaseAppState {
               context.displaySettings());
       WorkspaceFile file = captured.file();
       store.write(name, file);
-      settings.write(SettingsFile.of(context.displaySettings()));
+      settings.write(SettingsFile.of(context.displaySettings(), context.windowPlaces()));
       logger.info("Workspace '{}' saved with {} mission(s)", name, file.missions().size());
       if (!captured.leftOut().isEmpty()) {
         context.eventBus().publishNotice(leftOut(name, captured.leftOut()));

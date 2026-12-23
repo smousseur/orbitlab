@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.smousseur.orbitlab.app.DisplaySettings;
+import com.smousseur.orbitlab.app.HudWindow;
+import com.smousseur.orbitlab.app.WindowPlaces;
+import com.smousseur.orbitlab.app.WindowPlaces.Place;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -13,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 import org.apache.logging.log4j.LogManager;
@@ -36,6 +40,7 @@ class SettingsStoreTest {
   @TempDir private Path home;
 
   private final CapturedLog log = new CapturedLog();
+  private final WindowPlaces places = new WindowPlaces();
   private Path file;
   private SettingsStore store;
 
@@ -68,7 +73,7 @@ class SettingsStoreTest {
     boolean flipped = !values(left).get(setting);
     DisplaySettings.class.getMethod("set" + setting, boolean.class).invoke(left, flipped);
 
-    store.write(SettingsFile.of(left));
+    store.write(SettingsFile.of(left, places));
 
     assertEquals(values(left), values(readBack()));
   }
@@ -80,6 +85,56 @@ class SettingsStoreTest {
         .map(name -> name.substring(3))
         .sorted()
         .toList();
+  }
+
+  @Test
+  void theWindowsThatWereMovedComeBackWhereTheyWereLeft() {
+    places.keep(HudWindow.TELEMETRY, 900f, 640f);
+    places.keep(HudWindow.TIMELINE, 12.5f, 52f);
+
+    store.write(SettingsFile.of(new DisplaySettings(), places));
+
+    assertEquals(
+        Map.of(
+            HudWindow.TELEMETRY, new Place(900f, 640f), HudWindow.TIMELINE, new Place(12.5f, 52f)),
+        store.read().windows());
+  }
+
+  /** The names as the files already written have them: one that changes loses its place. */
+  @Test
+  void theWindowsKeepTheNamesTheyHaveInTheFile() throws Exception {
+    given(
+        """
+        {"formatVersion": 1, "windows": {
+          "missionManagement": {"x": 1, "y": 2}, "missionPanel": {"x": 1, "y": 2},
+          "missionTimeline": {"x": 1, "y": 2}, "telemetry": {"x": 1, "y": 2},
+          "timeline": {"x": 1, "y": 2}}}
+        """);
+
+    assertEquals(
+        Set.of(
+            HudWindow.MISSION_MANAGEMENT,
+            HudWindow.MISSION_PANEL,
+            HudWindow.MISSION_TIMELINE,
+            HudWindow.TELEMETRY,
+            HudWindow.TIMELINE),
+        store.read().windows().keySet());
+  }
+
+  /** One written before the windows had a place in it, or by a launch where none was moved. */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "{\"formatVersion\": 1}",
+        "{\"formatVersion\": 1, \"windows\": null}",
+        "{\"formatVersion\": 1, \"windows\": {}}"
+      })
+  void aFileThatSaysNothingOfTheWindowsLeavesThemWhereTheyFirstOpen(String content)
+      throws Exception {
+    given(content);
+
+    assertEquals(Map.of(), store.read().windows());
+    assertEquals(List.of(), log.lines);
   }
 
   @Test
@@ -107,6 +162,7 @@ class SettingsStoreTest {
         "null",
         "[]",
         "{\"formatVersion\": 1, \"display\": {\"debris\": \"perhaps\"}}",
+        "{\"formatVersion\": 1, \"windows\": {\"telemetry\": \"on the left\"}}",
         "{\"formatVersion\": 2, \"display\": {\"debris\": true}}"
       })
   void aFileThatCannotBeUsedIsIgnoredAndToldOnOneLineOfTheLog(String content) throws Exception {
@@ -131,7 +187,7 @@ class SettingsStoreTest {
     Files.createDirectories(file.resolve("in-the-way"));
 
     assertEquals(values(new DisplaySettings()), values(readBack()));
-    store.write(SettingsFile.of(new DisplaySettings()));
+    store.write(SettingsFile.of(new DisplaySettings(), places));
     assertTrue(Files.isDirectory(file));
   }
 
@@ -139,7 +195,7 @@ class SettingsStoreTest {
   void writingReplacesTheFileAndLeavesNothingBeside() throws Exception {
     given("{ not json");
 
-    store.write(SettingsFile.of(new DisplaySettings()));
+    store.write(SettingsFile.of(new DisplaySettings(), places));
 
     assertTrue(Files.readString(file).contains("\"missionTimeline\""), "the file is replaced");
     try (Stream<Path> folder = Files.list(file.getParent())) {
@@ -152,10 +208,10 @@ class SettingsStoreTest {
   void aWritingThatFailsKeepsThePreviousSettings() throws Exception {
     DisplaySettings previous = new DisplaySettings();
     previous.setDebrisVisible(true);
-    store.write(SettingsFile.of(previous));
+    store.write(SettingsFile.of(previous, places));
     Files.createDirectories(file.resolveSibling("settings.json.tmp").resolve("in-the-way"));
 
-    store.write(SettingsFile.of(new DisplaySettings()));
+    store.write(SettingsFile.of(new DisplaySettings(), places));
 
     assertEquals(values(previous), values(readBack()));
   }

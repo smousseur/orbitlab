@@ -76,6 +76,9 @@ public final class AppMenuBarAppState extends BaseAppState {
    */
   private static final String ITEM_MISSION_TIMELINE = "missionTimeline";
 
+  /** Puts every window, open or closed, back where it opened before the user moved it. */
+  private static final String ITEM_RESET_POSITIONS = "resetPositions";
+
   /**
    * Toggles whether the orbits of the planets and of the Moon are drawn; their points stay. Global,
    * on by default.
@@ -137,7 +140,10 @@ public final class AppMenuBarAppState extends BaseAppState {
                   AppMenuItem.toggle(ITEM_TELEMETRY, "Telemetry", "missions/icon-action-telemetry"),
                   AppMenuItem.toggle(ITEM_TIMELINE, "Timeline", "missions/icon-action-clock"),
                   AppMenuItem.toggle(
-                      ITEM_MISSION_TIMELINE, "Mission timeline", "missions/icon-action-timeline"))),
+                      ITEM_MISSION_TIMELINE, "Mission timeline", "missions/icon-action-timeline"),
+                  AppMenuItem.action(
+                          ITEM_RESET_POSITIONS, "Reset positions", "missions/icon-action-reset")
+                      .withSeparatorBefore())),
           AppMenuSpec.of(
                   MENU_SHOW,
                   "SHOW",
@@ -240,6 +246,7 @@ public final class AppMenuBarAppState extends BaseAppState {
       case ITEM_TELEMETRY -> activateTelemetry();
       case ITEM_TIMELINE -> activateTimeline();
       case ITEM_MISSION_TIMELINE -> activateMissionTimeline();
+      case ITEM_RESET_POSITIONS -> resetPositions();
       case ITEM_SHOW_ORBITS -> toggleOrbits();
       case ITEM_SHOW_TRAJECTORIES -> toggleTrajectories();
       case ITEM_SHOW_DEBRIS -> toggleDebris();
@@ -331,6 +338,12 @@ public final class AppMenuBarAppState extends BaseAppState {
         .activateFromMenu(
             HudWindow.MISSION_TIMELINE,
             () -> context.displaySettings().setMissionTimelineVisible(true));
+  }
+
+  /** Forgets first: a window with no place kept is put where it first opens. */
+  private void resetPositions() {
+    context.windowPlaces().forgetAll();
+    context.hudWindows().placeAll();
   }
 
   /** Flips the global "show orbits" preference; the scene state reads it each frame. */

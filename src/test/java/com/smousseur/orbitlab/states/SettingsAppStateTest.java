@@ -5,11 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.jme3.scene.Node;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.DisplaySettings;
+import com.smousseur.orbitlab.app.HudWindow;
+import com.smousseur.orbitlab.app.WindowPlaces;
+import com.smousseur.orbitlab.app.WindowPlaces.Place;
 import com.smousseur.orbitlab.app.settings.SavedDisplay;
 import com.smousseur.orbitlab.app.settings.SettingsFile;
 import com.smousseur.orbitlab.app.settings.SettingsStore;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import java.nio.file.Path;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,21 +43,26 @@ class SettingsAppStateTest {
   @Test
   void launchingPutsBackTheSettingsOfTheLastTime() {
     DisplaySettings last = changed(new DisplaySettings());
-    store.write(SettingsFile.of(last));
+    WindowPlaces lastPlaces = new WindowPlaces();
+    lastPlaces.keep(HudWindow.TELEMETRY, 900f, 640f);
+    store.write(SettingsFile.of(last, lastPlaces));
 
     state.initialize(null, null);
 
     assertEquals(SavedDisplay.of(last), SavedDisplay.of(context.displaySettings()));
+    assertEquals(lastPlaces.all(), context.windowPlaces().all());
   }
 
   @Test
   void closingKeepsTheSettingsAsTheyWereLeft() {
     state.initialize(null, null);
     DisplaySettings left = changed(context.displaySettings());
+    context.windowPlaces().keep(HudWindow.TIMELINE, 12f, 52f);
 
     state.cleanup();
 
     assertEquals(SavedDisplay.of(left), store.read().display());
+    assertEquals(Map.of(HudWindow.TIMELINE, new Place(12f, 52f)), store.read().windows());
   }
 
   private static DisplaySettings changed(DisplaySettings settings) {

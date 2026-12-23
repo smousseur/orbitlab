@@ -8,7 +8,8 @@ import com.smousseur.orbitlab.app.settings.SettingsStore;
 import java.util.Objects;
 
 /**
- * Puts back the settings of the last launch, and keeps those of this one when it closes.
+ * Puts back the settings of the last launch and the places of its windows, and keeps those of this
+ * one when it closes.
  *
  * <p>Nothing is written in between, except by a workspace being saved: what was changed since is
  * lost if the application is killed or its render thread fails, which is accepted.
@@ -29,12 +30,14 @@ public final class SettingsAppState extends BaseAppState {
 
   @Override
   protected void initialize(Application app) {
-    store.read().display().applyTo(context.displaySettings());
+    SettingsFile last = store.read();
+    last.display().applyTo(context.displaySettings());
+    context.windowPlaces().putBack(last.windows());
   }
 
   @Override
   protected void cleanup(Application app) {
-    store.write(SettingsFile.of(context.displaySettings()));
+    store.write(SettingsFile.of(context.displaySettings(), context.windowPlaces()));
   }
 
   @Override

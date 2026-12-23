@@ -15,6 +15,7 @@ import com.simsilica.lemur.event.DefaultMouseListener;
 import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.app.HudWindow;
 import com.smousseur.orbitlab.app.ScreenRect;
+import com.smousseur.orbitlab.app.WindowPlaces;
 import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.ActionButton;
@@ -79,17 +80,18 @@ public final class HelpPanel implements AutoCloseable {
   /**
    * Builds the panel empty and off the screen.
    *
+   * @param places told when the panel is moved, like for any window, though it keeps nothing of it
    * @param onLink run by a click on the link at the foot
    * @param onClose run by a click on the cross
    */
-  public HelpPanel(Runnable onLink, Runnable onClose) {
+  public HelpPanel(WindowPlaces places, Runnable onLink, Runnable onClose) {
     this.onLink = Objects.requireNonNull(onLink, "onLink");
     this.onClose = Objects.requireNonNull(onClose, "onClose");
     root = new Container();
     TbtQuadBackgroundComponent shell = FormStyles.shellBg();
     shell.setMargin(0f, 0f);
     root.setBackground(shell);
-    HudWindowRoot.mark(root, HudWindow.HELP, WindowHeader.HEIGHT);
+    HudWindowRoot.mark(root, HudWindow.HELP, WindowHeader.HEIGHT, places);
     MouseEventControl.addListenersToSpatial(root, new Shield());
   }
 

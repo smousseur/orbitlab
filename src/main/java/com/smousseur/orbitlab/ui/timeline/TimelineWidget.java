@@ -1,6 +1,7 @@
 package com.smousseur.orbitlab.ui.timeline;
 
 import com.jme3.math.ColorRGBA;
+import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import com.jme3.texture.Texture2D;
@@ -14,6 +15,7 @@ import com.smousseur.orbitlab.app.HudWindow;
 import com.smousseur.orbitlab.app.OrekitTime;
 import com.smousseur.orbitlab.app.ScreenRect;
 import com.smousseur.orbitlab.app.SimulationClock;
+import com.smousseur.orbitlab.app.WindowPlaces;
 import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.HudWindowRoot;
 import com.smousseur.orbitlab.ui.UiKit;
@@ -26,7 +28,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 /**
- * Lemur-based "Capsule console" timeline, a free window that opens at the bottom of the HUD.
+ * Lemur-based "Capsule console" timeline, a free window that first opens at the bottom of the HUD.
  *
  * <p>This class is the orchestrator: it owns the root container, positions dividers and the closing
  * cross, and coordinates the five sub-components that own their own Lemur elements.
@@ -60,8 +62,8 @@ public class TimelineWidget implements AutoCloseable {
   public static final float BOTTOM_MARGIN_PX = AppStyles.HUD_MARGIN_PX + 10f;
 
   /**
-   * The y of the capsule's top edge where it first opens. The mission timeline opens above it, and
-   * the mission management window is centred between it and the band.
+   * The y of the capsule's top edge where it first opens. The mission timeline first opens above
+   * it, and the mission management window centred between it and the band.
    */
   public static final float CAPSULE_TOP_PX = BOTTOM_MARGIN_PX + CAPSULE_HEIGHT;
 
@@ -73,6 +75,7 @@ public class TimelineWidget implements AutoCloseable {
 
   private final SimulationClock clock;
   private final Node parent;
+  private final WindowPlaces places;
   private final Container root;
 
   private final LiveIndicator liveIndicator;
@@ -99,6 +102,7 @@ public class TimelineWidget implements AutoCloseable {
     this.clock = Objects.requireNonNull(context, "context must not be null").clock();
     Objects.requireNonNull(onClose, "onClose");
     this.parent = context.guiGraph().getTimelineNode();
+    this.places = context.windowPlaces();
 
     root = new Container(TimelineStyles.STYLE);
     applyCapsuleBackground(root);
@@ -106,7 +110,7 @@ public class TimelineWidget implements AutoCloseable {
     root.setPreferredSize(capsuleSize);
     root.setSize(capsuleSize);
     UiKit.shield(root);
-    HudWindowRoot.mark(root, HudWindow.TIMELINE, CAPSULE_HEIGHT);
+    HudWindowRoot.mark(root, HudWindow.TIMELINE, CAPSULE_HEIGHT, places);
 
     // Live indicator — leftmost cluster
     liveIndicator =
@@ -203,7 +207,8 @@ public class TimelineWidget implements AutoCloseable {
   }
 
   /**
-   * Places the widget where it first opens: at the bottom centre of the screen.
+   * Places the widget where the user left it, or at the bottom centre of the screen when it was
+   * never moved.
    *
    * @param screenWidth the current screen width in pixels
    * @param screenHeight the current screen height in pixels
@@ -212,7 +217,7 @@ public class TimelineWidget implements AutoCloseable {
     Vector3f size = root.getPreferredSize();
     float x = (screenWidth - size.x) * 0.5f;
     float y = BOTTOM_MARGIN_PX + size.y;
-    root.setLocalTranslation(x, y, root.getLocalTranslation().z);
+    HudWindowRoot.place(root, places, new Vector2f(x, y), screenWidth, screenHeight);
     topBound = screenHeight - WindowDragHandler.TopBound.FREE_WINDOW.reserve();
   }
 

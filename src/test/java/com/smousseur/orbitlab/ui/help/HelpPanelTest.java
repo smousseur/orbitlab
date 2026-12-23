@@ -22,6 +22,7 @@ import com.smousseur.orbitlab.app.HudSurfaces;
 import com.smousseur.orbitlab.app.HudWindow;
 import com.smousseur.orbitlab.app.HudWindows;
 import com.smousseur.orbitlab.app.ScreenRect;
+import com.smousseur.orbitlab.app.WindowPlaces;
 import com.smousseur.orbitlab.ui.AppStyles;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
 import com.smousseur.orbitlab.ui.HudInputRelay;
@@ -52,6 +53,8 @@ class HelpPanelTest {
   private final Node guiFrame = new Node("guiFrame");
   private final Node modalNode = new Node("modalNode");
 
+  private final WindowPlaces places = new WindowPlaces();
+
   private HelpPanel panel;
   private int linked;
   private int closed;
@@ -69,7 +72,7 @@ class HelpPanelTest {
   @BeforeEach
   void openThePanel() {
     guiFrame.attachChild(modalNode);
-    panel = new HelpPanel(() -> linked++, () -> closed++);
+    panel = new HelpPanel(places, () -> linked++, () -> closed++);
     panel.attachTo(modalNode);
     panel.place(new Vector2f(864f, 676f));
   }
@@ -227,10 +230,11 @@ class HelpPanelTest {
     HudWindows windows = new HudWindows(new HudSurfaces());
     for (String name : List.of(HudWindow.TELEMETRY, HudWindow.MISSION_TIMELINE)) {
       windows.register(
-          new HudWindow(name, () -> true, () -> ScreenRect.EMPTY, depth -> {}, () -> {}));
+          new HudWindow(name, () -> true, () -> ScreenRect.EMPTY, () -> {}, depth -> {}, () -> {}));
     }
     windows.register(
-        new HudWindow(HudWindow.HELP, () -> true, panel::area, panel::setDepth, () -> {}, true));
+        new HudWindow(
+            HudWindow.HELP, () -> true, panel::area, () -> {}, panel::setDepth, () -> {}, true));
     windows.bringToFront(HudWindow.TELEMETRY);
     long requests = windows.requests();
 
@@ -249,7 +253,7 @@ class HelpPanelTest {
     guiFrame.updateLogicalState(0.016f);
     guiFrame.updateGeometricState();
     HudInputRelay relay = new HudInputRelay();
-    relay.connect(guiFrame, modalNode, windows, new Camera(1280, 720));
+    relay.connect(guiFrame, modalNode, windows, places, new Camera(1280, 720));
     return relay;
   }
 

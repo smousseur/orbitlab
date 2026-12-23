@@ -30,6 +30,7 @@ class HudWindowsTest {
     ScreenRect area = FAR_AWAY;
     float z;
     int closes;
+    int placements;
 
     FakeWindow(String name) {
       this(name, false);
@@ -49,7 +50,13 @@ class HudWindowsTest {
 
     HudWindow asWindow() {
       return new HudWindow(
-          name, () -> open, () -> area, depth -> z = depth, this::close, companion);
+          name,
+          () -> open,
+          () -> area,
+          () -> placements++,
+          depth -> z = depth,
+          this::close,
+          companion);
     }
   }
 
@@ -91,6 +98,22 @@ class HudWindowsTest {
     assertEquals(40f, c.z);
     assertEquals(60f, d.z);
     assertEquals(80f, a.z);
+  }
+
+  @Test
+  void everyWindowIsPutAtItsPlaceOpenOrNotWithoutChangingTheOrder() {
+    FakeWindow a = register("a");
+    FakeWindow b = register("b");
+    FakeWindow help = registerCompanion();
+    windows.bringToFront("a");
+    b.open = false;
+    long requests = windows.requests();
+
+    windows.placeAll();
+
+    assertEquals(List.of(1, 1, 1), List.of(a.placements, b.placements, help.placements));
+    assertEquals(List.of(60f, 20f, 40f), List.of(a.z, b.z, help.z));
+    assertEquals(requests, windows.requests());
   }
 
   @Test

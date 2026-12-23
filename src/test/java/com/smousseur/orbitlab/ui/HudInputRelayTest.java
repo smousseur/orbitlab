@@ -21,8 +21,11 @@ import com.smousseur.orbitlab.app.HudSurfaces;
 import com.smousseur.orbitlab.app.HudWindow;
 import com.smousseur.orbitlab.app.HudWindows;
 import com.smousseur.orbitlab.app.ScreenRect;
+import com.smousseur.orbitlab.app.WindowPlaces;
+import com.smousseur.orbitlab.app.WindowPlaces.Place;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -43,6 +46,7 @@ class HudInputRelayTest {
   private final Node modalNode = new Node("modalNode");
   private final HudWindows windows = new HudWindows(new HudSurfaces());
   private final HudInputRelay relay = new HudInputRelay();
+  private final WindowPlaces places = new WindowPlaces();
   private final List<Node> roots = new ArrayList<>();
   private final List<boolean[]> openFlags = new ArrayList<>();
 
@@ -60,7 +64,7 @@ class HudInputRelayTest {
     quad.setLocalTranslation(0f, -HEIGHT, 0f);
     root.attachChild(quad);
     root.setLocalTranslation(left, top, 0f);
-    HudWindowRoot.mark(root, name, HEADER);
+    HudWindowRoot.mark(root, name, HEADER, places);
     guiFrame.attachChild(root);
     boolean[] open = {true};
     openFlags.add(open);
@@ -70,6 +74,7 @@ class HudInputRelayTest {
             name,
             () -> open[0],
             () -> ScreenRect.EMPTY,
+            () -> {},
             z -> HudWindowRoot.setDepth(root, z),
             () -> open[0] = false,
             companion));
@@ -92,7 +97,7 @@ class HudInputRelayTest {
 
   private void connect() {
     guiFrame.attachChild(modalNode);
-    relay.connect(guiFrame, modalNode, windows, new Camera(1280, 720));
+    relay.connect(guiFrame, modalNode, windows, places, new Camera(1280, 720));
   }
 
   private static KeyInputEvent key(int code, boolean pressed, boolean repeating) {
@@ -221,6 +226,31 @@ class HudInputRelayTest {
     move(250, 500);
     assertEquals(200f, root.getLocalTranslation().x, EPS);
     assertEquals(550f, root.getLocalTranslation().y, EPS);
+  }
+
+  @Test
+  void aDraggedWindowIsKeptWithinTheBounds() {
+    window("only", 100f, 600f);
+    connect();
+
+    alt(true);
+    press(INSIDE_X, INSIDE_Y);
+    move(-5000, 500);
+
+    assertEquals(Map.of("only", new Place(0f, 550f)), places.all());
+  }
+
+  @Test
+  void anAltPressThatDoesNotMoveTheWindowKeepsNothing() {
+    window("only", 100f, 600f);
+    connect();
+
+    alt(true);
+    press(INSIDE_X, INSIDE_Y);
+    move(INSIDE_X, INSIDE_Y);
+    release(INSIDE_X, INSIDE_Y);
+
+    assertEquals(Map.of(), places.all());
   }
 
   @Test
