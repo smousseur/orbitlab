@@ -7,6 +7,7 @@ import com.jme3.input.KeyInput;
 import com.jme3.input.controls.ActionListener;
 import com.jme3.input.controls.KeyTrigger;
 import com.smousseur.orbitlab.app.ApplicationContext;
+import com.smousseur.orbitlab.ui.Shortcuts;
 import java.util.Objects;
 
 /**
@@ -62,7 +63,9 @@ public final class ViewModeAppState extends BaseAppState implements ActionListen
 
   @Override
   public void onAction(String name, boolean isPressed, float tpf) {
-    if (!ACTION_TOGGLE_VIEW_MODE.equals(name) || !isPressed) {
+    if (!ACTION_TOGGLE_VIEW_MODE.equals(name)
+        || !isPressed
+        || Shortcuts.areMuted(context.hudSurfaces())) {
       return;
     }
     // Not a direct reset: CameraTransitionAppState animates the way back out and owns the guards
