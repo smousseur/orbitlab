@@ -1,5 +1,6 @@
 package com.smousseur.orbitlab.ui;
 
+import com.jme3.app.Application;
 import com.jme3.app.SimpleApplication;
 import com.jme3.input.InputManager;
 import com.jme3.input.dummy.DummyKeyInput;
@@ -73,6 +74,14 @@ public final class HeadlessInterface extends SimpleApplication {
     give("popupState", popups);
     AppStyles.init(assetManager);
     mounted.complete(null);
+  }
+
+  /**
+   * Has the text fields listen to the keyboard of an application, ahead of what listens to it
+   * later: the order they stand in once the interface is started.
+   */
+  public static void hear(Application keyboard) {
+    give("keyInterceptor", new KeyInterceptState(keyboard));
   }
 
   @SuppressWarnings("PMD.AvoidAccessibilityAlteration")
