@@ -142,12 +142,18 @@ public final class WorkspaceBrowserModel {
    * The name the confirm button would act on: the typed one when saving, the selected row when
    * opening.
    *
+   * <p>A name typed in another case than one listed is the one listed. Windows and macOS keep a
+   * single file for both, which would be replaced without a question.
+   *
    * @return the target name, or empty when there is nothing to act on
    */
   public Optional<String> targetName() {
-    return mode == WorkspaceBrowserMode.SAVE
-        ? Optional.of(typedName).filter(WorkspaceStore::isValidName)
-        : selectedName();
+    if (mode == WorkspaceBrowserMode.OPEN) {
+      return selectedName();
+    }
+    return WorkspaceStore.isValidName(typedName)
+        ? Optional.of(listedLike(typedName).orElse(typedName))
+        : Optional.empty();
   }
 
   /**
@@ -175,5 +181,13 @@ public final class WorkspaceBrowserModel {
 
   private boolean contains(String name) {
     return entries.stream().anyMatch(entry -> entry.name().equals(name));
+  }
+
+  /** The workspace listed under this name, or else under the same one in another case. */
+  private Optional<String> listedLike(String name) {
+    if (contains(name)) {
+      return Optional.of(name);
+    }
+    return entries.stream().map(Entry::name).filter(name::equalsIgnoreCase).findFirst();
   }
 }

@@ -21,11 +21,12 @@ import java.util.Set;
 
 /**
  * Draws the notice cards in the bottom right corner of the screen: a computation that succeeded,
- * with "Watch", and every failure, with its reason.
+ * with "Watch", a workspace saved, and every failure, with its reason.
  *
  * <p>The cards of a mission come from {@link MissionNotices}, which looks at the session on every
- * frame; the failures no mission carries come from {@link EventBus#pollNotice()}. A success passes
- * by itself, a failure stays until its cross; {@link NoticeQueue} decides which are on screen.
+ * frame; the failures no mission carries come from {@link EventBus#pollNotice()}, and the
+ * workspaces saved from {@link EventBus#pollWorkspaceSaved()}. A success passes by itself, a
+ * failure stays until its cross; {@link NoticeQueue} decides which are on screen.
  *
  * <p>Attached last: after the workspace state, so that a workspace that opens has published the
  * missions it computes again before the first frame this state sees them, and after the wizard,
@@ -42,6 +43,9 @@ public final class NoticeAppState extends BaseAppState {
 
   /** Name of the node the cards hang from. */
   public static final String NODE_NAME = "notices";
+
+  /** Owns the card of the last save, which the next one replaces instead of piling up on it. */
+  private static final Object LAST_SAVE = new Object();
 
   private static final float MARGIN = 16f;
   private static final float STACK_GAP = 8f;
@@ -99,10 +103,30 @@ public final class NoticeAppState extends BaseAppState {
       missions.relaunched(relaunched.missionIds());
     }
     for (EventBus.Notice notice = bus.pollNotice(); notice != null; notice = bus.pollNotice()) {
+      // It may be the next save that failed, which "saved" beside it would deny.
+      queue.removeOwnedBy(LAST_SAVE);
       queue.add(
           Content.failure(notice.before(), notice.name(), notice.after(), notice.reason()),
           null,
           true);
+    }
+    for (EventBus.WorkspaceSaved saved = bus.pollWorkspaceSaved();
+        saved != null;
+        saved = bus.pollWorkspaceSaved()) {
+      tellSaved(saved.name());
+    }
+  }
+
+  /**
+   * Shows the card of a save at once or not at all: waiting behind failures that stay until they
+   * are dismissed, it would tell the save long after it happened.
+   */
+  private void tellSaved(String workspace) {
+    queue.removeOwnedBy(LAST_SAVE);
+    Content content = Content.saved(workspace);
+    long id = queue.add(content, LAST_SAVE, isLasting(content));
+    if (queue.shown().stream().noneMatch(notice -> notice.id() == id)) {
+      queue.dismiss(id);
     }
   }
 

@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -55,6 +56,31 @@ class WorkspaceStoreTest {
 
     assertTrue(store.exists("My workspace"));
     assertEquals("GEO sat", store.read("My workspace").missions().getFirst().name());
+  }
+
+  /** Written beside the file first: what is in the way there stops the write before the file. */
+  @Test
+  void aWriteThatFailsLeavesTheWorkspaceAsItWas() throws Exception {
+    WorkspaceStore store = new WorkspaceStore(directory);
+    store.write("Tuesday", fileNamed("before"));
+    Files.createDirectories(directory.resolve("Tuesday.json.tmp").resolve("in-the-way"));
+
+    assertThrows(OrbitlabException.class, () -> store.write("Tuesday", fileNamed("after")));
+
+    assertEquals("before", store.read("Tuesday").missions().getFirst().name());
+  }
+
+  @Test
+  void writingAgainReplacesTheWorkspaceAndLeavesNothingBesideIt() throws Exception {
+    WorkspaceStore store = new WorkspaceStore(directory);
+    store.write("Tuesday", fileNamed("before"));
+
+    store.write("Tuesday", fileNamed("after"));
+
+    assertEquals("after", store.read("Tuesday").missions().getFirst().name());
+    try (Stream<Path> files = Files.list(directory)) {
+      assertEquals(List.of(directory.resolve("Tuesday.json")), files.toList());
+    }
   }
 
   @Test

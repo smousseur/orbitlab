@@ -72,8 +72,7 @@ public final class WorkspaceSession {
     List<WorkspaceCapture.LeftOut> leftOut = new ArrayList<>();
     for (MissionEntry entry : entries) {
       try {
-        missions.add(
-            WorkspaceMapper.toWorkspaceMission(entry, prefill.apply(entry), solutionOf(entry)));
+        missions.add(missionOf(entry, prefill));
       } catch (RuntimeException e) {
         String name = entry.mission().getName();
         leftOut.add(new WorkspaceCapture.LeftOut(name, MissionEntry.describeFailure(e)));
@@ -92,6 +91,33 @@ public final class WorkspaceSession {
             SavedDisplay.of(display),
             missions);
     return new WorkspaceCapture(file, leftOut);
+  }
+
+  /**
+   * The missions {@link #capture} would write now, without the workspace around them. A mission it
+   * would leave out is left out here too, in silence: this is asked every second, to tell whether
+   * there is something to save.
+   *
+   * @param entries the missions currently open, in roster order
+   * @param prefill turns an entry into its wizard values, i.e. {@code WizardPrefill::fromEntry}
+   * @return the missions as the file would carry them
+   */
+  public static List<WorkspaceMission> missionsOf(
+      List<MissionEntry> entries, Function<MissionEntry, Map<String, Object>> prefill) {
+    List<WorkspaceMission> missions = new ArrayList<>();
+    for (MissionEntry entry : entries) {
+      try {
+        missions.add(missionOf(entry, prefill));
+      } catch (RuntimeException e) {
+        logger.trace("Mission [{}] cannot be saved", entry.id().shortForm(), e);
+      }
+    }
+    return missions;
+  }
+
+  private static WorkspaceMission missionOf(
+      MissionEntry entry, Function<MissionEntry, Map<String, Object>> prefill) {
+    return WorkspaceMapper.toWorkspaceMission(entry, prefill.apply(entry), solutionOf(entry));
   }
 
   /**
@@ -120,16 +146,25 @@ public final class WorkspaceSession {
 
     List<MissionEntry> entries = new ArrayList<>();
     List<WorkspaceLoadReport.Rejection> rejections = new ArrayList<>();
+    boolean isSolutionLeft = false;
     for (WorkspaceMission mission : file.missions()) {
       try {
-        entries.add(restoreMission(mission));
+        MissionEntry entry = restoreMission(mission);
+        entries.add(entry);
+        isSolutionLeft |= hasSolution(mission) && entry.getPendingSolutions().isEmpty();
       } catch (RuntimeException e) {
         rejections.add(
             new WorkspaceLoadReport.Rejection(mission.name(), MissionEntry.describeFailure(e)));
         logger.warn("Mission '{}' was rejected: {}", mission.name(), e.getMessage(), e);
       }
     }
-    return new WorkspaceLoadReport(entries, clockDateOf(file), file.display(), rejections);
+    return new WorkspaceLoadReport(
+        entries, clockDateOf(file), file.display(), rejections, isSolutionLeft);
+  }
+
+  private static boolean hasSolution(WorkspaceMission mission) {
+    WorkspaceSolution solution = mission.solution();
+    return solution != null && solution.vectors() != null && !solution.vectors().isEmpty();
   }
 
   private static MissionEntry restoreMission(WorkspaceMission mission) {
@@ -163,13 +198,14 @@ public final class WorkspaceSession {
    *
    * <p>A mismatch is not a rejection: the mission is perfectly valid, it simply arrives in {@code
    * DRAFT} and is recomputed by an ordinary {@code OPTIMIZE}. Replaying the stages that happen to
-   * match would fly a trajectory nobody asked for.
+   * match would fly a trajectory nobody asked for. The report says so all the same, since the file
+   * is then the only place left that holds the solution.
    */
   private static void applySolution(MissionEntry entry, WorkspaceMission mission) {
-    WorkspaceSolution solution = mission.solution();
-    if (solution == null || solution.vectors() == null || solution.vectors().isEmpty()) {
+    if (!hasSolution(mission)) {
       return;
     }
+    WorkspaceSolution solution = mission.solution();
     MissionSolutions solutions = new MissionSolutions(solution.vectors(), solution.launcherLoads());
     if (!solutions.covers(entry.mission())) {
       logger.info(

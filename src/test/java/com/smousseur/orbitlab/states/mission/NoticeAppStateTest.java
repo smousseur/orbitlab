@@ -7,9 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
 import com.simsilica.lemur.Button;
+import com.simsilica.lemur.Label;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.HudSurface;
+import com.smousseur.orbitlab.engine.events.EventBus;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
@@ -19,9 +22,11 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
+import com.smousseur.orbitlab.ui.SimulatedPointer;
 import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.component.NoticeCard;
 import com.smousseur.orbitlab.ui.component.NoticeQueue;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -114,6 +119,85 @@ class NoticeAppStateTest {
     browserOpen.set(false);
     state.update(FRAME);
     assertTrue(watch().isEnabled());
+  }
+
+  @Test
+  void aWorkspaceSavedIsToldOnACardWithoutAButtonThatPasses() {
+    context.eventBus().publishWorkspaceSaved("w1");
+    state.update(FRAME);
+
+    assertEquals(List.of("\"w1\" saved"), textsOf(card(0)));
+
+    state.update(NoticeQueue.PASSING_SECONDS);
+    assertEquals(0, layer().getQuantity());
+  }
+
+  /** Ctrl+S twice in a row must not pile up two cards that say the same. */
+  @Test
+  void aWorkspaceSavedAgainReplacesItsCardAndLeavesTheOthers() {
+    computed();
+    context.eventBus().publishWorkspaceSaved("w1");
+    state.update(FRAME);
+
+    context.eventBus().publishWorkspaceSaved("w2");
+    state.update(FRAME);
+
+    assertEquals(2, layer().getQuantity());
+    assertEquals(List.of("\"w2\" saved"), textsOf(card(1)));
+  }
+
+  /** Side by side, "saved" would deny the save that has just failed. */
+  @Test
+  void aFailureTakesAwayTheCardOfTheLastSave() {
+    context.eventBus().publishWorkspaceSaved("w1");
+    state.update(FRAME);
+
+    fail("w1");
+    state.update(FRAME);
+
+    assertEquals(1, layer().getQuantity());
+    assertTrue(textsOf(card(0)).getFirst().startsWith("Could not save"));
+  }
+
+  /** Failures hold their places until they are dismissed, which may be long after the save. */
+  @Test
+  void aWorkspaceSavedWhileNoPlaceIsFreeIsNotToldLater() {
+    for (int i = 0; i < NoticeQueue.MAX_SHOWN; i++) {
+      fail("w" + i);
+    }
+    context.eventBus().publishWorkspaceSaved("w1");
+    state.update(FRAME);
+
+    SimulatedPointer.click(crossOf(card(0)));
+    state.update(FRAME);
+
+    assertEquals(NoticeQueue.MAX_SHOWN - 1, layer().getQuantity());
+  }
+
+  private void fail(String workspace) {
+    context
+        .eventBus()
+        .publishNotice(new EventBus.Notice("Could not save \"", workspace, "\"", "Disk full"));
+  }
+
+  /** All that answers the pointer on the card of a failure, beside the card itself. */
+  private static Spatial crossOf(NoticeCard card) {
+    return SimulatedPointer.targets(card).stream()
+        .filter(target -> target != card)
+        .findFirst()
+        .orElseThrow();
+  }
+
+  private static List<String> textsOf(NoticeCard card) {
+    return card.descendantMatches(Label.class).stream().map(Label::getText).toList();
+  }
+
+  private NoticeCard card(int index) {
+    return (NoticeCard) layer().getChild(index);
+  }
+
+  private Node layer() {
+    return (Node) context.guiGraph().getModalNode().getChild(NoticeAppState.NODE_NAME);
   }
 
   private void computed() {

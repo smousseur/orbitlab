@@ -75,6 +75,7 @@ public final class EventBus {
           UiNavigationEvent.OpenMissionWizard,
           UiNavigationEvent.OpenWorkspaceBrowser,
           UiNavigationEvent.QuitApplication,
+          UiNavigationEvent.SaveWorkspace,
           UiNavigationEvent.UpdateMission,
           UiNavigationEvent.WatchMission {
 
@@ -164,6 +165,12 @@ public final class EventBus {
     }
 
     /**
+     * Request to save the open workspace again, under its name and without a window. While none is
+     * open, the workspace browser opens for a name to be chosen.
+     */
+    record SaveWorkspace() implements UiNavigationEvent {}
+
+    /**
      * Request to watch a computed mission fly: the clock, the mission's windows and the camera are
      * set for it, and the mission management window closes.
      *
@@ -186,6 +193,8 @@ public final class EventBus {
       new ConcurrentLinkedQueue<>();
   private final Queue<UiNavigationEvent.OpenWorkspaceBrowser> openWorkspaceQueue =
       new ConcurrentLinkedQueue<>();
+  private final Queue<UiNavigationEvent.SaveWorkspace> saveWorkspaceQueue =
+      new ConcurrentLinkedQueue<>();
   private final Queue<UiNavigationEvent.WatchMission> watchMissionQueue =
       new ConcurrentLinkedQueue<>();
   private final Queue<UiNavigationEvent.OpenMissionDisplay> openMissionDisplayQueue =
@@ -206,6 +215,7 @@ public final class EventBus {
       case UiNavigationEvent.UpdateMission u -> updateMissionQueue.add(u);
       case UiNavigationEvent.OpenMissionManagement m -> openManagementQueue.add(m);
       case UiNavigationEvent.OpenWorkspaceBrowser s -> openWorkspaceQueue.add(s);
+      case UiNavigationEvent.SaveWorkspace s -> saveWorkspaceQueue.add(s);
       case UiNavigationEvent.WatchMission w -> watchMissionQueue.add(w);
       case UiNavigationEvent.OpenMissionDisplay d -> openMissionDisplayQueue.add(d);
       case UiNavigationEvent.QuitApplication q -> quitQueue.add(q);
@@ -236,6 +246,11 @@ public final class EventBus {
   /** Poll one open-workspace-browser request; returns null if none. */
   public UiNavigationEvent.OpenWorkspaceBrowser pollOpenWorkspaceBrowser() {
     return openWorkspaceQueue.poll();
+  }
+
+  /** Poll one save-workspace request; returns null if none. */
+  public UiNavigationEvent.SaveWorkspace pollSaveWorkspace() {
+    return saveWorkspaceQueue.poll();
   }
 
   /** Poll one watch-mission request; returns null if none. */
@@ -298,6 +313,33 @@ public final class EventBus {
   /** Poll one notice; returns null if none. */
   public Notice pollNotice() {
     return noticeQueue.poll();
+  }
+
+  /**
+   * A workspace that has just been written whole, to be told on a notice card that passes.
+   *
+   * @param name the name of the workspace
+   */
+  public record WorkspaceSaved(String name) {
+    public WorkspaceSaved {
+      Objects.requireNonNull(name, "name");
+    }
+  }
+
+  private final Queue<WorkspaceSaved> workspaceSavedQueue = new ConcurrentLinkedQueue<>();
+
+  /**
+   * Publishes that a workspace has been saved. Can be called from any thread.
+   *
+   * @param name the name of the workspace
+   */
+  public void publishWorkspaceSaved(String name) {
+    workspaceSavedQueue.add(new WorkspaceSaved(name));
+  }
+
+  /** Poll one workspace saved; returns null if none. */
+  public WorkspaceSaved pollWorkspaceSaved() {
+    return workspaceSavedQueue.poll();
   }
 
   /**

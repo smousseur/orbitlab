@@ -136,6 +136,52 @@ class WorkspaceSessionTest {
   }
 
   @Test
+  void theMissionsOfASessionAreThoseASaveWouldWrite() {
+    MissionEntry solved = entry("First", OptimizationType.BALANCED, ColorRGBA.Cyan);
+    fakeOptimizerResult(solved);
+    MissionEntry broken = entry("Second", OptimizationType.FAST, ColorRGBA.Red);
+
+    List<WorkspaceMission> missions =
+        WorkspaceSession.missionsOf(
+            List.of(solved, broken),
+            entry -> {
+              if (entry == broken) {
+                throw new IllegalStateException("carries no spec to prefill from");
+              }
+              return WizardPrefill.fromEntry(entry);
+            });
+
+    assertEquals(contents(capture(List.of(solved)).missions()), contents(missions));
+  }
+
+  /** From its opening to the end of its replay, a mission has nothing new to save. */
+  @Test
+  void aMissionFlownAgainKeepsTheContentItWasOpenedWith() {
+    MissionEntry saved = entry("First", OptimizationType.PRECISE, ColorRGBA.Cyan);
+    fakeOptimizerResult(saved);
+    double[] flown = saved.spec().orElseThrow().configuration().propellantLoads();
+    flown[0] *= 0.9;
+    saved.setFlownLauncherLoads(flown);
+    MissionEntry reopened = WorkspaceSession.restore(capture(List.of(saved))).missions().getFirst();
+    List<String> opened = contentsOf(reopened);
+
+    reopened.prepareComputation();
+    assertEquals(opened, contentsOf(reopened), "while it is flown");
+
+    reopened.setFlownLauncherLoads(flown);
+    fakeOptimizerResult(reopened);
+    assertEquals(opened, contentsOf(reopened), "once it is ready");
+  }
+
+  private static List<String> contentsOf(MissionEntry entry) {
+    return contents(WorkspaceSession.missionsOf(List.of(entry), WizardPrefill::fromEntry));
+  }
+
+  private static List<String> contents(List<WorkspaceMission> missions) {
+    return missions.stream().map(WorkspaceCodec::contentOf).toList();
+  }
+
+  @Test
   void capturesTheWholeSession() {
     WorkspaceFile file =
         capture(

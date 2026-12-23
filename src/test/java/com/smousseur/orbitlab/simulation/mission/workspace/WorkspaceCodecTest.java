@@ -10,6 +10,7 @@ import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceMissio
 import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceSite;
 import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceSolution;
 import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceVehicle;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -69,6 +70,60 @@ class WorkspaceCodecTest {
         "2030-03-01T05:30:00Z",
         SavedDisplay.NONE,
         List.of(missions));
+  }
+
+  @Test
+  void aMissionShownOrHiddenHasTheSameContent() {
+    assertEquals(
+        WorkspaceCodec.contentOf(geo("GEO sat", true)),
+        WorkspaceCodec.contentOf(geo("GEO sat", false)));
+    assertNotEquals(
+        WorkspaceCodec.contentOf(geo("GEO sat", true)),
+        WorkspaceCodec.contentOf(geo("GEO relay", true)));
+  }
+
+  /** The vectors are arrays, which a record compares by their address. */
+  @Test
+  void theContentOfAMissionFollowsItsSolution() {
+    String solved = WorkspaceCodec.contentOf(solvedBy(vectors("ascent", 0.1, "transfer", 0.2)));
+
+    assertEquals(
+        solved, WorkspaceCodec.contentOf(solvedBy(vectors("ascent", 0.1, "transfer", 0.2))));
+    assertEquals(
+        solved,
+        WorkspaceCodec.contentOf(solvedBy(vectors("transfer", 0.2, "ascent", 0.1))),
+        "the same stages, listed in another order");
+    assertNotEquals(
+        solved, WorkspaceCodec.contentOf(solvedBy(vectors("ascent", 0.1, "transfer", 0.3))));
+    assertNotEquals(solved, WorkspaceCodec.contentOf(leo(null, null, null, null)));
+  }
+
+  private static WorkspaceMission solvedBy(Map<String, double[]> vectors) {
+    return leo(null, null, null, new WorkspaceSolution(vectors, null));
+  }
+
+  private static Map<String, double[]> vectors(
+      String first, double firstValue, String second, double secondValue) {
+    Map<String, double[]> vectors = new LinkedHashMap<>();
+    vectors.put(first, new double[] {firstValue});
+    vectors.put(second, new double[] {secondValue});
+    return vectors;
+  }
+
+  private static WorkspaceMission geo(String name, boolean visible) {
+    return new WorkspaceMission.Geo(
+        MissionType.GEO,
+        name,
+        "2030-03-01T12:00:00Z",
+        site(),
+        new WorkspaceVehicle("FALCON_HEAVY", "GEO_SAT", 2_000.0),
+        null,
+        "NONE",
+        "FAST",
+        "#FFAA00",
+        visible,
+        null,
+        300.0);
   }
 
   @Test

@@ -25,12 +25,15 @@ import org.orekit.time.AbsoluteDate;
  *     build could read — the caller then keeps the clock it has
  * @param display what the file wants shown, {@link SavedDisplay#NONE} when it says nothing of it
  * @param rejections the missions that could not be rebuilt
+ * @param isSolutionLeft whether the file holds a solution that no longer fits its mission: the
+ *     mission came back without it
  */
 public record WorkspaceLoadReport(
     List<MissionEntry> missions,
     AbsoluteDate clockDate,
     SavedDisplay display,
-    List<Rejection> rejections) {
+    List<Rejection> rejections,
+    boolean isSolutionLeft) {
 
   public WorkspaceLoadReport {
     Objects.requireNonNull(missions, "missions");
@@ -52,6 +55,14 @@ public record WorkspaceLoadReport(
    */
   public boolean hasRejections() {
     return !rejections.isEmpty();
+  }
+
+  /**
+   * @return {@code true} when all the file holds came back: writing it again from this session
+   *     would lose nothing
+   */
+  public boolean isWhole() {
+    return rejections.isEmpty() && !isSolutionLeft;
   }
 
   /**
