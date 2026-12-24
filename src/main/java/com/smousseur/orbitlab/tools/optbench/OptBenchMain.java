@@ -19,11 +19,9 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import jdk.jfr.Recording;
 import jdk.jfr.consumer.RecordedEvent;
 import jdk.jfr.consumer.RecordedThread;
@@ -110,6 +108,18 @@ public final class OptBenchMain {
    */
   private static final double REFERENCE_PAYLOAD_MASS = 10_000.0;
 
+  /** Cape Canaveral, the site the lunar cell's launch window was found from. */
+  private static final double LUNAR_SITE_LAT = 28.562;
+
+  private static final double LUNAR_SITE_LON = -80.577;
+  private static final double LUNAR_SITE_ALT = 3.0;
+
+  /** The lunar orbiter's mass (kg), the one the lunar cell's launch window was confirmed with. */
+  private static final double LUNAR_PAYLOAD_MASS = 2_000.0;
+
+  /** Long enough to fly the transfer, the insertion and several days around the Moon. */
+  private static final double LUNAR_HORIZON_DAYS = 10.0;
+
   private OptBenchMain() {}
 
   /**
@@ -149,19 +159,18 @@ public final class OptBenchMain {
     List<String> filters =
         positional.size() > 1 ? List.copyOf(positional.subList(1, positional.size())) : List.of();
 
-    AbsoluteDate epoch = new AbsoluteDate(2026, 1, 1, 12, 0, 0.0, TimeScalesFactory.getUTC());
     BenchProgressListener listener = new BenchProgressListener();
 
     if (!tolSweep.isEmpty()) {
-      runTolSweep(tolSweep, filters, epoch, listener, outputDir);
+      runTolSweep(tolSweep, filters, listener, outputDir);
       return;
     }
     if (!floorSweep.isEmpty()) {
-      runFloorSweep(floorSweep, filters, epoch, listener, outputDir);
+      runFloorSweep(floorSweep, filters, listener, outputDir);
       return;
     }
     if (seedSweep) {
-      runSeedSweep(filters, epoch, listener, outputDir);
+      runSeedSweep(filters, listener, outputDir);
       return;
     }
 
@@ -171,7 +180,7 @@ public final class OptBenchMain {
         continue;
       }
       logger.info("Running cell {} ({} / {})...", cell.id(), cell.type(), cell.mode());
-      CellResult result = runCell(cell, epoch, listener, outputDir.resolve(cell.id() + ".jfr"));
+      CellResult result = runCell(cell, listener, outputDir.resolve(cell.id() + ".jfr"));
       results.add(result);
       if (result.ok()) {
         logger.info(
@@ -192,7 +201,7 @@ public final class OptBenchMain {
     String reportName =
         filters.isEmpty() ? "baseline-L0.md" : "baseline-L0-" + String.join("-", filters) + ".md";
     Path report = outputDir.resolve(reportName);
-    Files.writeString(report, renderReport(results, epoch));
+    Files.writeString(report, renderReport(results));
     logger.info("Report written to {}", report.toAbsolutePath());
   }
 
@@ -259,11 +268,7 @@ public final class OptBenchMain {
    * cleared.
    */
   private static void runTolSweep(
-      List<TolLevel> levels,
-      List<String> filters,
-      AbsoluteDate epoch,
-      BenchProgressListener listener,
-      Path outputDir)
+      List<TolLevel> levels, List<String> filters, BenchProgressListener listener, Path outputDir)
       throws Exception {
     List<SweepEntry> entries = new ArrayList<>();
     for (Cell cell : matrix()) {
@@ -276,7 +281,7 @@ public final class OptBenchMain {
         System.setProperty(OrekitService.OPT_REL_TOL_PROPERTY, level.relTol());
         try {
           Path jfr = outputDir.resolve(cell.id() + "-" + level.tag() + ".jfr");
-          CellResult result = runCell(cell, epoch, listener, jfr);
+          CellResult result = runCell(cell, listener, jfr);
           entries.add(new SweepEntry(cell.id(), level.label(), result));
           logSweepRow(cell.id(), level.label(), result);
         } finally {
@@ -290,7 +295,6 @@ public final class OptBenchMain {
         "# OPT-1 / C1 — balayage de tolérance (brut du banc)",
         filters,
         entries,
-        epoch,
         outputDir);
   }
 
@@ -300,11 +304,7 @@ public final class OptBenchMain {
    * default floor is unchanged throughout — the override is scoped to the run and always cleared.
    */
   private static void runFloorSweep(
-      List<Integer> levels,
-      List<String> filters,
-      AbsoluteDate epoch,
-      BenchProgressListener listener,
-      Path outputDir)
+      List<Integer> levels, List<String> filters, BenchProgressListener listener, Path outputDir)
       throws Exception {
     List<SweepEntry> entries = new ArrayList<>();
     for (Cell cell : matrix()) {
@@ -317,7 +317,7 @@ public final class OptBenchMain {
         System.setProperty(MIN_CONVERGE_ITERS_PROPERTY, label);
         try {
           Path jfr = outputDir.resolve(cell.id() + "-floor" + floor + ".jfr");
-          CellResult result = runCell(cell, epoch, listener, jfr);
+          CellResult result = runCell(cell, listener, jfr);
           entries.add(new SweepEntry(cell.id(), label, result));
           logSweepRow(cell.id(), label, result);
         } finally {
@@ -330,7 +330,6 @@ public final class OptBenchMain {
         "# OPT-1 / B2 — balayage du plancher de convergence (brut du banc)",
         filters,
         entries,
-        epoch,
         outputDir);
   }
 
@@ -340,8 +339,7 @@ public final class OptBenchMain {
    * unchanged throughout; the property is scoped to the run and always cleared.
    */
   private static void runSeedSweep(
-      List<String> filters, AbsoluteDate epoch, BenchProgressListener listener, Path outputDir)
-      throws Exception {
+      List<String> filters, BenchProgressListener listener, Path outputDir) throws Exception {
     List<SweepEntry> entries = new ArrayList<>();
     for (Cell cell : matrix()) {
       if (!matches(cell, filters)) {
@@ -353,7 +351,7 @@ public final class OptBenchMain {
         System.setProperty(SEED_ACROSS_PASSES_PROPERTY, Boolean.toString(on));
         try {
           Path jfr = outputDir.resolve(cell.id() + "-" + (on ? "seedon" : "seedoff") + ".jfr");
-          CellResult result = runCell(cell, epoch, listener, jfr);
+          CellResult result = runCell(cell, listener, jfr);
           entries.add(new SweepEntry(cell.id(), label, result));
           logSweepRow(cell.id(), label, result);
         } finally {
@@ -366,7 +364,6 @@ public final class OptBenchMain {
         "# OPT-1 / D2 — amorçage entre passes, A/B off vs on (brut du banc)",
         filters,
         entries,
-        epoch,
         outputDir);
   }
 
@@ -389,53 +386,86 @@ public final class OptBenchMain {
       String heading,
       List<String> filters,
       List<SweepEntry> entries,
-      AbsoluteDate epoch,
       Path outputDir)
       throws Exception {
     String reportName =
         basename + (filters.isEmpty() ? "" : "-" + String.join("-", filters)) + ".md";
     Path report = outputDir.resolve(reportName);
-    Files.writeString(report, renderSweep(heading, entries, epoch));
+    Files.writeString(report, renderSweep(heading, entries));
     logger.info("Sweep report written to {}", report.toAbsolutePath());
   }
 
   // ── Reference matrix ──────────────────────────────────────────────────────
 
-  /** One benchmark cell: a mission built from wizard values, flown in one optimization mode. */
+  /**
+   * One benchmark cell: a mission built from wizard values, launched at its own date and flown in
+   * one optimization mode.
+   */
   private record Cell(
-      String id, MissionType type, OptimizationType mode, Map<String, Object> values) {}
+      String id,
+      MissionType type,
+      OptimizationType mode,
+      AbsoluteDate epoch,
+      Map<String, Object> values) {}
 
   /**
    * The reference matrix of {@code 02-conception-L0.md} §2: Falcon Heavy + 10 t @ 400 km in the
-   * three modes, a GEO FAST, and the symptomatic Ariane 64 sizing case in FAST.
+   * three modes, a GEO FAST, and the symptomatic Ariane 64 sizing case in FAST. A lunar orbit in
+   * FAST follows them, last so that it does not change how warm the JVM is for the others.
+   *
+   * <p>The Earth cells aim at no particular plane and share one date. The lunar cell has its own: a
+   * launch window from Cape Canaveral that the application's window search confirmed by flying it,
+   * for this launcher and this payload mass.
    */
   private static List<Cell> matrix() {
     String fh = Launchers.FALCON_HEAVY.id();
     String a64 = Launchers.ARIANE_64.id();
+    AbsoluteDate earthEpoch = new AbsoluteDate(2026, 1, 1, 12, 0, 0.0, TimeScalesFactory.getUTC());
+    AbsoluteDate lunarWindow =
+        new AbsoluteDate(2026, 12, 26, 4, 39, 18.0, TimeScalesFactory.getUTC());
     return List.of(
         new Cell(
-            "FH_LEO400_FAST", MissionType.LEO, OptimizationType.FAST, leo("FH LEO400", fh, 400.0)),
+            "FH_LEO400_FAST",
+            MissionType.LEO,
+            OptimizationType.FAST,
+            earthEpoch,
+            leo("FH LEO400", fh, 400.0)),
         new Cell(
             "FH_LEO400_BALANCED",
             MissionType.LEO,
             OptimizationType.BALANCED,
+            earthEpoch,
             leo("FH LEO400", fh, 400.0)),
         new Cell(
             "FH_LEO400_PRECISE",
             MissionType.LEO,
             OptimizationType.PRECISE,
+            earthEpoch,
             leo("FH LEO400", fh, 400.0)),
-        new Cell("GEO_SAT_FAST", MissionType.GEO, OptimizationType.FAST, geo("GEO SAT", fh, 400.0)),
+        new Cell(
+            "GEO_SAT_FAST",
+            MissionType.GEO,
+            OptimizationType.FAST,
+            earthEpoch,
+            geo("GEO SAT", fh, 400.0)),
         new Cell(
             "GEO_SAT_BALANCED",
             MissionType.GEO,
             OptimizationType.BALANCED,
+            earthEpoch,
             geo("GEO SAT", fh, 400.0)),
         new Cell(
             "ARIANE64_LEO400_FAST",
             MissionType.LEO,
             OptimizationType.FAST,
-            leo("A64 LEO400", a64, 400.0)));
+            earthEpoch,
+            leo("A64 LEO400", a64, 400.0)),
+        new Cell(
+            "FH_LUNAR_ORBIT100_FAST",
+            MissionType.LUNAR_ORBIT,
+            OptimizationType.FAST,
+            lunarWindow,
+            lunarOrbit("FH LUNAR ORBIT100", fh, 100.0)));
   }
 
   /** Wizard values for a circular LEO mission carrying the 10 t observation satellite. */
@@ -452,6 +482,19 @@ public final class OptBenchMain {
     Map<String, Object> values = site(name, launcherId, Payloads.GEO_SAT.id());
     values.put("PAYLOAD_MASS", 0.0);
     values.put("GTO_PARKING_ALT", parkingKm);
+    return values;
+  }
+
+  /** Wizard values for a circular lunar orbit, launched from the site its window was found for. */
+  private static Map<String, Object> lunarOrbit(String name, String launcherId, double altitudeKm) {
+    Map<String, Object> values = site(name, launcherId, Payloads.LUNAR_ORBITER.id());
+    values.put("LAUNCH_SITE_NAME", "Cape Canaveral");
+    values.put("LAUNCH_SITE_LAT", LUNAR_SITE_LAT);
+    values.put("LAUNCH_SITE_LONG", LUNAR_SITE_LON);
+    values.put("LAUNCH_SITE_ALT", LUNAR_SITE_ALT);
+    values.put("PAYLOAD_MASS", LUNAR_PAYLOAD_MASS);
+    values.put("LUNAR_ORBIT_ALT", altitudeKm);
+    values.put("MISSION_HORIZON_DAYS", LUNAR_HORIZON_DAYS);
     return values;
   }
 
@@ -501,8 +544,7 @@ public final class OptBenchMain {
   // failure path, and must run before samplesByBucket(jfr) parses the file — so it closes earlier
   // than a try-with-resources would, which is exactly why one does not fit here.
   @SuppressWarnings("PMD.CloseResource")
-  private static CellResult runCell(
-      Cell cell, AbsoluteDate epoch, BenchProgressListener listener, Path jfr) {
+  private static CellResult runCell(Cell cell, BenchProgressListener listener, Path jfr) {
     listener.reset();
     Recording recording = startRecording(jfr);
     long start = System.nanoTime();
@@ -511,7 +553,7 @@ public final class OptBenchMain {
       MissionEntry entry = new MissionEntry(spec);
       entry.setOptimizationType(cell.mode());
 
-      MissionPlan plan = new MissionPlanOptimizer(entry, epoch, listener).compute();
+      MissionPlan plan = new MissionPlanOptimizer(entry, cell.epoch(), listener).compute();
 
       double wall = (System.nanoTime() - start) / 1e9;
       stopRecording(recording);
@@ -645,7 +687,7 @@ public final class OptBenchMain {
 
   // ── Report ─────────────────────────────────────────────────────────────────
 
-  private static String renderReport(List<CellResult> results, AbsoluteDate epoch) {
+  private static String renderReport(List<CellResult> results) {
     StringBuilder md = new StringBuilder();
     md.append("# OPT-1 / L0 — baseline mesurée (brut du banc)\n\n");
     md.append("Produit par `tools/optbench/OptBenchMain`. À relire, puis reporter dans ")
@@ -659,7 +701,6 @@ public final class OptBenchMain {
         .append(System.getProperty("java.vm.name"))
         .append(")\n");
     md.append("- OS : ").append(System.getProperty("os.name")).append('\n');
-    md.append("- Époque de lancement : ").append(epoch).append('\n');
     md.append("- Atmosphère : NRLMSISE (défaut `MissionFactory`), drag-on\n\n");
 
     md.append("## Synthèse\n\n");
@@ -691,7 +732,7 @@ public final class OptBenchMain {
   }
 
   /** Comparison report for a tuning sweep: one table per cell, one row per swept level. */
-  private static String renderSweep(String heading, List<SweepEntry> entries, AbsoluteDate epoch) {
+  private static String renderSweep(String heading, List<SweepEntry> entries) {
     StringBuilder md = new StringBuilder();
     md.append(heading).append("\n\n");
     md.append(
@@ -706,7 +747,6 @@ public final class OptBenchMain {
         .append(System.getProperty("java.vm.name"))
         .append(")\n");
     md.append("- OS : ").append(System.getProperty("os.name")).append('\n');
-    md.append("- Époque de lancement : ").append(epoch).append('\n');
     md.append("- Atmosphère : NRLMSISE (défaut `MissionFactory`), drag-on\n");
     md.append("- Défaut tol `src/main` : ")
         .append(OrekitService.DEFAULT_OPT_ABS_TOL)
@@ -714,12 +754,14 @@ public final class OptBenchMain {
         .append(OrekitService.DEFAULT_OPT_REL_TOL)
         .append("\n\n");
 
-    Set<String> cellIds = new LinkedHashSet<>();
+    Map<String, AbsoluteDate> epochByCellId = new LinkedHashMap<>();
     for (SweepEntry e : entries) {
-      cellIds.add(e.cellId());
+      epochByCellId.put(e.cellId(), e.result().cell().epoch());
     }
-    for (String cellId : cellIds) {
+    for (Map.Entry<String, AbsoluteDate> flown : epochByCellId.entrySet()) {
+      String cellId = flown.getKey();
       md.append("## ").append(cellId).append("\n\n");
+      md.append("Époque de lancement : ").append(flown.getValue()).append("\n\n");
       md.append("| Niveau | Wall (s) | Évals | Résidu | λ | Orbite atteinte (moy.) | JFR |\n");
       md.append("|---|---:|---:|---:|---|---|---|\n");
       for (SweepEntry e : entries) {
@@ -757,6 +799,7 @@ public final class OptBenchMain {
         .append('\n');
     md.append("- Lanceur : ").append(r.cell().values().get("LAUNCHER_TYPE"));
     md.append(", charge utile : ").append(r.cell().values().get("PAYLOAD_TYPE")).append('\n');
+    md.append("- Époque de lancement : ").append(r.cell().epoch()).append('\n');
     if (!r.ok()) {
       md.append("- **Échec** après ")
           .append(String.format(Locale.ROOT, "%.1f", r.wallSeconds()))
