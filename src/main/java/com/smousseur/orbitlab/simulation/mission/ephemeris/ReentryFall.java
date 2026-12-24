@@ -32,9 +32,10 @@ import org.orekit.time.AbsoluteDate;
  * ending at 13° to 26° of latitude.
  *
  * <p>Two safeguards keep a fall from failing the computation it decorates. {@link
- * #REENTRY_MAX_STEP_SECONDS} caps the integrator step, so that no single step can leap past the
- * floor into altitudes where {@code NRLMSISE00} throws; and {@link #fly} truncates gracefully on
- * any propagation failure.
+ * #REENTRY_MAX_STEP_SECONDS} caps the integrator step of an object about to come down, so that no
+ * single step can leap past the floor into altitudes where {@code NRLMSISE00} throws; and {@link
+ * #fly} truncates gracefully on any propagation failure. The cap spares an object left in orbit,
+ * which is flown at the step of a coast: see {@link #maxStepFor}.
  */
 public final class ReentryFall {
 
@@ -49,18 +50,29 @@ public final class ReentryFall {
   private static final double SAMPLE_STEP_SECONDS = 2.0;
 
   /**
-   * Integrator max step for a fall (s), well below {@link OrekitService#COAST_MAX_STEP} on purpose.
-   * A booster jettisoned while still <em>climbing</em> — measured on an Ariane 64 ascent at ~63 km,
-   * ~3.4 km/s, +21° flight-path angle — lets the adaptive step grow unchecked in the thin air it
-   * climbs through; a single coast-sized step then evaluates the atmosphere far out of its altitude
-   * range, which {@code NRLMSISE00} answers with an "Infinite value" throw <em>inside</em> the
-   * force model, before the geodetic-0 floor can stop the fall. A sweep of descending states alone
-   * never showed it, since their step never grew before the atmosphere thickened. A 15 s cap keeps
-   * a step from spanning the atmospheric traversal — the sweep measured 300 s throwing, 60 s the
-   * failure edge, and ≤30 s reaching the ground cleanly — and costs nothing on an orbital fall,
-   * whose wall time is sampling bound and flat across caps.
+   * Integrator max step for an object about to come down (s), well below {@link
+   * OrekitService#COAST_MAX_STEP} on purpose. A booster jettisoned while still <em>climbing</em> —
+   * measured on an Ariane 64 ascent at ~63 km, ~3.4 km/s, +21° flight-path angle — lets the
+   * adaptive step grow unchecked in the thin air it climbs through; a single coast-sized step then
+   * evaluates the atmosphere far out of its altitude range, which {@code NRLMSISE00} answers with
+   * an "Infinite value" throw <em>inside</em> the force model, before the geodetic-0 floor can stop
+   * the fall. A sweep of descending states alone never showed it, since their step never grew
+   * before the atmosphere thickened. A 15 s cap keeps a step from spanning the atmospheric
+   * traversal — the sweep measured 300 s throwing, 60 s the failure edge, and ≤30 s reaching the
+   * ground cleanly.
+   *
+   * <p>The throw is not the only failure it prevents: 5 of 45 climbing boosters flown at 300 s
+   * reached the ground 91 to 116 s early, and nothing said so.
    */
   private static final double REENTRY_MAX_STEP_SECONDS = 15.0;
+
+  /**
+   * The perigee altitude above the equatorial radius from which an object counts as left in orbit
+   * (m). Flown for 276 000 s at both steps, an object with this perigee or a higher one strays by
+   * 13 m at most when its apogee is at 550 km, and by 1.2 km on a transfer ellipse to geostationary
+   * altitude; from a 100 km perigee that same ellipse strays by 70 km.
+   */
+  private static final double ORBITAL_PERIGEE_ALTITUDE_METERS = 200_000.0;
 
   private ReentryFall() {}
 
@@ -93,7 +105,7 @@ public final class ReentryFall {
     OneAxisEllipsoid ellipsoid = service.getEarthEllipsoid();
 
     NumericalPropagator propagator =
-        service.createOptimizationPropagator(context, REENTRY_MAX_STEP_SECONDS);
+        service.createOptimizationPropagator(context, maxStepFor(start));
     propagator.setInitialState(start);
 
     List<MissionEphemerisPoint> points = new ArrayList<>();
@@ -137,6 +149,26 @@ public final class ReentryFall {
       points.addFirst(sampleOf(start, ellipsoid, stageName));
     }
     return new MissionEphemeris(points, complete);
+  }
+
+  /**
+   * The integrator max step a fall is flown with, settled once from its first state.
+   *
+   * <p>An upper stage left in orbit is followed over the whole mission horizon, days of it, and the
+   * step is what that costs. Over 276 000 s at 555 km, it takes 5.5 s to compute at {@link
+   * #REENTRY_MAX_STEP_SECONDS} and 0.7 s at {@link OrekitService#COAST_MAX_STEP}, for trajectories
+   * 5.6 m apart at most.
+   *
+   * @param start the state the fall begins from
+   * @return {@link OrekitService#COAST_MAX_STEP} when the osculating perigee is at or above {@link
+   *     #ORBITAL_PERIGEE_ALTITUDE_METERS}, {@link #REENTRY_MAX_STEP_SECONDS} below it
+   */
+  static double maxStepFor(SpacecraftState start) {
+    double perigeeRadius = start.getOrbit().getA() * (1.0 - start.getOrbit().getE());
+    double perigeeAltitude = perigeeRadius - GravitationalContext.earth().equatorialRadius();
+    return perigeeAltitude >= ORBITAL_PERIGEE_ALTITUDE_METERS
+        ? OrekitService.COAST_MAX_STEP
+        : REENTRY_MAX_STEP_SECONDS;
   }
 
   private static MissionEphemerisPoint sampleOf(
