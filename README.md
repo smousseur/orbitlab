@@ -30,8 +30,10 @@ Fly through a physically accurate, animated solar system — for the sheer joy o
 
 | | |
 |:---:|:---:|
-| ![The Moon almost whole, Mare Orientale near its centre, with a lunar orbiter in the foreground](.github/screenshots/moon.jpg) | ![A lunar orbiter above the line between day and night on the Moon, craters in low light](.github/screenshots/moon-terminator.jpg) |
-| *The Moon from 8,600 km, with Mare Orientale in view* | *Between day and night, 1,900 km above the Moon* |
+| ![The solar system in the application: the orbits from Mercury to Jupiter, with the menus and the simulation clock](.github/screenshots/solar-system.png) | ![Saturn and its rings, darkened behind the globe by its shadow](.github/screenshots/saturn.jpg) |
+| *The solar system, from Mercury to Jupiter* | *Saturn, its shadow across the rings* |
+| ![The Earth during a total solar eclipse, the Moon's shadow over the south of the United States](.github/screenshots/eclipse.jpg) | ![The Moon almost whole, Mare Orientale near its centre, with a lunar orbiter in the foreground](.github/screenshots/moon.jpg) |
+| *The total solar eclipse of 8 April 2024* | *The Moon from 8,600 km* |
 
 ---
 
@@ -48,10 +50,12 @@ Create a mission, compute its trajectory, then watch it fly.
 
 Trajectories are optimized with **CMA-ES** on a **high-fidelity physics model**, Earth's oblateness included.
 
-| | | |
-|:---:|:---:|:---:|
-| ![A Falcon Heavy just after its two side boosters separated, the core still firing above the Earth at sunrise](.github/screenshots/booster-separation.jpg) | ![A Falcon Heavy core falling back through the atmosphere, wrapped in a violet and orange plasma sheath](.github/screenshots/reentry.jpg) | ![The same reentry in the application, with the menus, the telemetry panel, the mission timeline and the clock](.github/screenshots/reentry-telemetry.jpg) |
-| *Booster separation, 81 km up* | *Core stage reentry* | *The same reentry, with the interface* |
+| | |
+|:---:|:---:|
+| ![A Falcon Heavy just after its two side boosters separated, the core still firing above the Earth at sunrise](.github/screenshots/booster-separation.jpg) | ![A lunar orbiter above the line between day and night on the Moon, craters in low light](.github/screenshots/moon-terminator.jpg) |
+| *Booster separation, 81 km up* | *A lunar orbiter, 1,900 km above the Moon* |
+| ![A Falcon Heavy core falling back through the atmosphere, wrapped in a violet and orange plasma sheath](.github/screenshots/reentry.jpg) | ![The same reentry in the application, with the menus, the telemetry panel, the mission timeline and the clock](.github/screenshots/reentry-telemetry.jpg) |
+| *Core stage reentry* | *The same reentry, with the interface* |
 
 ---
 
