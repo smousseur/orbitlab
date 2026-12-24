@@ -3,7 +3,6 @@ package com.smousseur.orbitlab.simulation.mission.runtime;
 import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
-import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.OptimizableMissionStage;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.DebrisGenerator;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.DebrisTrack;
@@ -336,7 +335,6 @@ public class MissionOptimizer {
         new DebrisGenerator()
             .generate(generated.jettisons(), mission.getAtmosphere(), finalCoastSeconds);
 
-    mission.setStatus(MissionStatus.READY);
     return new MissionComputeResult(optimResult, ephemeris, report, mission, achievedOrbit, debris);
   }
 

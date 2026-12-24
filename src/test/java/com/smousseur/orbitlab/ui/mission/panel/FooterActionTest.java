@@ -51,11 +51,6 @@ class FooterActionTest {
     assertEquals(FooterAction.WATCH, FooterAction.of(computed()));
   }
 
-  @Test
-  void aMissionSaidReadyBeforeItsTrajectoryIsThereCannotBeWatchedYet() {
-    assertEquals(FooterAction.WATCH_GREYED, FooterAction.of(in(MissionStatus.READY)));
-  }
-
   private static MissionEntry computed() {
     MissionEntry mission = in(MissionStatus.READY);
     mission.setEphemeris(SyntheticFlight.overOneMinute());

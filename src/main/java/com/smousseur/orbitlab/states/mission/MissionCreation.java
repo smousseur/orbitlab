@@ -191,8 +191,7 @@ final class MissionCreation {
     } catch (RuntimeException e) {
       fail(entry, e);
     } finally {
-      // Last: the display reads the progress only while the status says a search is under way, and
-      // this volatile write is also what publishes the new status to the render thread.
+      // Last: the display reads the progress only while the status says a search is under way.
       entry.setProgress(null);
     }
   }
@@ -207,8 +206,8 @@ final class MissionCreation {
   }
 
   private static void fail(MissionEntry entry, String reason) {
-    // Status first: the status is a plain field, and the volatile write of the error publishes
-    // both. The other way round, the render thread could show the reason beside a stale status.
+    // Status first: the other way round, the render thread could show the reason beside a stale
+    // status.
     entry.mission().setStatus(MissionStatus.FAILED);
     entry.setLastError(reason);
   }

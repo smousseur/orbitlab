@@ -10,14 +10,7 @@ import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 enum FooterAction {
   COMPUTE("Compute", true),
   COMPUTE_GREYED("Compute", false),
-  WATCH("Watch", true),
-
-  /**
-   * A mission is said ready by the optimizer before the rest of the computation, its disposal tail
-   * included, has been flown and its trajectory handed over: there is nothing to watch yet, and a
-   * new computation would be overwritten by the one still running.
-   */
-  WATCH_GREYED("Watch", false);
+  WATCH("Watch", true);
 
   private final String text;
   private final boolean enabled;
@@ -42,9 +35,6 @@ enum FooterAction {
     if (status != MissionStatus.READY) {
       return COMPUTE;
     }
-    if (entry.getEphemeris().isEmpty()) {
-      return WATCH_GREYED;
-    }
     return entry.getOptimizationType() == entry.getChosenOptimizationType() ? WATCH : COMPUTE;
   }
 
@@ -57,6 +47,6 @@ enum FooterAction {
   }
 
   boolean isWatch() {
-    return this == WATCH || this == WATCH_GREYED;
+    return this == WATCH;
   }
 }

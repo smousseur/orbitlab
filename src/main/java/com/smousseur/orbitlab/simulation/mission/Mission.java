@@ -27,7 +27,12 @@ public abstract class Mission {
   private final List<MissionStage> stages;
   private SpacecraftState currentState;
   private AbsoluteDate initialDate;
-  private MissionStatus status = MissionStatus.DRAFT;
+
+  /**
+   * Volatile because it is written on the computation thread and read on the render thread, which
+   * takes everything written before a status as being there once it sees that status.
+   */
+  private volatile MissionStatus status = MissionStatus.DRAFT;
 
   /** How far past insertion this mission is sampled */
   private MissionHorizon horizon = new MissionHorizon.TrailingCoast(86_164.0);

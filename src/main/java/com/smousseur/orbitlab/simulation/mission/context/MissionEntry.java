@@ -12,6 +12,7 @@ import com.smousseur.orbitlab.simulation.mission.operation.MissionComposer;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
 import com.smousseur.orbitlab.simulation.mission.runtime.AchievedOrbit;
+import com.smousseur.orbitlab.simulation.mission.runtime.MissionComputeResult;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionOptimizerResult;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionPerformanceReport;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionSolutions;
@@ -156,20 +157,6 @@ public final class MissionEntry {
    */
   public Mission mission() {
     return mission;
-  }
-
-  /**
-   * Replaces the wrapped mission with the one actually flown by the optimizer. In PRECISE the
-   * propellant-sizing sweep flies internal missions at scaled loads; adopting the winning one keeps
-   * {@code mission()} consistent with the rendered ephemeris for consumers that read mission-level
-   * data (vehicle loads, solved stages) rather than the trajectory. The spec is unchanged, so a
-   * later launch in another mode still recomposes from the original budgeted loads.
-   *
-   * @param mission the flown mission to adopt
-   */
-  public void setMission(Mission mission) {
-    this.mission = Objects.requireNonNull(mission, "mission");
-    compositionRevision.incrementAndGet();
   }
 
   /**
@@ -548,6 +535,34 @@ public final class MissionEntry {
   }
 
   /**
+   * Records what the computation of this mission produced, then says it is {@code READY}. The
+   * status is written last, so that a mission said ready has its trajectory whenever the render
+   * thread looks; no one else says a mission is ready.
+   *
+   * <p>The mission flown becomes the one of this entry. It already is for a computation at fixed
+   * loads; a propellant sizing flies missions of its own at other loads, and adopting the one it
+   * retained keeps the mission-level data (vehicle loads, solved stages) consistent with the
+   * trajectory. The spec is unchanged, so a later launch in another mode still recomposes from the
+   * original budgeted loads.
+   *
+   * @param result what the computation produced
+   */
+  public void computationSucceeded(MissionComputeResult result) {
+    Mission flown = result.mission();
+    // A sizing composes its missions as drafts: adopted as it is, the one it retained would pass
+    // for a computation the user has just stopped.
+    flown.setStatus(MissionStatus.COMPUTING);
+    this.mission = flown;
+    compositionRevision.incrementAndGet();
+    setOptimizerResult(result.optimizerResult());
+    setEphemeris(result.ephemeris());
+    setDebris(result.debris());
+    setAchievedOrbit(result.achievedOrbit());
+    setPerformanceReport(result.performanceReport());
+    flown.setStatus(MissionStatus.READY);
+  }
+
+  /**
    * Records that the computation of this mission failed. The solutions it was flying, if any, are
    * no longer pending: every later computation would fly them again and fail the same way. They are
    * only kept to be saved, see {@link #getSolutionsOfItsFile()}.
@@ -561,10 +576,8 @@ public final class MissionEntry {
       this.failedSolutions = flown;
       this.pendingSolutions = null;
     }
-    // Status first, error last. Mission.status is a plain field, so the volatile write to lastError
-    // is the only publication edge the computing thread has: a render thread that sees the error is
-    // then guaranteed to see FAILED too. Reversed, it could read the new error beside a stale
-    // COMPUTING and display "Computing..." forever.
+    // Status first, error last: a render thread that sees the error is then guaranteed to see
+    // FAILED too. Reversed, it could read the new error beside a stale COMPUTING.
     mission.setStatus(MissionStatus.FAILED);
     this.lastError = describeFailure(cause);
     failures.incrementAndGet();

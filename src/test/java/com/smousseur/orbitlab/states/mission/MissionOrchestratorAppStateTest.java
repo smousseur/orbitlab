@@ -12,26 +12,41 @@ import com.jme3.scene.Node;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.engine.events.EventBus;
 import com.smousseur.orbitlab.simulation.OrekitService;
+import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
 import com.smousseur.orbitlab.simulation.mission.Mission;
+import com.smousseur.orbitlab.simulation.mission.MissionHorizon;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.OptimizableMissionStage;
 import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
+import com.smousseur.orbitlab.simulation.mission.disposal.DeorbitTail;
+import com.smousseur.orbitlab.simulation.mission.disposal.DisposalFixtures;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.SyntheticFlight;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionSolutions;
+import com.smousseur.orbitlab.simulation.mission.stage.CoastingStage;
+import com.smousseur.orbitlab.simulation.mission.stage.StageNames;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
+import com.smousseur.orbitlab.simulation.mission.vehicle.VehicleStack;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
+import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Payloads;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.orekit.propagation.SpacecraftState;
+import org.orekit.time.AbsoluteDate;
 
 /** What launching a computation does to a mission, and what is kept of the one that ends. */
 class MissionOrchestratorAppStateTest {
@@ -196,6 +211,41 @@ class MissionOrchestratorAppStateTest {
     assertTrue(mission.getEphemeris().isPresent());
   }
 
+  /**
+   * The payload falls to the ground after its horizon, which is flown once the optimizer is done
+   * with the mission: its status must not say so before the fall is part of the trajectory.
+   */
+  @Test
+  void aMissionIsReadyOnlyOnceItsTrajectoryIsThere() throws InterruptedException {
+    List<String> announced = new CopyOnWriteArrayList<>();
+    Deque<MissionEntry> listed = new ArrayDeque<>();
+    Mission falling =
+        new FallingPayload() {
+          @Override
+          public void setStatus(MissionStatus status) {
+            super.setStatus(status);
+            boolean flown = listed.getFirst().getEphemeris().isPresent();
+            announced.add(status + (flown ? " with" : " without") + " a trajectory");
+          }
+        };
+    falling.setHorizon(new MissionHorizon.TrailingCoast(60.0));
+    falling.setAtmosphere(AtmosphereModel.NRLMSISE);
+    MissionEntry mission = new MissionEntry(falling);
+    listed.add(mission);
+    mission.setScheduledDate(DisposalFixtures.epoch());
+    context.missionContext().addMission(mission);
+
+    launch(mission);
+    await(() -> mission.getProgress().isEmpty());
+    state.cleanup();
+
+    assertEquals(Optional.empty(), mission.getLastError());
+    assertEquals(
+        List.of("COMPUTING without a trajectory", "READY with a trajectory"),
+        announced.stream().distinct().toList());
+    assertEquals(StageNames.REENTRY, mission.getEphemeris().orElseThrow().lastPoint().stageName());
+  }
+
   private void stop(MissionEntry mission) {
     context.eventBus().publishMissionAction(mission.id(), EventBus.MissionAction.STOP);
     state.update(0.016f);
@@ -206,11 +256,15 @@ class MissionOrchestratorAppStateTest {
     await(() -> mission.getProgress().map(p -> p.evaluations() > 0).orElse(false));
   }
 
+  /**
+   * The limit only bounds a failure. It is far above what is waited for because the first flight of
+   * a JVM pays for reading Orekit's data: nine seconds were measured for a flight of half a second.
+   */
   private static void await(BooleanSupplier condition) throws InterruptedException {
-    for (int i = 0; i < 1_000 && !condition.getAsBoolean(); i++) {
+    for (int i = 0; i < 6_000 && !condition.getAsBoolean(); i++) {
       Thread.sleep(10);
     }
-    assertTrue(condition.getAsBoolean(), "still not so after ten seconds");
+    assertTrue(condition.getAsBoolean(), "still not so after a minute");
   }
 
   private MissionEntry computed() {
@@ -243,6 +297,29 @@ class MissionOrchestratorAppStateTest {
 
     mission.setPendingSolutions(new MissionSolutions(Map.of(), null));
     assertEquals(0, MissionOrchestratorAppState.flownLoads(mission, null).length);
+  }
+
+  /**
+   * A payload carrying a disposal reserve, on an orbit so low that it falls before its first
+   * disposal burn: its tail is the fall alone, the shortest one there is to fly.
+   */
+  private static class FallingPayload extends Mission {
+    private static final Spacecraft PAYLOAD =
+        Payloads.EARTH_OBSERVATION_SAT.toSpacecraft(2_000.0, 0, 300.0);
+
+    private FallingPayload() {
+      super(
+          "Falling payload",
+          new VehicleStack(List.of(PAYLOAD)),
+          List.of(new CoastingStage(StageNames.TERMINAL_COAST, 60.0)),
+          null);
+      setDisposalTail(new DeorbitTail());
+    }
+
+    @Override
+    public SpacecraftState getInitialState(AbsoluteDate initialDate) {
+      return DisposalFixtures.orbitState(20_000.0, 400_000.0, 300.0, 2_300.0);
+    }
   }
 
   private static MissionEntry mission() {

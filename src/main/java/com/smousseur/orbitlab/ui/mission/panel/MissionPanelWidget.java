@@ -414,8 +414,8 @@ public class MissionPanelWidget implements AutoCloseable {
       // part of the snapshot because the footer's details line compares them: a mode set outside
       // this panel must still redraw the selection details. The result markers
       // are there for the same reason at the result line: a FAILED -> FAILED recomputation with a
-      // different message, or a result landing while the status is already READY, changes what the
-      // footer and the detail view must say without changing the status.
+      // different message changes what the footer and the detail view must say without changing the
+      // status.
       //
       // The composition revision stands for everything a wizard edit rewrites at once — the name in
       // the row, the type and the site in the footer, the stage chain in the detail view — none of
@@ -433,10 +433,6 @@ public class MissionPanelWidget implements AutoCloseable {
               + entry.getChosenOptimizationType()
               + ":"
               + entry.getAchievedOrbit().isPresent()
-              + ":"
-              // The optimizer says the mission is ready before the computation, its disposal tail
-              // included, hands the trajectory over: the footer's Watch comes alive only then.
-              + entry.getEphemeris().isPresent()
               + ":"
               + entry.getLastError().orElse("")
               + ":"
