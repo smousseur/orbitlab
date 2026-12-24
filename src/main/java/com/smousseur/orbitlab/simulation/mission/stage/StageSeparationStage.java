@@ -69,11 +69,11 @@ public class StageSeparationStage extends MissionStage {
    * <p>The jettison line is per-mission telemetry, and that is the only rate at which it says
    * anything: the same phase is <em>also</em> flown once per CMA-ES candidate by the ascent's
    * optimization chain ({@code AscentChainPropagation}), tens of thousands of times per mission
-   * optimization and from every exploration thread at once, where it reports a mass the optimizer
-   * is deliberately varying and queues all those threads on one log appender. This is the same
-   * split the burn phases around it already make between {@code AscentInstrumentation#REPLAY} and
-   * {@code AscentInstrumentation#optimizing} — the separation was simply left out of it when the
-   * ascent became three explicit phases.
+   * optimization and from every evaluation thread at once, where it reports a mass the optimizer is
+   * deliberately varying and queues all those threads on one log appender. This is the same split
+   * the burn phases around it already make between {@code AscentInstrumentation#REPLAY} and {@code
+   * AscentInstrumentation#optimizing} — the separation was simply left out of it when the ascent
+   * became three explicit phases.
    *
    * <p>Only the log is silenced: the stack-index check still fires and still throws.
    *
@@ -140,7 +140,7 @@ public class StageSeparationStage extends MissionStage {
     // mission.getCurrentState():
     // the two are the same state (the runner sets both), but only the propagator's is private to
     // this run. Once the ascent is optimized as a chain, this method runs on the parallel CMA-ES
-    // exploration threads, which share the mission.
+    // evaluation threads, which share the mission.
     AbsoluteDate endDate =
         propagator
             .getInitialState()

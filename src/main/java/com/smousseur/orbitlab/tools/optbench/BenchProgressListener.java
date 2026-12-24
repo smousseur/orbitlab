@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * reconstructed from, without any change to {@code src/main}.
  *
  * <p><b>Thread safety follows the listener contract.</b> {@link #onEvaluation()} is called tens of
- * thousands of times from the parallel exploration threads, so it only touches an {@link
+ * thousands of times from the parallel evaluation threads, so it only touches an {@link
  * AtomicLong}. {@link #onProgress} is cold and its timeline list is synchronized; {@code
  * MeasuredLoadPlanner} calls it from the single calc thread, but a listener that accumulates must
  * be safe for concurrent use regardless.

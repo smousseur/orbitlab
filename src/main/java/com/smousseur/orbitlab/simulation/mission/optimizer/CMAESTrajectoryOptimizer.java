@@ -5,12 +5,9 @@ import com.smousseur.orbitlab.simulation.mission.progress.MissionProgressEvent;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgressListener;
 import com.smousseur.orbitlab.simulation.mission.progress.OptimizationStep;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CancellationException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.hipparchus.random.MersenneTwister;
@@ -21,10 +18,10 @@ import org.orekit.propagation.SpacecraftState;
  * Adaptive CMA-ES optimizer with three phases:
  *
  * <ol>
- *   <li><b>Exploration</b> — short runs to locate the best basin quickly. Runs that land in bad
- *       basins are killed early via the convergence checker, and the first run to <em>complete</em>
- *       below the acceptable cost aborts every other run (cross-run early stop): the phase costs
- *       the time of the first converged success, not of the slowest run.
+ *   <li><b>Exploration</b> — short runs to locate the best basin quickly, one at a time, each
+ *       evaluating the candidates of a generation in parallel. Runs that land in bad basins are
+ *       killed early via the convergence checker. The first run to <em>complete</em> below the
+ *       acceptable cost ends the phase, and so do two runs that agree (see below).
  *   <li><b>Refinement cascade</b> — progressively tighter sigma passes around the best solution
  *       found, each with generous budget.
  *   <li><b>No rescue phase</b> — once a good basin is found (cost < 0.01), further exploration
@@ -45,10 +42,16 @@ import org.orekit.propagation.SpacecraftState;
  * <p><b>Consensus early-stop</b>: when at least {@link #CONSENSUS_MIN_RUNS} exploration runs
  * started from different points, genuinely <em>descended</em> (best cost below their start-point
  * cost by {@link #CONSENSUS_DESCENT_RATIO}) and agree on the attempt's best cost within {@link
- * #CONSENSUS_RELATIVE_EPS}, the landscape has one dominant basin: refinement and all remaining
- * retries are skipped. The descent requirement is what protects the trap-problem contract — on a
- * flat deceptive landscape the runs do not descend, so no consensus forms and the escape retry
- * still runs.
+ * #CONSENSUS_RELATIVE_EPS}, the landscape has one dominant basin: the runs left, the refinement and
+ * all remaining retries are skipped. The descent requirement is what protects the trap-problem
+ * contract — on a flat deceptive landscape the runs do not descend, so no consensus forms and the
+ * escape retry still runs.
+ *
+ * <p><b>Reproducibility</b>: at a fixed master seed the result does not depend on the scheduling of
+ * the threads. The runs follow one another, and inside a run a generation is complete before the
+ * next one is drawn. Runs that raced each other, the first one done aborting the rest wherever they
+ * stood, returned two different trajectories for the same mission, and cost more: four searches
+ * were paid to keep one.
  */
 public class CMAESTrajectoryOptimizer implements TrajectoryOptimizer {
   private static final Logger logger = LogManager.getLogger(CMAESTrajectoryOptimizer.class);
@@ -389,7 +392,7 @@ public class CMAESTrajectoryOptimizer implements TrajectoryOptimizer {
       boolean consensusPlateau,
       boolean refinementDescended) {}
 
-  /** Pre-computed configuration for one parallel exploration run. */
+  /** Pre-computed configuration for one exploration run. */
   private record RunConfig(
       double[] startPoint, double[] runSigma, int populationSize, int budget) {}
 
@@ -414,13 +417,13 @@ public class CMAESTrajectoryOptimizer implements TrajectoryOptimizer {
 
     report(new MissionProgressEvent.StepStarted(OptimizationStep.EXPLORATION));
 
-    // ── Phase 1: Exploration (parallel) ──────────────────────────────────
-    // Pre-compute every run's config sequentially (uses this.rng, which is not
-    // thread-safe). Each config is independent of the others' results, so they
-    // can be executed concurrently — the Hohmann warm-start lives in run 0,
-    // additional seededStartPoints come next, and remaining slots get
-    // perturbGlobal seeds around the analytical guess.
-    int parallelBudget =
+    // ── Phase 1: Exploration ─────────────────────────────────────────────
+    // The Hohmann warm-start lives in run 0, additional seededStartPoints come next, and remaining
+    // slots get perturbGlobal seeds around the analytical guess. Every start point, then every
+    // run's seed, is drawn before the first run, even for the runs that will not be needed: drawing
+    // them as the runs start would reorder the draws, hence change every solution found at a fixed
+    // master seed.
+    int runBudget =
         FastMath.min(evalsPerExploration, remainingEvals / FastMath.max(1, explorationRuns));
     List<RunConfig> configs = new ArrayList<>(explorationRuns);
     for (int run = 0; run < explorationRuns; run++) {
@@ -445,105 +448,61 @@ public class CMAESTrajectoryOptimizer implements TrajectoryOptimizer {
         populationSize = FastMath.min(basePopSize * 2, 100);
       }
       clampToBounds(startPoint, lower, upper);
-      configs.add(new RunConfig(startPoint, runSigma, populationSize, parallelBudget));
+      configs.add(new RunConfig(startPoint, runSigma, populationSize, runBudget));
     }
-
-    // Start-point costs feed the descent half of the consensus test (one evaluation per run).
-    double[] startCosts = new double[configs.size()];
-    for (int i = 0; i < configs.size(); i++) {
-      startCosts[i] = evaluateCost(configs.get(i).startPoint);
-      totalEvals++;
-      remainingEvals--;
-    }
-    double[] runCosts = new double[configs.size()];
-    java.util.Arrays.fill(runCosts, Double.NaN);
-
-    // Reserve one core for the JME render thread so the UI stays responsive while the optimizer
-    // is running on the dedicated mission-optimizer thread.
-    int availableForOptimizer = FastMath.max(1, Runtime.getRuntime().availableProcessors() - 1);
-    int poolSize = FastMath.min(explorationRuns, availableForOptimizer);
-    // Pre-draw a sub-seed per run sequentially so that the master seed deterministically reproduces
-    // the full exploration phase even when runs execute in parallel.
     long[] runSeeds = new long[configs.size()];
     for (int i = 0; i < configs.size(); i++) {
       runSeeds[i] = rng.nextLong();
     }
-    // Cross-run early stop: the first run to complete below the acceptable cost flips the flag
-    // and every other run aborts at its next evaluation, returning its best-so-far. The phase
-    // then costs the time of the first converged success instead of the slowest run — completion
-    // (not first threshold crossing) so a run seeded below the acceptable cost still optimizes.
-    AtomicBoolean crossRunStop = new AtomicBoolean(false);
-    try (ExecutorService pool = Executors.newFixedThreadPool(poolSize)) {
-      List<Future<CMAESRunExecutor.RunResult>> futures = new ArrayList<>(configs.size());
-      for (int i = 0; i < configs.size(); i++) {
-        RunConfig cfg = configs.get(i);
-        long runSeed = runSeeds[i];
-        futures.add(
-            pool.submit(
-                () ->
-                    executor.execute(
-                        cfg.startPoint,
-                        cfg.runSigma,
-                        lower,
-                        upper,
-                        cfg.populationSize,
-                        cfg.budget,
-                        true,
-                        // Exploration keeps sequential per-generation evaluation: parallelizing it
-                        // is not bit-identical under cross-run early stop (OPT-1 / L1b abandoned,
-                        // REL-33). Only the refinement (crossRunStop=null) parallelizes.
-                        false,
-                        runSeed,
-                        crossRunStop)));
-      }
-      for (int run = 0; run < futures.size(); run++) {
-        try {
-          CMAESRunExecutor.RunResult result = futures.get(run).get();
-          totalEvals += result.evaluations();
-          remainingEvals -= result.evaluations();
-          logger.info(
-              "Exploration {}/{}: cost={}, evals={}",
-              run + 1,
-              explorationRuns,
-              result.bestCost(),
-              result.evaluations());
-          runCosts[run] = result.bestCost();
-          if (result.bestCost() < bestCost) {
-            bestCost = result.bestCost();
-            bestVars = result.bestVariables().clone();
-          }
-        } catch (Exception e) {
-          rethrowStop(e);
-          logger.warn("Exploration {} failed: {}", run + 1, e.getMessage());
-          totalEvals += parallelBudget / 4;
-          remainingEvals -= parallelBudget / 4;
-        }
-      }
-    }
-    if (bestVars != null && bestCost <= problem.getAcceptableCost()) {
-      logger.info("Target reached during exploration: cost={}", bestCost);
-    }
 
-    // ── Consensus early-stop ─────────────────────────────────────────────
-    if (bestVars != null && bestCost > problem.getAcceptableCost()) {
-      int consensus = 0;
-      for (int run = 0; run < runCosts.length; run++) {
-        double cost = runCosts[run];
-        if (Double.isNaN(cost)) {
-          continue;
+    double[] startCosts = new double[configs.size()];
+    double[] runCosts = new double[configs.size()];
+    Arrays.fill(runCosts, Double.NaN);
+    for (int run = 0; run < configs.size(); run++) {
+      RunConfig cfg = configs.get(run);
+      startCosts[run] = evaluateCost(cfg.startPoint);
+      totalEvals++;
+      remainingEvals--;
+      try {
+        CMAESRunExecutor.RunResult result =
+            executor.execute(
+                cfg.startPoint,
+                cfg.runSigma,
+                lower,
+                upper,
+                cfg.populationSize,
+                cfg.budget,
+                true,
+                runSeeds[run]);
+        totalEvals += result.evaluations();
+        remainingEvals -= result.evaluations();
+        logger.info(
+            "Exploration {}/{}: cost={}, evals={}",
+            run + 1,
+            explorationRuns,
+            result.bestCost(),
+            result.evaluations());
+        runCosts[run] = result.bestCost();
+        if (result.bestCost() < bestCost) {
+          bestCost = result.bestCost();
+          bestVars = result.bestVariables().clone();
         }
-        boolean descended =
-            startCosts[run] - cost > CONSENSUS_DESCENT_RATIO * FastMath.abs(startCosts[run]);
-        boolean agrees =
-            FastMath.abs(cost - bestCost) <= CONSENSUS_RELATIVE_EPS * FastMath.abs(bestCost);
-        if (descended && agrees) {
-          consensus++;
-        }
+      } catch (Exception e) {
+        rethrowStop(e);
+        logger.warn("Exploration {} failed: {}", run + 1, e.getMessage());
+        totalEvals += runBudget / 4;
+        remainingEvals -= runBudget / 4;
       }
+
+      if (bestVars != null && bestCost <= problem.getAcceptableCost()) {
+        logger.info("Target reached during exploration: cost={}", bestCost);
+        break;
+      }
+      int consensus = countAgreeingRuns(startCosts, runCosts, bestCost);
       if (consensus >= CONSENSUS_MIN_RUNS) {
         logger.info(
             "Consensus: {} independent explorations descended to cost={} (within {} relative); "
-                + "skipping refinement and remaining retries",
+                + "skipping the runs left, the refinement and the remaining retries",
             consensus,
             bestCost,
             CONSENSUS_RELATIVE_EPS);
@@ -585,12 +544,7 @@ public class CMAESTrajectoryOptimizer implements TrajectoryOptimizer {
                   basePopSize,
                   budget,
                   false,
-                  // L1a: the refinement runs one CMA-ES pass at a time on the calling thread, so
-                  // evaluating its generation on the pool is not nested — the big BALANCED/PRECISE
-                  // win. earlyKill=false.
-                  true,
-                  rng.nextLong(),
-                  null);
+                  rng.nextLong());
           totalEvals += result.evaluations();
           remainingEvals -= result.evaluations();
 
@@ -620,6 +574,34 @@ public class CMAESTrajectoryOptimizer implements TrajectoryOptimizer {
 
     return new SinglePassResult(
         bestVars, bestCost, totalEvals, false, improvedMeaningfully(explorationBest, bestCost));
+  }
+
+  /**
+   * Counts the exploration runs that descended from their start point to the best cost found so
+   * far.
+   *
+   * @param startCosts the cost of each run's start point
+   * @param runCosts the best cost of each run, {@code NaN} for a run that failed or has not been
+   *     run
+   * @param bestCost the best cost over the runs done
+   * @return the number of runs that agree
+   */
+  private static int countAgreeingRuns(double[] startCosts, double[] runCosts, double bestCost) {
+    int agreeing = 0;
+    for (int run = 0; run < runCosts.length; run++) {
+      double cost = runCosts[run];
+      if (Double.isNaN(cost)) {
+        continue;
+      }
+      boolean descended =
+          startCosts[run] - cost > CONSENSUS_DESCENT_RATIO * FastMath.abs(startCosts[run]);
+      boolean agrees =
+          FastMath.abs(cost - bestCost) <= CONSENSUS_RELATIVE_EPS * FastMath.abs(bestCost);
+      if (descended && agrees) {
+        agreeing++;
+      }
+    }
+    return agreeing;
   }
 
   private void report(MissionProgressEvent event) {

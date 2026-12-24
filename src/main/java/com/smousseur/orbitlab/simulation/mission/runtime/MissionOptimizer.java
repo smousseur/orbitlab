@@ -240,7 +240,7 @@ public class MissionOptimizer {
 
         // Captured BEFORE the optimizer runs. A problem that flies real mission stages advances the
         // shared mission as it goes — and does so from the
-        // parallel CMA-ES exploration threads — so mission.getCurrentState() is no longer the stage
+        // parallel CMA-ES evaluation threads — so mission.getCurrentState() is no longer the stage
         // entry once optimize() returns. Reading it here, and restoring it below, keeps the loop on
         // the state the stage actually starts from.
         SpacecraftState entryState = mission.getCurrentState();
@@ -416,7 +416,7 @@ public class MissionOptimizer {
     if (problem instanceof TransferTwoManeuverProblem transferProblem) {
       // Re-propagate on the calling thread: TransferTwoManeuverProblem's lastResult is
       // ThreadLocal so post-optimization callers running on a different thread (the parallel
-      // exploration workers) wouldn't see the worker-thread state.
+      // evaluation workers) wouldn't see the worker-thread state.
       transferProblem.propagate(result.bestVariables());
       TransferResult transferResult = transferProblem.getLastTransferResult();
       logger.info(

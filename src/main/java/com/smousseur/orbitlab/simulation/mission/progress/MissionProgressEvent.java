@@ -12,7 +12,7 @@ import java.util.Objects;
  * {@link ProgressPhase} the UI reads. No producer has to recompose what the others know.
  *
  * <p>Evaluation counting is deliberately <em>not</em> an event: it happens tens of thousands of
- * times per stage, from the parallel exploration threads, and must not allocate.
+ * times per stage, from the parallel evaluation threads, and must not allocate.
  */
 public sealed interface MissionProgressEvent
     permits MissionProgressEvent.StageEntered,

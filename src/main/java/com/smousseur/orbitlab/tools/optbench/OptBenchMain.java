@@ -45,7 +45,7 @@ import org.orekit.time.TimeScalesFactory;
  * task or an IDE launch, on JDK 21. A run is long — a PRECISE cell alone is tens of minutes — so it
  * is the user's to launch, not a CI step.
  *
- * <p>The one thread whose stack samples are the search is the exploration pool; the calc thread is
+ * <p>The threads whose stack samples are the search are the evaluation pool's; the calc thread is
  * renamed {@code optbench-calc} so the JFR split can tell the two apart (see {@link
  * #classifyThread}).
  *
@@ -79,8 +79,11 @@ public final class OptBenchMain {
 
   private static final Logger logger = LogManager.getLogger(OptBenchMain.class);
 
-  /** The calc thread's name, so JFR execution samples on it separate from the exploration pool. */
+  /** The calc thread's name, so JFR execution samples on it separate from the evaluation pool. */
   private static final String CALC_THREAD_NAME = "optbench-calc";
+
+  /** The bucket of the samples taken on the threads that evaluate the CMA-ES candidates. */
+  private static final String SEARCH_BUCKET = "search";
 
   /**
    * Property the B2 floor sweep pushes. Kept in sync with {@code
@@ -674,13 +677,10 @@ public final class OptBenchMain {
       return "other";
     }
     if (CALC_THREAD_NAME.equals(threadName)) {
-      return "calc (propagation + serial refinement)";
+      return "calc (propagation)";
     }
     if (threadName.startsWith("cmaes-eval")) {
-      return "search (generation pool)";
-    }
-    if (threadName.startsWith("pool-") || threadName.contains("ForkJoinPool")) {
-      return "search (exploration runs)";
+      return SEARCH_BUCKET;
     }
     return "other";
   }
@@ -869,15 +869,7 @@ public final class OptBenchMain {
     if (total == 0) {
       return "—";
     }
-    // Sum every "search (...)" bucket: classifyThread splits the search into the generation pool
-    // and
-    // the exploration-run threads, so a single fixed key would miss part of it (and did, silently,
-    // after the L1a rename).
-    long search =
-        r.jfrSamplesByBucket().entrySet().stream()
-            .filter(e -> e.getKey().startsWith("search"))
-            .mapToLong(Map.Entry::getValue)
-            .sum();
+    long search = r.jfrSamplesByBucket().getOrDefault(SEARCH_BUCKET, 0L);
     return String.format(Locale.ROOT, "%.0f %%", 100.0 * search / total);
   }
 

@@ -18,11 +18,11 @@ import java.util.concurrent.atomic.AtomicLong;
  * teaching fifteen call sites a value that behaves identically to {@code COMPUTING} at every one of
  * them. Advancement is volatile, high-churn state; the mission's lifecycle status is not.
  *
- * <p><b>Threading.</b> {@link #onEvaluation()} is called from the parallel CMA-ES exploration
- * threads and is a single atomic increment. {@link #onProgress} is called only from the mission's
- * own optimization thread — the optimizers run their control flow there and only fan out inside
- * their objective function — so the composition below needs no lock, and the volatile publication
- * is what carries it to the render thread.
+ * <p><b>Threading.</b> {@link #onEvaluation()} is called from the threads that evaluate the CMA-ES
+ * candidates and is a single atomic increment. {@link #onProgress} is called only from the
+ * mission's own optimization thread — the optimizers run their control flow there and only fan out
+ * inside their objective function — so the composition below needs no lock, and the volatile
+ * publication is what carries it to the render thread.
  */
 public final class MissionProgress implements MissionProgressListener {
 

@@ -14,7 +14,7 @@ import com.smousseur.orbitlab.simulation.StopSignal;
  *   <li>{@link #onProgress} is cold — a few dozen calls over a whole mission — and carries a sealed
  *       event.
  *   <li>{@link #onEvaluation} is hot — tens of thousands of calls per stage, issued from the
- *       parallel exploration threads — and must neither allocate nor block.
+ *       parallel evaluation threads — and must neither allocate nor block.
  * </ul>
  */
 public interface MissionProgressListener {

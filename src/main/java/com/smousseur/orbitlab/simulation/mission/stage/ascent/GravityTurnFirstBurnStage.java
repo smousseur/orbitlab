@@ -185,8 +185,8 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
   /**
    * Builds a chain equivalent to this one and its siblings, private to one CMA-ES evaluation: fresh
    * stage instances, a fresh plan reference, and optimize-mode instrumentation sharing {@code
-   * tracker}. Parallel explorations therefore never touch each other's schedule. It goes through
-   * the very factory the replay chain uses, so the two cannot disagree on the number of phases.
+   * tracker}. Parallel evaluations therefore never touch each other's schedule. It goes through the
+   * very factory the replay chain uses, so the two cannot disagree on the number of phases.
    *
    * @param vehicle the stack that will fly it, read for its staging plan
    * @param planRef the reference this evaluation's plan is published on

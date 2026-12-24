@@ -101,7 +101,7 @@ public class GravityTurnProblem implements TrajectoryProblem {
   // jettison coast — so the region is a plateau of equally mediocre solutions. Without the cliff,
   // CMA-ES spends real budget exploring it: on the Falcon Heavy LEO profile, +47 % evaluations and
   // +57 % wall clock, and the retained solution stopped being reproducible at the fixed seed
-  // (transitionTime varying ±0.007 s run to run, because the cross-run early stop then depends on
+  // (transitionTime varying ±0.007 s run to run: the searches raced each other then, settled by
   // thread scheduling). The final orbit was identical either way. So this is no longer a guard
   // rail — it is what keeps the search out of a degenerate flat region, and it earns its keep on
   // that ground alone.
@@ -273,8 +273,8 @@ public class GravityTurnProblem implements TrajectoryProblem {
   private final AscentPropagation propagation;
 
   // How far the candidate's MECO falls short of staging completion (s), handed from propagate() to
-  // computeCost(). Per-thread so parallel CMA-ES exploration runs cannot overwrite each other's
-  // value, matching GravityTurnManeuver#lastAltitudeTracker.
+  // computeCost(). Per-thread so CMA-ES candidates evaluated in parallel cannot overwrite each
+  // other's value, matching GravityTurnManeuver#lastAltitudeTracker.
   private final ThreadLocal<Double> stagingShortfall = ThreadLocal.withInitial(() -> 0.0);
 
   /**
