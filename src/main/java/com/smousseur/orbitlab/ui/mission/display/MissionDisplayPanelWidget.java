@@ -294,7 +294,7 @@ public final class MissionDisplayPanelWidget implements AutoCloseable {
       if (s.visible()) visibleCount++;
     }
     for (int i = from; i < to; i++) {
-      DisplayRow row = new DisplayRow(snapshot.get(i), WINDOW_WIDTH, rowListener);
+      DisplayRow row = new DisplayRow(snapshot.get(i), WINDOW_WIDTH - 2 * PAD_X, rowListener);
       listContainer.addChild(row.getNode());
     }
     body.addChild(listContainer);

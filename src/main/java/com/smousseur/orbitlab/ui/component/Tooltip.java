@@ -21,7 +21,8 @@ import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
- * Says what an element that wears no word is for, once the pointer has stayed on it for a moment.
+ * Says what an element that wears no word is for, or what a cut text says in full, once the pointer
+ * has stayed on it for a moment.
  *
  * <p>The wait keeps a pointer that crosses a list from opening a card on every icon. It is skipped
  * when another card has just been on screen: the user is then reading them one after the other.
@@ -87,6 +88,18 @@ public final class Tooltip extends AbstractControl {
    */
   public static void on(Panel element, Supplier<String> title) {
     attach(element, new Tooltip(element, title, null));
+  }
+
+  /**
+   * Names an element that stands in a larger zone.
+   *
+   * @param zone what the pointer is looked for on
+   * @param anchor what the card stands above, in the zone
+   * @param title what the card says
+   */
+  public static void on(Panel zone, Panel anchor, String title) {
+    Objects.requireNonNull(title, "title");
+    attach(zone, new Tooltip(anchor, () -> title, null));
   }
 
   /**

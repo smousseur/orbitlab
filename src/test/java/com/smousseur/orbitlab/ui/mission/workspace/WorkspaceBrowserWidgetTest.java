@@ -11,7 +11,10 @@ import com.simsilica.lemur.Label;
 import com.simsilica.lemur.Panel;
 import com.simsilica.lemur.TextField;
 import com.smousseur.orbitlab.engine.events.WorkspaceBrowserMode;
+import com.smousseur.orbitlab.ui.CutName;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
+import com.smousseur.orbitlab.ui.ShownTooltips;
+import com.smousseur.orbitlab.ui.SimulatedPointer;
 import com.smousseur.orbitlab.ui.component.ValueField;
 import java.util.ArrayList;
 import java.util.List;
@@ -113,6 +116,48 @@ class WorkspaceBrowserWidgetTest {
     List<String> told = texts.subList(title + 1, Math.min(texts.size(), title + 4));
     assertTrue(told.getFirst().startsWith("Cannot list workspaces in"), told::toString);
     assertTrue(told.getLast().endsWith("..."), told::toString);
+  }
+
+  @Test
+  void aLongNameIsCutToItsColumn() {
+    browser.setRows(
+        List.of(new WorkspaceBrowserWidget.Row(CutName.LONG, "2026-12-24 10:00", 1)), null);
+    frame();
+
+    Label shown = CutName.in(screen, CutName.LONG);
+
+    float gap = labelled("2026-12-24 10:00").getWorldTranslation().x - CutName.rightOf(shown);
+    assertTrue(gap >= 10f, () -> "between the name and the date: " + gap);
+  }
+
+  /** A click on the row hands the full name: the cut one names no file. */
+  @Test
+  void aCutNameIsToldInFullUnderThePointerAndByAClick() {
+    List<String> clicked = new ArrayList<>();
+    browser.setOnRowClicked(clicked::add);
+    browser.setRows(List.of(new WorkspaceBrowserWidget.Row(CutName.LONG, null, 1)), null);
+    frame();
+    Panel row = (Panel) CutName.in(screen, CutName.LONG).getParent();
+
+    assertEquals(List.of(CutName.LONG), ShownTooltips.saidBy(row));
+    SimulatedPointer.click(row);
+
+    assertEquals(List.of(CutName.LONG), clicked);
+  }
+
+  @Test
+  void aNameThatFitsHasNoTooltip() {
+    browser.setRows(List.of(new WorkspaceBrowserWidget.Row("apollo", null, 1)), null);
+    frame();
+
+    assertEquals(List.of(), ShownTooltips.saidBy(labelled("apollo").getParent()));
+  }
+
+  private Label labelled(String text) {
+    return screen.descendantMatches(Label.class).stream()
+        .filter(label -> text.equals(label.getText()))
+        .findFirst()
+        .orElseThrow(() -> new AssertionError("nothing reads " + text));
   }
 
   private void frame() {

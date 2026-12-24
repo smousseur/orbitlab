@@ -20,6 +20,7 @@ import com.smousseur.orbitlab.simulation.mission.runtime.MissionPerformanceRepor
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.ActionButton;
 import com.smousseur.orbitlab.ui.component.ActionButton.Look;
+import com.smousseur.orbitlab.ui.component.OneLineName;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.MissionResultText;
 import com.smousseur.orbitlab.ui.mission.MissionStatusColor;
@@ -74,7 +75,7 @@ public final class MissionDetailView {
     root.setPreferredSize(new Vector3f(width, height, 0));
     root.setInsetsComponent(new InsetsComponent(new Insets3f(PAD_Y, PAD_X, PAD_Y, PAD_X)));
 
-    addHeader(entry);
+    addHeader(entry, width - 2 * PAD_X);
     root.addChild(UiKit.vSpacer(BLOCK_GAP));
 
     if (entry.mission().getStatus() == MissionStatus.FAILED) {
@@ -102,7 +103,8 @@ public final class MissionDetailView {
     this.onBack = action != null ? action : () -> {};
   }
 
-  private void addHeader(MissionEntry entry) {
+  /** The name gives way to the status, which has to stay in the window. */
+  private void addHeader(MissionEntry entry, float innerWidth) {
     Container row = root.addChild(newRow());
 
     Button back = new ActionButton("< Back", Look.TEXT, BACK_BTN_W, BACK_BTN_H);
@@ -112,18 +114,21 @@ public final class MissionDetailView {
 
     row.addChild(UiKit.hSpacer(ITEM_GAP));
 
-    Label name = row.addChild(new Label(entry.mission().getName(), FormStyles.STYLE));
-    name.setFont(UiKit.sora(13));
-    name.setColor(FormStyles.TEXT_PRIMARY);
-    centerOnButtonHeight(name);
-
-    row.addChild(UiKit.hSpacer(ITEM_GAP));
-
     MissionStatus status = entry.mission().getStatus();
-    Label statusLabel = row.addChild(new Label("[ " + status.name() + " ]", FormStyles.STYLE));
+    Label statusLabel = new Label("[ " + status.name() + " ]", FormStyles.STYLE);
     statusLabel.setFont(UiKit.ibmPlexMono(11));
     statusLabel.setColor(MissionStatusColor.forStatus(status));
     centerOnButtonHeight(statusLabel);
+
+    Label name = row.addChild(new Label("", FormStyles.STYLE));
+    name.setFont(UiKit.sora(13));
+    name.setColor(FormStyles.TEXT_PRIMARY);
+    float room = innerWidth - BACK_BTN_W - 2 * ITEM_GAP - statusLabel.getPreferredSize().x;
+    OneLineName.write(name, entry.mission().getName(), room);
+    centerOnButtonHeight(name);
+
+    row.addChild(UiKit.hSpacer(ITEM_GAP));
+    row.addChild(statusLabel);
   }
 
   /**
@@ -135,7 +140,7 @@ public final class MissionDetailView {
    * @param label the label to grow, already carrying its final font
    */
   private static void centerOnButtonHeight(Label label) {
-    // Read after the font is set: the preferred width is measured from the glyphs.
+    // Read after the font and the text are set: the preferred width is measured from the glyphs.
     label.setPreferredSize(new Vector3f(label.getPreferredSize().x, BACK_BTN_H, 0));
     label.setTextVAlignment(VAlignment.Center);
   }

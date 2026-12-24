@@ -20,6 +20,7 @@ import com.smousseur.orbitlab.simulation.mission.operation.MissionComposer;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.Hover;
+import com.smousseur.orbitlab.ui.component.OneLineName;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.MissionProgressText;
 import com.smousseur.orbitlab.ui.mission.MissionStatusColor;
@@ -39,6 +40,9 @@ class MissionRow {
 
   /** Where the name of the mission starts, from the left edge of the row. */
   static final float NAME_START = INSET_X + SWATCH_SIZE + BADGE_SIZE + 2 * (CELL_PAD + ICON_GAP);
+
+  /** Kept free at the end of the column of the name, so that a cut one does not touch the type. */
+  private static final float NAME_END_GAP = 12f;
 
   private static final float SPINNER_LIFT_PX = 5f;
 
@@ -85,8 +89,9 @@ class MissionRow {
     root.addChild(centerVertically(badge, BADGE_SIZE));
     root.addChild(UiKit.hSpacer(ICON_GAP));
 
-    Label nameLabel = root.addChild(new Label(name, FormStyles.STYLE));
+    Label nameLabel = root.addChild(new Label("", FormStyles.STYLE));
     nameLabel.setFont(UiKit.sora(13));
+    OneLineName.write(nameLabel, name, nameWidth(cols) - NAME_END_GAP, root);
     nameLabel.setColor(FormStyles.TEXT_PRIMARY);
     nameLabel.setTextHAlignment(HAlignment.Left);
     nameLabel.setTextVAlignment(VAlignment.Center);
