@@ -258,8 +258,7 @@ class TranslunarInjectionGuardTest {
             parking.getDate().shiftedBy(TranslunarInjectionPlan.TIME_OF_FLIGHT_SECONDS),
             Vector3D.ZERO,
             0.0,
-            TARGET_PERILUNE_ALTITUDE,
-            Double.NaN);
+            TARGET_PERILUNE_ALTITUDE);
   }
 
   /**

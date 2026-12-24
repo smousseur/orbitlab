@@ -1,8 +1,7 @@
 package com.smousseur.orbitlab.simulation.mission.optimizer;
 
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgressListener;
-import java.io.Serial;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.Arrays;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.hipparchus.analysis.MultivariateFunction;
@@ -12,39 +11,26 @@ import org.hipparchus.optim.SimpleBounds;
 import org.hipparchus.optim.nonlinear.scalar.GoalType;
 import org.hipparchus.optim.nonlinear.scalar.ObjectiveFunction;
 import org.hipparchus.random.MersenneTwister;
+import org.hipparchus.util.MathArrays;
 import org.orekit.propagation.SpacecraftState;
 
 /**
  * Executes a single CMA-ES optimization run for a {@link TrajectoryProblem}.
  *
  * <p>Wraps objective function evaluation (with exception penalty), CMAESOptimizer construction, and
- * result capture. Delegates convergence decisions to {@link AdaptiveConvergenceChecker}.
+ * result capture. Delegates convergence decisions to {@link AdaptiveConvergenceChecker}. The
+ * candidates of a generation are evaluated in parallel on the {@link OptimizerThreadPool}.
  *
- * <p>An optional cross-run stop signal lets parallel exploration runs cut each other short: a run
- * that <em>completes</em> (checker convergence or budget exhaustion) with a best cost at or below
- * the problem's acceptable cost flips the signal, and every other run aborts at its next
- * evaluation. The signal is deliberately not raised mid-run at the first threshold crossing: a good
- * analytical seed can start below the acceptable cost, and claiming victory there would end the
- * phase without any optimization having happened (observed: the transfer stage returning its
- * Hohmann seed verbatim, angles unexplored).
+ * <p>A run always goes to its own end (checker convergence or budget exhaustion), even once it has
+ * crossed the problem's acceptable cost: a good analytical seed can start below that cost, and
+ * claiming victory there would end the search without any optimization having happened (observed:
+ * the transfer stage returning its Hohmann seed verbatim, angles unexplored).
  */
 final class CMAESRunExecutor {
 
   private static final Logger logger = LogManager.getLogger(CMAESRunExecutor.class);
 
   static final double EXCEPTION_PENALTY_COST = 1e10;
-
-  /**
-   * Control-flow exception thrown by the objective wrapper when a concurrent run already reached
-   * the acceptable cost. Stackless: it carries no diagnostic value, it only unwinds the run.
-   */
-  private static final class RunAbortedException extends RuntimeException {
-    @Serial private static final long serialVersionUID = 1L;
-
-    RunAbortedException() {
-      super(null, null, false, false);
-    }
-  }
 
   /**
    * Result of a single CMA-ES optimization run.
@@ -54,6 +40,41 @@ final class CMAESRunExecutor {
    * @param evaluations the number of objective function evaluations performed
    */
   record RunResult(double[] bestVariables, double bestCost, int evaluations) {}
+
+  /**
+   * The best candidate of a run, whatever the order in which the evaluation threads offer them. Of
+   * two candidates with the same cost, the one nearer to the start point is kept: keeping the first
+   * one offered would let the scheduling of the threads choose the solution on a plateau.
+   */
+  private static final class BestCandidate {
+    private final double[] startPoint;
+    private double[] variables;
+    private double cost = Double.MAX_VALUE;
+
+    private BestCandidate(double[] startPoint) {
+      this.startPoint = startPoint.clone();
+      this.variables = this.startPoint;
+    }
+
+    private synchronized void offer(double[] candidate, double candidateCost) {
+      if (candidateCost < cost || candidateCost == cost && comesFirst(candidate)) {
+        variables = candidate.clone();
+        cost = candidateCost;
+      }
+    }
+
+    private boolean comesFirst(double[] candidate) {
+      int byDistance =
+          Double.compare(
+              MathArrays.distance(candidate, startPoint),
+              MathArrays.distance(variables, startPoint));
+      return byDistance < 0 || byDistance == 0 && Arrays.compare(candidate, variables) < 0;
+    }
+
+    private synchronized RunResult toResult(int evaluations) {
+      return new RunResult(variables.clone(), cost, evaluations);
+    }
+  }
 
   private final TrajectoryProblem problem;
   private final double stopFitness;
@@ -68,7 +89,7 @@ final class CMAESRunExecutor {
    * @param stopFitness fitness value at which the optimizer stops immediately
    * @param absoluteTolerance absolute convergence tolerance
    * @param relativeTolerance relative convergence tolerance
-   * @param progress the sink counting evaluations, or {@code null}. Called from every exploration
+   * @param progress the sink counting evaluations, or {@code null}. Called from every evaluation
    *     thread, which is why the objective wrapper below is the only place it is invoked from: it
    *     is the single point every candidate goes through.
    */
@@ -105,15 +126,8 @@ final class CMAESRunExecutor {
    * @param populationSize CMA-ES population size per generation
    * @param maxEvals maximum number of objective function evaluations
    * @param earlyKill if true, the convergence checker will kill runs stuck in bad basins
-   * @param parallelGeneration if true, the generation's candidates are evaluated on the shared
-   *     {@link OptimizerThreadPool}; bit-identical to a sequential evaluation, only faster
-   * @param seed seed for the MersenneTwister driving CMA-ES sampling (run-local, thread-safe)
-   * @param crossRunStop shared stop signal between parallel runs, or {@code null} for a sequential
-   *     pass. This run sets it when it completes with a best cost at or below the acceptable cost;
-   *     when it is set by a concurrent run, this run aborts at its next evaluation and returns its
-   *     best-so-far.
-   * @return the result containing the best parameters, cost, and evaluation count. An aborted run
-   *     that never completed an evaluation reports {@code Double.MAX_VALUE} as its best cost.
+   * @param seed seed for the MersenneTwister driving CMA-ES sampling
+   * @return the result containing the best parameters, cost, and evaluation count
    */
   RunResult execute(
       double[] startPoint,
@@ -123,19 +137,13 @@ final class CMAESRunExecutor {
       int populationSize,
       int maxEvals,
       boolean earlyKill,
-      boolean parallelGeneration,
-      long seed,
-      AtomicBoolean crossRunStop) {
+      long seed) {
 
-    double[] runBestVars = startPoint.clone();
-    double[] runBestCostHolder = {Double.MAX_VALUE};
+    BestCandidate best = new BestCandidate(startPoint);
     double acceptableCost = problem.getAcceptableCost();
 
     MultivariateFunction objectiveFunction =
         candidate -> {
-          if (crossRunStop != null && crossRunStop.get()) {
-            throw new RunAbortedException();
-          }
           if (progress != null) {
             progress.onEvaluation();
           }
@@ -145,20 +153,10 @@ final class CMAESRunExecutor {
             if (Double.isNaN(cost) || Double.isInfinite(cost)) {
               return EXCEPTION_PENALTY_COST;
             }
-            synchronized (runBestCostHolder) {
-              if (cost < runBestCostHolder[0]) {
-                runBestCostHolder[0] = cost;
-                System.arraycopy(candidate, 0, runBestVars, 0, candidate.length);
-              }
-            }
+            best.offer(candidate, cost);
             return cost;
           } catch (Exception e) {
-            synchronized (runBestCostHolder) {
-              if (EXCEPTION_PENALTY_COST < runBestCostHolder[0]) {
-                runBestCostHolder[0] = EXCEPTION_PENALTY_COST;
-                System.arraycopy(candidate, 0, runBestVars, 0, candidate.length);
-              }
-            }
+            best.offer(candidate, EXCEPTION_PENALTY_COST);
             return EXCEPTION_PENALTY_COST;
           }
         };
@@ -181,7 +179,6 @@ final class CMAESRunExecutor {
             new MersenneTwister(seed),
             false,
             checker,
-            parallelGeneration,
             objectiveFunction,
             OptimizerThreadPool.get());
 
@@ -194,20 +191,11 @@ final class CMAESRunExecutor {
           new ParallelCMAESOptimizer.Sigma(sigma),
           new ParallelCMAESOptimizer.PopulationSize(populationSize),
           new SimpleBounds(lower, upper));
-    } catch (RunAbortedException e) {
-      logger.debug("CMA-ES run aborted: a concurrent run completed below the acceptable cost");
     } catch (org.hipparchus.exception.MathRuntimeException e) {
       // Budget exhausted (TooManyEvaluationsException) or numerical issue — use best found so far
       logger.debug("CMA-ES run ended early: {}", e.getMessage());
     }
 
-    // Completion-based cross-run stop: this run has finished its local work (converged or spent
-    // its budget). If it ended at or below the target, the laggards' remaining budget buys
-    // nothing better — signal them to abort with their best-so-far.
-    if (crossRunStop != null && runBestCostHolder[0] <= acceptableCost) {
-      crossRunStop.set(true);
-    }
-
-    return new RunResult(runBestVars, runBestCostHolder[0], optimizer.getEvaluations());
+    return best.toResult(optimizer.getEvaluations());
   }
 }

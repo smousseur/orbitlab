@@ -93,6 +93,9 @@ class MissionPolylineBaselineTest {
 
   // ════════════════════════════════════════════════════════════════════════
   // The pinned polyline — re-measured at PHY-8 / L3, the core throttled to 0.81
+  //
+  // The last three vertices come from a later measurement, made when the analytic stages began to
+  // coast at the step of a coast up to their burns. They moved by 2 m at most.
   // ════════════════════════════════════════════════════════════════════════
 
   /**
@@ -177,26 +180,26 @@ class MissionPolylineBaselineTest {
               1506,
               "Trim",
               true,
-              2999.8379040545924,
-              3151090.067586401,
-              5970753.542224896,
-              -602485.56878803),
+              2999.837940037137,
+              3151089.8394951816,
+              5970753.669876234,
+              -602485.5627934075),
           new Vertex(
               4283,
               "Coasting",
               false,
-              8550.070935700733,
-              3065596.3142166263,
-              6015739.250590403,
-              -598566.8255393656),
+              8550.070715211064,
+              3065597.9273622544,
+              6015738.422836073,
+              -598566.8737770783),
           new Vertex(
               5002,
               "Coasting",
               false,
-              94714.07093570073,
-              -2024018.780481939,
-              -6447726.875901154,
-              518400.5232488788));
+              94714.07071521107,
+              -2024020.4002079403,
+              -6447726.359436349,
+              518400.6117861554));
 
   @Test
   void leo400_polylineHasNotMoved() {

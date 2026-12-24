@@ -37,7 +37,7 @@ class CMAESTrajectoryOptimizerRetryTest {
    */
   static final class TrapThenConvexProblem implements TrajectoryProblem {
     private int passCount = 0;
-    private double[] lastVars = new double[2];
+    private final ThreadLocal<double[]> lastVars = ThreadLocal.withInitial(() -> new double[2]);
 
     int passCount() {
       return passCount;
@@ -76,7 +76,7 @@ class CMAESTrajectoryOptimizerRetryTest {
 
     @Override
     public SpacecraftState propagate(double[] variables) {
-      lastVars = variables.clone();
+      lastVars.set(variables.clone());
       return null;
     }
 
@@ -85,14 +85,15 @@ class CMAESTrajectoryOptimizerRetryTest {
       if (passCount <= 1) {
         return 0.5;
       }
-      return lastVars[0] * lastVars[0] + lastVars[1] * lastVars[1];
+      double[] vars = lastVars.get();
+      return vars[0] * vars[0] + vars[1] * vars[1];
     }
   }
 
   /** Convex distance-to-origin problem, solvable on the first attempt without any retry. */
   static final class ConvexProblem implements TrajectoryProblem {
     private int passCount = 0;
-    private double[] lastVars = new double[2];
+    private final ThreadLocal<double[]> lastVars = ThreadLocal.withInitial(() -> new double[2]);
 
     int passCount() {
       return passCount;
@@ -131,13 +132,14 @@ class CMAESTrajectoryOptimizerRetryTest {
 
     @Override
     public SpacecraftState propagate(double[] variables) {
-      lastVars = variables.clone();
+      lastVars.set(variables.clone());
       return null;
     }
 
     @Override
     public double computeCost(SpacecraftState state) {
-      return lastVars[0] * lastVars[0] + lastVars[1] * lastVars[1];
+      double[] vars = lastVars.get();
+      return vars[0] * vars[0] + vars[1] * vars[1];
     }
   }
 
@@ -199,8 +201,8 @@ class CMAESTrajectoryOptimizerRetryTest {
   static final class FlooredConvexProblem implements TrajectoryProblem {
     private int passCount = 0;
 
-    // Exploration runs evaluate this problem from a thread pool: the variables smuggled from
-    // propagate() to computeCost() must be per-thread or parallel runs corrupt each other's
+    // The candidates of a generation are evaluated on a thread pool: the variables smuggled from
+    // propagate() to computeCost() must be per-thread or parallel candidates corrupt each other's
     // costs — the strict consensus window makes this test sensitive to that race.
     private final ThreadLocal<double[]> lastVars = ThreadLocal.withInitial(() -> new double[2]);
 
@@ -254,9 +256,9 @@ class CMAESTrajectoryOptimizerRetryTest {
 
   /**
    * Convex problem whose analytical seed already scores below the acceptable cost — the synthetic
-   * version of the transfer stage seeded by a good Hohmann solution. The cross-run early stop must
-   * not conclude at the seed itself: runs signal each other on <em>completion</em>, so the winning
-   * run has actually optimized before the phase ends.
+   * version of the transfer stage seeded by a good Hohmann solution. The exploration must not
+   * conclude at the seed itself: a run counts once it has <em>completed</em>, so the winning run
+   * has actually optimized before the phase ends.
    */
   static final class AcceptableSeedProblem implements TrajectoryProblem {
     static final double[] SEED = {0.05, 0.05};

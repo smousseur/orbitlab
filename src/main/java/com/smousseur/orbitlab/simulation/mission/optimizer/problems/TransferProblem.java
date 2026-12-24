@@ -45,8 +45,8 @@ public class TransferProblem implements TrajectoryProblem {
 
   protected final TransferManeuver maneuver;
   protected final SpacecraftState initialState;
-  // Stored per-thread so multiple CMA-ES exploration runs can call propagate()/computeCost()
-  // concurrently without overwriting each other's results.
+  // Stored per-thread so the CMA-ES candidates evaluated in parallel can call
+  // propagate()/computeCost() without overwriting each other's results.
   protected final ThreadLocal<TransferResult> lastResult = new ThreadLocal<>();
 
   // ── Primary objective weights ──
@@ -80,8 +80,8 @@ public class TransferProblem implements TrajectoryProblem {
   //
   // It must stay strictly above TransferTuning.acceptableCost, because the term's own maximum
   // is what decides whether a flame-out can be mistaken for a converged solution: the search
-  // stops as soon as the total cost drops under that threshold (CMAESRunExecutor's cross-run
-  // stop). Normalizing by dvAvailable — as this term did until the 550 km LEO run of
+  // stops with the first run that ends under that threshold (CMAESTrajectoryOptimizer's
+  // exploration). Normalizing by dvAvailable — as this term did until the 550 km LEO run of
   // 2026-08-21 — made that maximum W_PROPELLANT · (1 − dvHohmann/dvAvailable), i.e. mission
   // dependent: at a tank ratio of 0.448 it capped at 2.76e-3, under the 3e-3 threshold, so
   // total flame-out graded as "target reached" and the λ sweep then rejected every load for a

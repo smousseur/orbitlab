@@ -221,7 +221,7 @@ public final class StageChainRunner {
         // On the optimize-pass runner a failure is the penalty contract, not an anomaly: plain()
         // aborts, the cost function reads the barely-advanced state and grades the candidate as
         // failed. Reporting a contractual outcome at WARN meant one line per rejected CMA-ES
-        // candidate, from every exploration thread at once, queued on a single appender — the same
+        // candidate, from every evaluation thread at once, queued on a single appender — the same
         // noise the jettison line was taken out of when the ascent became three explicit phases
         // (StageSeparationStage#logJettison). On a real flight the same failure is a genuine
         // anomaly and stays at WARN.

@@ -201,7 +201,12 @@ public class AnalyticTrimBurnStage extends MissionStage {
 
   @Override
   public double maxStepSeconds(SpacecraftState entryState, Mission mission) {
-    return burnLimitedMaxStep(entryState, mission.getVehicle());
+    return burnAwareMaxStep(entryState, mission.getVehicle());
+  }
+
+  @Override
+  public boolean stepFollowsBurns() {
+    return true;
   }
 
   @Override
@@ -218,8 +223,8 @@ public class AnalyticTrimBurnStage extends MissionStage {
     // the flown 8×8 trajectory that the whole GEO plane strategy is measured against.
     NumericalPropagator propagator =
         OrekitService.get()
-            .createOptimizationPropagator(
-                context, burnLimitedMaxStep(currentState, mission.getVehicle()));
+            .createBurnAwarePropagator(
+                context, burnAwareMaxStep(currentState, mission.getVehicle()));
     propagator.setInitialState(currentState);
     ReentryGuard.armQuiet(propagator, context.gravity());
     addBurns(propagator, currentState, burns, mission.getVehicle());
@@ -325,7 +330,7 @@ public class AnalyticTrimBurnStage extends MissionStage {
               dir2,
               rStar - EARTH_RADIUS,
               stage,
-              burnLimitedMaxStep(entry, vehicle));
+              burnAwareMaxStep(entry, vehicle));
     } catch (RuntimeException e) {
       logger.debug(
           "Circular trim setup failed ({}): {}", e.getClass().getSimpleName(), e.getMessage());
@@ -454,7 +459,7 @@ public class AnalyticTrimBurnStage extends MissionStage {
   /** Flies the two burns on a throwaway propagator and returns the state at the last burn's end. */
   private SpacecraftState simulateCircular(CircularContext ctx, List<Burn> burns) {
     NumericalPropagator propagator =
-        OrekitService.get().createOptimizationPropagator(ctx.flight(), ctx.maxStep());
+        OrekitService.get().createBurnAwarePropagator(ctx.flight(), ctx.maxStep());
     propagator.setInitialState(ctx.entry());
     ReentryGuard.armQuiet(propagator, ctx.flight().gravity());
     DepletionGuard.armCappedBurn(propagator, ctx.stage().depletionFloor(), getName() + " (sim)");

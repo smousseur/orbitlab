@@ -65,8 +65,8 @@ class MeoMissionTest extends AbstractTrajectoryOptimizerTest {
   private static final double LAT_DEG = 5.23;
   private static final double LON_DEG = -52.77;
 
-  /** Spec §9.2's tolerances for this fixture. */
-  private static final double ALTITUDE_TOLERANCE_RATIO = 0.07;
+  /** The flown band was measured 18 km off the target at most. */
+  private static final double ALTITUDE_TOLERANCE = 50_000.0;
 
   private static final double INCLINATION_TOLERANCE_DEG = 0.5;
 
@@ -110,30 +110,36 @@ class MeoMissionTest extends AbstractTrajectoryOptimizerTest {
         String.format(Locale.ROOT, "%.4f", achievedInclinationDeg),
         fmt(MEO_INCLINATION_DEG));
 
-    double margin = ALTITUDE_TOLERANCE_RATIO * MEO_ALTITUDE;
     Assertions.assertTrue(
-        FastMath.abs(coast.maxAltitude - MEO_ALTITUDE) <= margin,
+        FastMath.abs(coast.maxAltitude - MEO_ALTITUDE) <= ALTITUDE_TOLERANCE,
         () ->
             String.format(
                 Locale.ROOT,
                 "Max flown altitude %.0f m not within %.0f m of the %.0f m target",
                 coast.maxAltitude,
-                margin,
+                ALTITUDE_TOLERANCE,
                 MEO_ALTITUDE));
     Assertions.assertTrue(
-        FastMath.abs(coast.minAltitude - MEO_ALTITUDE) <= margin,
+        FastMath.abs(coast.minAltitude - MEO_ALTITUDE) <= ALTITUDE_TOLERANCE,
         () ->
             String.format(
                 Locale.ROOT,
                 "Min flown altitude %.0f m not within %.0f m of the %.0f m target",
                 coast.minAltitude,
-                margin,
+                ALTITUDE_TOLERANCE,
                 MEO_ALTITUDE));
     Assertions.assertEquals(
         MEO_INCLINATION_DEG,
         achievedInclinationDeg,
         INCLINATION_TOLERANCE_DEG,
         "the commanded plane must survive the transfer and the trim");
+
+    Spacecraft satellite = spec.configuration().payload();
+    double propellantLeft = last.mass() - satellite.dryMass();
+    logger.info("[MEO] Propellant left aboard: {} kg", fmt(propellantLeft));
+    Assertions.assertTrue(
+        propellantLeft > 0.02 * satellite.propellantLoad(),
+        () -> "the satellite ran dry on its own burns: " + fmt(propellantLeft) + " kg left");
   }
 
   /**

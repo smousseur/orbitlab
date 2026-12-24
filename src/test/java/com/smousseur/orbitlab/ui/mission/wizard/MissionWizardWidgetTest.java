@@ -453,7 +453,8 @@ class MissionWizardWidgetTest {
     }
     if (profile == MissionProfile.MEO) {
       form.put(FormField.LAUNCHER_TYPE.key(), "ARIANE_64");
-    } else if (profile == MissionProfile.GEO) {
+    }
+    if (profile == MissionProfile.MEO || profile == MissionProfile.GEO) {
       form.put(FormField.PAYLOAD_TYPE.key(), "GEO_SAT");
       form.put(FormField.PAYLOAD_MASS.key(), 2_000.0);
     }

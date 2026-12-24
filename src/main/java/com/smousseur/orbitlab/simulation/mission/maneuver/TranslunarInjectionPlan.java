@@ -21,8 +21,6 @@ import org.hipparchus.util.FastMath;
 import org.hipparchus.util.MathUtils;
 import org.orekit.attitudes.FrameAlignedProvider;
 import org.orekit.control.heuristics.lambert.LambertBoundaryConditions;
-import org.orekit.control.heuristics.lambert.LambertBoundaryVelocities;
-import org.orekit.control.heuristics.lambert.LambertDifferentialCorrector;
 import org.orekit.control.heuristics.lambert.LambertSolver;
 import org.orekit.errors.OrekitException;
 import org.orekit.forces.maneuvers.ConstantThrustManeuver;
@@ -51,9 +49,9 @@ import org.orekit.utils.TimeStampedPVCoordinates;
  * #parkingState} <em>fabricates</em> one to fit the Moon; {@link #departureFrom} takes a plane a
  * launch site <em>imposed</em> and finds the injection point inside it. Only the second one flies
  * since L6 took the PHY-4 demonstration away — the first is now a fixture and the non-regression
- * reference of L1. Everything downstream of the parking state — {@link #solve}, the bisection, the
- * differential corrector — is common to both, and the declination guard of {@link
- * #transferPlaneNormal} belongs to the first alone.
+ * reference of L1. Everything downstream of the parking state — {@link #solve} and its bisection —
+ * is common to both, and the declination guard of {@link #transferPlaneNormal} belongs to the first
+ * alone.
  *
  * <p><b>The increment sought is impulsive; what is flown to reach it is not</b>. Lambert
  * <em>is</em> the impulsive formulation, and for an impulse Tsiolkovsky is exact rather than an
@@ -74,8 +72,6 @@ import org.orekit.utils.TimeStampedPVCoordinates;
  * @param aimPoint the targeted position at {@code arrivalDate}, in the parking state's frame
  * @param aimOffset the distance from the Moon's centre to {@code aimPoint} (m)
  * @param perileneAltitude the flown perilune altitude this plan achieves (m)
- * @param keplerianMissMeters how far the Keplerian two-body plan lands from its own aim point once
- *     flown under the perturbed force model (m), or {@code NaN} when it could not be measured
  */
 public record TranslunarInjectionPlan(
     SpacecraftState parkingState,
@@ -83,8 +79,7 @@ public record TranslunarInjectionPlan(
     AbsoluteDate arrivalDate,
     Vector3D aimPoint,
     double aimOffset,
-    double perileneAltitude,
-    double keplerianMissMeters) {
+    double perileneAltitude) {
 
   private static final Logger logger = LogManager.getLogger(TranslunarInjectionPlan.class);
 
@@ -540,7 +535,6 @@ public record TranslunarInjectionPlan(
     return solve(
         parking,
         targetPerileneAltitude,
-        exhaustVelocity,
         (state, deltaV) -> applyImpulse(state, deltaV, exhaustVelocity),
         context);
   }
@@ -551,15 +545,14 @@ public record TranslunarInjectionPlan(
    * <p><b>The bisection has to fly what the mission will fly</b>: the offset it converges is the
    * one that puts the <em>flown</em> perilune on target, so evaluating it on an impulse and then
    * flying a finite burn converges the wrong trajectory. The overload above keeps the impulsive
-   * execution, which is what the pinned cases of L1 fly and what {@link #measurePlanVersusFlight}
-   * reports against; {@link #inject} passes the calibrated burn.
+   * execution, which is what the pinned cases of L1 fly; {@link #inject} passes the calibrated
+   * burn.
    *
    * @param execution how a candidate ΔV becomes the state the transfer is flown from
    */
   private static TranslunarInjectionPlan solve(
       SpacecraftState parking,
       double targetPerileneAltitude,
-      double exhaustVelocity,
       Execution execution,
       FlightContext context) {
 
@@ -621,7 +614,6 @@ public record TranslunarInjectionPlan(
               bracket.high() / 1000.0,
               AIM_ITERATIONS));
     }
-    double miss = measurePlanVersusFlight(parking, best, arrival, exhaustVelocity, context);
     // The misalignment is logged and not guarded: a ΔV that jumps from 3 178 to 6 000 m/s because
     // the imposed plane misses the Moon by 23° must be readable in the line rather than deduced
     // . Refusing on it belongs to the launch window, which can pick another date.
@@ -641,7 +633,7 @@ public record TranslunarInjectionPlan(
                     moonAtArrival.normalize()))));
 
     return new TranslunarInjectionPlan(
-        parking, best.deltaV(), arrival, best.aimPoint(), best.offset(), achievedAltitude, miss);
+        parking, best.deltaV(), arrival, best.aimPoint(), best.offset(), achievedAltitude);
   }
 
   /**
@@ -741,12 +733,10 @@ public record TranslunarInjectionPlan(
       ActiveStageInfo active,
       FlightContext context) {
     refuseBeyondReach(ignitionState, parking, active);
-    double exhaustVelocity = active.propulsion().isp() * Constants.G0_STANDARD_GRAVITY;
     TranslunarInjectionPlan plan =
         solve(
             parking,
             targetPeriluneAltitude,
-            exhaustVelocity,
             (state, deltaV) ->
                 calibrateBurn(ignitionState, state, deltaV, active, context, false).endState(),
             context);
@@ -1285,15 +1275,11 @@ public record TranslunarInjectionPlan(
     LambertBoundaryConditions conditions = boundaryConditions(parking, arrival, aimPoint);
     Vector3D keplerianVelocity = keplerianSeedVelocity(parking, conditions);
 
-    // The Keplerian seed is flown as it is, and the differential corrector is deliberately NOT in
-    // this
-    // loop. Its job is to make the perturbed trajectory pass through the aim point at
-    // the
-    // aim date — but the aim point is a free parameter here, tuned by the outer bisection until the
+    // The Keplerian seed is flown as it is: Orekit's Lambert differential corrector is deliberately
+    // not used. Its job is to make the perturbed trajectory pass through the aim point at the aim
+    // date — but the aim point is a free parameter here, tuned by the outer bisection until the
     // FLOWN perilune is right. Hitting an arbitrary intermediate target exactly buys nothing, while
-    // costing most of the runtime and adding a failure mode. It runs once, after convergence,
-    // purely
-    // to report the plan-versus-flight gap L2 §4.2 asked for.
+    // costing most of the runtime and adding a failure mode.
     Vector3D deltaV = keplerianVelocity.subtract(parking.getPVCoordinates().getVelocity());
     SpacecraftState injected = execution.stateAfter(parking, deltaV);
 
@@ -1340,74 +1326,6 @@ public record TranslunarInjectionPlan(
     Vector3D moonAtArrival = moonPosition(arrival);
     return moonAtArrival.add(
         aimOffsetDirection(parking, moonAtArrival, arrival).scalarMultiply(offset));
-  }
-
-  /**
-   * How far the Keplerian two-body plan lands from its own aim point once flown under the perturbed
-   * force model — the measurement L2 §4.2 left to this lot, taken <b>once</b> on the converged
-   * plan.
-   *
-   * <p>Two numbers are logged and one is returned. The returned one is the position miss, which is
-   * the gap in the terms the question was asked in. The other is what the differential corrector
-   * would have to change the injection velocity by to close it: an independent reading of the same
-   * gap, and the reason it is only logged is that nothing in this lot flies the corrected velocity
-   * (see {@code attempt}).
-   *
-   * <p><b>Never throws.</b> This is reporting, and reporting must not be able to fail a flight that
-   * has already converged — the boundary discipline {@code AchievedOrbit.of} sets. Orekit's
-   * corrector was measured throwing {@code NullPointerException} on some geometries; that costs a
-   * log line here and nothing else.
-   */
-  private static double measurePlanVersusFlight(
-      SpacecraftState parking,
-      Attempt converged,
-      AbsoluteDate arrival,
-      double exhaustVelocity,
-      FlightContext context) {
-
-    SpacecraftState injected = applyImpulse(parking, converged.deltaV(), exhaustVelocity);
-    LambertBoundaryConditions conditions =
-        boundaryConditions(parking, arrival, converged.aimPoint());
-
-    double miss;
-    try {
-      miss =
-          propagator(context, injected)
-              .propagate(arrival)
-              .getPosition()
-              .subtract(converged.aimPoint())
-              .getNorm();
-    } catch (RuntimeException e) {
-      logger.warn("Plan-versus-flight gap unavailable ({})", e.getClass().getSimpleName());
-      return Double.NaN;
-    }
-
-    try {
-      LambertDifferentialCorrector corrector = new LambertDifferentialCorrector(conditions);
-      corrector.setInitialMass(injected.getMass());
-      LambertBoundaryVelocities corrected =
-          corrector.solve(
-              propagator(context, injected),
-              converged.deltaV().add(parking.getPVCoordinates().getVelocity()));
-      logger.info(
-          "Plan versus flight (L2 §4.2): the Keplerian two-body seed lands {} km from its aim point"
-              + " under the 8x8 + Moon + Sun model; closing that would take {} m/s on the injection"
-              + " velocity",
-          FastMath.round(miss / 1000.0),
-          FastMath.round(
-              corrected
-                  .getInitialVelocity()
-                  .subtract(converged.deltaV().add(parking.getPVCoordinates().getVelocity()))
-                  .getNorm()));
-    } catch (RuntimeException e) {
-      logger.info(
-          "Plan versus flight (L2 §4.2): the Keplerian two-body seed lands {} km from its aim point"
-              + " under the 8x8 + Moon + Sun model. Orekit's differential corrector did not give the"
-              + " equivalent velocity figure ({}), which costs nothing here — no flight uses it",
-          FastMath.round(miss / 1000.0),
-          e.getClass().getSimpleName());
-    }
-    return miss;
   }
 
   /**

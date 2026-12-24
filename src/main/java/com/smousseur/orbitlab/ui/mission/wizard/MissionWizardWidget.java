@@ -291,11 +291,10 @@ public class MissionWizardWidget implements AutoCloseable {
    * Builds the mission the confirmation button would create, and reports why it cannot be built.
    *
    * <p><b>Why here and not at creation.</b> Some refusals depend on the whole form: a target beyond
-   * the ascent's reach needs an upper stage that holds the coast to apogee, or a payload whose kick
-   * motor takes the burn over — so the target chosen at step 3 is only refutable once the vehicle
-   * is picked at step 4. Left to {@code MissionCreation}, the exception lands in a log line with
-   * the wizard already closed and no mission created, which is indistinguishable from the
-   * application ignoring the user.
+   * the ascent's reach needs a payload whose kick motor flies the apogee burn — so the target
+   * chosen at step 3 is only refutable once the payload is picked at step 4. Left to {@code
+   * MissionCreation}, the exception lands in a log line with the wizard already closed and no
+   * mission created, which is indistinguishable from the application ignoring the user.
    *
    * <p>Nothing is propagated: composing resolves the catalogs, sizes the propellant analytically
    * and assembles the stages. The mission built here is thrown away — the submit path rebuilds it,

@@ -192,7 +192,7 @@ public class StepLauncher implements StepValues {
         selectedName -> {
           findByDisplayName(selectedName)
               .ifPresent(payload -> massField.setText(defaultMassText(payload)));
-          // Same reasoning as the launcher cards: a kick motor is one of the two ways out.
+          // Same reasoning as the launcher cards: a kick motor is a way out.
           clearRefusal();
         });
 
@@ -228,9 +228,9 @@ public class StepLauncher implements StepValues {
    *
    * <p>A target beyond the ascent's reach — a MEO — is only refutable once the vehicle is known,
    * and the vehicle is picked here, last. The message comes from {@code MissionComposer} unchanged:
-   * it names the stage, the coast the transfer needs and the coast the stage declares, so the way
-   * out ("fly Ariane 62, or a payload with a kick motor") is in the refusal itself. Left to a log
-   * line, it would show the user a wizard that closes on no mission at all.
+   * it names the ΔV the payload is short of, so the way out (a lighter payload, or one with a kick
+   * motor) is in the refusal itself. Left to a log line, it would show the user a wizard that
+   * closes on no mission at all.
    *
    * @param message the refusal, as the model worded it
    */

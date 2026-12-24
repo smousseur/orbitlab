@@ -201,7 +201,9 @@ final class StageLegRunner {
 
     while (true) {
       NumericalPropagator propagator =
-          OrekitService.get().createOptimizationPropagator(context, maxStep);
+          stage.stepFollowsBurns()
+              ? OrekitService.get().createBurnAwarePropagator(context, maxStep)
+              : OrekitService.get().createOptimizationPropagator(context, maxStep);
       propagator.setInitialState(legEntry);
 
       // Re-entry guard on every leg of every stage, armed with the leg's own context: the floor is

@@ -14,7 +14,7 @@ import java.util.Objects;
  *   <li><b>replay</b> — {@link GravityTurnFirstBurnStage} publishes the plan from the injected
  *       optimization variables when it configures, on the calling thread;
  *   <li><b>optimize</b> — {@link AscentChainPropagation} builds a <em>fresh</em> ref (and a fresh
- *       chain) per evaluation, so the parallel CMA-ES explorations never share one.
+ *       chain) per evaluation, so candidates evaluated in parallel never share one.
  * </ul>
  *
  * <p>The field is {@code volatile} because a plan published on the optimizer thread is read by the

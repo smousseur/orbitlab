@@ -133,7 +133,12 @@ public class AnalyticHohmannTransferStage extends MissionStage {
 
   @Override
   public double maxStepSeconds(SpacecraftState entryState, Mission mission) {
-    return burnLimitedMaxStep(entryState, mission.getVehicle());
+    return burnAwareMaxStep(entryState, mission.getVehicle());
+  }
+
+  @Override
+  public boolean stepFollowsBurns() {
+    return true;
   }
 
   @Override
@@ -147,8 +152,8 @@ public class AnalyticHohmannTransferStage extends MissionStage {
     // the flown 8×8 trajectory.
     NumericalPropagator propagator =
         OrekitService.get()
-            .createOptimizationPropagator(
-                context, burnLimitedMaxStep(currentState, mission.getVehicle()));
+            .createBurnAwarePropagator(
+                context, burnAwareMaxStep(currentState, mission.getVehicle()));
     propagator.setInitialState(currentState);
     ReentryGuard.armQuiet(propagator, context.gravity());
     addBurns(propagator, currentState, plan, mission.getVehicle());
@@ -210,7 +215,7 @@ public class AnalyticHohmannTransferStage extends MissionStage {
     ActiveStageInfo stage1 = vehicle.resolveActiveStage(state.getMass());
     PropulsionSystem propulsion1 = stage1.propulsion();
     double g0Ve = propulsion1.isp() * Constants.G0_STANDARD_GRAVITY;
-    double maxStep = burnLimitedMaxStep(state, vehicle);
+    double maxStep = burnAwareMaxStep(state, vehicle);
 
     double r2Aim = r2;
     double dv1 = 0.0;
@@ -652,8 +657,7 @@ public class AnalyticHohmannTransferStage extends MissionStage {
     ActiveStageInfo stageInfo = vehicle.resolveActiveStage(state.getMass());
     PropulsionSystem propulsion = stageInfo.propulsion();
     NumericalPropagator propagator =
-        OrekitService.get()
-            .createOptimizationPropagator(context, burnLimitedMaxStep(state, vehicle));
+        OrekitService.get().createBurnAwarePropagator(context, burnAwareMaxStep(state, vehicle));
     propagator.setInitialState(state);
     ReentryGuard.armQuiet(propagator, context.gravity());
     propagator.addForceModel(
@@ -674,7 +678,7 @@ public class AnalyticHohmannTransferStage extends MissionStage {
    *
    * <p>Package-private so {@link AnalyticGtoInjectionStage} can reuse the same Newton-iteration
    * building block for its perigee-injection plan. Both callers size {@code maxStep} from their
-   * active stage via {@link #burnLimitedMaxStep} so this burn-hosting plan propagator honours the
+   * active stage via {@link #burnAwareMaxStep} so this burn-hosting plan propagator honours the
    * late-ignition invariant on a light I7 load.
    */
   static SpacecraftState simulateBurn1AndFindApogee(
@@ -687,7 +691,7 @@ public class AnalyticHohmannTransferStage extends MissionStage {
       double transferHalfPeriod,
       double maxStep) {
     NumericalPropagator propagator =
-        OrekitService.get().createOptimizationPropagator(context, maxStep);
+        OrekitService.get().createBurnAwarePropagator(context, maxStep);
     propagator.setInitialState(state);
     // A re-entering aim would otherwise grind here; on a stop no apogee is recorded and the throw
     // below reports it as a plan failure, which the optimizer reads as infeasible.

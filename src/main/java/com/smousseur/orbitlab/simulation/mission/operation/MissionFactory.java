@@ -14,8 +14,8 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Payloads;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.LauncherModel;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.PayloadModel;
-import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import org.hipparchus.util.FastMath;
 
 /**
@@ -172,24 +172,11 @@ public final class MissionFactory {
                 PropellantBudget.loadsForGeo(
                     launcher, payloadModel, payloadMass, parkingAlt, latitude);
             Spacecraft payload = payloadModel.toSpacecraft(payloadMass, geoLoads.payloadLoad());
-            // The apogee circularization is flown by the payload's kick motor; without the ΔV for
-            // it
-            // the burn would only fail during propagation, on a background thread. Asked as a ΔV
-            // and
-            // not as the presence of a tank, the same way MissionComposer asks it of a MEO: since
-            // PHY-8 / L6 a payload can carry propellant that is nowhere near an apogee burn.
-            double burnDeltaV =
-                PropellantBudget.apogeeBurnDeltaV(parkingAlt, GEOMission.GEO_ALTITUDE, latitude);
-            double carriedDeltaV = PropellantBudget.payloadDeltaV(payload);
-            if (carriedDeltaV < burnDeltaV) {
-              throw new IllegalArgumentException(
-                  String.format(
-                      Locale.ROOT,
-                      "GEO mission requires a payload with an apogee kick motor: %s carries %.0f m/s"
-                          + " where the circularization needs %.0f.",
-                      payloadModel.id(),
-                      carriedDeltaV,
-                      burnDeltaV));
+            Optional<String> refusal =
+                MissionComposer.apogeeBurnRefusal(
+                    payloadModel.id(), payload, parkingAlt, GEOMission.GEO_ALTITUDE, latitude);
+            if (refusal.isPresent()) {
+              throw new IllegalArgumentException(refusal.get());
             }
             LaunchConfiguration configuration =
                 new LaunchConfiguration(
@@ -307,8 +294,8 @@ public final class MissionFactory {
 
   /**
    * Sizing for a target the ascent cannot reach directly: parking orbit, injection burn, coast to
-   * apogee, circularization there. The payload's tank is filled when it has one — it is what lets a
-   * launcher whose upper stage cannot hold the coast fly the mission at all.
+   * apogee, circularization there. The payload's tank is filled when it has one: it flies that last
+   * burn itself.
    *
    * <p>The plane change charged at apogee is <b>zero</b>, unlike a GEO mission's. Since MIS-7 the
    * ascent is steered into the target plane, so what reaches apogee is already in it, give or take

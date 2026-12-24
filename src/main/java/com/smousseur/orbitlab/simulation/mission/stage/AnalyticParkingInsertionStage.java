@@ -131,7 +131,12 @@ public class AnalyticParkingInsertionStage extends MissionStage {
 
   @Override
   public double maxStepSeconds(SpacecraftState entryState, Mission mission) {
-    return burnLimitedMaxStep(entryState, mission.getVehicle());
+    return burnAwareMaxStep(entryState, mission.getVehicle());
+  }
+
+  @Override
+  public boolean stepFollowsBurns() {
+    return true;
   }
 
   @Override
@@ -146,8 +151,8 @@ public class AnalyticParkingInsertionStage extends MissionStage {
     FlightContext context = planContext;
     NumericalPropagator propagator =
         OrekitService.get()
-            .createOptimizationPropagator(
-                context, burnLimitedMaxStep(currentState, mission.getVehicle()));
+            .createBurnAwarePropagator(
+                context, burnAwareMaxStep(currentState, mission.getVehicle()));
     propagator.setInitialState(currentState);
     ReentryGuard.armQuiet(propagator, context.gravity());
     addBurns(propagator, currentState, plan, mission.getVehicle());

@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.hipparchus.CalculusFieldElement;
 import org.hipparchus.ode.nonstiff.DormandPrince853Integrator;
+import org.hipparchus.util.FastMath;
 import org.orekit.bodies.CelestialBody;
 import org.orekit.bodies.CelestialBodyFactory;
 import org.orekit.bodies.OneAxisEllipsoid;
@@ -221,10 +222,29 @@ public final class OrekitService {
   // A burn igniting mid-propagation restarts the integrator with the coast-sized step; if that
   // trial step can drive the mass negative, Orekit throws DURING the trial evaluation — before
   // step-size control or any event detector (burn cutoff, depletion guard) can react. The max step
-  // must therefore stay below mass(ignition)/massFlow for every burn that can ignite mid-flight.
+  // must therefore stay below mass(ignition)/massFlow for every burn that can ignite mid-flight:
+  // over the whole propagation, or from the ignition on with createBurnAwarePropagator.
 
-  /** Integrator max step for a burn-free (coast) propagation: nothing can ignite, so step large. */
+  /**
+   * Integrator max step for a burn-free (coast) propagation: nothing can ignite, so step large.
+   *
+   * <p>This is its value near the central body. A propagator created with it takes longer steps
+   * farther out, as {@link #coastMaxStep} allows.
+   */
   public static final double COAST_MAX_STEP = 300.0;
+
+  /** Integrator max step of a coast however far it is from its central body (s). */
+  static final double COAST_STEP_CEILING = 3_600.0;
+
+  /**
+   * Share of the local orbital time {@code √(r³/µ)} a coast may cover in one step.
+   *
+   * <p>Measured on twelve coasts, from a low orbit to a translunar one, against a tight-tolerance
+   * reference: at 0.10 each strays as far as with a flat 300 s, to within 1 %, for up to ten times
+   * fewer evaluations. At 0.25 an eccentric lunar orbit strays five times as far, 44 m in three
+   * days. A flat hour is worse still: 569 m on a 550 km orbit, where a flat 300 s strays 5 m.
+   */
+  private static final double COAST_STEP_ORBITAL_SHARE = 0.10;
 
   /**
    * Conservative max step for a propagation that may ignite an unspecified burn: the historical
@@ -235,6 +255,16 @@ public final class OrekitService {
   public static final double SAFE_MAX_STEP = 30.0;
 
   private static final double MAX_STEP_SAFETY_FACTOR = 1.5;
+
+  /**
+   * Share of the spacecraft mass one step of a slow burn may consume.
+   *
+   * <p>It tells the 400 N motors of the satellites, released up to {@link #COAST_MAX_STEP}, from
+   * the upper stages, whose calibrated stepping must not move. The closest is the one of Ariane 64:
+   * it would take 42 t of payload to release it, more than the launcher lifts, but only 18 t at
+   * twice this share.
+   */
+  private static final double SLOW_BURN_MASS_SHARE = 0.025;
 
   /**
    * Default scalar integrator tolerances for the optimization propagator, applied to all seven
@@ -256,6 +286,9 @@ public final class OrekitService {
    * Default relative tolerance for the optimization propagator; see {@link #DEFAULT_OPT_ABS_TOL}.
    */
   public static final double DEFAULT_OPT_REL_TOL = 1e-7;
+
+  /** Integrator min step of the optimization propagator (s). */
+  private static final double OPT_MIN_STEP = 0.001;
 
   /** System property the C1 bench sweep sets to override {@link #DEFAULT_OPT_ABS_TOL}. */
   public static final String OPT_ABS_TOL_PROPERTY = "orbitlab.opt.absTol";
@@ -299,6 +332,41 @@ public final class OrekitService {
       limit = Math.min(limit, burn.burnToZeroSeconds() / MAX_STEP_SAFETY_FACTOR);
     }
     return limit;
+  }
+
+  /**
+   * Integrator max step of a burn flown on {@link #createBurnAwarePropagator}: the one of {@link
+   * #burnLimitedMaxStep}, released for an engine too weak to need it.
+   *
+   * <p>An apogee motor of 400 N fires for hours and changes the motion no faster than gravity does:
+   * such a burn is a coast to the integrator, and may take the step of one, up to {@link
+   * #COAST_MAX_STEP}. How weak is weak enough is read on the mass: a step may consume {@link
+   * #SLOW_BURN_MASS_SHARE} of it, far inside the late-ignition invariant.
+   *
+   * @param burn the burn to fly, at the smallest mass it may reach
+   * @return the largest integrator max step in seconds
+   */
+  public static double burnAwareMaxStep(BurnSpec burn) {
+    double slowBurnStep = Math.min(COAST_MAX_STEP, SLOW_BURN_MASS_SHARE * burn.burnToZeroSeconds());
+    return Math.max(burnLimitedMaxStep(burn), slowBurnStep);
+  }
+
+  /**
+   * Largest integrator max step of a coast at a given distance from its central body.
+   *
+   * <p>What bounds the step of a coast is how fast gravity turns along the way, and that slows down
+   * with distance: the step follows the local orbital time. It never goes above one hour, nor below
+   * {@link #COAST_MAX_STEP}, which a coast keeps up to an altitude of about 8900 km around the
+   * Earth and 1800 km around the Moon.
+   *
+   * @param radius the distance to the centre of the central body (m)
+   * @param mu the gravitational parameter of that body (m³/s²)
+   * @return the largest integrator max step in seconds
+   */
+  static double coastMaxStep(double radius, double mu) {
+    double orbitalTime = FastMath.sqrt(radius * radius * radius / mu);
+    return FastMath.min(
+        COAST_STEP_CEILING, FastMath.max(COAST_MAX_STEP, COAST_STEP_ORBITAL_SHARE * orbitalTime));
   }
 
   /**
@@ -361,7 +429,7 @@ public final class OrekitService {
   /**
    * Creates an optimization-fidelity (8×8 gravity) propagator around the given central body.
    *
-   * <p><b>The order of the three calls below is load-bearing</b> — {@code setOrbitType}, then
+   * <p><b>The order of the three calls it makes is load-bearing</b> — {@code setOrbitType}, then
    * {@code setMu}, then {@code addForceModel}. Orekit is not indifferent to it everywhere, and a
    * tidier-looking permutation would cost the L0 baseline. L2 extends that by one line: the central
    * field is added first, then the perturbers in the canonical order of the context's {@code
@@ -383,20 +451,56 @@ public final class OrekitService {
    * gets a watcher that reads the signal at each step. It touches neither the forces nor the
    * integrator: a watched propagation ends on the same bits as an unwatched one.
    *
+   * <p><b>{@link #COAST_MAX_STEP} declares a propagation that hosts no burn</b>, and is not taken
+   * as a fixed value: the max step then follows the distance to the central body, as {@link
+   * #coastMaxStep} gives it. Any shorter step is applied as it is, at any distance. A flight whose
+   * coasts are worth long steps although it burns goes through {@link #createBurnAwarePropagator}.
+   *
    * @param context the flight context: central body, third bodies, and any atmosphere
    * @param maxStep integrator maximum step in seconds (must satisfy the late-ignition invariant)
    * @return a new numerical propagator with the body's gravity field
    */
   public NumericalPropagator createOptimizationPropagator(FlightContext context, double maxStep) {
-    double minStep = 0.001;
-    double absTol = toleranceOverride(OPT_ABS_TOL_PROPERTY, DEFAULT_OPT_ABS_TOL);
-    double relTol = toleranceOverride(OPT_REL_TOL_PROPERTY, DEFAULT_OPT_REL_TOL);
-
     DormandPrince853Integrator integrator =
-        new DormandPrince853Integrator(minStep, maxStep, absTol, relTol);
+        maxStep >= COAST_MAX_STEP
+            ? localStepIntegrator(context)
+            : new DormandPrince853Integrator(
+                OPT_MIN_STEP,
+                maxStep,
+                toleranceOverride(OPT_ABS_TOL_PROPERTY, DEFAULT_OPT_ABS_TOL),
+                toleranceOverride(OPT_REL_TOL_PROPERTY, DEFAULT_OPT_REL_TOL));
+    return mountForces(new NumericalPropagator(integrator), context);
+  }
 
+  /**
+   * Creates the propagator of {@link #createOptimizationPropagator} for a flight that both coasts
+   * and burns: same forces, same tolerances, but the max step follows the burns.
+   *
+   * <p>It coasts at the step {@link #coastMaxStep} gives, stops that step at each ignition, and
+   * holds {@code burnMaxStep} until the cutoff. <b>This is the one factory a burn may be flown on
+   * with coast-sized steps</b>, because it finds the burns by itself: every maneuver added as a
+   * force model counts, up to the moment the propagation starts.
+   *
+   * @param context the flight context: central body, third bodies, and any atmosphere
+   * @param burnMaxStep integrator max step while an engine fires (s), which must satisfy the
+   *     late-ignition invariant (see {@link #burnAwareMaxStep})
+   * @return a new numerical propagator with the body's gravity field
+   */
+  public NumericalPropagator createBurnAwarePropagator(FlightContext context, double burnMaxStep) {
+    return mountForces(new BurnAwarePropagator(localStepIntegrator(context), burnMaxStep), context);
+  }
+
+  private static LocalStepIntegrator localStepIntegrator(FlightContext context) {
+    return new LocalStepIntegrator(
+        OPT_MIN_STEP,
+        toleranceOverride(OPT_ABS_TOL_PROPERTY, DEFAULT_OPT_ABS_TOL),
+        toleranceOverride(OPT_REL_TOL_PROPERTY, DEFAULT_OPT_REL_TOL),
+        context.gravity().mu());
+  }
+
+  /** The common part of the two production factories: everything but the choice of the step. */
+  private NumericalPropagator mountForces(NumericalPropagator propagator, FlightContext context) {
     GravitationalContext gravity = context.gravity();
-    NumericalPropagator propagator = new NumericalPropagator(integrator);
     propagator.setOrbitType(OrbitType.CARTESIAN);
     propagator.setMu(gravity.mu());
     ForceModel nonCentralField = nonCentralField(gravity.body());
@@ -533,8 +637,8 @@ public final class OrekitService {
    * {@code orekit-data.zip} carries exactly one potential file, {@code Potential/eigen-6s.gfc},
    * which is terrestrial. Asking {@link GravityFieldFactory} for a lunar field would silently hand
    * back that same Earth model expressed in ITRF, where it propagated a lunar arc without raising
-   * anything. The {@code null} is therefore the honest answer, and {@link
-   * #createOptimizationPropagator} is the single caller that reads it.
+   * anything. The {@code null} is therefore the honest answer, and {@link #mountForces} is the
+   * single caller that reads it.
    *
    * <p><b>The shared instance is an invariant, not an optimisation</b>: it is what makes
    * bit-for-bit equality with the L0 baseline achievable, and therefore what lets the gate demand a
@@ -564,9 +668,8 @@ public final class OrekitService {
   /**
    * The third-body attraction of the given body, resolved once and shared by every propagator.
    *
-   * <p>Cached not for speed: CMA-ES explorations run in parallel ({@code
-   * CMAESTrajectoryOptimizer:314}), and {@code computeIfAbsent} guarantees a single instance per
-   * body rather than merely a coherent value.
+   * <p>Cached not for speed: CMA-ES evaluates candidates in parallel, and {@code computeIfAbsent}
+   * guarantees a single instance per body rather than merely a coherent value.
    *
    * <p><b>A constraint this hands to L4:</b> {@link ThirdBodyAttraction} expresses the perturbing
    * body's position in the propagation frame and assumes that frame is centred on the central body.

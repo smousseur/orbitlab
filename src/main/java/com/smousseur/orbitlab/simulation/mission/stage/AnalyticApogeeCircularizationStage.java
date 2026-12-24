@@ -10,6 +10,8 @@ import com.smousseur.orbitlab.simulation.mission.detector.ReentryGuard;
 import com.smousseur.orbitlab.simulation.mission.vehicle.ActiveStageInfo;
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
+import java.util.ArrayList;
+import java.util.List;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.hipparchus.geometry.euclidean.threed.Rotation;
@@ -36,6 +38,10 @@ import org.orekit.utils.Constants;
  * the far apside. A vector feedback on the aimed plane normal simultaneously absorbs the plane
  * smear of the long arc, whatever its direction. The residual perigee deficit is left to the
  * downstream trim stage, whose short burn drifts negligibly.
+ *
+ * <p><b>A burn too long for one apogee is split over several</b>, see {@link #MAX_BURN_ARC}. Each
+ * partial burn gives an equal share of what is left to deliver, centered on its own apogee, and the
+ * iteration above plans the last one, which starts from where the partial ones actually lead.
  */
 public class AnalyticApogeeCircularizationStage extends MissionStage {
   private static final Logger logger =
@@ -49,6 +55,27 @@ public class AnalyticApogeeCircularizationStage extends MissionStage {
    * to refill). 5 km is well inside the mission tolerance.
    */
   private static final double APOGEE_BIAS_THRESHOLD = 5_000.0;
+
+  /**
+   * Safety cap of the secant, which breaks as soon as it converges. Close to a circular orbit the
+   * apogee hardly moves with β, then climbs all at once: the secant bounces between both slopes and
+   * may never converge, which is why the plan is its closest iterate and not its last one.
+   */
+  private static final int MAX_ITERATIONS = 12;
+
+  /**
+   * Longest arc of the target orbit one burn may span (rad). Off its apogee a burn wastes
+   * propellant, and the waste outgrows the reserve of the budget: a 2 t satellite on 400 N ran dry
+   * over 77° on its way to 20 200 km, and one of 1.5 t over 55° on its way from 45.9° of latitude
+   * to the geostationary orbit. A fuller tank does not help, since the longer burn misses the
+   * orbit.
+   *
+   * <p>Measured from 2 500 km to the geostationary orbit, with satellites of 500 kg to 3 t: at 60°
+   * some still run dry; at 50° none does, but the one whose full tank holds 1 % more than the ideal
+   * burn. At 40° the burns cost 3 % less at best, and each more apogee delays the arrival by 2 to
+   * 15 hours.
+   */
+  private static final double MAX_BURN_ARC = FastMath.toRadians(50.0);
 
   private final double targetAltitude;
   private final double targetInclination;
@@ -70,12 +97,11 @@ public class AnalyticApogeeCircularizationStage extends MissionStage {
   @Override
   public void configure(NumericalPropagator propagator, Mission mission) {
     SpacecraftState state = mission.getCurrentState();
-    CircularizationPlan plan =
-        computePlan(state, mission.getVehicle(), flightContext(state, mission));
+    List<Burn> burns = computeBurns(state, mission.getVehicle(), flightContext(state, mission));
 
-    addBurn(propagator, state, plan, mission.getVehicle());
+    addBurns(propagator, state, burns, mission.getVehicle());
 
-    AbsoluteDate endDate = plan.burnStart().shiftedBy(plan.dt());
+    AbsoluteDate endDate = burns.getLast().end();
     this.configuredEndDate = endDate;
     propagator.addEventDetector(
         new DateDetector(endDate)
@@ -88,46 +114,150 @@ public class AnalyticApogeeCircularizationStage extends MissionStage {
 
   @Override
   public double maxStepSeconds(SpacecraftState entryState, Mission mission) {
-    return burnLimitedMaxStep(entryState, mission.getVehicle());
+    return burnAwareMaxStep(entryState, mission.getVehicle());
+  }
+
+  @Override
+  public boolean stepFollowsBurns() {
+    return true;
   }
 
   @Override
   public SpacecraftState propagateStandalone(SpacecraftState currentState, Mission mission) {
     FlightContext context = flightContext(currentState, mission);
-    CircularizationPlan plan = computePlan(currentState, mission.getVehicle(), context);
+    List<Burn> burns = computeBurns(currentState, mission.getVehicle(), context);
 
     // Same gravity model as the plan simulation and the ephemeris generation: the hours-long
     // burn is planned against its own finite-burn drift, a Newtonian standalone flight would
     // diverge from that plan by tens of km.
     NumericalPropagator propagator =
         OrekitService.get()
-            .createOptimizationPropagator(
-                context, burnLimitedMaxStep(currentState, mission.getVehicle()));
+            .createBurnAwarePropagator(
+                context, burnAwareMaxStep(currentState, mission.getVehicle()));
     propagator.setInitialState(currentState);
     ReentryGuard.armQuiet(propagator, context.gravity());
-    addBurn(propagator, currentState, plan, mission.getVehicle());
-    return propagator.propagate(plan.burnStart().shiftedBy(plan.dt()));
+    addBurns(propagator, currentState, burns, mission.getVehicle());
+    return propagator.propagate(burns.getLast().end());
   }
 
-  private record CircularizationPlan(
-      AbsoluteDate burnStart, double dt, Vector3D directionInertial, double dv) {}
+  /** One scheduled burn: an inertial-fixed direction over a window. */
+  private record Burn(AbsoluteDate start, double dt, Vector3D directionInertial) {
+    private AbsoluteDate end() {
+      return start.shiftedBy(dt);
+    }
+  }
 
-  private CircularizationPlan computePlan(
-      SpacecraftState state, Vehicle vehicle, FlightContext context) {
+  /** The burns this stage flies, in order: the partial ones, if any, then the corrected one. */
+  private List<Burn> computeBurns(SpacecraftState entry, Vehicle vehicle, FlightContext context) {
+    List<Burn> burns = new ArrayList<>();
+    SpacecraftState state = entry;
+    SpacecraftState stateAtApogee = nextApogee(state, context);
+    int burnCount = burnCount(stateAtApogee, vehicle);
+    for (int left = burnCount; left > 1; left--) {
+      Burn partial = computePartialBurn(state, stateAtApogee, vehicle, left);
+      burns.add(partial);
+      state = simulateBurn(state, partial, vehicle, context);
+      stateAtApogee = nextApogee(state, context);
+    }
+    burns.add(computeCorrectedBurn(state, stateAtApogee, vehicle, context));
+    return burns;
+  }
+
+  private static SpacecraftState nextApogee(SpacecraftState state, FlightContext context) {
     SpacecraftState stateAtApogee = AnalyticTrimBurnStage.detectStateAtApogee(state, context);
     if (stateAtApogee == null) {
       throw new IllegalStateException("No apogee found for the circularization burn");
     }
+    return stateAtApogee;
+  }
 
+  /** How many apogees it takes to keep each burn within {@link #MAX_BURN_ARC}. */
+  private int burnCount(SpacecraftState stateAtApogee, Vehicle vehicle) {
+    double dt = burnDuration(impulsiveDeltaV(stateAtApogee).getNorm(), stateAtApogee, vehicle);
+    double rTarget = EARTH_RADIUS + targetAltitude;
+    double meanMotion =
+        FastMath.sqrt(stateAtApogee.getOrbit().getMu() / (rTarget * rTarget * rTarget));
+    double arc = dt * meanMotion;
+    int count = FastMath.max(1, (int) FastMath.ceil(arc / MAX_BURN_ARC));
+    logger.info(
+        "Circularization spans {}° of the target orbit: {} burn(s)",
+        FastMath.round(FastMath.toDegrees(arc)),
+        count);
+    return count;
+  }
+
+  /** An equal share of what is left to deliver, when {@code burnsLeft} burns remain to fly. */
+  private Burn computePartialBurn(
+      SpacecraftState state, SpacecraftState stateAtApogee, Vehicle vehicle, int burnsLeft) {
+    Vector3D deltaV = impulsiveDeltaV(stateAtApogee);
+    double dt = burnDuration(deltaV.getNorm(), stateAtApogee, vehicle) / burnsLeft;
+    return new Burn(centeredStart(state, stateAtApogee, dt), dt, deltaV.normalize());
+  }
+
+  /** The ΔV that would circularize at once from this apogee, in the target plane. */
+  private Vector3D impulsiveDeltaV(SpacecraftState stateAtApogee) {
+    Vector3D position = stateAtApogee.getPVCoordinates().getPosition();
+    Vector3D velocity = stateAtApogee.getPVCoordinates().getVelocity();
+    double speed = targetSpeed(position.getNorm(), stateAtApogee.getOrbit().getMu());
+    return targetDirection(targetPlaneNormal(position, velocity), position, velocity)
+        .scalarMultiply(speed)
+        .subtract(velocity);
+  }
+
+  /** The speed at this radius of the orbit whose other apsis is on target. */
+  private double targetSpeed(double radius, double mu) {
+    double aTransfer = 0.5 * (EARTH_RADIUS + targetAltitude + radius);
+    return FastMath.sqrt(mu * (2.0 / radius - 1.0 / aTransfer));
+  }
+
+  /** The horizontal direction in the plane of this normal, on the side the spacecraft flies to. */
+  private static Vector3D targetDirection(
+      Vector3D planeNormal, Vector3D position, Vector3D velocity) {
+    Vector3D direction = Vector3D.crossProduct(planeNormal, position).normalize();
+    return direction.dotProduct(velocity) < 0 ? direction.negate() : direction;
+  }
+
+  /**
+   * Ideal target plane normal: the pole rotated toward the current plane by the target inclination
+   * (same convention as {@code AnalyticHohmannTransferStage.computeTargetVelocityAtApogee}).
+   */
+  private Vector3D targetPlaneNormal(Vector3D position, Vector3D velocity) {
+    Vector3D zHat = Vector3D.PLUS_K;
+    if (targetInclination < 1e-10) {
+      return zHat;
+    }
+    Vector3D wCurrent = Vector3D.crossProduct(position, velocity).normalize();
+    Vector3D rotAxis = Vector3D.crossProduct(zHat, wCurrent);
+    rotAxis = rotAxis.getNorm() < 1e-10 ? position.normalize() : rotAxis.normalize();
+    return new Rotation(rotAxis, targetInclination, RotationConvention.VECTOR_OPERATOR)
+        .applyTo(zHat);
+  }
+
+  private static double burnDuration(double dv, SpacecraftState stateAtApogee, Vehicle vehicle) {
+    ActiveStageInfo stageInfo = vehicle.resolveActiveStage(stateAtApogee.getMass());
+    return Physics.computeBurnDurationCapped(
+        dv,
+        stateAtApogee.getMass(),
+        stageInfo.propulsion().isp(),
+        stageInfo.propulsion().thrust(),
+        stageInfo.remainingFuel(stateAtApogee.getMass()));
+  }
+
+  private static AbsoluteDate centeredStart(
+      SpacecraftState state, SpacecraftState stateAtApogee, double dt) {
+    AbsoluteDate start = stateAtApogee.getDate().shiftedBy(-dt / 2.0);
+    return start.isBefore(state.getDate()) ? state.getDate().shiftedBy(1.0e-3) : start;
+  }
+
+  private Burn computeCorrectedBurn(
+      SpacecraftState state,
+      SpacecraftState stateAtApogee,
+      Vehicle vehicle,
+      FlightContext context) {
     double mu = stateAtApogee.getOrbit().getMu();
     Vector3D rApo = stateAtApogee.getPVCoordinates().getPosition();
     Vector3D vCurrentApo = stateAtApogee.getPVCoordinates().getVelocity();
-    double rApoMag = rApo.getNorm();
     double rTarget = EARTH_RADIUS + targetAltitude;
-
-    ActiveStageInfo stageInfo = vehicle.resolveActiveStage(stateAtApogee.getMass());
-    PropulsionSystem propulsion = stageInfo.propulsion();
-    double maxStep = burnLimitedMaxStep(stateAtApogee, vehicle);
 
     // The finite burn smears both targets while it executes: the apogee inflates (energy added
     // off-apogee) and the plane rotation delivered over a ~40° arc misses the aimed plane — as a
@@ -141,64 +271,24 @@ public class AnalyticApogeeCircularizationStage extends MissionStage {
     double vMagRef = FastMath.sqrt(mu / rTarget);
     double impulsiveSlope = -2.0 * rTarget * rTarget * vMagRef * vMagRef / mu;
 
-    // Ideal target plane normal: zHat rotated toward the current plane by the target inclination
-    // (same convention as AnalyticHohmannTransferStage.computeTargetVelocityAtApogee).
-    Vector3D zHat = Vector3D.PLUS_K;
-    Vector3D wCurrent = Vector3D.crossProduct(rApo, vCurrentApo).normalize();
-    Vector3D nIdeal;
-    if (targetInclination < 1e-10) {
-      nIdeal = zHat;
-    } else {
-      Vector3D rotAxis = Vector3D.crossProduct(zHat, wCurrent);
-      rotAxis = rotAxis.getNorm() < 1e-10 ? rApo.normalize() : rotAxis.normalize();
-      nIdeal =
-          new Rotation(rotAxis, targetInclination, RotationConvention.VECTOR_OPERATOR)
-              .applyTo(zHat);
-    }
+    Vector3D nIdeal = targetPlaneNormal(rApo, vCurrentApo);
+    double vMagPlan = targetSpeed(rApo.getNorm(), mu);
 
-    double aTransfer = 0.5 * (rTarget + rApoMag);
-    double vMagPlan = FastMath.sqrt(mu * (2.0 / rApoMag - 1.0 / aTransfer));
-
-    Vector3D deltaV = Vector3D.ZERO;
-    double dv = 0.0;
-    double dt = 0.0;
-    AbsoluteDate burnStart = stateAtApogee.getDate();
+    Burn closestBurn = null;
+    double closestBias = Double.POSITIVE_INFINITY;
     double beta = 0.0;
     double betaPrev = 0.0;
     double biasPrev = Double.NaN;
-    double flownBeta = 0.0;
     Vector3D nAim = nIdeal;
-    for (int iter = 0; iter < 6; iter++) {
-      flownBeta = beta;
-      Vector3D vTargetDir = Vector3D.crossProduct(nAim, rApo).normalize();
-      if (vTargetDir.dotProduct(vCurrentApo) < 0) {
-        vTargetDir = vTargetDir.negate();
-      }
-      Vector3D vTarget = vTargetDir.scalarMultiply(vMagPlan * (1.0 - beta));
-      deltaV = vTarget.subtract(vCurrentApo);
-      dv = deltaV.getNorm();
-      dt =
-          Physics.computeBurnDurationCapped(
-              dv,
-              stateAtApogee.getMass(),
-              propulsion.isp(),
-              propulsion.thrust(),
-              stageInfo.remainingFuel(stateAtApogee.getMass()));
-      burnStart = stateAtApogee.getDate().shiftedBy(-dt / 2.0);
-      if (burnStart.isBefore(state.getDate())) {
-        burnStart = state.getDate().shiftedBy(1.0e-3);
-      }
+    for (int iter = 0; iter < MAX_ITERATIONS; iter++) {
+      Vector3D vTarget =
+          targetDirection(nAim, rApo, vCurrentApo).scalarMultiply(vMagPlan * (1.0 - beta));
+      Vector3D deltaV = vTarget.subtract(vCurrentApo);
+      double dv = deltaV.getNorm();
+      double dt = burnDuration(dv, stateAtApogee, vehicle);
+      Burn burn = new Burn(centeredStart(state, stateAtApogee, dt), dt, deltaV.normalize());
 
-      SpacecraftState endState =
-          simulateCenteredBurn(
-              state,
-              deltaV.normalize(),
-              burnStart,
-              dt,
-              propulsion.thrust(),
-              propulsion.isp(),
-              maxStep,
-              context);
+      SpacecraftState endState = simulateBurn(state, burn, vehicle, context);
       KeplerianOrbit postBurn =
           new KeplerianOrbit(
               endState.getPVCoordinates(), endState.getFrame(), endState.getDate(), mu);
@@ -221,6 +311,10 @@ public class AnalyticApogeeCircularizationStage extends MissionStage {
           FastMath.round(bias / 1000.0),
           FastMath.toDegrees(postBurn.getI()),
           FastMath.toDegrees(planeError));
+      if (FastMath.abs(bias) < FastMath.abs(closestBias)) {
+        closestBurn = burn;
+        closestBias = bias;
+      }
       // Apogee-only stop criterion. The plane residual (~0.25°) is a physical floor of a single
       // hours-long burn: at the burn point the plane can only rotate about the radius vector, the
       // orthogonal smear component is only correctable at a NODE (future node-targeted plane
@@ -245,54 +339,39 @@ public class AnalyticApogeeCircularizationStage extends MissionStage {
     }
 
     logger.info(
-        "Circularization plan: dv={} m/s, dt={}s, velocity scale beta={}, aim tilt {}°",
-        dv,
-        dt,
-        flownBeta,
-        FastMath.toDegrees(Vector3D.angle(nAim, nIdeal)));
+        "Circularization plan: dt={}s, post-burn apogee bias {} km",
+        FastMath.round(closestBurn.dt()),
+        FastMath.round(closestBias / 1000.0));
 
-    return new CircularizationPlan(burnStart, dt, deltaV.normalize(), dv);
+    return closestBurn;
   }
 
   /** Mirrors the centered finite burn the mission will fly and returns the state at burn end. */
-  private static SpacecraftState simulateCenteredBurn(
-      SpacecraftState state,
-      Vector3D directionInertial,
-      AbsoluteDate burnStart,
-      double dt,
-      double thrust,
-      double isp,
-      double maxStep,
-      FlightContext context) {
+  private static SpacecraftState simulateBurn(
+      SpacecraftState state, Burn burn, Vehicle vehicle, FlightContext context) {
     NumericalPropagator propagator =
-        OrekitService.get().createOptimizationPropagator(context, maxStep);
+        OrekitService.get().createBurnAwarePropagator(context, burnAwareMaxStep(state, vehicle));
     propagator.setInitialState(state);
     ReentryGuard.armQuiet(propagator, context.gravity());
-    Rotation inertialToBody = new Rotation(directionInertial, Vector3D.PLUS_I);
-    FrameAlignedProvider attitude = new FrameAlignedProvider(inertialToBody, state.getFrame());
-    propagator.addForceModel(
-        new ConstantThrustManeuver(burnStart, dt, thrust, isp, attitude, Vector3D.PLUS_I));
-    return propagator.propagate(burnStart.shiftedBy(dt));
+    PropulsionSystem propulsion = vehicle.resolveActiveStage(state.getMass()).propulsion();
+    propagator.addForceModel(maneuver(burn, propulsion, state));
+    return propagator.propagate(burn.end());
   }
 
-  private void addBurn(
-      NumericalPropagator propagator,
-      SpacecraftState state,
-      CircularizationPlan plan,
-      Vehicle vehicle) {
+  private void addBurns(
+      NumericalPropagator propagator, SpacecraftState state, List<Burn> burns, Vehicle vehicle) {
     ActiveStageInfo stageInfo = vehicle.resolveActiveStage(state.getMass());
     DepletionGuard.armCappedBurn(propagator, stageInfo.depletionFloor(), getName());
+    for (Burn burn : burns) {
+      propagator.addForceModel(maneuver(burn, stageInfo.propulsion(), state));
+    }
+  }
 
-    Rotation inertialToBody = new Rotation(plan.directionInertial(), Vector3D.PLUS_I);
+  private static ConstantThrustManeuver maneuver(
+      Burn burn, PropulsionSystem propulsion, SpacecraftState state) {
+    Rotation inertialToBody = new Rotation(burn.directionInertial(), Vector3D.PLUS_I);
     FrameAlignedProvider attitude = new FrameAlignedProvider(inertialToBody, state.getFrame());
-    PropulsionSystem propulsion = stageInfo.propulsion();
-    propagator.addForceModel(
-        new ConstantThrustManeuver(
-            plan.burnStart(),
-            plan.dt(),
-            propulsion.thrust(),
-            propulsion.isp(),
-            attitude,
-            Vector3D.PLUS_I));
+    return new ConstantThrustManeuver(
+        burn.start(), burn.dt(), propulsion.thrust(), propulsion.isp(), attitude, Vector3D.PLUS_I);
   }
 }

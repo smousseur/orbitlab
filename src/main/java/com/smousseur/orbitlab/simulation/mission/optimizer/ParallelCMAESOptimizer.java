@@ -20,10 +20,10 @@
  * It has been modified by the Hipparchus project
  *
  * It has been further modified by the OrbitLab project (OPT-1 / L1). The only behavioural change
- * is that the offspring of a generation may be evaluated on a shared ForkJoinPool instead of
- * sequentially; evaluation counting stays single-threaded and the retained best is reduced in
- * index order, so the optimisation is bit-identical to the sequential upstream. See
- * evaluateGeneration and FitnessFunction.valueNoCount.
+ * is that the offspring of a generation are evaluated on a shared ForkJoinPool instead of
+ * sequentially; evaluation counting stays single-threaded and the values are read back in index
+ * order, so the optimisation is bit-identical to the sequential upstream. See evaluateGeneration
+ * and FitnessFunction.valueNoCount.
  */
 
 package com.smousseur.orbitlab.simulation.mission.optimizer;
@@ -246,10 +246,7 @@ public class ParallelCMAESOptimizer extends MultivariateOptimizer {
   private final List<RealMatrix> statisticsDHistory;
 
   // ── OrbitLab fork (OPT-1 / L1): parallel evaluation of a generation ──
-  /** When true, evaluate the offspring of each generation on {@link #pool}. */
-  private final boolean parallelGeneration;
-
-  /** The objective, evaluated off the counter (see evaluateGeneration), possibly from the pool. */
+  /** The objective, evaluated off the counter from the pool (see evaluateGeneration). */
   private final MultivariateFunction rawObjective;
 
   /** The shared work-stealing pool the generation is evaluated on. */
@@ -268,8 +265,6 @@ public class ParallelCMAESOptimizer extends MultivariateOptimizer {
    * @param random Random generator.
    * @param generateStatistics Whether statistic data is collected.
    * @param checker Convergence checker.
-   * @param parallelGeneration OrbitLab fork (OPT-1 / L1): evaluate each generation's offspring on
-   *     {@code pool} instead of sequentially. The result is bit-identical either way.
    * @param rawObjective OrbitLab fork: the same objective the base is given, called without
    *     incrementing the (non-thread-safe) evaluation counter — see {@code evaluateGeneration}.
    * @param pool OrbitLab fork: the shared work-stealing pool the generation is evaluated on.
@@ -283,7 +278,6 @@ public class ParallelCMAESOptimizer extends MultivariateOptimizer {
       RandomGenerator random,
       boolean generateStatistics,
       ConvergenceChecker<PointValuePair> checker,
-      boolean parallelGeneration,
       MultivariateFunction rawObjective,
       ForkJoinPool pool) {
     super(checker);
@@ -298,7 +292,6 @@ public class ParallelCMAESOptimizer extends MultivariateOptimizer {
     this.statisticsMeanHistory = new ArrayList<>();
     this.statisticsFitnessHistory = new ArrayList<>();
     this.statisticsDHistory = new ArrayList<>();
-    this.parallelGeneration = parallelGeneration;
     this.rawObjective = rawObjective;
     this.pool = pool;
   }
@@ -1000,8 +993,8 @@ public class ParallelCMAESOptimizer extends MultivariateOptimizer {
    * (OrbitLab fork, OPT-1 / L1).
    *
    * <p>Upstream evaluates the offspring sequentially through {@code computeObjectiveValue}, which
-   * counts each evaluation. The objective (a trajectory propagation) is the cost, so this fork can
-   * evaluate it on the shared pool. Two invariants keep the result bit-identical to upstream:
+   * counts each evaluation. The objective (a trajectory propagation) is the cost, so this fork
+   * evaluates it on the shared pool. Two invariants keep the result bit-identical to upstream:
    *
    * <ul>
    *   <li>the evaluation counter is advanced <b>single-threaded</b>, before the batch, by exactly
@@ -1013,10 +1006,9 @@ public class ParallelCMAESOptimizer extends MultivariateOptimizer {
    * </ul>
    *
    * <p>The offspring are evaluated through {@link FitnessFunction#valueNoCount}, which does not
-   * touch the counter; the retained best is reduced in index order by the caller's objective
-   * wrapper, so execution order does not change the outcome. When {@code parallelGeneration} is off
-   * (or the batch is trivial) the batch runs sequentially, still off the counter — identical
-   * result, no pool.
+   * touch the counter, and their values are read back in index order, so execution order does not
+   * change the outcome. A caller whose objective retains its own best must do so independently of
+   * that order.
    *
    * @param fitfun the fitness function
    * @param arx the generated offspring, one per column
@@ -1024,9 +1016,9 @@ public class ParallelCMAESOptimizer extends MultivariateOptimizer {
    * @return {@code true} if the whole generation was evaluated, {@code false} if the budget was
    *     exhausted mid-generation and the caller must break the generation loop
    */
-  // PMD.PreserveStackTrace: the ExecutionException wrapper is unwrapped on purpose so a parallel
-  // candidate failure aborts the generation exactly as the sequential path's raw throw would, and
-  // callers keep catching the same type (e.g. the cross-run stop signal). The re-thrown cause still
+  // PMD.PreserveStackTrace: the ExecutionException wrapper is unwrapped on purpose so a candidate
+  // failure aborts the generation exactly as upstream's raw throw would, and callers keep catching
+  // the same type (e.g. the CancellationException of a stop). The re-thrown cause still
   // carries its own worker-thread origin trace; only the executor's plumbing frame is dropped.
   @SuppressWarnings("PMD.PreserveStackTrace")
   private boolean evaluateGeneration(
@@ -1037,12 +1029,6 @@ public class ParallelCMAESOptimizer extends MultivariateOptimizer {
     final int batch = FastMath.min(lambda, FastMath.max(0, remaining));
     for (int i = 0; i < batch; i++) {
       incrementEvaluationCount();
-    }
-    if (!parallelGeneration || pool == null || batch <= 1) {
-      for (int k = 0; k < batch; k++) {
-        valuePenaltyPairs[k] = fitfun.valueNoCount(arx.getColumn(k));
-      }
-      return batch == lambda;
     }
     final List<Callable<ValuePenaltyPair>> tasks = new ArrayList<>(batch);
     for (int k = 0; k < batch; k++) {
@@ -1058,8 +1044,8 @@ public class ParallelCMAESOptimizer extends MultivariateOptimizer {
       Thread.currentThread().interrupt();
       throw new IllegalStateException("Parallel generation evaluation interrupted", e);
     } catch (ExecutionException e) {
-      // A candidate that throws (cross-run stop, or any runtime failure the objective wrapper
-      // re-raises) aborts the generation exactly as the sequential path would.
+      // A candidate that throws (a stop, or any runtime failure the objective wrapper re-raises)
+      // aborts the generation exactly as upstream would.
       final Throwable cause = e.getCause();
       if (cause instanceof RuntimeException runtimeException) {
         throw runtimeException;

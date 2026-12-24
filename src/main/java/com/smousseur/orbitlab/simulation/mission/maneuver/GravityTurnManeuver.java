@@ -60,8 +60,9 @@ public class GravityTurnManeuver {
   private final ActiveStageInfo activeStage;
   private final ActiveStageInfo coreStage;
   private final ActiveStageInfo nextStage;
-  // Stored per-thread so parallel CMA-ES exploration runs can call propagateForOptimization()
-  // concurrently without overwriting each other's tracker (matches TransferProblem.lastResult).
+  // Stored per-thread so the CMA-ES candidates evaluated in parallel can call
+  // propagateForOptimization() without overwriting each other's tracker (matches
+  // TransferProblem.lastResult).
   private final ThreadLocal<MinAltitudeTracker> lastAltitudeTracker = new ThreadLocal<>();
 
   /**
@@ -353,7 +354,8 @@ public class GravityTurnManeuver {
   /**
    * Returns the altitude tracker attached to the most recent {@link #propagateForOptimization} call
    * on the calling thread, or {@code null} if no propagation has been performed on this thread yet.
-   * Stored per-thread so parallel CMA-ES exploration runs don't overwrite each other's tracker.
+   * Stored per-thread so CMA-ES candidates evaluated in parallel don't overwrite each other's
+   * tracker.
    *
    * @return the last altitude tracker for this thread, or {@code null}
    */

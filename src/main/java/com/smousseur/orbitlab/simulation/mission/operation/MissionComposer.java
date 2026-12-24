@@ -1,15 +1,15 @@
 package com.smousseur.orbitlab.simulation.mission.operation;
 
 import com.smousseur.orbitlab.core.OrbitlabException;
-import com.smousseur.orbitlab.simulation.Physics;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropellantBudget;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
-import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageModel;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
+import org.hipparchus.util.FastMath;
 
 /**
  * Builds a concrete {@link Mission} from a {@link MissionSpec} and an {@link OptimizationType},
@@ -241,10 +241,10 @@ public final class MissionComposer {
    *   <tr><th>Condition</th><th>Chain</th></tr>
    *   <tr><td>Target apogee within the ascent's reach</td>
    *       <td>ascent + direct transfer (the historical chain)</td></tr>
-   *   <tr><td>Otherwise, with a long-coast upper stage or a payload carrying the apogee ΔV</td>
+   *   <tr><td>Otherwise, with a payload carrying the apogee ΔV</td>
    *       <td>parking + injection + circularization (the GEO chain)</td></tr>
    *   <tr><td>Otherwise</td>
-   *       <td>explicit refusal, naming the stage and the duration it is short of</td></tr>
+   *       <td>explicit refusal, naming the ΔV the payload is short of</td></tr>
    * </table>
    *
    * <p>This is what makes "P2 is parameter entry" true: the wizard does not have to know which
@@ -305,17 +305,8 @@ public final class MissionComposer {
    * The second and third rows of §6.1: a target beyond the ascent's reach is flown as the GEO
    * profile does it — park low, inject, coast to apogee, circularize there — or refused.
    *
-   * <p><b>The coast is the whole question.</b> Between the injection burn and the circularization
-   * the vehicle is shut down for half a transfer period: 2 h 58 for 400 km → 20 200 km. An Ariane
-   * 62 upper stage declares 6 h and holds it; a Falcon Heavy one declares 2 h and does not. Where
-   * the stage cannot, the burn can still be delegated to the payload's apogee kick motor, exactly
-   * as the GEO profile already delegates it — which is why a Falcon Heavy reaches GEO at all, with
-   * a 5 h 15 coast it could never survive itself.
-   *
-   * <p>When neither holds, the mission is refused here rather than propagated into a stage that
-   * quietly outlives its own specification. The message names the stage and the duration it is
-   * short of, so the answer ("fly Ariane 62, or take a payload with a kick motor") is in the
-   * failure.
+   * <p>Refused here rather than propagated into a satellite that runs dry before its orbit; see
+   * {@link #apogeeBurnRefusal}.
    *
    * <p>The optimization mode is not an argument, for the reason {@link #composeGeo} gives: both
    * CMA-ES transfer stages are written for the direct chain and have no counterpart here, so every
@@ -324,34 +315,15 @@ public final class MissionComposer {
    */
   private static Mission composeHighOrbit(MissionSpec.EarthOrbit spec, LaunchPlane plane) {
     double parkingAltitude = parkingAltitudeFor(spec.perigeeAltitude());
-    double transferCoast = Physics.hohmannTransferDuration(parkingAltitude, spec.apogeeAltitude());
-
-    StageModel upperStage = spec.configuration().launcher().stages().getLast();
-    boolean stageHoldsTheCoast = upperStage.capabilities().canCoastFor(transferCoast);
-
-    // Asked as a quantity and not as a presence. While
-    // GEO_SAT was the only propelled payload, "does it carry a tank" and "can it fly the apogee
-    // burn" were the same question; a station-keeping thruster answers yes to the first and no to
-    // the second, and would otherwise have been signed up for a 1 700 m/s circularization.
-    double burnDeltaV =
-        PropellantBudget.apogeeBurnDeltaV(parkingAltitude, spec.apogeeAltitude(), 0.0);
-    double payloadDeltaV = PropellantBudget.payloadDeltaV(spec.configuration().payload());
-
-    if (!stageHoldsTheCoast && payloadDeltaV < burnDeltaV) {
-      throw new OrbitlabException(
-          String.format(
-              Locale.ROOT,
-              "Target apogee %.0f km is out of the ascent's reach, so it needs a parking orbit and"
-                  + " a %.2f h coast to apogee — but '%s' (%s) declares a maximum coast of %.2f h"
-                  + " and the payload carries %.0f m/s where the apogee burn needs %.0f. Fly a"
-                  + " launcher whose upper stage holds the coast, or a payload with a kick motor.",
-              spec.apogeeAltitude() / 1000.0,
-              transferCoast / 3600.0,
-              upperStage.name(),
-              spec.configuration().launcher().displayName(),
-              upperStage.capabilities().maxCoastDuration() / 3600.0,
-              payloadDeltaV,
-              burnDeltaV));
+    Optional<String> refusal =
+        apogeeBurnRefusal(
+            payloadLabel(spec),
+            spec.configuration().payload(),
+            parkingAltitude,
+            spec.apogeeAltitude(),
+            0.0);
+    if (refusal.isPresent()) {
+      throw new OrbitlabException(refusal.get());
     }
 
     // The GEO chain, parameterised. GEOMission is named for the orbit it was written for, not for
@@ -371,6 +343,55 @@ public final class MissionComposer {
         spec.longitude(),
         spec.altitude(),
         plane.targetInclinationDeg());
+  }
+
+  /**
+   * Why a payload cannot fly the apogee burn of the parking chain, when it cannot.
+   *
+   * <p><b>The payload flies that burn whatever the launcher.</b> {@link GEOMission} drops the upper
+   * stage ahead of it, so a stage able to hold the coast to apogee and relight there is no way out.
+   *
+   * <p>Asked as a quantity and not as a presence: a station-keeping thruster is an engine with a
+   * tank, and is nowhere near a 1 400 m/s circularization. The wizard shows the message verbatim,
+   * so it carries the way out.
+   *
+   * @param payloadLabel the name the message gives the payload
+   * @param payload the payload as flown, propellant included
+   * @param parkingAltitude the parking orbit altitude (m)
+   * @param targetAltitude the final circular orbit altitude (m)
+   * @param planeChangeDeg the plane rotation performed by the same burn (degrees)
+   * @return the refusal, or empty when the payload carries the burn
+   */
+  static Optional<String> apogeeBurnRefusal(
+      String payloadLabel,
+      Spacecraft payload,
+      double parkingAltitude,
+      double targetAltitude,
+      double planeChangeDeg) {
+    double needed =
+        PropellantBudget.requiredApogeeDeltaV(parkingAltitude, targetAltitude, planeChangeDeg);
+    double carried = PropellantBudget.payloadDeltaV(payload);
+    if (carried >= needed) {
+      return Optional.empty();
+    }
+    String wayOut =
+        payload.hasUsablePropellant()
+            ? String.format(
+                Locale.ROOT,
+                "Lower its mass to %.0f kg or less, or fly a payload with a larger apogee kick"
+                    + " motor.",
+                FastMath.floor(PropellantBudget.heaviestDryMassFor(payload, needed)))
+            : "Fly a payload with an apogee kick motor.";
+    return Optional.of(
+        String.format(
+            Locale.ROOT,
+            "The payload flies the apogee burn to %.0f km itself, and that takes %.0f m/s: %s"
+                + " carries %.0f. %s",
+            targetAltitude / 1000.0,
+            FastMath.ceil(needed),
+            payloadLabel,
+            FastMath.floor(carried),
+            wayOut));
   }
 
   /**
