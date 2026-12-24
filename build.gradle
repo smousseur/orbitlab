@@ -79,14 +79,18 @@ test {
     systemProperty 'orbitlab.probe.against', System.getProperty('orbitlab.probe.against', '')
     systemProperty 'orbitlab.recordBaseline', System.getProperty('orbitlab.recordBaseline', 'false')
     filter {
+        // Pinned to the last bit, which the tests run earlier in the same JVM can move (5e-9 m
+        // measured on a vertex): gateTest runs them, each class in its own JVM.
         excludeTestsMatching 'com.smousseur.orbitlab.simulation.mission.operation.CentralBodyBaselineTest'
+        excludeTestsMatching 'com.smousseur.orbitlab.simulation.mission.ephemeris.MissionPolylineBaselineTest'
+        excludeTestsMatching 'com.smousseur.orbitlab.simulation.mission.disposal.DeorbitTailTest.flyingThePlannedStagesEndsOnThePlannedStateToTheBit'
     }
     finalizedBy jacocoTestReport
 }
 
 tasks.register('gateTest', Test) {
     group = 'verification'
-    description = 'Runs the four non-regression gates, each in its own JVM (BUG-7)'
+    description = 'Runs the non-regression gates and the bit-exact replay of the deorbit tail, each class in its own JVM'
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform()
@@ -99,6 +103,7 @@ tasks.register('gateTest', Test) {
         includeTestsMatching 'com.smousseur.orbitlab.simulation.mission.operation.CentralBodyBaselineTest'
         includeTestsMatching 'com.smousseur.orbitlab.simulation.mission.ephemeris.MissionPolylineBaselineTest'
         includeTestsMatching 'com.smousseur.orbitlab.simulation.mission.optimizer.AscentBaselineN2Test'
+        includeTestsMatching 'com.smousseur.orbitlab.simulation.mission.disposal.DeorbitTailTest.flyingThePlannedStagesEndsOnThePlannedStateToTheBit'
     }
 }
 
