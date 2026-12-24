@@ -22,6 +22,7 @@ import com.smousseur.orbitlab.ui.component.Tooltip;
 import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.wizard.FormField;
+import com.smousseur.orbitlab.ui.mission.wizard.FormNumbers;
 import com.smousseur.orbitlab.ui.mission.wizard.FormValues;
 import com.smousseur.orbitlab.ui.mission.wizard.MissionProfile;
 import com.smousseur.orbitlab.ui.mission.wizard.SiteCoordinates;
@@ -434,8 +435,15 @@ public class StepParameters implements StepValues {
    */
   private void applyNode(Map<String, Object> values) {
     Object raan = values.get(FormField.TARGET_RAAN.key());
-    raanField.setText(raan == null ? "" : raan.toString().trim());
+    raanField.setText(raan == null ? "" : written(raan));
     raanField.accept();
+  }
+
+  /** A value of the form as its field shows it: a number in full, a text as it was typed. */
+  private static String written(Object raw) {
+    return raw instanceof Number number
+        ? FormNumbers.text(number.doubleValue())
+        : raw.toString().trim();
   }
 
   /**
@@ -446,7 +454,7 @@ public class StepParameters implements StepValues {
   private void applyHorizon(Map<String, Object> values) {
     Object raw = values.get(FormField.MISSION_HORIZON_DAYS.key());
     boolean derived = raw == null || raw.toString().isBlank();
-    autoHorizon.restore(derived ? null : raw.toString().trim());
+    autoHorizon.restore(derived ? null : written(raw));
   }
 
   /**

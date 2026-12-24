@@ -14,6 +14,7 @@ import com.smousseur.orbitlab.simulation.mission.window.problem.EarthLaunchWindo
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.mission.wizard.FormField;
+import com.smousseur.orbitlab.ui.mission.wizard.FormNumbers;
 import com.smousseur.orbitlab.ui.mission.wizard.FormValues;
 import com.smousseur.orbitlab.ui.mission.wizard.MissionProfile;
 import com.smousseur.orbitlab.ui.mission.wizard.SiteCoordinates;
@@ -22,7 +23,6 @@ import com.smousseur.orbitlab.ui.mission.wizard.component.NumberRule;
 import com.smousseur.orbitlab.ui.mission.wizard.step.planning.PlanningInputs;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.DoubleSupplier;
@@ -50,7 +50,10 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
 
   private static final String EXPECTED_DEGREES = "expected: a number of degrees";
 
-  /** The step of the last decimal an inclination is written with. */
+  /** What an inclination is shown with, and more when the mission has more. */
+  private static final int INCLINATION_DECIMALS = 3;
+
+  /** The step of the last decimal a proposed inclination is written with. */
   private static final double THOUSANDTH = 0.001;
 
   private final MissionProfile profile;
@@ -139,7 +142,7 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
   private void initialiseInclination() {
     if (profile.inclinationMode() == MissionProfile.InclinationMode.EXPLICIT) {
       inclinationField.setText(
-          formatDegrees(
+          FormNumbers.proposedDegrees(
               profile.initialInclinationDeg(launchLatitudeDeg.getAsDouble(), targetAltitude())));
     }
   }
@@ -270,7 +273,7 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
   private void refreshDerivedInclination() {
     try {
       inclinationField.setText(
-          formatDegrees(
+          FormNumbers.proposedDegrees(
               profile.initialInclinationDeg(launchLatitudeDeg.getAsDouble(), targetAltitude())));
     } catch (OrbitlabException e) {
       inclinationField.refuse(e.getMessage());
@@ -286,9 +289,11 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
    * @return the inclination in degrees, with three decimals
    */
   static String proposedInclination(double latitudeDeg) {
-    String nearest = formatDegrees(FastMath.abs(latitudeDeg));
+    String nearest = FormNumbers.proposedDegrees(FastMath.abs(latitudeDeg));
     double inclination = Double.parseDouble(nearest);
-    return reaches(latitudeDeg, inclination) ? nearest : formatDegrees(inclination + THOUSANDTH);
+    return reaches(latitudeDeg, inclination)
+        ? nearest
+        : FormNumbers.proposedDegrees(inclination + THOUSANDTH);
   }
 
   private static boolean reaches(double latitudeDeg, double inclinationDeg) {
@@ -307,11 +312,13 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
   /** The band a site reaches, each bound being a value the field accepts. */
   static String reachableBand(double latitudeDeg) {
     String lowest = proposedInclination(latitudeDeg);
-    String mirrored = formatDegrees(180.0 - Double.parseDouble(lowest));
+    String mirrored = FormNumbers.proposedDegrees(180.0 - Double.parseDouble(lowest));
     double highest = Double.parseDouble(mirrored);
     return lowest
         + " to "
-        + (reaches(latitudeDeg, highest) ? mirrored : formatDegrees(highest - THOUSANDTH))
+        + (reaches(latitudeDeg, highest)
+            ? mirrored
+            : FormNumbers.proposedDegrees(highest - THOUSANDTH))
         + " deg";
   }
 
@@ -489,26 +496,26 @@ public class EarthOrbitDynamicParameters extends DynamicParameters {
   }
 
   /**
-   * Restores the inclination from previously published values. The key's absence is meaningful — it
-   * means the mission was left on its site's free plane — so it puts the field back on auto rather
-   * than freezing the number the previous edit happened to show.
+   * Restores the inclination from previously published values, with all its decimals. The key's
+   * absence is meaningful — it means the mission was left on its site's free plane — so it puts the
+   * field back on auto rather than freezing the number the previous edit happened to show. A card
+   * without an auto state shows the free plane itself: its own default is where a new mission
+   * starts, not where this one flies.
    */
   private void applyInclination(Map<String, Object> values) {
     Object raw = values.get(FormField.TARGET_INCLINATION.key());
-    Optional<Double> inclination =
-        raw == null ? Optional.empty() : NumberRule.number(raw.toString());
+    Optional<String> inclination =
+        raw == null
+            ? Optional.empty()
+            : NumberRule.number(raw.toString())
+                .map(degrees -> FormNumbers.text(degrees, INCLINATION_DECIMALS));
     if (autoInclination != null) {
-      autoInclination.restore(
-          inclination.map(EarthOrbitDynamicParameters::formatDegrees).orElse(null));
+      autoInclination.restore(inclination.orElse(null));
     } else if (profile.inclinationMode() == MissionProfile.InclinationMode.EXPLICIT) {
-      inclination.ifPresentOrElse(
-          degrees -> inclinationField.setText(formatDegrees(degrees)), this::initialiseInclination);
+      inclinationField.setText(
+          inclination.orElseGet(() -> proposedInclination(launchLatitudeDeg.getAsDouble())));
       inclinationField.accept();
     }
     updateInclination();
-  }
-
-  private static String formatDegrees(double degrees) {
-    return String.format(Locale.ROOT, "%.3f", degrees);
   }
 }

@@ -15,6 +15,8 @@ import java.util.Map;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.orekit.time.AbsoluteDate;
 
 /**
@@ -260,8 +262,63 @@ class WizardPrefillTest {
     assertInstanceOf(MissionHorizon.Revolutions.class, reopen(entry, MissionType.LEO).horizon());
   }
 
+  /** The one type whose derived default is itself a duration, and still nobody's choice. */
+  @Test
+  void autoHorizonOfAFlyby_staysAuto() {
+    MissionEntry entry = entryFor(flybyValues(), MissionType.LUNAR_FLYBY);
+
+    assertFalse(WizardPrefill.fromEntry(entry).containsKey("MISSION_HORIZON_DAYS"));
+  }
+
+  @Test
+  void forcedHorizonOfAFlyby_comesBack() {
+    Map<String, Object> values = flybyValues();
+    values.put("MISSION_HORIZON_DAYS", 6.5);
+
+    assertEquals(
+        6.5,
+        WizardPrefill.fromEntry(entryFor(values, MissionType.LUNAR_FLYBY))
+            .get("MISSION_HORIZON_DAYS"));
+  }
+
+  private static Map<String, Object> flybyValues() {
+    Map<String, Object> values = leoValues();
+    values.put("PAYLOAD_TYPE", "LUNAR_PROBE");
+    values.put("PAYLOAD_MASS", 2_000.0);
+    values.put("LUNAR_PERILUNE_ALT", 100.0);
+    return values;
+  }
+
+  /** 0.0009 day is 77.76 s, which divided back gives 8.999999999999999E-4. */
+  @ParameterizedTest
+  @ValueSource(doubles = {0.0009, 0.3333, 3.2, 29.9999})
+  void forcedHorizon_comesBackAsTheNumberTyped(double days) {
+    Map<String, Object> values = leoValues();
+    values.put("MISSION_HORIZON_DAYS", days);
+
+    assertEquals(
+        days,
+        WizardPrefill.fromEntry(entryFor(values, MissionType.LEO)).get("MISSION_HORIZON_DAYS"));
+  }
+
   /**
-   * The predicate is on the horizon <b>type</b>, never on its value. A GEO mission defaults to 3
+   * The spec holds radians, and 15.1 degrees come back from them as 15.099999999999998. The last
+   * two are next to the latitude of the site, where the ascent makes no difference with its free
+   * plane.
+   */
+  @ParameterizedTest
+  @ValueSource(doubles = {15.1, 51.6416, 151.4376, 5.24, 5.2361})
+  void commandedInclination_comesBackAsTheNumberTyped(double degrees) {
+    Map<String, Object> values = leoValues();
+    values.put("TARGET_INCLINATION", degrees);
+
+    assertEquals(
+        degrees,
+        WizardPrefill.fromEntry(entryFor(values, MissionType.LEO)).get("TARGET_INCLINATION"));
+  }
+
+  /**
+   * What is compared is the horizon, never how long it lasts. A GEO mission defaults to 3
    * revolutions, which is about the three days a user might have typed; comparing durations would
    * bring a forced horizon back as "auto", and the absence of the key would stop meaning what
    * {@code FormField.MISSION_HORIZON_DAYS} documents it to mean.

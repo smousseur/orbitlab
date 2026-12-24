@@ -321,7 +321,33 @@ class StepParametersTest {
     show(MissionProfile.POLAR);
 
     assertEquals(120.0, step.getValues().get(FormField.TARGET_RAAN.key()));
-    assertTrue(fields().contains("120.0"), fields().toString());
+    assertTrue(fields().contains("120"), fields().toString());
+  }
+
+  @Test
+  void opensOnTheNumbersOfTheMissionWithAllTheirDecimals() {
+    step.applyValues(
+        Map.of(
+            FormField.TARGET_INCLINATION.key(), 51.6416,
+            FormField.TARGET_RAAN.key(), 0.0005,
+            FormField.MISSION_HORIZON_DAYS.key(), 0.0009));
+    frame();
+
+    assertTrue(fields().containsAll(List.of("51.6416", "0.0005", "0.0009")), fields().toString());
+    assertEquals(51.6416, step.getValues().get(FormField.TARGET_INCLINATION.key()));
+  }
+
+  /** On every card an absent inclination is the free plane of the site, never the card's own. */
+  @Test
+  void aMissionLeftOnTheFreePlaneOpensOnItWhateverTheCardProposes() {
+    show(MissionProfile.MEO);
+    assertTrue(fields().contains("55.000"), fields().toString());
+
+    step.applyValues(Map.of());
+    frame();
+
+    assertTrue(fields().contains("28.563"), fields().toString());
+    assertEquals(List.of(), step.validate());
   }
 
   @ParameterizedTest
@@ -342,7 +368,7 @@ class StepParametersTest {
     step.getNode().updateGeometricState();
 
     List<TextField> typed = all(TextField.class);
-    TextField node = field("120.0");
+    TextField node = field("120");
     TextField duration = typed.getLast();
 
     assertEquals(

@@ -17,6 +17,8 @@ import org.hipparchus.util.FastMath;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * <b>MIS-7 / P2.a</b> — the mapping between a mission spec and the wizard card it came from.
@@ -76,12 +78,23 @@ class MissionProfileTest {
     assertEquals(MissionProfile.POLAR, MissionProfile.of(spec(550_000, 550_000, 90.0)));
   }
 
-  /** The inclination the altitude derives, to the digit the wizard would have shown. */
-  @Test
-  void sunSynchronousInclinationAtItsOwnAltitude_readsAsSso() {
-    double inclinationDeg =
-        FastMath.toDegrees(LaunchPlane.sunSynchronous(700_000.0).targetInclination());
-    assertEquals(MissionProfile.SSO, MissionProfile.of(spec(700_000, 700_000, inclinationDeg)));
+  /** The inclination the card publishes at each altitude, with the three decimals it shows. */
+  @ParameterizedTest
+  @CsvSource({"600, 97.788", "700, 98.188", "800, 98.603"})
+  void sunSynchronousInclinationAtItsOwnAltitude_readsAsSso(double km, double inclinationDeg) {
+    assertEquals(
+        inclinationDeg, MissionProfile.SSO.initialInclinationDeg(KOUROU_LAT, km * 1_000.0), 0.0005);
+
+    assertEquals(
+        MissionProfile.SSO, MissionProfile.of(spec(km * 1_000.0, km * 1_000.0, inclinationDeg)));
+  }
+
+  /** The card would replace the first by 98.188, and the second by an altitude of 600 km. */
+  @ParameterizedTest
+  @CsvSource({"700, 98.187", "550, 97.593"})
+  void aTargetTheSunSynchronousCardCouldNotGiveBack_readsAsLeo(double km, double inclinationDeg) {
+    assertEquals(
+        MissionProfile.LEO, MissionProfile.of(spec(km * 1_000.0, km * 1_000.0, inclinationDeg)));
   }
 
   /**

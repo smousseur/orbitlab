@@ -7,13 +7,13 @@ import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.wizard.FormField;
+import com.smousseur.orbitlab.ui.mission.wizard.FormNumbers;
 import com.smousseur.orbitlab.ui.mission.wizard.FormValues;
 import com.smousseur.orbitlab.ui.mission.wizard.SiteCoordinates;
 import com.smousseur.orbitlab.ui.mission.wizard.StepValues;
 import com.smousseur.orbitlab.ui.mission.wizard.component.NumberRule;
 import com.smousseur.orbitlab.ui.mission.wizard.component.PopupList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -198,17 +198,7 @@ public class StepLaunchSite implements StepValues {
     if (values.get(field.key()) == null) {
       return;
     }
-    target.setText(formatCoordinate(FormValues.number(values, field, 0d)));
-  }
-
-  /**
-   * Formats a coordinate the way the cosmodrome table writes them: plain decimals, no trailing
-   * zeros, and no exponent or locale comma that the fields would refuse.
-   */
-  private static String formatCoordinate(double value) {
-    String text = String.format(Locale.ROOT, "%.6f", value);
-    text = text.replaceAll("0+$", "");
-    return text.endsWith(".") ? text.substring(0, text.length() - 1) : text;
+    target.setText(FormNumbers.text(FormValues.number(values, field, 0d)));
   }
 
   /** A column of a fixed width, so that the line below a field moves none of the others. */

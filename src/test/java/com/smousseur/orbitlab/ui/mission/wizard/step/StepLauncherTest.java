@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -81,6 +82,15 @@ class StepLauncherTest {
 
     assertEquals(FormStyles.DANGER, mass.getColor());
     assertEquals(FormStyles.DANGER, label(MASS_REFUSAL).getColor());
+  }
+
+  @ParameterizedTest
+  @CsvSource({"1500.5, 1500.5", "0.4, 0.4", "8000.0, 8000", "0.0001, 0.0001"})
+  void opensOnTheMassOfTheMissionWithAllItsDecimals(double kilograms, String shown) {
+    step.applyValues(Map.of(FormField.PAYLOAD_MASS.key(), kilograms));
+
+    assertEquals(shown, mass.getText());
+    assertEquals(kilograms, step.getValues().get(FormField.PAYLOAD_MASS.key()));
   }
 
   @Test

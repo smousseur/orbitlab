@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.smousseur.orbitlab.app.converters.TimeConverter;
 import com.smousseur.orbitlab.engine.events.EventBus;
 import com.smousseur.orbitlab.simulation.OrekitService;
+import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionContext;
@@ -14,6 +15,7 @@ import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.TrajectoryArc;
+import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
 import com.smousseur.orbitlab.simulation.mission.window.problem.MissionScheduler.Schedule;
 import java.util.ArrayDeque;
@@ -302,6 +304,20 @@ class MissionCreationTest {
     assertEquals("Imager", imager.mission().getName(), "its own name is not taken");
     assertEquals(MissionStatus.DRAFT, imager.mission().getStatus());
     assertEquals(Optional.of(date("2026-12-21 08:00:00")), imager.getScheduledDate());
+  }
+
+  /** The wizard has no field for the air a mission flies in, so its values cannot carry it. */
+  @Test
+  void anUpdateKeepsTheAtmosphereOfTheMission() {
+    create("Imager", MissionType.LEO);
+    MissionEntry imager = mission("Imager");
+    imager.applySpec(imager.spec().orElseThrow().withAtmosphere(AtmosphereModel.NONE));
+
+    creation.update(imager.id(), form("Mapper", Map.of()));
+
+    MissionSpec updated = imager.spec().orElseThrow();
+    assertEquals("Mapper", updated.name());
+    assertEquals(AtmosphereModel.NONE, updated.atmosphere());
   }
 
   @Test
