@@ -30,7 +30,19 @@ public class Model3dView {
   private final BodyRenderConfig config;
   private final Model3dAttacher model3dAttacher;
   private ShellSpin shellSpin;
-  private List<Geometry> ringGeometries = List.of();
+
+  /**
+   * The rings of the model being loaded, as {@link #isolateRing} found them. They may still wear
+   * the loader's own material, so only the loading chain reads this.
+   */
+  private List<Geometry> isolatedRing = List.of();
+
+  /**
+   * The rings the render thread lights: empty until {@link #onModelLoaded} hands over a model in
+   * its final materials. Volatile because the loading thread writes it.
+   */
+  private volatile List<Geometry> ringGeometries = List.of();
+
   private volatile float groundClearanceUnits;
 
   /**
@@ -104,14 +116,16 @@ public class Model3dView {
   }
 
   /**
-   * Callback invoked when the 3D model has been loaded. Enqueues attachment of the model to the
-   * model bucket on the JME3 render thread.
+   * Callback invoked when the 3D model has been loaded, in its final materials. Enqueues attachment
+   * of the model to the model bucket on the JME3 render thread, and lets {@link #setRingSunlight}
+   * reach its rings from here on.
    *
    * @param model3d the loaded 3D model spatial
    */
   public void onModelLoaded(Spatial model3d) {
     logger.info("Loaded model for {}", config.displayName());
     groundClearanceUnits = groundClearanceUnits(model3d);
+    ringGeometries = isolatedRing;
     model3dAttacher.attach(modelBucket, model3d);
   }
 
@@ -173,13 +187,18 @@ public class Model3dView {
    * AssetFactory.applyLambert} runs later in the same chain and replaces every material in the
    * model, so a material captured here would be silently orphaned.
    *
+   * <p><b>The rings are not lit from here, but from {@link #onModelLoaded}.</b> The render thread
+   * calls {@link #setRingSunlight} on every frame, those of the load included, and the material a
+   * ring wears before that replacement declares none of the occulter's parameters: a write to it
+   * throws on the render thread and stops the application.
+   *
    * <p>A model that carries no such node is left alone and {@link #setRingSunlight} stays a no-op.
    *
    * @param model the loaded model, not yet attached
    * @param nodeNamePrefix prefix of the ring node's name in the asset
    */
   public void isolateRing(Spatial model, String nodeNamePrefix) {
-    ringGeometries =
+    isolatedRing =
         ModelNodes.firstNamed(model, nodeNamePrefix)
             .map(ModelNodes::geometriesUnder)
             .orElseGet(List::of);
@@ -198,7 +217,7 @@ public class Model3dView {
 
   /**
    * Casts this body's own globe as the occulter of its ring system, for the frame the given Sun
-   * direction describes. A model with no ring does nothing.
+   * direction describes. A model with no ring does nothing, nor does one still loading.
    *
    * <p><b>The caller supplies only what it alone knows.</b> Where the Sun is takes an ephemeris;
    * the other two uniforms do not leave this object. The occulter is the model bucket's own world

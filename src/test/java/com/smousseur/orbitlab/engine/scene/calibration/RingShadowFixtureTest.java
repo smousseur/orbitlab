@@ -1,5 +1,6 @@
 package com.smousseur.orbitlab.engine.scene.calibration;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -143,6 +144,37 @@ class RingShadowFixtureTest {
   }
 
   /**
+   * The render thread lights the rings on every frame, those of the load included. Between the
+   * capture and the re-materialisation a ring still wears the loader's own material, which declares
+   * no occulter: a write reaching it there throws, and stops the application.
+   */
+  @Test
+  void lightingARingWhoseModelIsStillLoadingWaitsForItsMaterial() {
+    for (SolarSystemBody body : ringedBodies()) {
+      AssetManager assetManager = new DesktopAssetManager(true);
+      Spatial model = loadModel(body, assetManager);
+      Model3dView view = viewOf(body);
+      String prefix = PlanetMeshCorrection.ringNodePrefixFor(body).orElseThrow();
+      view.isolateRing(model, prefix);
+
+      assertDoesNotThrow(
+          () -> view.setRingSunlight(SUN_DIRECTION, SUN_APPARENT_RADIUS),
+          body.displayName() + ", before its materials are replaced");
+
+      applyWrapLighting(assetManager, model);
+      view.onModelLoaded(model);
+      view.setRingSunlight(SUN_DIRECTION, SUN_APPARENT_RADIUS);
+
+      Map<String, Float> radii = occluderRadii(view);
+      assertTrue(
+          radii.entrySet().stream()
+              .filter(entry -> entry.getKey().startsWith(prefix))
+              .allMatch(entry -> entry.getValue() == drawnRadiusUnits(body)),
+          body.displayName() + ", once loaded: " + radii);
+    }
+  }
+
+  /**
    * The two occulter mechanisms share one set of uniforms per material, and only the exclusion
    * inside {@code Model3dView.setOccluder} keeps an eclipse from overwriting a ring's own planet
    * every frame. No body in this application is both eclipsed and ringed, so nothing but this test
@@ -177,6 +209,15 @@ class RingShadowFixtureTest {
   private static Model3dView loadedView(SolarSystemBody body) {
     AssetManager assetManager = new DesktopAssetManager(true);
     Spatial model = loadModel(body, assetManager);
+    Model3dView view = viewOf(body);
+    view.isolateRing(model, PlanetMeshCorrection.ringNodePrefixFor(body).orElseThrow());
+    applyWrapLighting(assetManager, model);
+    view.onModelLoaded(model);
+    return view;
+  }
+
+  /** A view whose model is not loaded yet. */
+  private static Model3dView viewOf(SolarSystemBody body) {
     BodyRenderConfig config =
         new BodyRenderConfig(
             body.name(),
@@ -185,11 +226,7 @@ class RingShadowFixtureTest {
             PlanetRadius.radiusFor(body),
             modelPath(body),
             RenderContext.solar());
-    Model3dView view = new Model3dView(Node::attachChild, new Node("anchor"), config);
-    view.isolateRing(model, PlanetMeshCorrection.ringNodePrefixFor(body).orElseThrow());
-    applyWrapLighting(assetManager, model);
-    view.onModelLoaded(model);
-    return view;
+    return new Model3dView(Node::attachChild, new Node("anchor"), config);
   }
 
   /** What {@code AssetFactory.applyLambert} does to the uniforms this test reads: replaces them. */
