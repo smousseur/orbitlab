@@ -19,6 +19,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.hipparchus.util.FastMath;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
@@ -448,35 +450,60 @@ class MissionFactoryTest {
   }
 
   /**
-   * The refusal the wizard shows on its launcher step: a Falcon Heavy upper stage declares 2 h of
-   * coast against the 2 h 58 the transfer to 20 200 km needs, and an inert payload has no kick
-   * motor to take the apogee burn over. What matters as much as the refusal is its <b>wording</b> —
-   * it is shown verbatim, so it has to name the stage and both durations for the user to know the
-   * way out.
+   * The refusal the wizard shows on its launcher step: the satellite flies the apogee burn itself,
+   * whatever the launcher, and a station-keeping thruster is nowhere near it. What matters as much
+   * as the refusal is its <b>wording</b> — it is shown verbatim, so it has to name what is missing
+   * and the way out.
    */
   @Test
-  void mediumEarthOrbit_onAShortCoastStageWithoutAkm_isRefusedByName() {
-    Map<String, Object> values = meoValues("FALCON_HEAVY", "EARTH_OBS_SAT");
-    OrbitlabException error =
-        assertThrows(
-            OrbitlabException.class,
-            () -> MissionFactory.fromWizardValues(values, MissionType.LEO));
+  void mediumEarthOrbit_withoutAnApogeeKickMotor_isRefusedByName() {
+    for (String launcherId : List.of("FALCON_HEAVY", "ARIANE_64")) {
+      Map<String, Object> values = meoValues(launcherId, "EARTH_OBS_SAT");
+      OrbitlabException error =
+          assertThrows(
+              OrbitlabException.class,
+              () -> MissionFactory.fromWizardValues(values, MissionType.LEO),
+              launcherId);
 
-    String message = error.getMessage();
-    assertTrue(message.contains("2.98 h"), () -> "transfer coast not named: " + message);
-    assertTrue(message.contains("2.00 h"), () -> "declared coast not named: " + message);
-    assertTrue(message.contains("kick motor"), () -> "no way out offered: " + message);
+      String message = error.getMessage();
+      assertTrue(message.contains("EARTH_OBS_SAT"), () -> "payload not named: " + message);
+      assertTrue(message.contains("m/s"), () -> "missing ΔV not named: " + message);
+      assertTrue(message.contains("kick motor"), () -> "no way out offered: " + message);
+    }
   }
 
-  /** The same target on a stage that holds the coast composes — through the parking chain. */
+  /**
+   * A full tank that covers the ideal burn and not the real one strands the satellite short of its
+   * orbit, with nothing left. The refusal names the heaviest mass that arrives, and that mass has
+   * to be accepted as it reads.
+   */
   @Test
-  void mediumEarthOrbit_onALongCoastStage_composes() {
-    Mission mission =
-        MissionFactory.fromWizardValues(meoValues("ARIANE_64", "EARTH_OBS_SAT"), MissionType.LEO);
-    assertInstanceOf(GEOMission.class, mission, "a MEO is flown through the parking chain");
+  void aSatelliteTooHeavyForItsTank_isRefused_andTheMassNamedIsAccepted() {
+    Map<String, Object> geo = baseValues();
+    geo.put("LAUNCH_SITE_LAT", 28.5);
+    geo.put("PAYLOAD_TYPE", "GEO_SAT");
+    assertHeaviestMassNamed(2_409, geo, MissionType.GEO);
+    assertHeaviestMassNamed(3_376, meoValues("ARIANE_64", "GEO_SAT"), MissionType.LEO);
   }
 
-  /** And so does one whose payload can take the apogee burn over, short stage or not. */
+  private static void assertHeaviestMassNamed(
+      double expected, Map<String, Object> values, MissionType type) {
+    values.put("PAYLOAD_MASS", expected + 100.0);
+    String message =
+        assertThrows(RuntimeException.class, () -> MissionFactory.fromWizardValues(values, type))
+            .getMessage();
+    Matcher named = Pattern.compile("(\\d+) kg or less").matcher(message);
+    assertTrue(named.find(), () -> "no mass offered: " + message);
+    double heaviest = Double.parseDouble(named.group(1));
+    assertEquals(expected, heaviest, 2.0, message);
+
+    values.put("PAYLOAD_MASS", heaviest);
+    assertInstanceOf(GEOMission.class, MissionFactory.fromWizardValues(values, type));
+    values.put("PAYLOAD_MASS", heaviest + 1.0);
+    assertThrows(RuntimeException.class, () -> MissionFactory.fromWizardValues(values, type));
+  }
+
+  /** The same target composes with a payload that can take the apogee burn over. */
   @Test
   void mediumEarthOrbit_withAnApogeeKickMotor_composes() {
     Mission mission =

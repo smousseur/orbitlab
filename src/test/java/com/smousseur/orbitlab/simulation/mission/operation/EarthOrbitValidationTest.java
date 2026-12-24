@@ -13,6 +13,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Payloads;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.LauncherModel;
+import java.util.List;
 import org.hipparchus.util.FastMath;
 import org.junit.jupiter.api.Test;
 
@@ -110,59 +111,31 @@ class EarthOrbitValidationTest {
   // ── The coast rule of §6 / §6.1 ──────────────────────────────────────────
 
   /**
-   * A target beyond the ascent's reach needs a parking orbit and a long coast to apogee. Where
-   * neither the upper stage nor a kick motor can hold it, the mission is refused at composition —
-   * naming the stage and the duration it is short of, so the way out ("fly Ariane 64, or take a
-   * payload with a kick motor") is in the failure itself.
+   * Whatever the launcher: the upper stage is dropped before the apogee burn, so one that could
+   * hold the coast and relight there changes nothing. On Ariane 64 the mission used to compose, and
+   * flew an observation satellite to 1 189 x 20 200 km.
    */
   @Test
-  void aMeoOnFalconHeavyWithoutAKickMotor_isRefusedNamingTheStageAndTheCoast() {
-    MissionSpec.EarthOrbit meo =
-        new MissionSpec.EarthOrbit(
-            "MEO",
-            LaunchConfiguration.fullyLoaded(Launchers.FALCON_HEAVY, Spacecraft.LEGACY),
-            20_200_000.0,
-            20_200_000.0,
-            FastMath.toRadians(55.0),
-            NodeBranch.ASCENDING,
-            "Kourou",
-            KOUROU_LAT,
-            KOUROU_LON,
-            0.0,
-            null);
+  void aMeoWithoutAKickMotor_isRefusedOnEveryLauncher() {
+    for (LauncherModel launcher : List.of(Launchers.FALCON_HEAVY, Launchers.ARIANE_64)) {
+      OrbitlabException failure =
+          assertThrows(
+              OrbitlabException.class,
+              () -> MissionComposer.compose(meoSpec(launcher), FAST),
+              launcher::displayName);
 
-    OrbitlabException failure =
-        assertThrows(
-            OrbitlabException.class, () -> MissionComposer.compose(meo, OptimizationType.FAST));
-
-    assertTrue(
-        failure.getMessage().contains("S2 (Merlin Vacuum)"),
-        () -> "the message must name the stage that is short: " + failure.getMessage());
-    // 2.98 h is spec §6's 2 h 58 for 400 km → 20 200 km; 2.00 h is what the catalog declares for
-    // this stage. Both must be in the message: the gap between them is the whole diagnosis.
-    assertTrue(
-        failure.getMessage().contains("2.98 h") && failure.getMessage().contains("2.00 h"),
-        () ->
-            "the message must give the coast needed and the coast declared: "
-                + failure.getMessage());
-    assertTrue(
-        failure.getMessage().contains("kick motor"),
-        () -> "the message must name the way out: " + failure.getMessage());
+      assertTrue(
+          failure.getMessage().contains("20200 km"),
+          () -> "the message must name the target: " + failure.getMessage());
+      assertTrue(
+          failure.getMessage().contains("kick motor"),
+          () -> "the message must name the way out: " + failure.getMessage());
+    }
   }
 
   /**
-   * The same target on Ariane 64 composes: its upper stage declares 6 h against the 2 h 58 needed.
-   * This is the "reserved to Ariane 64" of §6 turned into a property of the catalog rather than a
-   * rule someone has to remember.
-   */
-  @Test
-  void theSameMeoOnAriane64_composes() {
-    assertDoesNotThrow(() -> MissionComposer.compose(meoSpec(Launchers.ARIANE_64), FAST));
-  }
-
-  /**
-   * And the other way out of §6: a Falcon Heavy carrying a payload with its own kick motor, which
-   * is exactly how it reaches GEO on a coast it could never hold itself.
+   * And the way out: a payload with its own kick motor, which is exactly how a Falcon Heavy reaches
+   * GEO.
    */
   @Test
   void aMeoOnFalconHeavyWithAKickMotor_composes() {
@@ -187,7 +160,7 @@ class EarthOrbitValidationTest {
 
   /**
    * The elliptic shape the rule caught in {@code EarthOrbitNonRegressionTest}: a GTO-apogee ellipse
-   * on a Falcon Heavy with no kick motor. Its trim has to coast to apogee, which the stage cannot.
+   * on a Falcon Heavy with no kick motor, hence nothing to fly the apogee burn with.
    */
   @Test
   void aGtoApogeeEllipseOnFalconHeavy_isRefusedForTheSameReason() {

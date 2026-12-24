@@ -226,15 +226,14 @@ public class StepMissionType implements StepValues {
    * Two cards do not say "available", and for two different reasons — which is why there is one
    * wording per constant rather than one per variant.
    *
-   * <p>The MEO's is the catalog: it needs an upper stage holding a 2 h 58 coast, or a payload whose
-   * kick motor takes the apogee burn over, and saying so on the card is what keeps the refusal at
-   * the launcher step from reading as a surprise. The lunar one is the calendar: nothing refuses
-   * the mission, but its date is not free.
+   * <p>The MEO's is the catalog: it needs a payload whose kick motor flies the apogee burn, and
+   * saying so on the card is what keeps the refusal at the launcher step from reading as a
+   * surprise. The lunar one is the calendar: nothing refuses the mission, but its date is not free.
    */
   private static Badge badgeFor(MissionProfile profile) {
     return switch (profile.availability()) {
       case AVAILABLE -> new Badge("AVAILABLE", Badge.Variant.SUCCESS);
-      case CONSTRAINED -> new Badge("LONG-COAST STAGE OR AKM", Badge.Variant.WARNING);
+      case CONSTRAINED -> new Badge("KICK MOTOR REQUIRED", Badge.Variant.WARNING);
       case WINDOWED -> new Badge("LAUNCH WINDOW REQUIRED", Badge.Variant.WARNING);
     };
   }

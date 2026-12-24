@@ -7,6 +7,8 @@ import com.smousseur.orbitlab.simulation.Physics;
 import com.smousseur.orbitlab.simulation.flight.FlightContext;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LogEvent;
@@ -97,6 +99,63 @@ class DepletionGuardTest {
     assertTrue(
         finalState.getMass() > FLOOR + 2_900,
         "mass must reflect the nominal 2 040 kg consumption only");
+  }
+
+  /**
+   * A spacecraft that enters a stage with its tank exactly empty coasts on the floor itself, where
+   * the mass moves neither up nor down.
+   */
+  @Test
+  void aCoastStartingOnTheFloor_ends() throws Exception {
+    AbsoluteDate date = new AbsoluteDate(2026, 1, 1, 12, 0, 0.0, TimeScalesFactory.getUTC());
+    NumericalPropagator propagator = testPropagator(leoState(date, FLOOR));
+    DepletionGuard.arm(propagator, FLOOR, "test");
+
+    SpacecraftState finalState = propagateOrGiveUp(propagator, date.shiftedBy(3_600.0));
+
+    assertEquals(3_600.0, finalState.getDate().durationFrom(date), 1e-6, "nothing was burnt");
+  }
+
+  @Test
+  void aBurnStartingOnTheFloor_stopsAtItsIgnition() throws Exception {
+    AbsoluteDate date = new AbsoluteDate(2026, 1, 1, 12, 0, 0.0, TimeScalesFactory.getUTC());
+    NumericalPropagator propagator = testPropagator(leoState(date, FLOOR));
+    propagator.addForceModel(
+        new ConstantThrustManeuver(date.shiftedBy(600.0), 60.0, THRUST, ISP, Vector3D.PLUS_I));
+    DepletionGuard.arm(propagator, FLOOR, "test");
+
+    SpacecraftState finalState = propagateOrGiveUp(propagator, date.shiftedBy(3_600.0));
+
+    assertEquals(600.0, finalState.getDate().durationFrom(date), 1e-3);
+    assertEquals(FLOOR, finalState.getMass(), 0.1);
+  }
+
+  /**
+   * Which side of the floor the last evaluations of such a burn fall on is a matter of rounding, so
+   * one load proves nothing: the root search has to succeed for all of them.
+   */
+  @Test
+  void everyBurnCappedAtTheFloor_endsOnIt() {
+    AbsoluteDate date = new AbsoluteDate(2026, 1, 1, 12, 0, 0.0, TimeScalesFactory.getUTC());
+    for (int i = 1; i <= 100; i++) {
+      double load = 0.37 * i;
+      SpacecraftState state = leoState(date, FLOOR + load);
+      double capped = Physics.computeBurnDurationCapped(1.0e4, state.getMass(), 320.0, 400.0, load);
+      NumericalPropagator propagator = testPropagator(state);
+      propagator.addForceModel(
+          new ConstantThrustManeuver(date.shiftedBy(600.0), capped, 400.0, 320.0, Vector3D.PLUS_I));
+      DepletionGuard.armQuiet(propagator, FLOOR);
+
+      SpacecraftState finalState = propagator.propagate(date.shiftedBy(600.0 + capped));
+
+      assertEquals(FLOOR, finalState.getMass(), 1e-3, load + " kg");
+    }
+  }
+
+  /** On a daemon thread, so that a propagation that never ends cannot hold the test JVM. */
+  private static SpacecraftState propagateOrGiveUp(NumericalPropagator propagator, AbsoluteDate end)
+      throws Exception {
+    return CompletableFuture.supplyAsync(() -> propagator.propagate(end)).get(20, TimeUnit.SECONDS);
   }
 
   // ════════════════════════════════════════════════════════════════════════

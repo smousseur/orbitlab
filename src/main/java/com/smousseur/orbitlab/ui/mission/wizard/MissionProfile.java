@@ -79,8 +79,8 @@ public enum MissionProfile {
 
   /**
    * A medium Earth orbit — the Galileo/GPS band. Past {@code MissionComposer}'s direct-chain
-   * ceiling, so it is flown through a parking orbit and refused outright on a vehicle that can
-   * neither hold the coast nor delegate the apogee burn.
+   * ceiling, so it is flown through a parking orbit and refused outright with a payload that cannot
+   * fly the apogee burn itself.
    */
   MEO(
       MissionType.LEO,
@@ -168,9 +168,8 @@ public enum MissionProfile {
     AVAILABLE,
 
     /**
-     * The catalog constrains it. Only the MEO: past the ascent's reach, it needs an upper stage
-     * that holds a 2 h 58 coast or a payload whose kick motor takes the apogee burn over, and
-     * {@code MissionComposer} refuses the rest by name.
+     * The catalog constrains it. Only the MEO: past the ascent's reach, it needs a payload whose
+     * kick motor flies the apogee burn, and {@code MissionComposer} refuses the rest by name.
      */
     CONSTRAINED,
 

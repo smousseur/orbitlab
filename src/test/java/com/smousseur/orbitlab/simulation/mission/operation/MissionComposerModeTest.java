@@ -26,7 +26,7 @@ class MissionComposerModeTest {
   void anEarthOrbitHasAnOptimizedTransferUpTo2000Kilometres(
       double perigeeKm, double apogeeKm, boolean expected) {
     assertOptimizedTransfer(
-        expected, spec(MissionType.LEO, "ARIANE_64", "EARTH_OBS_SAT", perigeeKm, apogeeKm));
+        expected, spec(MissionType.LEO, "ARIANE_64", "GEO_SAT", perigeeKm, apogeeKm));
   }
 
   @Test
