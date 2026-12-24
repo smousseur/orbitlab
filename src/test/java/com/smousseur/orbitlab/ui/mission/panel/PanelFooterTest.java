@@ -210,11 +210,8 @@ class PanelFooterTest {
     footer.setSelectedMission(mission);
     assertOffers("Compute", false);
 
-    mission.mission().setStatus(MissionStatus.READY);
-    footer.setSelectedMission(mission);
-    assertOffers("Watch", false);
-
     mission.setEphemeris(SyntheticFlight.overOneMinute());
+    mission.mission().setStatus(MissionStatus.READY);
     footer.setSelectedMission(mission);
     assertOffers("Watch", true);
   }
@@ -243,7 +240,7 @@ class PanelFooterTest {
     List<MissionEntry> asked = new ArrayList<>();
     footer.setOnCompute(asked::add);
     footer.setOnWatch(asked::add);
-    for (MissionStatus status : List.of(MissionStatus.COMPUTING, MissionStatus.READY)) {
+    for (MissionStatus status : List.of(MissionStatus.COMPUTING, MissionStatus.CREATING)) {
       mission.mission().setStatus(status);
       footer.setSelectedMission(mission);
       mainButton().click();

@@ -21,7 +21,6 @@ import com.smousseur.orbitlab.simulation.mission.planner.MissionPlanOptimizer;
 import com.smousseur.orbitlab.simulation.mission.planner.PropellantSizing;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgressListener;
-import com.smousseur.orbitlab.simulation.mission.runtime.MissionComputeResult;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionSolutions;
 import java.util.HashSet;
 import java.util.List;
@@ -226,23 +225,11 @@ public final class MissionOrchestratorAppState extends BaseAppState {
             MissionProgressListener listener = MissionProgressListener.stoppedBy(signal, progress);
             MissionPlan plan =
                 signal.watchOver(new MissionPlanOptimizer(entry, launchDate, listener)::compute);
-            MissionComputeResult result = plan.computation();
             // In PRECISE the loads were searched, not derived, and the sizing is the only place
             // they exist as such: kept here as absolute kilograms so a workspace saves the vehicle
             // that flew rather than one today's budget would rebuild.
             entry.setFlownLauncherLoads(flownLoads(entry, plan.sizing()));
-
-            // Adopt the mission actually flown: for a fixed-load run it is the entry's own mission;
-            // for PRECISE it is the sizing sweep's winning internal mission (scaled loads, solved
-            // stages), already optimized and marked READY by the optimizer.
-            entry.setMission(result.mission());
-            entry.setOptimizerResult(result.optimizerResult());
-            entry.setEphemeris(result.ephemeris());
-            entry.setDebris(result.debris());
-            // Reporting-only, but the reason MissionComputeResult carries them rather than merely
-            // logging them: the panel displays both without recomputing anything.
-            entry.setAchievedOrbit(result.achievedOrbit());
-            entry.setPerformanceReport(result.performanceReport());
+            entry.computationSucceeded(plan.computation());
             logger.info(
                 "Computation completed for mission '{}' [{}]",
                 mission.getName(),

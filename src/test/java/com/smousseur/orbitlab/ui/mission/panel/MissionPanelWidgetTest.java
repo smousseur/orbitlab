@@ -390,13 +390,14 @@ class MissionPanelWidgetTest {
   }
 
   @Test
-  void watchComesAliveWhenTheTrajectoryLandsAfterTheMissionIsSaidReady() {
-    MissionEntry announced = mission("Coastal imager");
-    announced.mission().setStatus(MissionStatus.READY);
+  void watchTakesThePlaceOfComputeWhenTheComputationEnds() {
+    MissionEntry underWay = mission("Coastal imager");
+    underWay.mission().setStatus(MissionStatus.COMPUTING);
     click("Coastal imager");
-    assertFalse(buttonOf(root(), "Watch").isEnabled());
+    assertFalse(buttonOf(root(), "Compute").isEnabled());
 
-    announced.setEphemeris(SyntheticFlight.overOneMinute());
+    underWay.setEphemeris(SyntheticFlight.overOneMinute());
+    underWay.mission().setStatus(MissionStatus.READY);
     frame();
 
     assertTrue(buttonOf(root(), "Watch").isEnabled());
