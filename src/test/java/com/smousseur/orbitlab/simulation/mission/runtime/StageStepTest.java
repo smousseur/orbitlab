@@ -1,5 +1,6 @@
 package com.smousseur.orbitlab.simulation.mission.runtime;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -12,6 +13,13 @@ import com.smousseur.orbitlab.simulation.mission.stage.AnalyticHohmannTransferSt
 import com.smousseur.orbitlab.simulation.mission.stage.AnalyticParkingInsertionStage;
 import com.smousseur.orbitlab.simulation.mission.stage.AnalyticPlaneTrimAtNodeStage;
 import com.smousseur.orbitlab.simulation.mission.stage.AnalyticTrimBurnStage;
+import com.smousseur.orbitlab.simulation.mission.stage.DeorbitBurnStage;
+import com.smousseur.orbitlab.simulation.mission.stage.LunarInsertionStage;
+import com.smousseur.orbitlab.simulation.mission.stage.TLIBurnStage;
+import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
+import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
+import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
+import com.smousseur.orbitlab.simulation.mission.vehicle.VehicleStack;
 import java.util.List;
 import org.hipparchus.geometry.euclidean.threed.Rotation;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
@@ -48,18 +56,69 @@ class StageStepTest {
 
   @Test
   void theSixAnalyticStages_sayIt() {
-    List<MissionStage> analytic =
-        List.of(
-            new AnalyticParkingInsertionStage("Parking", 400_000.0),
-            new AnalyticGtoInjectionStage("GTO injection", 35_786_000.0),
-            new AnalyticApogeeCircularizationStage("Circularization", 35_786_000.0, 0.0),
-            new AnalyticHohmannTransferStage("Transfer", 400_000.0, 400_000.0, 0.0),
-            new AnalyticTrimBurnStage("Trim", 400_000.0, 0.0),
-            new AnalyticPlaneTrimAtNodeStage("Plane trim", 0.0));
-
-    for (MissionStage stage : analytic) {
+    for (MissionStage stage : analyticStages()) {
       assertTrue(stage.stepFollowsBurns(), stage.getName());
     }
+  }
+
+  /** A 400 N engine takes hours to circularize: at 30 s a step, its burn is most of the flight. */
+  @Test
+  void theSixAnalyticStages_burnASlowEngineAtTheStepOfACoast() {
+    SpacecraftState entry = transferOrbit().withMass(4_000.0);
+
+    for (MissionStage stage : analyticStages()) {
+      double maxStep = stage.maxStepSeconds(entry, satelliteMission(entry, stage));
+      assertEquals(OrekitService.COAST_MAX_STEP, maxStep, 0.0, stage.getName());
+    }
+  }
+
+  /** The step is sized once, at the entry, and has to suit the lighter spacecraft of the cutoff. */
+  @Test
+  void aSlowEngine_isSizedOnItsSpacecraftOnceEmpty() {
+    SpacecraftState entry = transferOrbit().withMass(4_000.0);
+    MissionStage stage = new AnalyticTrimBurnStage("Trim", 400_000.0, 0.0);
+    PropulsionSystem engine = new PropulsionSystem(320, 400);
+    Vehicle mostlyPropellant = new VehicleStack(List.of(new Spacecraft(1_000.0, 3_000.0, engine)));
+
+    double maxStep =
+        stage.maxStepSeconds(entry, new OneStageMission(entry, mostlyPropellant, stage));
+
+    double emptyStep =
+        OrekitService.burnAwareMaxStep(
+            new OrekitService.BurnSpec(engine.thrust(), engine.isp(), 1_000.0));
+    assertTrue(emptyStep < OrekitService.COAST_MAX_STEP);
+    assertEquals(emptyStep, maxStep, 0.0);
+  }
+
+  /** Such a stage flies its coasts at that step too, on a propagator that ignores its burns. */
+  @Test
+  void aStageWithOneStepAllAlong_keepsAShortOneForASlowEngine() {
+    SpacecraftState entry = transferOrbit().withMass(4_000.0);
+    List<MissionStage> stages =
+        List.of(
+            new TLIBurnStage("Injection", 100_000.0),
+            new LunarInsertionStage("Insertion"),
+            new DeorbitBurnStage("Deorbit", 600.0, 50_000.0));
+
+    for (MissionStage stage : stages) {
+      double maxStep = stage.maxStepSeconds(entry, satelliteMission(entry, stage));
+      assertEquals(OrekitService.SAFE_MAX_STEP, maxStep, 0.0, stage.getName());
+    }
+  }
+
+  private static List<MissionStage> analyticStages() {
+    return List.of(
+        new AnalyticParkingInsertionStage("Parking", 400_000.0),
+        new AnalyticGtoInjectionStage("GTO injection", 35_786_000.0),
+        new AnalyticApogeeCircularizationStage("Circularization", 35_786_000.0, 0.0),
+        new AnalyticHohmannTransferStage("Transfer", 400_000.0, 400_000.0, 0.0),
+        new AnalyticTrimBurnStage("Trim", 400_000.0, 0.0),
+        new AnalyticPlaneTrimAtNodeStage("Plane trim", 0.0));
+  }
+
+  private static Mission satelliteMission(SpacecraftState entry, MissionStage stage) {
+    Spacecraft satellite = new Spacecraft(2_000.0, 2_000.0, new PropulsionSystem(320, 400));
+    return new OneStageMission(entry, new VehicleStack(List.of(satellite)), stage);
   }
 
   @Test
@@ -78,7 +137,7 @@ class StageStepTest {
   private static double longestReplayedStep(boolean stepFollowsBurns) {
     LateBurn stage = new LateBurn(stepFollowsBurns);
     SpacecraftState perigee = transferOrbit();
-    Mission mission = new OneStageMission(perigee, stage);
+    Mission mission = new OneStageMission(perigee, null, stage);
     mission.setCurrentState(perigee);
     StageLegRunner.StageFlight flight =
         new StageLegRunner(
@@ -140,8 +199,8 @@ class StageStepTest {
   private static final class OneStageMission extends Mission {
     private final SpacecraftState initial;
 
-    private OneStageMission(SpacecraftState initial, MissionStage stage) {
-      super("one stage", null, List.of(stage), null);
+    private OneStageMission(SpacecraftState initial, Vehicle vehicle, MissionStage stage) {
+      super("one stage", vehicle, List.of(stage), null);
       this.initial = initial;
     }
 

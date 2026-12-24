@@ -222,6 +222,31 @@ class BurnAwarePropagatorTest {
     assertTrue(strayed < 5.0, "strayed " + strayed + " m from the short-step reference");
   }
 
+  /** Three hours of a 400 N engine around the apogee, the kind of burn that stands for a coast. */
+  @Test
+  void aSlowBurnAtTheStepOfACoast_losesNoAccuracy() {
+    Burn aroundApogee = new Burn(HALF_PERIOD - 5_400.0, 10_800.0, 400.0, 320.0);
+    double slowStep =
+        OrekitService.burnAwareMaxStep(new OrekitService.BurnSpec(400.0, 320.0, 2_000.0));
+    SpacecraftState perigee = transferOrbit().withMass(4_000.0);
+    AbsoluteDate end = perigee.getDate().shiftedBy(aroundApogee.end());
+
+    List<Step> steps =
+        record(burnAware(slowStep, perigee, aroundApogee), perigee.getDate(), aroundApogee.end());
+    SpacecraftState flown = burnAware(slowStep, perigee, aroundApogee).propagate(end);
+    SpacecraftState reference =
+        with(
+                OrekitService.get().createOptimizationPropagator(FlightContext.earth(), BURN_STEP),
+                perigee,
+                aroundApogee)
+            .propagate(end);
+
+    double longestBurning = longest(only(steps, aroundApogee::covers));
+    assertEquals(OrekitService.COAST_MAX_STEP, longestBurning, STEP_ROUNDING);
+    double strayed = flown.getPosition().distance(reference.getPosition());
+    assertTrue(strayed < 5.0, "strayed " + strayed + " m from the short-step reference");
+  }
+
   private static void assertWithinTheStepOfACoast(List<Step> steps) {
     double mu = FlightContext.earth().gravity().mu();
     for (Step step : steps) {

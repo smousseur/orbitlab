@@ -249,11 +249,11 @@ public abstract class MissionStage {
    * OrekitService#SAFE_MAX_STEP}, so a heavy load (Falcon Heavy) keeps its 30 s stepping unchanged
    * and only a lighter I7 load auto-tightens.
    *
-   * <p>Analytic stages that host a burn override {@link #maxStepSeconds} with this <em>and</em>
-   * pass the SAME value to every {@code create*Propagator(...)} that hosts one of their burns —
-   * their {@code propagateStandalone} and Newton/secant plan propagators, not only {@code
-   * maxStepSeconds}. Otherwise the optimizer/plan crashes on a light load while only the ephemeris
-   * is protected.
+   * <p>Stages that host a burn override {@link #maxStepSeconds} with this, or with {@link
+   * #burnAwareMaxStep} when their step follows their burns, <em>and</em> pass the SAME value to
+   * every {@code create*Propagator(...)} that hosts one of their burns — their {@code
+   * propagateStandalone} and Newton/secant plan propagators, not only {@code maxStepSeconds}.
+   * Otherwise the optimizer/plan crashes on a light load while only the ephemeris is protected.
    *
    * @param entryState the spacecraft state at the start of the burn-hosting propagation
    * @param vehicle the mission vehicle stack
@@ -261,10 +261,30 @@ public abstract class MissionStage {
    *     stage
    */
   protected static double burnLimitedMaxStep(SpacecraftState entryState, Vehicle vehicle) {
+    return OrekitService.burnLimitedMaxStep(lightestBurn(entryState, vehicle));
+  }
+
+  /**
+   * Sizes the burn step of a stage whose step follows its burns ({@link #stepFollowsBurns}), from
+   * the same burn as {@link #burnLimitedMaxStep}. The two differ only for a slow engine, which
+   * {@link OrekitService#burnAwareMaxStep} lets burn at the step of a coast.
+   *
+   * <p>Reserved to those stages: any other one would fly its coasts with this step as well.
+   *
+   * @param entryState the spacecraft state at the start of the burn-hosting propagation
+   * @param vehicle the mission vehicle stack
+   * @return the largest integrator max step in seconds while an engine of the active stage fires
+   */
+  protected static double burnAwareMaxStep(SpacecraftState entryState, Vehicle vehicle) {
+    return OrekitService.burnAwareMaxStep(lightestBurn(entryState, vehicle));
+  }
+
+  /** The active stage's engine, at the smallest mass it can fire at. */
+  private static OrekitService.BurnSpec lightestBurn(SpacecraftState entryState, Vehicle vehicle) {
     ActiveStageInfo stage = vehicle.resolveActiveStage(entryState.getMass());
     PropulsionSystem propulsion = stage.propulsion();
-    return OrekitService.burnLimitedMaxStep(
-        new OrekitService.BurnSpec(propulsion.thrust(), propulsion.isp(), stage.depletionFloor()));
+    return new OrekitService.BurnSpec(
+        propulsion.thrust(), propulsion.isp(), stage.depletionFloor());
   }
 
   /**

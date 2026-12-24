@@ -201,7 +201,7 @@ public class AnalyticTrimBurnStage extends MissionStage {
 
   @Override
   public double maxStepSeconds(SpacecraftState entryState, Mission mission) {
-    return burnLimitedMaxStep(entryState, mission.getVehicle());
+    return burnAwareMaxStep(entryState, mission.getVehicle());
   }
 
   @Override
@@ -224,7 +224,7 @@ public class AnalyticTrimBurnStage extends MissionStage {
     NumericalPropagator propagator =
         OrekitService.get()
             .createBurnAwarePropagator(
-                context, burnLimitedMaxStep(currentState, mission.getVehicle()));
+                context, burnAwareMaxStep(currentState, mission.getVehicle()));
     propagator.setInitialState(currentState);
     ReentryGuard.armQuiet(propagator, context.gravity());
     addBurns(propagator, currentState, burns, mission.getVehicle());
@@ -330,7 +330,7 @@ public class AnalyticTrimBurnStage extends MissionStage {
               dir2,
               rStar - EARTH_RADIUS,
               stage,
-              burnLimitedMaxStep(entry, vehicle));
+              burnAwareMaxStep(entry, vehicle));
     } catch (RuntimeException e) {
       logger.debug(
           "Circular trim setup failed ({}): {}", e.getClass().getSimpleName(), e.getMessage());

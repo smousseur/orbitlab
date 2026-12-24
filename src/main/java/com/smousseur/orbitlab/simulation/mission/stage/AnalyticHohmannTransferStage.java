@@ -133,7 +133,7 @@ public class AnalyticHohmannTransferStage extends MissionStage {
 
   @Override
   public double maxStepSeconds(SpacecraftState entryState, Mission mission) {
-    return burnLimitedMaxStep(entryState, mission.getVehicle());
+    return burnAwareMaxStep(entryState, mission.getVehicle());
   }
 
   @Override
@@ -153,7 +153,7 @@ public class AnalyticHohmannTransferStage extends MissionStage {
     NumericalPropagator propagator =
         OrekitService.get()
             .createBurnAwarePropagator(
-                context, burnLimitedMaxStep(currentState, mission.getVehicle()));
+                context, burnAwareMaxStep(currentState, mission.getVehicle()));
     propagator.setInitialState(currentState);
     ReentryGuard.armQuiet(propagator, context.gravity());
     addBurns(propagator, currentState, plan, mission.getVehicle());
@@ -215,7 +215,7 @@ public class AnalyticHohmannTransferStage extends MissionStage {
     ActiveStageInfo stage1 = vehicle.resolveActiveStage(state.getMass());
     PropulsionSystem propulsion1 = stage1.propulsion();
     double g0Ve = propulsion1.isp() * Constants.G0_STANDARD_GRAVITY;
-    double maxStep = burnLimitedMaxStep(state, vehicle);
+    double maxStep = burnAwareMaxStep(state, vehicle);
 
     double r2Aim = r2;
     double dv1 = 0.0;
@@ -657,7 +657,7 @@ public class AnalyticHohmannTransferStage extends MissionStage {
     ActiveStageInfo stageInfo = vehicle.resolveActiveStage(state.getMass());
     PropulsionSystem propulsion = stageInfo.propulsion();
     NumericalPropagator propagator =
-        OrekitService.get().createBurnAwarePropagator(context, burnLimitedMaxStep(state, vehicle));
+        OrekitService.get().createBurnAwarePropagator(context, burnAwareMaxStep(state, vehicle));
     propagator.setInitialState(state);
     ReentryGuard.armQuiet(propagator, context.gravity());
     propagator.addForceModel(
@@ -678,7 +678,7 @@ public class AnalyticHohmannTransferStage extends MissionStage {
    *
    * <p>Package-private so {@link AnalyticGtoInjectionStage} can reuse the same Newton-iteration
    * building block for its perigee-injection plan. Both callers size {@code maxStep} from their
-   * active stage via {@link #burnLimitedMaxStep} so this burn-hosting plan propagator honours the
+   * active stage via {@link #burnAwareMaxStep} so this burn-hosting plan propagator honours the
    * late-ignition invariant on a light I7 load.
    */
   static SpacecraftState simulateBurn1AndFindApogee(

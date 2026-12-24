@@ -131,7 +131,7 @@ public class AnalyticGtoInjectionStage extends MissionStage {
 
   @Override
   public double maxStepSeconds(SpacecraftState entryState, Mission mission) {
-    return burnLimitedMaxStep(entryState, mission.getVehicle());
+    return burnAwareMaxStep(entryState, mission.getVehicle());
   }
 
   @Override
@@ -154,7 +154,7 @@ public class AnalyticGtoInjectionStage extends MissionStage {
     NumericalPropagator propagator =
         OrekitService.get()
             .createBurnAwarePropagator(
-                context, burnLimitedMaxStep(currentState, mission.getVehicle()));
+                context, burnAwareMaxStep(currentState, mission.getVehicle()));
     propagator.setInitialState(currentState);
     ReentryGuard.armQuiet(propagator, context.gravity());
     addBurn(propagator, currentState, plan, mission.getVehicle());
@@ -303,7 +303,7 @@ public class AnalyticGtoInjectionStage extends MissionStage {
 
     ActiveStageInfo stage1 = vehicle.resolveActiveStage(state.getMass());
     PropulsionSystem propulsion1 = stage1.propulsion();
-    double maxStep = burnLimitedMaxStep(state, vehicle);
+    double maxStep = burnAwareMaxStep(state, vehicle);
 
     // Newton on the aimed apogee radius: the finite burn under-shoots the impulsive target, so
     // aim higher until the simulated post-burn apogee lands on r2 (same scheme as the Hohmann

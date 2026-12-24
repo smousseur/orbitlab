@@ -257,6 +257,16 @@ public final class OrekitService {
   private static final double MAX_STEP_SAFETY_FACTOR = 1.5;
 
   /**
+   * Share of the spacecraft mass one step of a slow burn may consume.
+   *
+   * <p>It tells the 400 N motors of the satellites, released up to {@link #COAST_MAX_STEP}, from
+   * the upper stages, whose calibrated stepping must not move. The closest is the one of Ariane 64:
+   * it would take 42 t of payload to release it, more than the launcher lifts, but only 18 t at
+   * twice this share.
+   */
+  private static final double SLOW_BURN_MASS_SHARE = 0.025;
+
+  /**
    * Default scalar integrator tolerances for the optimization propagator, applied to all seven
    * Cartesian state components.
    *
@@ -322,6 +332,23 @@ public final class OrekitService {
       limit = Math.min(limit, burn.burnToZeroSeconds() / MAX_STEP_SAFETY_FACTOR);
     }
     return limit;
+  }
+
+  /**
+   * Integrator max step of a burn flown on {@link #createBurnAwarePropagator}: the one of {@link
+   * #burnLimitedMaxStep}, released for an engine too weak to need it.
+   *
+   * <p>An apogee motor of 400 N fires for hours and changes the motion no faster than gravity does:
+   * such a burn is a coast to the integrator, and may take the step of one, up to {@link
+   * #COAST_MAX_STEP}. How weak is weak enough is read on the mass: a step may consume {@link
+   * #SLOW_BURN_MASS_SHARE} of it, far inside the late-ignition invariant.
+   *
+   * @param burn the burn to fly, at the smallest mass it may reach
+   * @return the largest integrator max step in seconds
+   */
+  public static double burnAwareMaxStep(BurnSpec burn) {
+    double slowBurnStep = Math.min(COAST_MAX_STEP, SLOW_BURN_MASS_SHARE * burn.burnToZeroSeconds());
+    return Math.max(burnLimitedMaxStep(burn), slowBurnStep);
   }
 
   /**
@@ -456,7 +483,7 @@ public final class OrekitService {
    *
    * @param context the flight context: central body, third bodies, and any atmosphere
    * @param burnMaxStep integrator max step while an engine fires (s), which must satisfy the
-   *     late-ignition invariant (see {@link #burnLimitedMaxStep})
+   *     late-ignition invariant (see {@link #burnAwareMaxStep})
    * @return a new numerical propagator with the body's gravity field
    */
   public NumericalPropagator createBurnAwarePropagator(FlightContext context, double burnMaxStep) {

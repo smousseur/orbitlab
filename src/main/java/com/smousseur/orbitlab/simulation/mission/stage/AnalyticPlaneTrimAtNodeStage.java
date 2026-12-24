@@ -108,7 +108,7 @@ public class AnalyticPlaneTrimAtNodeStage extends MissionStage {
 
   @Override
   public double maxStepSeconds(SpacecraftState entryState, Mission mission) {
-    return burnLimitedMaxStep(entryState, mission.getVehicle());
+    return burnAwareMaxStep(entryState, mission.getVehicle());
   }
 
   @Override
@@ -127,7 +127,7 @@ public class AnalyticPlaneTrimAtNodeStage extends MissionStage {
     NumericalPropagator propagator =
         OrekitService.get()
             .createBurnAwarePropagator(
-                context, burnLimitedMaxStep(currentState, mission.getVehicle()));
+                context, burnAwareMaxStep(currentState, mission.getVehicle()));
     propagator.setInitialState(currentState);
     ReentryGuard.armQuiet(propagator, context.gravity());
     addBurn(propagator, currentState, plan, mission.getVehicle());

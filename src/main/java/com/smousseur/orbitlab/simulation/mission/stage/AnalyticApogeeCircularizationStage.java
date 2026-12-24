@@ -88,7 +88,7 @@ public class AnalyticApogeeCircularizationStage extends MissionStage {
 
   @Override
   public double maxStepSeconds(SpacecraftState entryState, Mission mission) {
-    return burnLimitedMaxStep(entryState, mission.getVehicle());
+    return burnAwareMaxStep(entryState, mission.getVehicle());
   }
 
   @Override
@@ -107,7 +107,7 @@ public class AnalyticApogeeCircularizationStage extends MissionStage {
     NumericalPropagator propagator =
         OrekitService.get()
             .createBurnAwarePropagator(
-                context, burnLimitedMaxStep(currentState, mission.getVehicle()));
+                context, burnAwareMaxStep(currentState, mission.getVehicle()));
     propagator.setInitialState(currentState);
     ReentryGuard.armQuiet(propagator, context.gravity());
     addBurn(propagator, currentState, plan, mission.getVehicle());
@@ -132,7 +132,7 @@ public class AnalyticApogeeCircularizationStage extends MissionStage {
 
     ActiveStageInfo stageInfo = vehicle.resolveActiveStage(stateAtApogee.getMass());
     PropulsionSystem propulsion = stageInfo.propulsion();
-    double maxStep = burnLimitedMaxStep(stateAtApogee, vehicle);
+    double maxStep = burnAwareMaxStep(stateAtApogee, vehicle);
 
     // The finite burn smears both targets while it executes: the apogee inflates (energy added
     // off-apogee) and the plane rotation delivered over a ~40° arc misses the aimed plane — as a
