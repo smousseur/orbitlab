@@ -14,6 +14,7 @@ import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.Hover;
+import com.smousseur.orbitlab.ui.component.OneLineName;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 
 final class DisplayRow {
@@ -22,8 +23,11 @@ final class DisplayRow {
 
   private static final float SWATCH_SIZE = 16f;
   private static final float LEFT_PAD = 10f;
-  private static final float RIGHT_PAD = 10f;
+  static final float RIGHT_PAD = 10f;
   private static final float INNER_GAP = 8f;
+
+  /** One before the swatch, one after it and after each icon, and one at the end of the row. */
+  private static final int GAPS = 5;
 
   private final Container root;
 
@@ -69,17 +73,16 @@ final class DisplayRow {
             - LEFT_PAD
             - RIGHT_PAD
             - SWATCH_SIZE
-            - DisplayRowIcons.ICON_SIZE
-            - DisplayRowIcons.ICON_SIZE
-            - 2 * INNER_GAP
-            - INNER_GAP;
+            - 2 * DisplayRowIcons.ICON_SIZE
+            - GAPS * INNER_GAP;
 
     Container labels = new Container(new BoxLayout(Axis.Y, FillMode.None), FormStyles.STYLE);
     labels.setBackground(null);
     labels.setPreferredSize(new Vector3f(labelsWidth, HEIGHT, 0));
 
-    Label nameLabel = labels.addChild(new Label(s.name(), FormStyles.STYLE));
+    Label nameLabel = labels.addChild(new Label("", FormStyles.STYLE));
     nameLabel.setFont(UiKit.sora(13));
+    OneLineName.write(nameLabel, s.name(), labelsWidth, root);
     nameLabel.setColor(FormStyles.TEXT_PRIMARY);
     nameLabel.setTextHAlignment(HAlignment.Left);
     nameLabel.setTextVAlignment(VAlignment.Bottom);

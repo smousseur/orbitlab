@@ -25,6 +25,7 @@ import com.smousseur.orbitlab.ui.UiLayers;
 import com.smousseur.orbitlab.ui.component.ActionButton;
 import com.smousseur.orbitlab.ui.component.ActionButton.Look;
 import com.smousseur.orbitlab.ui.component.Hover;
+import com.smousseur.orbitlab.ui.component.OneLineName;
 import com.smousseur.orbitlab.ui.component.TextFit;
 import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.form.FormStyles;
@@ -82,6 +83,9 @@ public class WorkspaceBrowserWidget implements AutoCloseable {
 
   /** How many lines the reason of an unreadable folder may take, as on a notice card. */
   private static final int REASON_LINES = 3;
+
+  /** Kept free at the end of the column of the name, so that a cut one does not touch the date. */
+  private static final float NAME_END_GAP = 12f;
 
   private static final float COL_SAVED = 170f;
   private static final float COL_MISSIONS = 90f;
@@ -473,7 +477,8 @@ public class WorkspaceBrowserWidget implements AutoCloseable {
     row.setBackground(rowBg);
 
     float nameWidth = innerWidth - COL_SAVED - COL_MISSIONS - 24f;
-    row.addChild(cell(entry.name(), nameWidth, UiKit.sora(13), FormStyles.TEXT_PRIMARY));
+    Label name = row.addChild(cell("", nameWidth, UiKit.sora(13), FormStyles.TEXT_PRIMARY));
+    OneLineName.write(name, entry.name(), nameWidth - NAME_END_GAP, row);
     row.addChild(
         cell(
             entry.savedAt() == null ? "—" : entry.savedAt(),

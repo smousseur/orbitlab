@@ -37,8 +37,10 @@ import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceSite;
 import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceSolution;
 import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceVehicle;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
+import com.smousseur.orbitlab.ui.ShownTooltips;
 import com.smousseur.orbitlab.ui.SimulatedKeyboard;
 import com.smousseur.orbitlab.ui.SimulatedPointer;
+import com.smousseur.orbitlab.ui.component.TextFit;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.AfterAll;
@@ -146,7 +148,8 @@ abstract class WorkspaceScreen {
         .publishUiNavigation(
             new EventBus.UiNavigationEvent.OpenWorkspaceBrowser(WorkspaceBrowserMode.OPEN));
     frame();
-    press(name);
+    SimulatedPointer.click(rowOf(name));
+    frame();
     press("Open");
   }
 
@@ -173,11 +176,28 @@ abstract class WorkspaceScreen {
       button.click();
       return;
     }
-    Spatial target = label;
+    SimulatedPointer.click(listeningUnder(label));
+  }
+
+  /** The row of a workspace, whose name is told by its tooltip when it is cut. */
+  private Node rowOf(String workspace) {
+    return context.guiGraph().getModalNode().descendantMatches(Label.class).stream()
+        .filter(
+            label ->
+                workspace.equals(label.getText())
+                    || label.getText().endsWith(TextFit.MARK)
+                        && ShownTooltips.saidBy(listeningUnder(label)).contains(workspace))
+        .findFirst()
+        .map(WorkspaceScreen::listeningUnder)
+        .orElseThrow(() -> new AssertionError("no row for " + workspace));
+  }
+
+  private static Node listeningUnder(Label label) {
+    Node target = label;
     while (target.getControl(MouseEventControl.class) == null) {
       target = target.getParent();
     }
-    SimulatedPointer.click(target);
+    return target;
   }
 
   void frame() {

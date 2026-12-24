@@ -1,6 +1,7 @@
 package com.smousseur.orbitlab.ui.mission.panel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -18,7 +19,9 @@ import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
+import com.smousseur.orbitlab.ui.CutName;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
+import com.smousseur.orbitlab.ui.ShownTooltips;
 import com.smousseur.orbitlab.ui.SimulatedPointer;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import java.util.ArrayList;
@@ -131,9 +134,7 @@ class MissionRowTest {
 
   /** How far from the left edge of the row a drawing stands. */
   private float laidOutAt(String name) {
-    MissionRow row = row();
-    row.getNode().updateLogicalState(0.016f);
-    row.getNode().updateGeometricState();
+    MissionRow row = laidOut();
     float x = drawing(row, name).getWorldTranslation().x;
     assertTrue(x > 0, () -> name + " is not laid out");
     return x;
@@ -179,9 +180,59 @@ class MissionRowTest {
     assertEquals(List.of(), spinners(row()));
   }
 
+  /** The columns are read as a table: the name ends before the type, with air between them. */
+  @Test
+  void aLongNameIsCutToItsColumn() {
+    compose(CutName.LONG, MissionType.LEO, "EARTH_OBS_SAT", 10_000);
+    MissionRow row = laidOut();
+
+    Label name = CutName.in(row.getNode(), CutName.LONG);
+
+    Label type =
+        row.getNode().descendantMatches(Label.class).stream()
+            .filter(label -> "LEO".equals(label.getText()))
+            .findFirst()
+            .orElseThrow();
+    float gap = type.getWorldTranslation().x - CutName.rightOf(name);
+    assertTrue(gap >= 10f, () -> "between the name and the type: " + gap);
+    assertEquals(MissionRow.HEIGHT, row.getNode().getSize().y);
+  }
+
+  /** Looked for on the whole row, which keeps its highlight and its click under the name. */
+  @Test
+  void aCutNameIsToldInFullUnderThePointer() {
+    compose(CutName.LONG, MissionType.LEO, "EARTH_OBS_SAT", 10_000);
+    MissionRow row = laidOut();
+
+    assertEquals(List.of(CutName.LONG), ShownTooltips.saidBy(row.getNode()));
+    assertFalse(
+        SimulatedPointer.targets(row.getNode()).contains(CutName.in(row.getNode(), CutName.LONG)));
+    SimulatedPointer.click(row.getNode());
+    assertEquals(List.of("select"), asked);
+  }
+
+  @Test
+  void aNameThatFitsIsWrittenInFullWithoutTooltip() {
+    MissionRow row = laidOut();
+
+    assertTrue(texts(row).contains("Coastal imager"), () -> "shown: " + texts(row));
+    assertEquals(List.of(), ShownTooltips.saidBy(row.getNode()));
+  }
+
+  private MissionRow laidOut() {
+    MissionRow row = row();
+    row.getNode().updateLogicalState(0.016f);
+    row.getNode().updateGeometricState();
+    return row;
+  }
+
   private void compose(MissionType type, String payload, double mass) {
+    compose("Coastal imager", type, payload, mass);
+  }
+
+  private void compose(String name, MissionType type, String payload, double mass) {
     Map<String, Object> form = new HashMap<>();
-    form.put("MISSION_NAME", "Coastal imager");
+    form.put("MISSION_NAME", name);
     form.put("LAUNCH_SITE_NAME", "Kourou - French Guiana");
     form.put("LAUNCH_SITE_LAT", 5.236);
     form.put("LAUNCH_SITE_LONG", -52.769);
