@@ -135,6 +135,11 @@ public class AnalyticGtoInjectionStage extends MissionStage {
   }
 
   @Override
+  public boolean stepFollowsBurns() {
+    return true;
+  }
+
+  @Override
   public SpacecraftState propagateStandalone(SpacecraftState currentState, Mission mission) {
     InjectionPlan plan =
         computePlan(currentState, mission.getVehicle(), flightContext(currentState, mission));
@@ -148,7 +153,7 @@ public class AnalyticGtoInjectionStage extends MissionStage {
     FlightContext context = flightContext(currentState, mission);
     NumericalPropagator propagator =
         OrekitService.get()
-            .createOptimizationPropagator(
+            .createBurnAwarePropagator(
                 context, burnLimitedMaxStep(currentState, mission.getVehicle()));
     propagator.setInitialState(currentState);
     ReentryGuard.armQuiet(propagator, context.gravity());

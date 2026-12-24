@@ -1,5 +1,6 @@
 package com.smousseur.orbitlab.simulation;
 
+import java.util.List;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.hipparchus.ode.ODEState;
 import org.hipparchus.ode.nonstiff.DormandPrince853Integrator;
@@ -10,9 +11,9 @@ import org.hipparchus.util.FastMath;
  * A Dormand-Prince 8(5,3) integrator whose max step is settled at the start of every step from the
  * distance to the central body, instead of once for the whole propagation.
  *
- * <p><b>For a burn-free propagation only.</b> The step it allows is the one of a coast ({@link
- * OrekitService#coastMaxStep}), and an engine igniting inside such a step can drive the mass
- * negative during the trial evaluation, before any detector reacts.
+ * <p><b>It takes every propagation for a coast</b> ({@link OrekitService#coastMaxStep}) except
+ * around the burns it is told of ({@link #expectBurns}). An engine igniting inside a coast-sized
+ * step can drive the mass negative during the trial evaluation, before any detector reacts.
  *
  * <p><b>It reads the first three components of the state as a position</b> relative to the central
  * body, so the propagator must integrate Cartesian coordinates in a frame centred on that body.
@@ -23,8 +24,23 @@ import org.hipparchus.util.FastMath;
  */
 final class LocalStepIntegrator extends DormandPrince853Integrator {
 
+  /**
+   * When an engine fires, in seconds of integration time.
+   *
+   * @param start the ignition
+   * @param end the cutoff
+   */
+  record BurnWindow(double start, double end) {
+
+    /** An engine that may fire at any time. */
+    static final BurnWindow AT_ANY_TIME =
+        new BurnWindow(Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY);
+  }
+
   private final double mu;
   private final LocalStepsizeHelper stepsizeHelper;
+  private List<BurnWindow> burns = List.of();
+  private double burnMaxStep;
 
   /**
    * @param minStep the smallest step the error control may ask for (s)
@@ -36,6 +52,17 @@ final class LocalStepIntegrator extends DormandPrince853Integrator {
     super(minStep, OrekitService.COAST_STEP_CEILING, absTol, relTol);
     this.mu = mu;
     this.stepsizeHelper = new LocalStepsizeHelper(minStep, absTol, relTol);
+  }
+
+  /**
+   * Announces the burns of the next integration, replacing those of the one before.
+   *
+   * @param burns when the engines fire, in seconds of integration time
+   * @param burnMaxStep the largest step allowed while one does (s)
+   */
+  void expectBurns(List<BurnWindow> burns, double burnMaxStep) {
+    this.burns = List.copyOf(burns);
+    this.burnMaxStep = burnMaxStep;
   }
 
   /**
@@ -51,7 +78,25 @@ final class LocalStepIntegrator extends DormandPrince853Integrator {
     }
     double[] state = getStepStart().getPrimaryState();
     double radius = new Vector3D(state[0], state[1], state[2]).getNorm();
-    return OrekitService.coastMaxStep(radius, mu);
+    double maxStep = OrekitService.coastMaxStep(radius, mu);
+    for (BurnWindow burn : burns) {
+      maxStep = FastMath.min(maxStep, maxStepAhead(burn, getStepStart().getTime()));
+    }
+    return maxStep;
+  }
+
+  /**
+   * The largest step a burn allows from {@code time}: up to its ignition, then its own, then any.
+   *
+   * <p>Never less than the step of the burn, however close the ignition: two burns may follow each
+   * other by a millisecond, and stopping exactly in between would ask for less than the smallest
+   * step the integrator accepts.
+   */
+  private double maxStepAhead(BurnWindow burn, double time) {
+    if (time >= burn.end()) {
+      return OrekitService.COAST_STEP_CEILING;
+    }
+    return FastMath.max(burnMaxStep, burn.start() - time);
   }
 
   @Override

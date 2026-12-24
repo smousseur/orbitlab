@@ -111,6 +111,24 @@ public abstract class MissionStage {
   }
 
   /**
+   * Whether {@link #maxStepSeconds} is the step of this stage's burns only, its coasts being flown
+   * at the step of a coast. False by default: the stage keeps that one step from end to end.
+   *
+   * <p>Worth declaring for a stage that waits before it burns. Reaching the apogee of a transfer
+   * orbit takes hours, and flying them at the step of the burn that follows is most of what such a
+   * stage costs.
+   *
+   * <p><b>A stage returning {@code true} must fly itself the same way</b>, by creating every
+   * propagator that hosts one of its burns with {@link OrekitService#createBurnAwarePropagator}.
+   * Otherwise its plan and its replay are flown with different steps, and drift apart.
+   *
+   * @return whether the step follows the burns
+   */
+  public boolean stepFollowsBurns() {
+    return false;
+  }
+
+  /**
    * The gravitational context this stage propagates in. Inherits the mission's by default.
    *
    * <p>Deliberately shaped like {@link #maxStepSeconds}: a phase is the unit that knows what it

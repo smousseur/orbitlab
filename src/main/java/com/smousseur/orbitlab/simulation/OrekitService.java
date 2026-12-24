@@ -222,7 +222,8 @@ public final class OrekitService {
   // A burn igniting mid-propagation restarts the integrator with the coast-sized step; if that
   // trial step can drive the mass negative, Orekit throws DURING the trial evaluation — before
   // step-size control or any event detector (burn cutoff, depletion guard) can react. The max step
-  // must therefore stay below mass(ignition)/massFlow for every burn that can ignite mid-flight.
+  // must therefore stay below mass(ignition)/massFlow for every burn that can ignite mid-flight:
+  // over the whole propagation, or from the ignition on with createBurnAwarePropagator.
 
   /**
    * Integrator max step for a burn-free (coast) propagation: nothing can ignite, so step large.
@@ -275,6 +276,9 @@ public final class OrekitService {
    * Default relative tolerance for the optimization propagator; see {@link #DEFAULT_OPT_ABS_TOL}.
    */
   public static final double DEFAULT_OPT_REL_TOL = 1e-7;
+
+  /** Integrator min step of the optimization propagator (s). */
+  private static final double OPT_MIN_STEP = 0.001;
 
   /** System property the C1 bench sweep sets to override {@link #DEFAULT_OPT_ABS_TOL}. */
   public static final String OPT_ABS_TOL_PROPERTY = "orbitlab.opt.absTol";
@@ -398,7 +402,7 @@ public final class OrekitService {
   /**
    * Creates an optimization-fidelity (8×8 gravity) propagator around the given central body.
    *
-   * <p><b>The order of the three calls below is load-bearing</b> — {@code setOrbitType}, then
+   * <p><b>The order of the three calls it makes is load-bearing</b> — {@code setOrbitType}, then
    * {@code setMu}, then {@code addForceModel}. Orekit is not indifferent to it everywhere, and a
    * tidier-looking permutation would cost the L0 baseline. L2 extends that by one line: the central
    * field is added first, then the perturbers in the canonical order of the context's {@code
@@ -422,24 +426,54 @@ public final class OrekitService {
    *
    * <p><b>{@link #COAST_MAX_STEP} declares a propagation that hosts no burn</b>, and is not taken
    * as a fixed value: the max step then follows the distance to the central body, as {@link
-   * #coastMaxStep} gives it. Any shorter step is applied as it is, at any distance.
+   * #coastMaxStep} gives it. Any shorter step is applied as it is, at any distance. A flight whose
+   * coasts are worth long steps although it burns goes through {@link #createBurnAwarePropagator}.
    *
    * @param context the flight context: central body, third bodies, and any atmosphere
    * @param maxStep integrator maximum step in seconds (must satisfy the late-ignition invariant)
    * @return a new numerical propagator with the body's gravity field
    */
   public NumericalPropagator createOptimizationPropagator(FlightContext context, double maxStep) {
-    double minStep = 0.001;
-    double absTol = toleranceOverride(OPT_ABS_TOL_PROPERTY, DEFAULT_OPT_ABS_TOL);
-    double relTol = toleranceOverride(OPT_REL_TOL_PROPERTY, DEFAULT_OPT_REL_TOL);
-
-    GravitationalContext gravity = context.gravity();
     DormandPrince853Integrator integrator =
         maxStep >= COAST_MAX_STEP
-            ? new LocalStepIntegrator(minStep, absTol, relTol, gravity.mu())
-            : new DormandPrince853Integrator(minStep, maxStep, absTol, relTol);
+            ? localStepIntegrator(context)
+            : new DormandPrince853Integrator(
+                OPT_MIN_STEP,
+                maxStep,
+                toleranceOverride(OPT_ABS_TOL_PROPERTY, DEFAULT_OPT_ABS_TOL),
+                toleranceOverride(OPT_REL_TOL_PROPERTY, DEFAULT_OPT_REL_TOL));
+    return mountForces(new NumericalPropagator(integrator), context);
+  }
 
-    NumericalPropagator propagator = new NumericalPropagator(integrator);
+  /**
+   * Creates the propagator of {@link #createOptimizationPropagator} for a flight that both coasts
+   * and burns: same forces, same tolerances, but the max step follows the burns.
+   *
+   * <p>It coasts at the step {@link #coastMaxStep} gives, stops that step at each ignition, and
+   * holds {@code burnMaxStep} until the cutoff. <b>This is the one factory a burn may be flown on
+   * with coast-sized steps</b>, because it finds the burns by itself: every maneuver added as a
+   * force model counts, up to the moment the propagation starts.
+   *
+   * @param context the flight context: central body, third bodies, and any atmosphere
+   * @param burnMaxStep integrator max step while an engine fires (s), which must satisfy the
+   *     late-ignition invariant (see {@link #burnLimitedMaxStep})
+   * @return a new numerical propagator with the body's gravity field
+   */
+  public NumericalPropagator createBurnAwarePropagator(FlightContext context, double burnMaxStep) {
+    return mountForces(new BurnAwarePropagator(localStepIntegrator(context), burnMaxStep), context);
+  }
+
+  private static LocalStepIntegrator localStepIntegrator(FlightContext context) {
+    return new LocalStepIntegrator(
+        OPT_MIN_STEP,
+        toleranceOverride(OPT_ABS_TOL_PROPERTY, DEFAULT_OPT_ABS_TOL),
+        toleranceOverride(OPT_REL_TOL_PROPERTY, DEFAULT_OPT_REL_TOL),
+        context.gravity().mu());
+  }
+
+  /** The common part of the two production factories: everything but the choice of the step. */
+  private NumericalPropagator mountForces(NumericalPropagator propagator, FlightContext context) {
+    GravitationalContext gravity = context.gravity();
     propagator.setOrbitType(OrbitType.CARTESIAN);
     propagator.setMu(gravity.mu());
     ForceModel nonCentralField = nonCentralField(gravity.body());
@@ -576,8 +610,8 @@ public final class OrekitService {
    * {@code orekit-data.zip} carries exactly one potential file, {@code Potential/eigen-6s.gfc},
    * which is terrestrial. Asking {@link GravityFieldFactory} for a lunar field would silently hand
    * back that same Earth model expressed in ITRF, where it propagated a lunar arc without raising
-   * anything. The {@code null} is therefore the honest answer, and {@link
-   * #createOptimizationPropagator} is the single caller that reads it.
+   * anything. The {@code null} is therefore the honest answer, and {@link #mountForces} is the
+   * single caller that reads it.
    *
    * <p><b>The shared instance is an invariant, not an optimisation</b>: it is what makes
    * bit-for-bit equality with the L0 baseline achievable, and therefore what lets the gate demand a

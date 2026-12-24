@@ -13,10 +13,9 @@ import org.orekit.time.AbsoluteDate;
  *
  * <p>A computation spends most of its time inside propagations, and a single one of them can last
  * over a minute: the signal is therefore read at every integration step. {@link #watchOver} ties it
- * to the thread the work runs on, and {@link OrekitService#createOptimizationPropagator} gives a
- * watcher to each propagator that thread creates. Any other thread creates its propagators bare,
- * the parallel evaluations of the optimizer included: those are short, and read the signal once
- * each.
+ * to the thread the work runs on, and {@link OrekitService} gives a watcher to each production
+ * propagator that thread creates. Any other thread creates its propagators bare, the parallel
+ * evaluations of the optimizer included: those are short, and read the signal once each.
  *
  * <p>The computation gives up with a {@link CancellationException}. The signal is never lowered, so
  * a {@code catch} that mistakes this exception for an ordinary failure only delays the stop until

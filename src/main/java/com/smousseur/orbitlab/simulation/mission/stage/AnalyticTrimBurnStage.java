@@ -205,6 +205,11 @@ public class AnalyticTrimBurnStage extends MissionStage {
   }
 
   @Override
+  public boolean stepFollowsBurns() {
+    return true;
+  }
+
+  @Override
   public SpacecraftState propagateStandalone(SpacecraftState currentState, Mission mission) {
     FlightContext context = flightContext(currentState, mission);
     List<Burn> burns = computeBurns(currentState, mission.getVehicle(), context);
@@ -218,7 +223,7 @@ public class AnalyticTrimBurnStage extends MissionStage {
     // the flown 8×8 trajectory that the whole GEO plane strategy is measured against.
     NumericalPropagator propagator =
         OrekitService.get()
-            .createOptimizationPropagator(
+            .createBurnAwarePropagator(
                 context, burnLimitedMaxStep(currentState, mission.getVehicle()));
     propagator.setInitialState(currentState);
     ReentryGuard.armQuiet(propagator, context.gravity());
@@ -454,7 +459,7 @@ public class AnalyticTrimBurnStage extends MissionStage {
   /** Flies the two burns on a throwaway propagator and returns the state at the last burn's end. */
   private SpacecraftState simulateCircular(CircularContext ctx, List<Burn> burns) {
     NumericalPropagator propagator =
-        OrekitService.get().createOptimizationPropagator(ctx.flight(), ctx.maxStep());
+        OrekitService.get().createBurnAwarePropagator(ctx.flight(), ctx.maxStep());
     propagator.setInitialState(ctx.entry());
     ReentryGuard.armQuiet(propagator, ctx.flight().gravity());
     DepletionGuard.armCappedBurn(propagator, ctx.stage().depletionFloor(), getName() + " (sim)");

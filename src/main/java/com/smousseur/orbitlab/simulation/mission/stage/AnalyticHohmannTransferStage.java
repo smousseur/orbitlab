@@ -137,6 +137,11 @@ public class AnalyticHohmannTransferStage extends MissionStage {
   }
 
   @Override
+  public boolean stepFollowsBurns() {
+    return true;
+  }
+
+  @Override
   public SpacecraftState propagateStandalone(SpacecraftState currentState, Mission mission) {
     FlightContext context = flightContext(currentState, mission);
     AnalyticBurnPlan plan = computeBurnPlan(currentState, mission.getVehicle(), context);
@@ -147,7 +152,7 @@ public class AnalyticHohmannTransferStage extends MissionStage {
     // the flown 8×8 trajectory.
     NumericalPropagator propagator =
         OrekitService.get()
-            .createOptimizationPropagator(
+            .createBurnAwarePropagator(
                 context, burnLimitedMaxStep(currentState, mission.getVehicle()));
     propagator.setInitialState(currentState);
     ReentryGuard.armQuiet(propagator, context.gravity());
@@ -652,8 +657,7 @@ public class AnalyticHohmannTransferStage extends MissionStage {
     ActiveStageInfo stageInfo = vehicle.resolveActiveStage(state.getMass());
     PropulsionSystem propulsion = stageInfo.propulsion();
     NumericalPropagator propagator =
-        OrekitService.get()
-            .createOptimizationPropagator(context, burnLimitedMaxStep(state, vehicle));
+        OrekitService.get().createBurnAwarePropagator(context, burnLimitedMaxStep(state, vehicle));
     propagator.setInitialState(state);
     ReentryGuard.armQuiet(propagator, context.gravity());
     propagator.addForceModel(
@@ -687,7 +691,7 @@ public class AnalyticHohmannTransferStage extends MissionStage {
       double transferHalfPeriod,
       double maxStep) {
     NumericalPropagator propagator =
-        OrekitService.get().createOptimizationPropagator(context, maxStep);
+        OrekitService.get().createBurnAwarePropagator(context, maxStep);
     propagator.setInitialState(state);
     // A re-entering aim would otherwise grind here; on a stop no apogee is recorded and the throw
     // below reports it as a plan failure, which the optimizer reads as infeasible.

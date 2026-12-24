@@ -92,6 +92,11 @@ public class AnalyticApogeeCircularizationStage extends MissionStage {
   }
 
   @Override
+  public boolean stepFollowsBurns() {
+    return true;
+  }
+
+  @Override
   public SpacecraftState propagateStandalone(SpacecraftState currentState, Mission mission) {
     FlightContext context = flightContext(currentState, mission);
     CircularizationPlan plan = computePlan(currentState, mission.getVehicle(), context);
@@ -101,7 +106,7 @@ public class AnalyticApogeeCircularizationStage extends MissionStage {
     // diverge from that plan by tens of km.
     NumericalPropagator propagator =
         OrekitService.get()
-            .createOptimizationPropagator(
+            .createBurnAwarePropagator(
                 context, burnLimitedMaxStep(currentState, mission.getVehicle()));
     propagator.setInitialState(currentState);
     ReentryGuard.armQuiet(propagator, context.gravity());
@@ -265,7 +270,7 @@ public class AnalyticApogeeCircularizationStage extends MissionStage {
       double maxStep,
       FlightContext context) {
     NumericalPropagator propagator =
-        OrekitService.get().createOptimizationPropagator(context, maxStep);
+        OrekitService.get().createBurnAwarePropagator(context, maxStep);
     propagator.setInitialState(state);
     ReentryGuard.armQuiet(propagator, context.gravity());
     Rotation inertialToBody = new Rotation(directionInertial, Vector3D.PLUS_I);

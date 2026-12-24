@@ -112,6 +112,11 @@ public class AnalyticPlaneTrimAtNodeStage extends MissionStage {
   }
 
   @Override
+  public boolean stepFollowsBurns() {
+    return true;
+  }
+
+  @Override
   public SpacecraftState propagateStandalone(SpacecraftState currentState, Mission mission) {
     FlightContext context = flightContext(currentState, mission);
     PlaneTrim plan = computePlaneTrim(currentState, mission.getVehicle(), context);
@@ -121,7 +126,7 @@ public class AnalyticPlaneTrimAtNodeStage extends MissionStage {
 
     NumericalPropagator propagator =
         OrekitService.get()
-            .createOptimizationPropagator(
+            .createBurnAwarePropagator(
                 context, burnLimitedMaxStep(currentState, mission.getVehicle()));
     propagator.setInitialState(currentState);
     ReentryGuard.armQuiet(propagator, context.gravity());
