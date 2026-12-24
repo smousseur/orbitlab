@@ -1,7 +1,9 @@
 package com.smousseur.orbitlab.ui.mission.wizard;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.jme3.renderer.Camera;
@@ -16,6 +18,7 @@ import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
+import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
 import com.smousseur.orbitlab.ui.SimulatedPointer;
 import com.smousseur.orbitlab.ui.form.FormStyles;
@@ -30,6 +33,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /**
@@ -332,12 +336,121 @@ class MissionWizardWidgetTest {
     assertEquals(1, submitted.size());
   }
 
-  /** The mission a card creates when only a vehicle that can fly it is chosen. */
+  /** Values a field would round, or a card replace by its own, all typed at Kourou. */
+  @ParameterizedTest
+  @CsvSource({
+    "LEO, PAYLOAD_MASS, 1500.5",
+    "LEO, PAYLOAD_MASS, 0.4",
+    "LEO, LAUNCH_SITE_LAT, 28.5721234567",
+    "LEO, LAUNCH_SITE_LONG, -52.7690001234",
+    "LEO, TARGET_INCLINATION, 51.6416",
+    "LEO, TARGET_INCLINATION, 5.24",
+    "MEO, TARGET_INCLINATION, 5.24",
+    "MEO, TARGET_INCLINATION, 5.236",
+    "LEO, TARGET_RAAN, 123.45678",
+    "LEO, MISSION_HORIZON_DAYS, 0.0009",
+    "LUNAR, MISSION_HORIZON_DAYS, 6.5",
+  })
+  void renamingAReopenedMissionChangesNothingElse(
+      MissionProfile profile, String field, double value) {
+    MissionEntry entry = mission(profile, Map.of(field, value));
+
+    assertSameMission(entry.spec().orElseThrow(), renamed(entry));
+  }
+
+  /** Within a twentieth of a degree of the sun-synchronous plane, and in or out of its band. */
+  @ParameterizedTest
+  @CsvSource({"550, 97.593", "700, 98.15"})
+  void aLowOrbitCloseToSunSynchronousKeepsItsOwnTarget(double km, double inclination) {
+    MissionEntry entry =
+        mission(
+            MissionProfile.LEO,
+            Map.of(
+                FormField.LEO_PERIGEE_ALT.key(), km,
+                FormField.LEO_APOGEE_ALT.key(), km,
+                FormField.TARGET_INCLINATION.key(), inclination));
+
+    assertSameMission(entry.spec().orElseThrow(), renamed(entry));
+  }
+
+  /** The site the wizard opens on is not the one of the mission, whose latitude makes the plane. */
+  @Test
+  void aCardWithoutAutoReopensOnTheFreePlaneOfTheMissionsOwnSite() {
+    MissionEntry entry =
+        mission(
+            MissionProfile.MEO,
+            Map.of(
+                FormField.LAUNCH_SITE_LAT.key(), 28.5,
+                FormField.TARGET_INCLINATION.key(), 28.5));
+
+    assertSameMission(entry.spec().orElseThrow(), renamed(entry));
+  }
+
+  @ParameterizedTest
+  @EnumSource(MissionProfile.class)
+  void whatWasOnAutoIsReopenedOnAuto(MissionProfile profile) {
+    open(WizardPrefill.fromEntry(mission(profile)), profile.missionType());
+
+    Map<String, Object> values = wizard.getAllValues();
+
+    assertFalse(values.containsKey(FormField.MISSION_HORIZON_DAYS.key()));
+    assertEquals(
+        profile.inclinationMode() == MissionProfile.InclinationMode.EXPLICIT
+            || profile.inclinationMode() == MissionProfile.InclinationMode.DERIVED,
+        values.containsKey(FormField.TARGET_INCLINATION.key()));
+  }
+
+  /** Reopens a mission, gives it another name and confirms. */
+  private MissionSpec renamed(MissionEntry entry) {
+    MissionType type = entry.spec().orElseThrow().type();
+    open(WizardPrefill.fromEntry(entry), type);
+    wizard.goToStep(MissionWizardStep.PARAMETERS);
+    frame();
+    type("Reopened", "Renamed");
+    wizard.goToStep(MissionWizardStep.LAUNCHER);
+
+    next();
+
+    assertEquals(1, submitted.size(), "the form is refused");
+    return MissionFactory.specFromWizardValues(submitted.getFirst(), type);
+  }
+
+  /** To the bit: a value one rounding away is another mission. */
+  private static void assertSameMission(MissionSpec created, MissionSpec updated) {
+    assertEquals(created.latitude(), updated.latitude());
+    assertEquals(created.longitude(), updated.longitude());
+    assertEquals(created.altitude(), updated.altitude());
+    assertEquals(created.horizon(), updated.horizon());
+    assertEquals(
+        created.configuration().payload().dryMass(), updated.configuration().payload().dryMass());
+    if (created instanceof MissionSpec.EarthOrbit orbit) {
+      MissionSpec.EarthOrbit after = assertInstanceOf(MissionSpec.EarthOrbit.class, updated);
+      assertEquals(orbit.perigeeAltitude(), after.perigeeAltitude());
+      assertEquals(orbit.apogeeAltitude(), after.apogeeAltitude());
+      assertEquals(orbit.launchPlane(), after.launchPlane());
+      assertEquals(orbit.targetRaan(), after.targetRaan());
+    }
+    assertArrayEquals(
+        created.configuration().propellantLoads(), updated.configuration().propellantLoads());
+  }
+
   private MissionEntry mission(MissionProfile profile) {
+    return mission(profile, Map.of());
+  }
+
+  /**
+   * The mission a card creates when only a vehicle that can fly it is chosen.
+   *
+   * @param more the values of the form to replace, or to add to it
+   */
+  private MissionEntry mission(MissionProfile profile, Map<String, Object> more) {
     Map<String, Object> form = new HashMap<>();
     form.put(FormField.MISSION_PROFILE.key(), profile.name());
     form.put(FormField.MISSION_NAME.key(), "Reopened");
     form.put(FormField.LAUNCH_DATE.key(), "2026-12-20 10:00:00");
+    if (profile.inclinationMode() == MissionProfile.InclinationMode.EXPLICIT) {
+      form.put(FormField.TARGET_INCLINATION.key(), profile.initialInclinationDeg(0.0, 0.0));
+    }
     if (profile == MissionProfile.MEO) {
       form.put(FormField.LAUNCHER_TYPE.key(), "ARIANE_64");
     } else if (profile == MissionProfile.GEO) {
@@ -345,11 +458,14 @@ class MissionWizardWidgetTest {
       form.put(FormField.PAYLOAD_MASS.key(), 2_000.0);
     }
     open(form, profile.missionType());
+    Map<String, Object> values = new HashMap<>(wizard.getAllValues());
+    assertEquals(
+        profile,
+        MissionProfile.of(MissionFactory.specFromWizardValues(values, profile.missionType())));
+    values.putAll(more);
     MissionEntry entry =
-        new MissionEntry(
-            MissionFactory.specFromWizardValues(wizard.getAllValues(), profile.missionType()));
+        new MissionEntry(MissionFactory.specFromWizardValues(values, profile.missionType()));
     entry.setScheduledDate(TimeConverter.parseUtcDate("2026-12-20 10:00:00").orElseThrow());
-    assertEquals(profile, MissionProfile.of(entry.spec().orElseThrow()));
     return entry;
   }
 

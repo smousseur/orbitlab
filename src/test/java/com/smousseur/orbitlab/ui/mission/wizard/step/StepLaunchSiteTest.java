@@ -190,6 +190,20 @@ class StepLaunchSiteTest {
     assertEquals(14d, assertInstanceOf(Double.class, values.get(FormField.LAUNCH_SITE_ALT.key())));
   }
 
+  @Test
+  void opensOnTheCoordinatesOfTheMissionWithAllTheirDecimals() {
+    Map<String, Object> pad =
+        Map.of(
+            FormField.LAUNCH_SITE_LAT.key(), 28.5721234567,
+            FormField.LAUNCH_SITE_LONG.key(), -80.0000001,
+            FormField.LAUNCH_SITE_ALT.key(), 3.25);
+
+    step.applyValues(pad);
+
+    Map<String, Object> values = step.getValues();
+    pad.forEach((field, value) -> assertEquals(value, values.get(field), field));
+  }
+
   private void refuseAll() {
     latitude.setText("123");
     longitude.setText("west");

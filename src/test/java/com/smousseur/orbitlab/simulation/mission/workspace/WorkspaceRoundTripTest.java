@@ -337,4 +337,31 @@ class WorkspaceRoundTripTest {
         restored.horizon().getClass(),
         "the derived default, not a frozen duration");
   }
+
+  /** The derived default of a flyby is a duration too, and the file must not turn it into one. */
+  @Test
+  void autoHorizonOfAFlyby_isNotWrittenAsAChoice() {
+    MissionEntry entry =
+        new MissionEntry(
+            MissionFactory.specFromWizardValues(lunarValues(), MissionType.LUNAR_FLYBY));
+
+    assertNull(
+        WorkspaceMapper.toWorkspaceMission(entry, WizardPrefill.fromEntry(entry), null)
+            .horizonDays());
+  }
+
+  /** So close to the free plane of Kourou that the ascent flies it, but not what was asked. */
+  @Test
+  void inclinationNextToTheLatitude_survivesTheFile() {
+    Map<String, Object> values = leoValues();
+    values.put("TARGET_INCLINATION", 5.24);
+
+    MissionSpec.EarthOrbit original =
+        (MissionSpec.EarthOrbit) MissionFactory.specFromWizardValues(values, MissionType.LEO);
+    MissionSpec.EarthOrbit restored =
+        (MissionSpec.EarthOrbit) throughTheFile(values, MissionType.LEO);
+
+    assertEquals(original.launchPlane(), restored.launchPlane(), "the plane, to the bit");
+    assertSameVehicle(original, restored);
+  }
 }

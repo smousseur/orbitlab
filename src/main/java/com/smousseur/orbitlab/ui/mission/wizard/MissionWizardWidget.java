@@ -169,8 +169,9 @@ public class MissionWizardWidget implements AutoCloseable {
     if (editMode) {
       footer.setSubmitLabel("Update");
       // The mission-type step is absent from this list on purpose: its value is fixed at
-      // construction (locked card), there is nothing left to prefill.
-      for (StepValues step : List.of(stepParameters, stepLaunchSite, stepLauncher)) {
+      // construction (locked card), there is nothing left to prefill. The site comes first: the
+      // parameters read its latitude to show the plane of a mission left on the free one.
+      for (StepValues step : List.of(stepLaunchSite, stepParameters, stepLauncher)) {
         step.applyValues(initialValues);
       }
     }

@@ -225,8 +225,12 @@ public enum MissionProfile {
    */
   private static final double POLAR_TOLERANCE_DEG = 0.05;
 
-  /** Same role for a sun-synchronous target, against the inclination the altitude derives. */
-  private static final double SSO_TOLERANCE_DEG = 0.05;
+  /**
+   * How close an inclination must sit to the one the {@link #SSO} card publishes for its altitude.
+   * Only the rounding of a conversion to radians and back: that card shows its inclination without
+   * letting it be typed, so any other value would be replaced by the card's own.
+   */
+  private static final double SSO_TOLERANCE_DEG = 1e-9;
 
   private final MissionType missionType;
   private final MissionDomain domain;
@@ -472,21 +476,21 @@ public enum MissionProfile {
   }
 
   /**
-   * Whether a target is the sun-synchronous orbit of its own altitude. Elliptic targets are
+   * Whether a target is one the {@link #SSO} card would give back unchanged: a circular orbit, at
+   * an altitude its slider reaches, on the inclination it publishes there. Elliptic targets are
    * excluded outright: the derived inclination is a function of a circular altitude, so comparing
    * it against an ellipse would be comparing against a number the panel could not have produced.
    */
   private static boolean isSunSynchronous(MissionSpec.EarthOrbit spec, double inclinationDeg) {
-    if (FastMath.abs(spec.apogeeAltitude() - spec.perigeeAltitude()) > 1.0) {
+    double altitude = spec.apogeeAltitude();
+    if (FastMath.abs(altitude - spec.perigeeAltitude()) > 1.0
+        || altitude < SSO.altitudes.minKm() * 1_000.0
+        || altitude > SSO.altitudes.maxKm() * 1_000.0) {
       return false;
     }
-    try {
-      double derived =
-          FastMath.toDegrees(LaunchPlane.sunSynchronous(spec.apogeeAltitude()).targetInclination());
-      return FastMath.abs(inclinationDeg - derived) < SSO_TOLERANCE_DEG;
-    } catch (RuntimeException e) {
-      // No sun-synchronous inclination exists at that altitude, so the target cannot be one.
-      return false;
-    }
+    double published =
+        Double.parseDouble(
+            FormNumbers.proposedDegrees(SSO.initialInclinationDeg(spec.latitude(), altitude)));
+    return FastMath.abs(inclinationDeg - published) < SSO_TOLERANCE_DEG;
   }
 }

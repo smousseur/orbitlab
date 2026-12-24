@@ -19,6 +19,7 @@ import com.smousseur.orbitlab.ui.component.ToggleSwitch;
 import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.wizard.FormField;
+import com.smousseur.orbitlab.ui.mission.wizard.FormNumbers;
 import com.smousseur.orbitlab.ui.mission.wizard.FormValues;
 import com.smousseur.orbitlab.ui.mission.wizard.MissionProfile;
 import com.smousseur.orbitlab.ui.mission.wizard.StepValues;
@@ -398,7 +399,7 @@ public class StepLauncher implements StepValues {
     }
     double payloadMass = FormValues.number(values, FormField.PAYLOAD_MASS, 0d);
     if (payloadMass > 0) {
-      massField.setText(Long.toString(Math.round(payloadMass)));
+      massField.setText(FormNumbers.text(payloadMass));
     }
     deorbit.setOn(FormValues.flag(values, FormField.DEORBIT));
   }

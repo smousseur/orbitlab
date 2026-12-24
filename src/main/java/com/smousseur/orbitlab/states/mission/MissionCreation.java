@@ -104,7 +104,8 @@ final class MissionCreation {
    * place in the list; what was computed for it is lost. Values that compose nothing leave it as it
    * was, failed with the reason.
    *
-   * <p>The type comes from the mission, never from the values: the wizard locks it.
+   * <p>The type comes from the mission, never from the values: the wizard locks it. So does the
+   * atmosphere, which no field of the wizard shows.
    *
    * @param missionId the mission to update
    * @param values the values of the wizard
@@ -126,7 +127,10 @@ final class MissionCreation {
     }
     missions.setSelectedMissionId(missionId);
     try {
-      if (!entry.applySpec(MissionScheduler.unplannedSpec(request.values(), current.type()))) {
+      MissionSpec edited =
+          MissionScheduler.unplannedSpec(request.values(), current.type())
+              .withAtmosphere(current.atmosphere());
+      if (!entry.applySpec(edited)) {
         return;
       }
     } catch (RuntimeException e) {
