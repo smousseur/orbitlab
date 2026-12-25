@@ -52,6 +52,8 @@ Trajectories are optimized with **CMA-ES** on a **high-fidelity physics model**,
 
 | | |
 |:---:|:---:|
+| ![The mission wizard, on its first of four steps, with the geostationary orbit chosen among the Earth orbits](.github/screenshots/mission-wizard.png) | ![The trajectory of that mission around the Earth: parking orbit, transfer, then geostationary orbit, with the telemetry and the mission timeline](.github/screenshots/geo-mission.png) |
+| *Design a geostationary mission in the wizard…* | *…and get its trajectory* |
 | ![A Falcon Heavy just after its two side boosters separated, the core still firing above the Earth at sunrise](.github/screenshots/booster-separation.jpg) | ![A lunar orbiter above the line between day and night on the Moon, craters in low light](.github/screenshots/moon-terminator.jpg) |
 | *Booster separation, 81 km up* | *A lunar orbiter, 1,900 km above the Moon* |
 | ![A Falcon Heavy core falling back through the atmosphere, wrapped in a violet and orange plasma sheath](.github/screenshots/reentry.jpg) | ![The same reentry in the application, with the menus, the telemetry panel, the mission timeline and the clock](.github/screenshots/reentry-telemetry.jpg) |
