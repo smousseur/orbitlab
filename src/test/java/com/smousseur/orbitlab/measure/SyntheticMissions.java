@@ -13,8 +13,8 @@ import com.smousseur.orbitlab.simulation.mission.ephemeris.TrajectoryArc;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
 import com.smousseur.orbitlab.simulation.mission.runtime.AchievedOrbit;
-import com.smousseur.orbitlab.simulation.mission.runtime.MissionPerformanceReport;
-import com.smousseur.orbitlab.simulation.mission.runtime.StagePerformance;
+import com.smousseur.orbitlab.simulation.mission.statistics.FlightPhase;
+import com.smousseur.orbitlab.simulation.mission.statistics.MadeUpStatistics;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -104,11 +104,11 @@ final class SyntheticMissions {
     Mission mission = entry.mission();
     OrbitElements orbit = new OrbitElements(6_778_137.0, 0.001, 0.0913, 393_000.0, 407_000.0);
     entry.setAchievedOrbit(new AchievedOrbit(orbit, orbit));
-    List<StagePerformance> stages =
+    List<FlightPhase> phases =
         mission.getStages().stream()
-            .map(s -> new StagePerformance(s.getName(), 90_000, 80_000, 10_000, 850, 420))
+            .map(stage -> MadeUpStatistics.phase(stage.getName(), 420, 850, 10_000))
             .toList();
-    entry.setPerformanceReport(new MissionPerformanceReport(stages, 9_400, 900_000, 12_000));
+    entry.setFlightStatistics(MadeUpStatistics.of(phases, 12_000, 60));
     mission.setStatus(MissionStatus.READY);
     entry.setEphemeris(ephemeris(mission, launch));
   }

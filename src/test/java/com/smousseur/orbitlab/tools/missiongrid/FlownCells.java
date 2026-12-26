@@ -1,9 +1,8 @@
 package com.smousseur.orbitlab.tools.missiongrid;
 
 import com.smousseur.orbitlab.core.SolarSystemBody;
-import com.smousseur.orbitlab.simulation.mission.runtime.MissionPerformanceReport;
-import com.smousseur.orbitlab.simulation.mission.runtime.StagePerformance;
 import com.smousseur.orbitlab.simulation.mission.statistics.ClosestApproach;
+import com.smousseur.orbitlab.simulation.mission.statistics.FlightBurn;
 import com.smousseur.orbitlab.simulation.mission.statistics.FlightJettison;
 import com.smousseur.orbitlab.simulation.mission.statistics.FlightPhase;
 import com.smousseur.orbitlab.simulation.mission.statistics.FlightStatistics;
@@ -27,13 +26,13 @@ final class FlownCells {
   double flightSeconds = 700.0;
   double remaining = 10_000.0;
   double jettisoned = 5_500.0;
+  double loaded = 95_000.0;
   double burnt = 94_500.0;
   double lowestHeight = 548_000.0;
   double highestHeight = 552_000.0;
   ClosestApproach approach;
-  double shownDeltaV = 9_000.0;
-  double shownCoast = 600.0;
-  String shownCoastName = "Coasting";
+  double ascentDeltaV = 9_000.0;
+  double ascentPropellant = 94_500.0;
 
   static GridCell cell(String id) {
     return GridCell.base().stream().filter(cell -> cell.id().equals(id)).findFirst().orElseThrow();
@@ -46,13 +45,25 @@ final class FlownCells {
             complete,
             new MassBalance(110_000.0, 94_500.0, 5_500.0, remaining),
             List.of(
-                new FlightPhase("Ascent", 0.0, 100.0, 9_000.0, 94_500.0, 550_000.0, 7_600.0),
+                new FlightPhase(
+                    "Ascent", 0.0, 100.0, ascentDeltaV, ascentPropellant, 550_000.0, 7_600.0),
                 new FlightPhase("Coasting", 100.0, 600.0, 0.0, 0.0, 550_000.0, 7_600.0)),
-            List.of(),
+            List.of(
+                new FlightBurn(
+                    "Ascent",
+                    0.0,
+                    100.0,
+                    0,
+                    StageRole.CORE,
+                    9_000.0,
+                    94_500.0,
+                    3_000_000.0,
+                    5.0,
+                    100.0)),
             List.of(
                 new FlightJettison(
                     100.0, 0, StageRole.CORE, jettisoned, 5_000.0, 500.0, 550_000.0, 7_600.0)),
-            List.of(new StageTank(0, StageRole.CORE, 100_000.0, 95_000.0, burnt)),
+            List.of(new StageTank(0, StageRole.CORE, 100_000.0, loaded, burnt)),
             null,
             new FlownOrbit(
                 SolarSystemBody.EARTH,
@@ -63,15 +74,6 @@ final class FlownCells {
                 lowestHeight,
                 highestHeight),
             approach);
-    MissionPerformanceReport report =
-        new MissionPerformanceReport(
-            List.of(
-                new StagePerformance("Ascent", 110_000.0, 15_500.0, 94_500.0, shownDeltaV, 100.0),
-                new StagePerformance(shownCoastName, 10_000.0, 10_000.0, 0.0, 0.0, shownCoast)),
-            shownDeltaV,
-            95_000.0,
-            500.0,
-            List.of());
-    return new FlownCell(cell, flight, report);
+    return new FlownCell(cell, flight);
   }
 }

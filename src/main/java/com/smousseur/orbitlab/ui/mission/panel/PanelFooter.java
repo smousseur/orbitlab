@@ -385,7 +385,7 @@ public class PanelFooter {
   /** Whether the detail view would have anything to show beyond what this line already says. */
   private static boolean hasDetailsToShow(MissionEntry entry) {
     return entry.getAchievedOrbit().isPresent()
-        || entry.getPerformanceReport().isPresent()
+        || entry.getFlightStatistics().isPresent()
         || entry.getLastError().isPresent();
   }
 

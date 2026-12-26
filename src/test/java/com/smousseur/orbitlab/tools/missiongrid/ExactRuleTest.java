@@ -40,11 +40,12 @@ class ExactRuleTest {
     assertEquals(Set.of(ExactRule.TANK), broken(FlownCells.LOW_ORBIT));
   }
 
+  /** What is shown is then short of the flight by the same time. */
   @Test
   void phasesThatDoNotAddUpToTheFlightBreakTheDurationRule() {
     flight.flightSeconds += 2.0;
 
-    assertEquals(Set.of(ExactRule.DURATION), broken(FlownCells.LOW_ORBIT));
+    assertEquals(Set.of(ExactRule.DURATION, ExactRule.REPORT), broken(FlownCells.LOW_ORBIT));
   }
 
   @Test
@@ -81,21 +82,22 @@ class ExactRuleTest {
   }
 
   @Test
-  void aReportThatShowsAnotherFlightNamesEachGap() {
-    flight.shownDeltaV += 25.0;
-    flight.shownCoast = 0.0;
+  void linesThatDoNotAccountForTheFlightNameEachGap() {
+    flight.ascentDeltaV -= 25.0;
+    flight.ascentPropellant -= 40.0;
+    flight.flightSeconds += 600.0;
 
     assertEquals(
-        "+25.0 m/s, -600 s",
+        "-25.0 m/s, -40.0 kg, -600 s",
         ExactRule.REPORT.breach(flight.on(FlownCells.LOW_ORBIT)).orElseThrow());
   }
 
   @Test
-  void aPhaseTheReportDoesNotShowIsCounted() {
-    flight.shownCoastName = "Another";
+  void aLoadNeitherBurntNorDroppedNorAboardBreaksTheReportRule() {
+    flight.loaded += 40.0;
 
     assertEquals(
-        "1 étape(s) absente(s)",
+        "+40.0 kg d'ergol sans emploi",
         ExactRule.REPORT.breach(flight.on(FlownCells.LOW_ORBIT)).orElseThrow());
   }
 

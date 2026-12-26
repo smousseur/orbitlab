@@ -5,7 +5,6 @@ import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
 import com.smousseur.orbitlab.simulation.mission.planner.MissionPlanOptimizer;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionComputeResult;
-import com.smousseur.orbitlab.simulation.mission.statistics.FlightStatistics;
 import com.smousseur.orbitlab.simulation.mission.window.problem.MissionScheduler;
 import com.smousseur.orbitlab.tools.missiongrid.GridRow.Outcome;
 import java.math.BigDecimal;
@@ -66,7 +65,7 @@ public final class GridFlight {
       MissionComputeResult result =
           new MissionPlanOptimizer(entry, schedule.date()).compute().computation();
       double computeSeconds = secondsSince(computeStart);
-      return rowOf(measure(cell, result), launchDate, searchSeconds, computeSeconds);
+      return rowOf(measure(cell, entry, result), launchDate, searchSeconds, computeSeconds);
     } catch (RuntimeException e) {
       logger.error("{} failed", cell.id(), e);
       return GridRow.grounded(
@@ -88,7 +87,7 @@ public final class GridFlight {
    */
   public static FlownCell flyAt(GridCell cell, AbsoluteDate date) {
     MissionEntry entry = compose(cell, cell.wizardValues());
-    return measure(cell, new MissionPlanOptimizer(entry, date).compute().computation());
+    return measure(cell, entry, new MissionPlanOptimizer(entry, date).compute().computation());
   }
 
   private static MissionEntry compose(GridCell cell, Map<String, Object> values) {
@@ -98,11 +97,14 @@ public final class GridFlight {
     return entry;
   }
 
-  private static FlownCell measure(GridCell cell, MissionComputeResult result) {
+  /** Records the result as the application does, and takes the figures it then holds. */
+  private static FlownCell measure(GridCell cell, MissionEntry entry, MissionComputeResult result) {
+    entry.computationSucceeded(result);
     return new FlownCell(
         cell,
-        FlightStatistics.of(result.mission(), result.ephemeris()),
-        result.performanceReport());
+        entry
+            .getFlightStatistics()
+            .orElseThrow(() -> new IllegalStateException("le vol est illisible")));
   }
 
   /**

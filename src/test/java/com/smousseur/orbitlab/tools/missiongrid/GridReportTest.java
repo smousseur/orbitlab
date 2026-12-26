@@ -39,14 +39,14 @@ class GridReportTest {
     assertTrue(report.contains("| FH_Kourou_LEO | **absente** |"), report);
   }
 
-  /** The report the application displays is wrong everywhere: marking it would mark every cell. */
   @Test
-  void onlyARuleOnTheFlightItselfMarksTheMission() {
-    assertFalse(
-        render(Map.of(), flown(LEO, "5.0", Map.of(ExactRule.REPORT, "-600 s"))).contains("0 ✗ |"));
+  void aBrokenRuleMarksTheMission() {
+    assertFalse(render(Map.of(), flown(LEO, "5.0", Map.of())).contains("0 ✗ |"));
     assertTrue(
         render(Map.of(), flown(LEO, "5.0", Map.of(ExactRule.TARGET, "vole trop bas")))
             .contains("0 ✗ |"));
+    assertTrue(
+        render(Map.of(), flown(LEO, "5.0", Map.of(ExactRule.REPORT, "-600 s"))).contains("0 ✗ |"));
   }
 
   @Test

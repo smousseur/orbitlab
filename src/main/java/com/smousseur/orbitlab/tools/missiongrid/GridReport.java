@@ -151,9 +151,8 @@ final class GridReport {
   /** One table per launcher, sites by mission types; only the base grid fills it. */
   private void outcomes() {
     section("Issues");
-    line(
-        "Le nombre est celui des métriques hors de leur plage. ✗ : une règle exacte sur la masse,");
-    line("les réservoirs, la durée ou l'altitude n'est pas respectée.");
+    line("Le nombre est celui des métriques hors de leur plage.");
+    line("✗ : une règle exacte n'est pas respectée.");
     for (Launcher launcher : Launcher.values()) {
       Map<String, String> verdicts = new LinkedHashMap<>();
       for (GridCell cell : cells) {
@@ -200,8 +199,7 @@ final class GridReport {
       return row.outcome().label();
     }
     long outside = Arrays.stream(Metric.values()).filter(metric -> isOutside(metric, cell)).count();
-    boolean broken = row.breaches().keySet().stream().anyMatch(rule -> rule != ExactRule.REPORT);
-    return outside + (broken ? " ✗" : "");
+    return outside + (row.breaches().isEmpty() ? "" : " ✗");
   }
 
   private void grounded() {

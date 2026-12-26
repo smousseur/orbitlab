@@ -86,6 +86,27 @@ class FlightStatisticsTest {
   }
 
   @Test
+  void theLoadIsBurntOrDroppedWithItsStageOrStillAboard() {
+    FlightStatistics flight =
+        read(
+            at(0, "S1", true, 6_000),
+            at(100, "S1", true, 5_000),
+            at(100, "Separation", false, 1_000),
+            at(102, "Separation", false, 1_000),
+            at(102, "S2", true, 1_000),
+            at(112, "S2", true, 980),
+            at(200, "Coasting", false, 980));
+
+    assertEquals(4_800.0, flight.propellantLoaded(), 1e-9);
+    assertEquals(3_000.0, flight.propellantDropped(), 1e-9);
+    assertEquals(780.0, flight.propellantAboard(), 1e-9);
+    assertEquals(
+        G0 * (300.0 * Math.log(6_000.0 / 5_000.0) + 400.0 * Math.log(1_000.0 / 980.0)),
+        flight.deltaV(),
+        1e-9);
+  }
+
+  @Test
   void aJettisonThatTakesTooMuchSaysByHowMuch() {
     FlightStatistics flight =
         read(

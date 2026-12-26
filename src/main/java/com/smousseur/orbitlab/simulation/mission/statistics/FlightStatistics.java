@@ -11,6 +11,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.orekit.models.earth.atmosphere.Atmosphere;
 
 /**
@@ -145,5 +147,47 @@ public record FlightStatistics(
    */
   public Optional<StageTank> tank(StageRole role) {
     return tanks.stream().filter(tank -> tank.role() == role).findFirst();
+  }
+
+  /**
+   * The velocity all the burns deliver (m/s).
+   *
+   * @return the sum over the flight, the disposal included
+   */
+  public double deltaV() {
+    return burns.stream().mapToDouble(FlightBurn::deltaV).sum();
+  }
+
+  /**
+   * The propellant in the tanks at lift-off (kg). It ends in three places: burnt, {@link
+   * #propellantDropped() dropped}, or still {@link #propellantAboard() aboard}.
+   *
+   * @return the load of the whole stack, the disposal reserve of the payload included
+   */
+  public double propellantLoaded() {
+    return tanks.stream().mapToDouble(StageTank::loaded).sum();
+  }
+
+  /**
+   * The propellant lost with the stages dropped before they ran dry (kg).
+   *
+   * @return what their tanks held at jettison, summed
+   */
+  public double propellantDropped() {
+    return jettisons.stream().mapToDouble(FlightJettison::propellantLeft).sum();
+  }
+
+  /**
+   * The propellant still on board at the end of the flight (kg).
+   *
+   * @return what is left in the tanks that were not jettisoned
+   */
+  public double propellantAboard() {
+    Set<Integer> dropped =
+        jettisons.stream().map(FlightJettison::stageIndex).collect(Collectors.toSet());
+    return tanks.stream()
+        .filter(tank -> !dropped.contains(tank.stageIndex()))
+        .mapToDouble(StageTank::left)
+        .sum();
   }
 }

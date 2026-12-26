@@ -1,12 +1,12 @@
 package com.smousseur.orbitlab.tools.missiongrid;
 
-import com.smousseur.orbitlab.simulation.mission.runtime.StagePerformance;
 import com.smousseur.orbitlab.simulation.mission.statistics.ClosestApproach;
 import com.smousseur.orbitlab.simulation.mission.statistics.FlightJettison;
 import com.smousseur.orbitlab.simulation.mission.statistics.FlightPhase;
 import com.smousseur.orbitlab.simulation.mission.statistics.FlightStatistics;
 import com.smousseur.orbitlab.simulation.mission.statistics.FlownOrbit;
 import com.smousseur.orbitlab.simulation.mission.statistics.StageTank;
+import com.smousseur.orbitlab.ui.mission.detail.StageLine;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -88,36 +88,31 @@ public enum ExactRule {
     }
   },
 
-  /** The report the application displays says what was flown. */
+  /**
+   * The lines and the totals the application displays account for the whole flight: every second,
+   * every burn, and every kilogram of propellant, burnt, dropped or still aboard.
+   */
   REPORT("Le bilan affiché égale le vol", "1 m/s, 1 kg, 1 s") {
     @Override
     public Optional<String> breach(FlownCell flown) {
-      List<StagePerformance> shown = flown.report().stages();
+      FlightStatistics flight = flown.flight();
+      List<StageLine> shown = StageLine.of(flight);
+      double deltaV = shown.stream().mapToDouble(StageLine::deltaV).sum() - flight.deltaV();
+      double burnt = shown.stream().mapToDouble(StageLine::propellant).sum();
+      double propellant = burnt - flight.mass().burnt();
+      double seconds =
+          shown.stream().mapToDouble(StageLine::seconds).sum() - flight.flightSeconds();
+      double astray =
+          flight.propellantLoaded()
+              - flight.mass().burnt()
+              - flight.propellantDropped()
+              - flight.propellantAboard();
       List<String> gaps = new ArrayList<>();
-      double deltaV = 0.0;
-      double propellant = 0.0;
-      double seconds = 0.0;
-      int matched = 0;
-      for (FlightPhase phase : flown.flight().phases()) {
-        if (matched == shown.size() || !shown.get(matched).stageName().equals(phase.name())) {
-          continue;
-        }
-        StagePerformance stage = shown.get(matched);
-        deltaV = furthest(deltaV, stage.deltaV() - phase.deltaV());
-        propellant = furthest(propellant, stage.propellantConsumed() - phase.propellant());
-        seconds = furthest(seconds, stage.durationSeconds() - phase.seconds());
-        matched++;
-      }
       addGap(gaps, Math.abs(deltaV) > SPEED_TOLERANCE_MS, "%+.1f m/s", deltaV);
       addGap(gaps, Math.abs(propellant) > MASS_TOLERANCE_KG, "%+.1f kg", propellant);
       addGap(gaps, Math.abs(seconds) > DURATION_TOLERANCE_S, "%+.0f s", seconds);
-      int missing = flown.flight().phases().size() - matched;
-      addGap(gaps, missing > 0, "%d étape(s) absente(s)", missing);
+      addGap(gaps, Math.abs(astray) > MASS_TOLERANCE_KG, "%+.1f kg d'ergol sans emploi", astray);
       return gaps.isEmpty() ? Optional.empty() : Optional.of(String.join(", ", gaps));
-    }
-
-    private double furthest(double worst, double gap) {
-      return Math.abs(gap) > Math.abs(worst) ? gap : worst;
     }
 
     private void addGap(List<String> gaps, boolean broken, String format, Object... figures) {

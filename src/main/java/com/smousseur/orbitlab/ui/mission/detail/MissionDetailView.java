@@ -16,7 +16,7 @@ import com.smousseur.orbitlab.simulation.OrbitElements;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.runtime.AchievedOrbit;
-import com.smousseur.orbitlab.simulation.mission.runtime.MissionPerformanceReport;
+import com.smousseur.orbitlab.simulation.mission.statistics.FlightStatistics;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.ActionButton;
 import com.smousseur.orbitlab.ui.component.ActionButton.Look;
@@ -216,26 +216,37 @@ public final class MissionDetailView {
    * @return whether anything was drawn
    */
   private boolean addPerformanceBlock(MissionEntry entry) {
-    Optional<MissionPerformanceReport> report = entry.getPerformanceReport();
-    if (report.isEmpty()) {
+    Optional<FlightStatistics> statistics = entry.getFlightStatistics();
+    if (statistics.isEmpty()) {
       return false;
     }
-    MissionPerformanceReport r = report.get();
+    FlightStatistics flight = statistics.get();
 
     root.addChild(UiKit.vSpacer(BLOCK_GAP));
-    addLine(
-        "TOTAL DV "
-            + MissionResultText.formatDeltaV(r.totalDeltaV())
-            + "    LOADED "
-            + MissionResultText.formatPropellant(r.totalPropellantLoaded())
-            + "    RESIDUAL "
-            + MissionResultText.formatPropellant(r.totalPropellantResidual())
-            + String.format(Locale.ROOT, " (%.2f%%)", 100.0 * r.residualRatio()),
-        FormStyles.TEXT_SECONDARY);
+    addLine(totals(flight), FormStyles.TEXT_SECONDARY);
 
     root.addChild(UiKit.vSpacer(BLOCK_GAP));
-    root.addChild(new DetailStageTable(r.stages()).getNode());
+    root.addChild(new DetailStageTable(StageLine.of(flight)).getNode());
     return true;
+  }
+
+  /**
+   * What was loaded, and the two places the unburnt part ended in: still aboard at the end of the
+   * flight, or gone with a stage dropped before it ran dry. They are kept apart because the first
+   * is what the payload has left to live on, and the second is lost.
+   */
+  private static String totals(FlightStatistics flight) {
+    double loaded = flight.propellantLoaded();
+    double dropped = flight.propellantDropped();
+    return "TOTAL DV "
+        + MissionResultText.formatDeltaV(flight.deltaV())
+        + "    LOADED "
+        + MissionResultText.formatPropellant(loaded)
+        + "    RESIDUAL "
+        + MissionResultText.formatPropellant(flight.propellantAboard())
+        + "    DROPPED "
+        + MissionResultText.formatPropellant(dropped)
+        + (dropped > 0.0 ? String.format(Locale.ROOT, " (%.2f%%)", 100.0 * dropped / loaded) : "");
   }
 
   /**

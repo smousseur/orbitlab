@@ -14,8 +14,8 @@ import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
 import com.smousseur.orbitlab.simulation.mission.runtime.AchievedOrbit;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionComputeResult;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionOptimizerResult;
-import com.smousseur.orbitlab.simulation.mission.runtime.MissionPerformanceReport;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionSolutions;
+import com.smousseur.orbitlab.simulation.mission.statistics.FlightStatistics;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -63,7 +63,7 @@ public final class MissionEntry {
   private volatile List<DebrisTrack> debris = List.of();
 
   private volatile AchievedOrbit achievedOrbit;
-  private volatile MissionPerformanceReport performanceReport;
+  private volatile FlightStatistics flightStatistics;
   private volatile String lastError;
   private volatile MissionProgress progress;
   private volatile boolean visible = false;
@@ -272,21 +272,22 @@ public final class MissionEntry {
   }
 
   /**
-   * Returns the mass and ΔV accounting of the last computation.
+   * Returns the figures of the last flight computed.
    *
-   * @return an optional containing the report, or empty when nothing was computed
+   * @return an optional containing the statistics, or empty when nothing was computed or when the
+   *     flight could not be read
    */
-  public Optional<MissionPerformanceReport> getPerformanceReport() {
-    return Optional.ofNullable(performanceReport);
+  public Optional<FlightStatistics> getFlightStatistics() {
+    return Optional.ofNullable(flightStatistics);
   }
 
   /**
-   * Stores the performance report produced by the computation.
+   * Stores the figures of the flight.
    *
-   * @param performanceReport the report
+   * @param flightStatistics the statistics, or {@code null} when there are none
    */
-  public void setPerformanceReport(MissionPerformanceReport performanceReport) {
-    this.performanceReport = performanceReport;
+  public void setFlightStatistics(FlightStatistics flightStatistics) {
+    this.flightStatistics = flightStatistics;
   }
 
   /**
@@ -545,10 +546,16 @@ public final class MissionEntry {
    * trajectory. The spec is unchanged, so a later launch in another mode still recomposes from the
    * original budgeted loads.
    *
+   * <p>The statistics are read here, on the thread of the computation: they take up to a quarter of
+   * a second, which the render thread cannot give. They describe the trajectory recorded beside
+   * them, not the {@code MissionPerformanceReport} of the result, which knows neither the coasts
+   * nor the disposal.
+   *
    * @param result what the computation produced
    */
   public void computationSucceeded(MissionComputeResult result) {
     Mission flown = result.mission();
+    FlightStatistics statistics = statisticsOf(result);
     // A sizing composes its missions as drafts: adopted as it is, the one it retained would pass
     // for a computation the user has just stopped.
     flown.setStatus(MissionStatus.COMPUTING);
@@ -558,8 +565,27 @@ public final class MissionEntry {
     setEphemeris(result.ephemeris());
     setDebris(result.debris());
     setAchievedOrbit(result.achievedOrbit());
-    setPerformanceReport(result.performanceReport());
+    setFlightStatistics(statistics);
     flown.setStatus(MissionStatus.READY);
+  }
+
+  /**
+   * Reads the statistics of a computed flight. They are for display only: a flight that cannot be
+   * read is logged and shown without its figures, it is not a computation that failed.
+   *
+   * @return the statistics, or {@code null} when they could not be read
+   */
+  private FlightStatistics statisticsOf(MissionComputeResult result) {
+    try {
+      return FlightStatistics.of(result.mission(), result.ephemeris());
+    } catch (RuntimeException e) {
+      logger.error(
+          "The flight of mission '{}' [{}] could not be read, its figures are not shown",
+          result.mission().getName(),
+          id.shortForm(),
+          e);
+      return null;
+    }
   }
 
   /**
@@ -734,7 +760,7 @@ public final class MissionEntry {
     this.ephemeris = null;
     this.debris = List.of();
     this.achievedOrbit = null;
-    this.performanceReport = null;
+    this.flightStatistics = null;
     this.flownLauncherLoads = null;
     this.lastError = null;
   }

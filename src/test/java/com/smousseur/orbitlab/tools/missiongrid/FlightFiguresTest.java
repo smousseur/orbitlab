@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.smousseur.orbitlab.simulation.OrekitService;
 import java.util.EnumMap;
-import java.util.EnumSet;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
@@ -16,16 +15,13 @@ import org.orekit.time.TimeScalesFactory;
 
 /**
  * Three real flights whose figures must add up: nothing appears or vanishes in the mass, no tank
- * burns more than its load, the phases last as long as the flight, and the flight goes where it was
- * asked to.
+ * burns more than its load, the phases last as long as the flight, the flight goes where it was
+ * asked to, and what the application shows of it accounts for all of it.
  *
  * <p>Each brings what the two others do not have: a disposal and a fall to the ground, a kick motor
  * that finishes the job of the launcher, a second body and an insertion around it. The full grid
  * covers the other missions, and is not a test: it takes far longer, and what it finds is to be
  * read, not turned red.
- *
- * <p>{@link ExactRule#REPORT} is left out: the report describes the optimization pass, on which a
- * bare coast lasts no time at all, so it does not equal the flight today.
  */
 @EnabledIfSystemProperty(named = "orbitlab.slowTests", matches = "true")
 class FlightFiguresTest {
@@ -61,7 +57,7 @@ class FlightFiguresTest {
     FlownCell flown = GridFlight.flyAt(flight.cell(), flight.date());
 
     Map<ExactRule, String> breaches = new EnumMap<>(ExactRule.class);
-    for (ExactRule rule : EnumSet.complementOf(EnumSet.of(ExactRule.REPORT))) {
+    for (ExactRule rule : ExactRule.values()) {
       rule.breach(flown).ifPresent(breach -> breaches.put(rule, breach));
     }
     assertEquals(Map.of(), breaches);

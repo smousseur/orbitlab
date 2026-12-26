@@ -3,6 +3,7 @@ package com.smousseur.orbitlab.simulation.mission.context;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.Mission;
@@ -49,11 +50,31 @@ class MissionEntrySuccessTest {
     entry.computationSucceeded(resultOf(flown));
 
     assertEquals(
-        "READY, listed, with result trajectory debris orbit report",
+        "READY, listed, with result trajectory debris orbit statistics",
         seen.getLast(),
         () -> "" + seen);
     assertSame(flown, entry.mission());
     assertEquals(MissionStatus.READY, entry.mission().getStatus());
+    assertEquals(60.0, entry.getFlightStatistics().orElseThrow().flightSeconds(), 1e-9);
+  }
+
+  /** The figures are for display: a mission does not fail because they cannot be read. */
+  @Test
+  void aFlightThatCannotBeReadIsReadyWithoutItsFigures() {
+    MissionEntry entry = new MissionEntry(leoSpec());
+    Mission withoutVehicle =
+        new Mission("Flown", null, List.of(), null) {
+          @Override
+          public SpacecraftState getInitialState(AbsoluteDate initialDate) {
+            return null;
+          }
+        };
+
+    entry.computationSucceeded(resultOf(withoutVehicle));
+
+    assertEquals(MissionStatus.READY, entry.mission().getStatus());
+    assertTrue(entry.getEphemeris().isPresent());
+    assertTrue(entry.getFlightStatistics().isEmpty());
   }
 
   /**
@@ -101,7 +122,7 @@ class MissionEntrySuccessTest {
                 + (entry.getEphemeris().isPresent() ? " trajectory" : "")
                 + (entry.getDebris().isEmpty() ? "" : " debris")
                 + (entry.getAchievedOrbit().isPresent() ? " orbit" : "")
-                + (entry.getPerformanceReport().isPresent() ? " report" : ""));
+                + (entry.getFlightStatistics().isPresent() ? " statistics" : ""));
       }
     };
   }
