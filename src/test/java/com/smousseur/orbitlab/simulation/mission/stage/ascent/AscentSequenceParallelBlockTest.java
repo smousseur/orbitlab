@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnConstraints;
 import com.smousseur.orbitlab.simulation.mission.stage.StageSeparationStage;
+import com.smousseur.orbitlab.simulation.mission.stage.ascent.GravityTurnBurnStage.AscentInstrumentation;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchVehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
@@ -68,7 +69,7 @@ class AscentSequenceParallelBlockTest {
     List<MissionStage> replay = ascentOf(vehicle);
     List<MissionStage> optimize =
         ((GravityTurnFirstBurnStage) replay.getFirst())
-            .optimizationChain(vehicle, new AscentPlanRef(), null);
+            .optimizationChain(vehicle, new AscentPlanRef(), AscentInstrumentation.REPLAY);
 
     assertEquals(replay.size(), optimize.size());
     for (int i = 0; i < replay.size(); i++) {

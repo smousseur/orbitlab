@@ -22,8 +22,8 @@ import org.orekit.propagation.SpacecraftState;
  * no single step changed both the structure and the trajectory.
  *
  * <p><b>Concurrency.</b> CMA-ES explores in parallel, so implementations must tolerate concurrent
- * {@link #propagate} calls and must report {@link #lastAltitudeTracker()} and {@link
- * #lastJettisons()} per thread.
+ * {@link #propagate} calls and must report {@link #lastAltitudeTracker()}, {@link #lastJettisons()}
+ * and {@link #lastPeakDynamicPressure()} per thread.
  */
 public interface AscentPropagation {
 
@@ -59,5 +59,19 @@ public interface AscentPropagation {
    */
   default List<AscentJettison> lastJettisons() {
     return List.of();
+  }
+
+  /**
+   * Returns the highest dynamic pressure met by the most recent {@link #propagate} on the calling
+   * thread. The cost function reads it to charge an ascent that exceeds what its launcher stands.
+   *
+   * <p>Zero by default, which is charged nothing: it is the answer of an ascent flown in vacuum,
+   * and of an implementation that does not observe the pressure. The pre-split single propagator is
+   * such an implementation.
+   *
+   * @return the peak dynamic pressure (Pa), zero if this thread has flown nothing yet
+   */
+  default double lastPeakDynamicPressure() {
+    return 0.0;
   }
 }

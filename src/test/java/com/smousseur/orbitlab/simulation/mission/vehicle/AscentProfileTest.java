@@ -71,4 +71,22 @@ class AscentProfileTest {
     assertThrows(IllegalArgumentException.class, () -> new AscentProfile(7.0, 3.0, 2.0, 1.0, 0.0));
     assertThrows(IllegalArgumentException.class, () -> new AscentProfile(7.0, 3.0, 2.0, 1.0, 90.0));
   }
+
+  @Test
+  void maxDynamicPressure_isUnlimitedUnlessDeclared() {
+    assertEquals(
+        Double.POSITIVE_INFINITY, new AscentProfile(7.0, 3.0, 2.0, 1.0, 5.0).maxDynamicPressure());
+    assertEquals(
+        55_000.0, new AscentProfile(7.0, 3.0, 2.0, 1.0, 5.0, 55_000.0).maxDynamicPressure(), 1e-9);
+  }
+
+  @Test
+  void maxDynamicPressure_notPositive_rejected() {
+    for (double limit : new double[] {0.0, -1.0, Double.NaN}) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> new AscentProfile(7.0, 3.0, 2.0, 1.0, 5.0, limit),
+          "limit " + limit);
+    }
+  }
 }

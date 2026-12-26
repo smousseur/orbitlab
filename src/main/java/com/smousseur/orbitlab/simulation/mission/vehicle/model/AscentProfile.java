@@ -18,13 +18,17 @@ package com.smousseur.orbitlab.simulation.mission.vehicle.model;
  *     which ascent is the better one: an ascent that costs more than ending at this angle is worth
  *     searching past. Set above what the launcher needs, it lets a failed ascent through; set
  *     below, the search spends its whole budget and settles on the same ascent.
+ * @param maxDynamicPressure the dynamic pressure this launcher may climb through (Pa), {@link
+ *     #NO_PRESSURE_LIMIT} when it declares none. The search of the ascent pays for exceeding it, so
+ *     it is held to about one percent rather than exactly.
  */
 public record AscentProfile(
     double verticalAscentDuration,
     double pitchKickAngleDeg,
     double interstageCoastDuration,
     double coreThrottle,
-    double dragHandoffAngleDeg) {
+    double dragHandoffAngleDeg,
+    double maxDynamicPressure) {
 
   /**
    * Angle of an ascent that ends level (degrees). It is what a profile declares by default because
@@ -32,6 +36,9 @@ public record AscentProfile(
    * silently keeps an ascent that does not reach orbit.
    */
   public static final double LEVEL_HANDOFF_ANGLE_DEG = 2.5;
+
+  /** Dynamic pressure of a launcher whose ascent is not limited by it (Pa). */
+  public static final double NO_PRESSURE_LIMIT = Double.POSITIVE_INFINITY;
 
   /** A flight profile whose core is not throttled and whose ascent ends level. */
   public AscentProfile(
@@ -53,6 +60,22 @@ public record AscentProfile(
         LEVEL_HANDOFF_ANGLE_DEG);
   }
 
+  /** A flight profile whose ascent is not limited in dynamic pressure. */
+  public AscentProfile(
+      double verticalAscentDuration,
+      double pitchKickAngleDeg,
+      double interstageCoastDuration,
+      double coreThrottle,
+      double dragHandoffAngleDeg) {
+    this(
+        verticalAscentDuration,
+        pitchKickAngleDeg,
+        interstageCoastDuration,
+        coreThrottle,
+        dragHandoffAngleDeg,
+        NO_PRESSURE_LIMIT);
+  }
+
   public AscentProfile {
     if (!(verticalAscentDuration > 0)) {
       throw new IllegalArgumentException("verticalAscentDuration must be positive");
@@ -69,6 +92,10 @@ public record AscentProfile(
     if (!(dragHandoffAngleDeg > 0 && dragHandoffAngleDeg < 90)) {
       throw new IllegalArgumentException(
           "dragHandoffAngleDeg must be within (0, 90): " + dragHandoffAngleDeg);
+    }
+    if (!(maxDynamicPressure > 0)) {
+      throw new IllegalArgumentException(
+          "maxDynamicPressure must be positive: " + maxDynamicPressure);
     }
   }
 

@@ -7,6 +7,7 @@ import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.attitude.GravityTurnAttitudeProvider;
 import com.smousseur.orbitlab.simulation.mission.detector.DepletionGuard;
 import com.smousseur.orbitlab.simulation.mission.detector.MinAltitudeTracker;
+import com.smousseur.orbitlab.simulation.mission.detector.PeakDynamicPressureTracker;
 import com.smousseur.orbitlab.simulation.mission.detector.ReentryGuard;
 import java.util.Objects;
 import org.hipparchus.ode.events.Action;
@@ -65,6 +66,19 @@ public abstract class GravityTurnBurnStage extends MissionStage {
       return (propagator, plan, stageName) -> {
         DepletionGuard.armQuiet(propagator, plan.depletionFloor());
         propagator.addEventDetector(tracker);
+      };
+    }
+
+    /**
+     * This instrumentation, recording the peak dynamic pressure of the ascent as well.
+     *
+     * @param pressure the tracker shared by the burn phases of one evaluation
+     * @return the extended instrumentation
+     */
+    default AscentInstrumentation recording(PeakDynamicPressureTracker pressure) {
+      return (propagator, plan, stageName) -> {
+        arm(propagator, plan, stageName);
+        pressure.arm(propagator);
       };
     }
   }

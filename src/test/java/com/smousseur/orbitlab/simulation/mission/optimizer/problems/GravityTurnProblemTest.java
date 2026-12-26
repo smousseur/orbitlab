@@ -150,7 +150,7 @@ class GravityTurnProblemTest {
         null,
         GravityTurnConstraints.forTarget(400_000),
         flown.asPropagation(),
-        dragHandoffAngleDeg);
+        new AscentProfile(7.0, 3.0, 2.0, 1.0, dragHandoffAngleDeg));
   }
 
   @Test
@@ -468,7 +468,7 @@ class GravityTurnProblemTest {
         circularStateAfter(150_000, 0.0),
         GravityTurnConstraints.forTarget(400_000),
         new RecordedJettisons(List.of(jettisons)),
-        AscentProfile.LEVEL_HANDOFF_ANGLE_DEG);
+        AscentProfile.LEGACY);
   }
 
   /** A stage dropped at the apogee of a {@code perigeeAltitude} x 386 km orbit. */
@@ -548,5 +548,63 @@ class GravityTurnProblemTest {
   @Test
   void singlePropagatorPath_reportsNoJettison() {
     assertTrue(maneuver.asPropagation().lastJettisons().isEmpty());
+  }
+
+  // ── Dynamic pressure ───────────────────────────────────────────────────────
+  //
+  // Same method as the dropped stages: one hand-off state, and a stub reporting the peak.
+
+  private static final double PRESSURE_LIMIT = 55_000.0;
+
+  /** A propagation that flies nothing and reports the peak dynamic pressure it was given. */
+  private record RecordedPressure(double peak) implements AscentPropagation {
+    @Override
+    public SpacecraftState propagate(SpacecraftState entryState, double[] variables) {
+      return entryState;
+    }
+
+    @Override
+    public MinAltitudeTracker lastAltitudeTracker() {
+      return null;
+    }
+
+    @Override
+    public double lastPeakDynamicPressure() {
+      return peak;
+    }
+  }
+
+  private static double costPeakingAt(double peak, double limit) {
+    return new GravityTurnProblem(
+            dragManeuver,
+            circularStateAfter(150_000, 0.0),
+            GravityTurnConstraints.forTarget(400_000),
+            new RecordedPressure(peak),
+            new AscentProfile(7.0, 3.0, 2.0, 1.0, 5.0, limit))
+        .computeCost(circularStateAfter(325_000, 200.0));
+  }
+
+  @Test
+  void computeCost_pressureOverTheLimit_isChargedOnItsRelativeExcess() {
+    double baseline = costPeakingAt(0.0, PRESSURE_LIMIT);
+
+    assertEquals(1.0, costPeakingAt(1.1 * PRESSURE_LIMIT, PRESSURE_LIMIT) - baseline, 1e-9);
+    assertEquals(4.0, costPeakingAt(1.2 * PRESSURE_LIMIT, PRESSURE_LIMIT) - baseline, 1e-9);
+  }
+
+  @Test
+  void computeCost_pressureUpToTheLimit_isChargedNothingAtAll() {
+    double baseline = costPeakingAt(0.0, PRESSURE_LIMIT);
+
+    assertEquals(baseline, costPeakingAt(0.5 * PRESSURE_LIMIT, PRESSURE_LIMIT), 0.0);
+    assertEquals(baseline, costPeakingAt(PRESSURE_LIMIT, PRESSURE_LIMIT), 0.0);
+  }
+
+  @Test
+  void computeCost_launcherWithoutALimit_isNeverChargedForPressure() {
+    assertEquals(
+        costPeakingAt(0.0, AscentProfile.NO_PRESSURE_LIMIT),
+        costPeakingAt(320_000.0, AscentProfile.NO_PRESSURE_LIMIT),
+        0.0);
   }
 }

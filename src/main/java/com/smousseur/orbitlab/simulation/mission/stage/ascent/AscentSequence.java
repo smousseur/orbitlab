@@ -87,12 +87,10 @@ public final class AscentSequence {
         new GravityTurnFirstBurnStage(
             FIRST_BURN_NAME,
             planRef,
-            profile.pitchKickAngleDeg(),
-            profile.interstageCoastDuration(),
+            profile,
             launchPlane,
             launchLatitudeDeg,
             constraints,
-            profile.dragHandoffAngleDeg(),
             AscentInstrumentation.REPLAY);
     return chain(
         vehicle,

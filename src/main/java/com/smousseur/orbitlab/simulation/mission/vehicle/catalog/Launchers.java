@@ -12,6 +12,14 @@ public final class Launchers {
   private Launchers() {}
 
   /**
+   * Dynamic pressure both launchers may climb through (Pa). Neither publishes its own, so it is the
+   * lowest round figure every mission still flies at with its engines at full thrust: at 50 kPa an
+   * Ariane 64 launched from Kourou no longer reaches a 550 km orbit, its upper stage starting the
+   * transfer while the vehicle still climbs. It is a high figure: a Saturn V met 30 to 37 kPa.
+   */
+  private static final double MAX_DYNAMIC_PRESSURE = 55_000.0;
+
+  /**
    * Falcon Heavy (expendable): two strap-on cores burning in parallel with a third, identical
    * central one, then the Merlin Vacuum upper stage. The upper stage max coast (2 h) exceeds any
    * parking coast but not a GTO coast to apogee (~5 h 15), which delegates distant circularization
@@ -104,11 +112,11 @@ public final class Launchers {
           // centre core MECO T+3:04, so 31 s alone — which does not pin the fraction closer than
           // [0.78, 0.83].
           //
-          // Hand-off at up to 8 degrees in air: clearing the atmosphere takes this vehicle a lofted
-          // ascent on a shortened core burn, and its best ones end between 6 and 8 degrees. Asked
-          // for a level one, the search finds the same ascent with 5 896 evaluations instead of
-          // 362.
-          new AscentProfile(7.0, 3.0, 2.0, 0.81, 8.0),
+          // Hand-off at up to 10 degrees in air: clearing the atmosphere takes this vehicle a
+          // lofted ascent on a shortened core burn, and under the pressure limit its best ones cost
+          // up to what ending at 9.1 degrees does. Asked for a level one, the search spends its
+          // whole budget, some 5 900 evaluations instead of 360, on the same ascent.
+          new AscentProfile(7.0, 3.0, 2.0, 0.81, 10.0, MAX_DYNAMIC_PRESSURE),
           70.0);
 
   /**
@@ -207,9 +215,12 @@ public final class Launchers {
                   // -- same regime, same reason.
                   new AerodynamicProperties(22.9, 2.2))),
           // Unchanged from the Ariane 62 entry. The core is not throttled: with a flow ratio of
-          // 13.7 the boosters run dry long before it, so the block splits on its own. Its
-          // ascents end close to level, which is what a profile declares by default.
-          new AscentProfile(6.0, 3.0, 5.0),
+          // 13.7 the boosters run dry long before it, so the block splits on its own.
+          //
+          // Hand-off at up to 5.5 degrees in air: under the pressure limit its best ascents cost
+          // up to what ending at 4.9 degrees does. One it must refuse costs what ending at 7 does:
+          // its core is dropped 17.6 t of propellant early and it falls back to the ground.
+          new AscentProfile(6.0, 3.0, 5.0, 1.0, 5.5, MAX_DYNAMIC_PRESSURE),
           63.0);
 
   private static final List<LauncherModel> CATALOG = List.of(FALCON_HEAVY, ARIANE_64);

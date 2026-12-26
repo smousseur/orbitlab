@@ -33,7 +33,8 @@ import org.orekit.utils.PVCoordinates;
  *
  * <p>The cost function penalizes deviations from the target apogee window, excessive flight path
  * angle, insufficient tangential velocity, unsafe altitudes, hyperbolic orbits, a booster or core
- * dropped on an orbit that does not reach the ground, and propellant consumption.
+ * dropped on an orbit that does not reach the ground, a dynamic pressure the launcher does not
+ * stand, and propellant consumption.
  */
 public class GravityTurnProblem implements TrajectoryProblem {
   private static final double W_P = 9.e-5;
@@ -199,6 +200,22 @@ public class GravityTurnProblem implements TrajectoryProblem {
       Collections.unmodifiableSet(EnumSet.of(StageRole.BOOSTER, StageRole.CORE));
 
   /**
+   * Weight of the dynamic pressure met above what the launcher stands, as a fraction of that limit,
+   * squared.
+   *
+   * <p><b>Why the cost has to look at the pressure at all.</b> The hand-off state does not say how
+   * it was reached, and the cheapest way to reach it is to turn early: the search bought back
+   * gravity losses by crossing the dense air fast, up to 76 kPa.
+   *
+   * <p><b>Why the weight of the other guard rails.</b> The pressure is a limit, not a preference.
+   * At 100 an ascent limited to 55 kPa settles within 1 kPa of it; at 10 one limited to 45 settled
+   * 3 kPa above.
+   *
+   * <p>Exactly zero up to the limit, and for an ascent flown in vacuum, which meets no pressure.
+   */
+  private static final double W_DYNAMIC_PRESSURE = 100.0;
+
+  /**
    * Weight of the altitude already lost below the achieved apogee at hand-over. Same weight as the
    * apogee window it competes with, and that balance is the whole calibration: at 8.0 — the apogee
    * shortfall's weight — the search bought "no dip" by overshooting the apogee, which W_APOGEE_-
@@ -264,15 +281,18 @@ public class GravityTurnProblem implements TrajectoryProblem {
    * unreachable, and every ascent burned its whole budget to retain a solution four explorations
    * already agreed on to seven digits.
    *
-   * <p><b>Why it belongs to the launcher.</b> An Ariane 64 clears the same floor level, at a cost
-   * of 0.0001 to 0.05. Read against the 0.487 a Falcon Heavy needs, its search kept the first
-   * mediocre ascent it met: one at 0.372, with the core dropped 17.6 t of propellant early, that
-   * fell back to the ground.
+   * <p><b>Why it belongs to the launcher.</b> An Ariane 64 clears the same floor closer to level:
+   * under the pressure limit its ascents converge to 0.18 at most, against 0.64 for a Falcon Heavy.
+   * Read against what a Falcon Heavy needs, its search kept the first mediocre ascent it met: one
+   * at 0.372, with the core dropped 17.6 t of propellant early, that fell back to the ground.
    *
    * <p>Only acceptance depends on it. {@link #W_FPA_SOFT} is left alone deliberately: weakening it
    * would change which candidate wins rather than when the search stops.
    */
   private final double dragAcceptableCost;
+
+  /** The dynamic pressure the launcher may climb through (Pa), infinite when it is not limited. */
+  private final double maxDynamicPressure;
 
   // How far the candidate's MECO falls short of staging completion (s), handed from propagate() to
   // computeCost(). Per-thread so CMA-ES candidates evaluated in parallel cannot overwrite each
@@ -282,7 +302,7 @@ public class GravityTurnProblem implements TrajectoryProblem {
   /**
    * Creates a gravity turn optimization problem flying candidates on the historical single
    * propagator (burn 1, jettison detector and burn 2 on one integration), for a launcher whose
-   * ascent ends level.
+   * ascent ends level and is not limited in dynamic pressure.
    *
    * @param maneuver the gravity turn maneuver that handles propagation
    * @param initialState the spacecraft state at the beginning of the gravity turn
@@ -292,12 +312,7 @@ public class GravityTurnProblem implements TrajectoryProblem {
       GravityTurnManeuver maneuver,
       SpacecraftState initialState,
       GravityTurnConstraints constraints) {
-    this(
-        maneuver,
-        initialState,
-        constraints,
-        maneuver.asPropagation(),
-        AscentProfile.LEVEL_HANDOFF_ANGLE_DEG);
+    this(maneuver, initialState, constraints, maneuver.asPropagation(), AscentProfile.LEGACY);
   }
 
   /**
@@ -309,20 +324,21 @@ public class GravityTurnProblem implements TrajectoryProblem {
    * @param initialState the spacecraft state at the beginning of the gravity turn
    * @param constraints the target apogee, velocity, and flight path angle constraints
    * @param propagation how a candidate is flown from gravity-turn entry to MECO
-   * @param dragHandoffAngleDeg the steepest flight path angle the launcher's best ascent through
-   *     air ends at (degrees), see {@link AscentProfile}
+   * @param profile the launcher's flight profile, read for the cost the search may stop at in air
+   *     and for the dynamic pressure it must not exceed
    */
   public GravityTurnProblem(
       GravityTurnManeuver maneuver,
       SpacecraftState initialState,
       GravityTurnConstraints constraints,
       AscentPropagation propagation,
-      double dragHandoffAngleDeg) {
+      AscentProfile profile) {
     this.maneuver = maneuver;
     this.initialState = initialState;
     this.constraints = constraints;
     this.propagation = propagation;
-    this.dragAcceptableCost = W_FPA_SOFT * sq(FastMath.toRadians(dragHandoffAngleDeg));
+    this.dragAcceptableCost = W_FPA_SOFT * sq(FastMath.toRadians(profile.dragHandoffAngleDeg()));
+    this.maxDynamicPressure = profile.maxDynamicPressure();
   }
 
   @Override
@@ -515,6 +531,10 @@ public class GravityTurnProblem implements TrajectoryProblem {
 
     // 7. Dropped stages that are not meant to orbit: see W_DROPPED_STAGE_ORBIT.
     cost += droppedStagePenalty();
+
+    // 8. Dynamic pressure above what the launcher stands: see W_DYNAMIC_PRESSURE.
+    double excess = propagation.lastPeakDynamicPressure() / maxDynamicPressure - 1.0;
+    if (excess > 0) cost += W_DYNAMIC_PRESSURE * sq(excess);
 
     cost += W_P * (initialState.getMass() - state.getMass()) / initialState.getMass();
 

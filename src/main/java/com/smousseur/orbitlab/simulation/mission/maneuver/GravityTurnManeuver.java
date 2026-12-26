@@ -15,6 +15,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.ActiveStageInfo;
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
+import java.util.Optional;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
@@ -23,6 +24,7 @@ import org.hipparchus.util.FastMath;
 import org.orekit.forces.maneuvers.ConstantThrustManeuver;
 import org.orekit.forces.maneuvers.Maneuver;
 import org.orekit.forces.maneuvers.propulsion.BasicConstantThrustPropulsionModel;
+import org.orekit.models.earth.atmosphere.Atmosphere;
 import org.orekit.propagation.SpacecraftState;
 import org.orekit.propagation.events.DateDetector;
 import org.orekit.propagation.events.EventDetector;
@@ -494,5 +496,18 @@ public class GravityTurnManeuver {
    */
   public boolean hasDrag() {
     return context.hasDrag();
+  }
+
+  /**
+   * The atmosphere this ascent climbs through, the very one its drag is computed against.
+   *
+   * @return the atmosphere, empty in vacuum and around a body that has none
+   */
+  public Optional<Atmosphere> atmosphere() {
+    if (!context.hasDrag()) {
+      return Optional.empty();
+    }
+    return Optional.ofNullable(
+        OrekitService.get().atmosphere(context.drag().model(), context.gravity()));
   }
 }

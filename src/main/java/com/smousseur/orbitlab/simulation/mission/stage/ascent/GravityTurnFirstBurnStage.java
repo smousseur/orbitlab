@@ -5,7 +5,6 @@ import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.OptimizableMissionStage;
 import com.smousseur.orbitlab.simulation.mission.detector.DepletionStopTrigger;
-import com.smousseur.orbitlab.simulation.mission.detector.MinAltitudeTracker;
 import com.smousseur.orbitlab.simulation.mission.maneuver.GravityTurnManeuver;
 import com.smousseur.orbitlab.simulation.mission.operation.LaunchPlane;
 import com.smousseur.orbitlab.simulation.mission.optimizer.OptimizationResult;
@@ -13,6 +12,7 @@ import com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnC
 import com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnProblem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -60,12 +60,10 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
    */
   private static final double STAGING_INVARIANT_SLACK = 1.0e-6;
 
-  private final double pitchKickAngleDeg;
-  private final double interstageCoastDuration;
+  private final AscentProfile profile;
   private final LaunchPlane launchPlane;
   private final double launchLatitudeDeg;
   private final GravityTurnConstraints constraints;
-  private final double dragHandoffAngleDeg;
 
   private OptimizationResult optimizationResult;
 
@@ -74,33 +72,27 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
    *
    * @param name the human-readable phase name
    * @param planRef the reference the three ascent phases share
-   * @param pitchKickAngleDeg the pitch kick opening the turn (degrees)
-   * @param interstageCoastDuration the unpowered coast between jettison and second ignition (s)
+   * @param profile the launcher's flight profile: the pitch kick opening the turn, the unpowered
+   *     coast between jettison and second ignition, and what the search of the turn asks of it
    * @param launchPlane the target orbital plane, which derives the azimuth and decides whether the
    *     ascent flies the commanded-plane attitude
    * @param launchLatitudeDeg the launch site latitude (<b>degrees</b>)
    * @param constraints the apogee, velocity and flight-path-angle targets of the turn
-   * @param dragHandoffAngleDeg the steepest flight path angle the launcher's best ascent through
-   *     air ends at (degrees), which tells the search of the turn when it may stop
    * @param instrumentation the guards this phase arms (replay or optimize)
    */
   public GravityTurnFirstBurnStage(
       String name,
       AscentPlanRef planRef,
-      double pitchKickAngleDeg,
-      double interstageCoastDuration,
+      AscentProfile profile,
       LaunchPlane launchPlane,
       double launchLatitudeDeg,
       GravityTurnConstraints constraints,
-      double dragHandoffAngleDeg,
       AscentInstrumentation instrumentation) {
     super(name, planRef, instrumentation);
-    this.pitchKickAngleDeg = pitchKickAngleDeg;
-    this.interstageCoastDuration = interstageCoastDuration;
+    this.profile = Objects.requireNonNull(profile, "profile");
     this.launchPlane = Objects.requireNonNull(launchPlane, "launchPlane");
     this.launchLatitudeDeg = launchLatitudeDeg;
     this.constraints = constraints;
-    this.dragHandoffAngleDeg = dragHandoffAngleDeg;
   }
 
   @Override
@@ -127,7 +119,7 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
         entryState,
         constraints,
         new AscentChainPropagation(this, maneuver, mission),
-        dragHandoffAngleDeg);
+        profile);
   }
 
   @Override
@@ -193,32 +185,29 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
 
   /**
    * Builds a chain equivalent to this one and its siblings, private to one CMA-ES evaluation: fresh
-   * stage instances, a fresh plan reference, and optimize-mode instrumentation sharing {@code
-   * tracker}. Parallel evaluations therefore never touch each other's schedule. It goes through the
-   * very factory the replay chain uses, so the two cannot disagree on the number of phases.
+   * stage instances, a fresh plan reference, and the instrumentation of that evaluation. Parallel
+   * evaluations therefore never touch each other's schedule. It goes through the very factory the
+   * replay chain uses, so the two cannot disagree on the number of phases.
    *
    * @param vehicle the stack that will fly it, read for its staging plan
    * @param planRef the reference this evaluation's plan is published on
-   * @param tracker the altitude tracker every burn of this evaluation reports to
+   * @param instrumentation the guards and trackers every burn of this evaluation arms
    * @return the ascent phases, in order
    */
   List<MissionStage> optimizationChain(
-      Vehicle vehicle, AscentPlanRef planRef, MinAltitudeTracker tracker) {
-    AscentInstrumentation instrumentation = AscentInstrumentation.optimizing(tracker);
+      Vehicle vehicle, AscentPlanRef planRef, AscentInstrumentation instrumentation) {
     return AscentSequence.chain(
         vehicle,
         new GravityTurnFirstBurnStage(
             getName(),
             planRef,
-            pitchKickAngleDeg,
-            interstageCoastDuration,
+            profile,
             launchPlane,
             launchLatitudeDeg,
             constraints,
-            dragHandoffAngleDeg,
             instrumentation),
         planRef,
-        interstageCoastDuration,
+        profile.interstageCoastDuration(),
         instrumentation,
         false);
   }
@@ -229,9 +218,9 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
     return new GravityTurnManeuver(
         vehicle,
         entryState.getMass(),
-        Math.toRadians(pitchKickAngleDeg),
+        Math.toRadians(profile.pitchKickAngleDeg()),
         launchPlane.launchAzimuth(launchLatitude),
-        interstageCoastDuration,
+        profile.interstageCoastDuration(),
         launchPlane.commands(launchLatitude),
         flightContext(entryState, mission));
   }
