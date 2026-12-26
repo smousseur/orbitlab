@@ -1,4 +1,4 @@
-package com.smousseur.orbitlab.states.mission;
+package com.smousseur.orbitlab.simulation.mission.statistics;
 
 import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.simulation.gravity.GravitationalContext;
@@ -19,7 +19,7 @@ import org.orekit.utils.Constants;
  * The burns of one trajectory, read off its raw ephemeris: when each one fires, which stage flies
  * it, and the figures that classify it.
  *
- * <p>The render layer knows no thrust. A sample carries a mass and a stage-wide {@code propulsive}
+ * <p>An ephemeris knows no thrust. A sample carries a mass and a stage-wide {@code propulsive}
  * flag, and that flag stays true through the coasts the analytic stages fly between their burns — a
  * whole half orbit inside a Hohmann transfer. What actually fires is read from the mass instead: a
  * burn is a maximal run of consecutive sample pairs, inside a propulsive stage, over which time
@@ -167,15 +167,15 @@ public final class BurnTimeline {
   }
 
   /**
-   * The gravitational parameter of the body an arc is centred on. A burn never straddles two arcs —
-   * a propulsive stage that declares a sphere-of-influence transition is refused — so one value
+   * The gravitational context of the body an arc is centred on. A burn never straddles two arcs — a
+   * propulsive stage that declares a sphere-of-influence transition is refused — so one context
    * serves a whole burn.
    */
-  private static double muOf(SolarSystemBody body) {
+  static GravitationalContext contextOf(SolarSystemBody body) {
     return switch (body) {
-      case EARTH -> GravitationalContext.earth().mu();
-      case MOON -> GravitationalContext.moon().mu();
-      default -> throw new IllegalArgumentException("no gravitational parameter for " + body);
+      case EARTH -> GravitationalContext.earth();
+      case MOON -> GravitationalContext.moon();
+      default -> throw new IllegalArgumentException("no gravitational context for " + body);
     };
   }
 
@@ -231,7 +231,7 @@ public final class BurnTimeline {
 
       // The specific energy is conserved under point-mass gravity, so over a pair it changes by
       // the thrust's work, |v|·Δv·cos θ: summing both sides weights each pair by what it delivers.
-      double mu = muOf(a.arc().body());
+      double mu = contextOf(a.arc().body()).mu();
       double pairDeltaV = exhaustVelocity * Math.log(a.mass() / b.mass());
       deltaV += pairDeltaV;
       deltaEnergy += energy(b, mu) - energy(a, mu);

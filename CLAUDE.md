@@ -116,6 +116,8 @@ src/
 │   │       │                         #   planner (MeasuredLoad, FixedLoad, MinimizedLoad, Replay)
 │   │       ├── progress/             # Optimization progress events and listeners
 │   │       ├── runtime/              # MissionOptimizer + compute/optimizer/performance results
+│   │       ├── statistics/           # Figures of a flown trajectory (FlightStatistics: phases, burns,
+│   │       │                         #   jettisons, tanks, ascent, final orbit) + BurnTimeline
 │   │       ├── workspace/            # Workspace save/load (codec, store, mapper, session)
 │   │       ├── stage/                # Mission phase implementations (coasting, stage separation,
 │   │       │   │                     #   analytic GTO injection/apogee circularization/Hohmann
@@ -152,6 +154,7 @@ src/
 │   └── tools/                        # Standalone utilities
 │       ├── ephemerisgen/             # Ephemeris dataset generator
 │       ├── meshprobe/                # Planet mesh probe
+│       ├── missiongrid/              # Flies 70 missions and judges their statistics (missionGrid task)
 │       ├── optbench/                 # Optimizer benchmark (runs MissionPlanOptimizer)
 │       └── orbitgen/                 # Orbit dataset generator
 └── test/java/com/smousseur/orbitlab/
@@ -169,12 +172,15 @@ src/
     │   │   ├── optimizer/            # Trajectory optimizer tests (LEO, GEO, sweeps, convergence)
     │   │   │   └── problems/         # Per-problem optimizer tests (gravity-turn)
     │   │   ├── stage/                # Mission stage tests (stage separation, transfer-2)
+    │   │   ├── statistics/           # Flight statistics and burn timeline tests
     │   │   └── vehicle/              # Vehicle/propulsion/catalog tests (launchers, payloads,
     │   │                             #   propellant budget, launch configuration)
     │   ├── orbit/                    # Orbit path, cache, policy, snapshot, runtime slot tests
     │   └── source/                   # Source-layer tests (LRU cache)
     ├── states/mission/               # Mission display panel rules and app-menu model tests
-    ├── tools/ephemerisgen/           # Smoke tests for ephemeris datasets
+    ├── tools/
+    │   ├── ephemerisgen/             # Smoke tests for ephemeris datasets
+    │   └── missiongrid/              # Mission grid tests (rules, ranges, progress, report; slow flights)
     └── ui/
         ├── form/                     # WindowDragHandler clamp tests (headless GuiControl)
         └── mission/                  # Mission color palette tests

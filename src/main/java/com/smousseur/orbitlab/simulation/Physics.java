@@ -57,15 +57,29 @@ public final class Physics {
    * @return the dynamic pressure in pascals
    */
   public static double dynamicPressure(SpacecraftState state, Atmosphere atmosphere) {
-    AbsoluteDate date = state.getDate();
-    Frame frame = state.getFrame();
-    Vector3D position = state.getPVCoordinates().getPosition();
+    return dynamicPressure(
+        state.getDate(),
+        state.getPVCoordinates().getPosition(),
+        state.getPVCoordinates().getVelocity(),
+        state.getFrame(),
+        atmosphere);
+  }
+
+  /**
+   * The dynamic pressure of a trajectory sample, for a caller that holds no spacecraft state. Same
+   * definition as {@link #dynamicPressure(SpacecraftState, Atmosphere)}.
+   *
+   * @param date the date of the sample
+   * @param position its position (m)
+   * @param velocity its inertial velocity (m/s)
+   * @param frame the frame both are expressed in
+   * @param atmosphere the atmosphere the mission is flown against; never {@code null}
+   * @return the dynamic pressure in pascals
+   */
+  public static double dynamicPressure(
+      AbsoluteDate date, Vector3D position, Vector3D velocity, Frame frame, Atmosphere atmosphere) {
     double density = atmosphere.getDensity(date, position, frame);
-    Vector3D relativeVelocity =
-        state
-            .getPVCoordinates()
-            .getVelocity()
-            .subtract(atmosphere.getVelocity(date, position, frame));
+    Vector3D relativeVelocity = velocity.subtract(atmosphere.getVelocity(date, position, frame));
     return 0.5 * density * relativeVelocity.getNormSq();
   }
 

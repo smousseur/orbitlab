@@ -1,4 +1,4 @@
-package com.smousseur.orbitlab.states.mission;
+package com.smousseur.orbitlab.simulation.mission.statistics;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
