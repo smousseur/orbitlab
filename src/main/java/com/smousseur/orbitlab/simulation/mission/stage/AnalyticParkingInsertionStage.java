@@ -25,28 +25,29 @@ import org.orekit.propagation.events.DateDetector;
 import org.orekit.propagation.numerical.NumericalPropagator;
 import org.orekit.time.AbsoluteDate;
 import org.orekit.utils.Constants;
+import org.orekit.utils.PVCoordinates;
 
 /**
- * Deterministic two-burn Hohmann insertion from a sub-orbital perigee state to a circular parking
- * orbit at a target altitude, preserving the current orbital plane.
+ * Deterministic two-burn insertion from the hand-over of an ascent to a circular parking orbit at a
+ * target altitude, preserving the current orbital plane. It flies one of two plans.
  *
- * <p>Geometry assumption: the entry state lies at the periapsis of an elliptical orbit, i.e. {@code
- * vRad = 0} and {@code |v| > vCirc(r)} at the entry point. This is the typical end-state of a
- * gravity turn that successfully shapes a sub-orbital trajectory whose apoapsis is below the target
- * altitude. Under this assumption:
+ * <p><b>The raising plan</b> takes the entry for the periapsis of an ellipse whose apoapsis is
+ * below the target, the end state of a gravity turn that levels off:
  *
  * <ul>
- *   <li>Burn 1 is a pure prograde tangential burn at periapsis; the transfer ellipse's apoapsis
+ *   <li>Burn 1 is a pure prograde tangential burn at the entry; the transfer ellipse's apoapsis
  *       reaches the target altitude.
- *   <li>Burn 2 is a pure prograde tangential burn at the next apoapsis; the orbit circularizes at
+ *   <li>Burn 2 is a pure prograde tangential burn half a transfer later; the orbit circularizes at
  *       the target altitude in the same plane.
  * </ul>
  *
- * <p>The "apoapsis below the target" half of that assumption is <b>checked</b>: an entry state
- * carrying enough energy to overshoot the target would require a retrograde burn, which this stage
- * cannot express, so the plan is refused rather than flown (see {@code DV_SIGN_TOLERANCE}). The
- * "entry at periapsis" half is only approximate in practice — the gravity turn hands off at a
- * flight path angle of one to a few degrees — and is deliberately not checked.
+ * <p><b>The plan from the apoapsis</b> coasts to the apoapsis the vehicle really reaches, and takes
+ * both burns to an apsis (see {@code computePlanFromApoapsis}). It flies the entries the raising
+ * plan cannot: the ones whose apoapsis is already above the target, and the ones that are nowhere
+ * near a periapsis. Both halves of the raising plan's assumption are therefore <b>checked</b>, the
+ * second by the periapsis its first burn would leave (see {@code LOWEST_PERIAPSIS}): a hand-over
+ * within about two degrees of level leaves 160 km or more, one still climbing at 6 or 7 degrees
+ * leaves it underground.
  *
  * <p>Separately from the geometry, the stage checks it can actually <b>fly</b> the plan it just
  * computed: a burn whose duration is capped by the propellant left aboard is refused (see {@code
@@ -78,6 +79,18 @@ public class AnalyticParkingInsertionStage extends MissionStage {
    * the run that exposed the flaw sat at −57 m/s.
    */
   private static final double DV_SIGN_TOLERANCE = 1.0;
+
+  /**
+   * Lowest periapsis altitude (m) an orbit of this stage may have: under it, a burn at the entry is
+   * not a burn at a periapsis, and a parking orbit does not hold.
+   *
+   * <p>The first use picks the plan, and 100 km falls in a wide gap. Measured on every mission that
+   * parks, from all five sites, and on parking altitudes from 200 to 2 000 km: burning at the entry
+   * leaves a periapsis of 162 to 325 km behind an Ariane 64, and of −685 to −204 km behind a Falcon
+   * Heavy. A hand-over that falls under it by accident is flown all the same, the plan from the
+   * apoapsis being correct from any phase.
+   */
+  private static final double LOWEST_PERIAPSIS = 100_000.0;
 
   /**
    * Fraction of a burn's required duration that may be lost to propellant capping before the plan
@@ -157,16 +170,37 @@ public class AnalyticParkingInsertionStage extends MissionStage {
     ReentryGuard.armQuiet(propagator, context.gravity());
     addBurns(propagator, currentState, plan, mission.getVehicle());
 
-    return propagator.propagate(currentState.getDate().shiftedBy(plan.totalDuration()));
+    return requireSustainable(
+        propagator.propagate(currentState.getDate().shiftedBy(plan.totalDuration())));
+  }
+
+  /**
+   * Refuses a parking orbit that dips into the atmosphere. Handed over, it fails one or two stages
+   * later on the integrator's minimum step, which says nothing of the insertion.
+   */
+  private SpacecraftState requireSustainable(SpacecraftState parked) {
+    double periapsis = periapsisAltitude(new KeplerianOrbit(parked.getOrbit()));
+    if (periapsis < LOWEST_PERIAPSIS) {
+      throw new OrbitlabException(
+          String.format(
+              "[%s] the insertion to a %.0f km circular orbit leaves a periapsis at %.0f km, under "
+                  + "the %.0f km a parking orbit needs to hold",
+              getName(), targetAltitude / 1000.0, periapsis / 1000.0, LOWEST_PERIAPSIS / 1000.0));
+    }
+    return parked;
+  }
+
+  private static double periapsisAltitude(KeplerianOrbit orbit) {
+    return orbit.getA() * (1.0 - orbit.getE()) - EARTH_RADIUS;
   }
 
   /**
    * The two burns and the coasts around them.
    *
    * <p><b>{@code dtLead} is zero on the raising plan and only there.</b> A raising insertion burns
-   * at the entry point, which the stage's geometry assumes to be the periapsis; the descending one
-   * has to reach an apsis first, and that wait is what this holds. <b>{@code dv1} and {@code dv2}
-   * keep their sign</b>: the magnitude sizes the burn, the sign points it.
+   * at the entry point, which it takes for the periapsis; the other one has to reach the apoapsis
+   * first, and that wait is what this holds. <b>{@code dv1} and {@code dv2} keep their sign</b>:
+   * the magnitude sizes the burn, the sign points it.
    */
   private record BurnPlan(
       double dtLead,
@@ -200,14 +234,18 @@ public class AnalyticParkingInsertionStage extends MissionStage {
     // target altitude — sending a hand-over whose real periapsis is sub-surface down the raising
     // path, which leaves the parking orbit itself sub-orbital (BUG-26; the GEO profile hands off at
     // FPA 6.83°, apoapsis 428 km ≥ the 400 km target, periapsis −1378 km, and the raising plan then
-    // parks at −372 km). The descending plan takes both burns to an apside instead, which is
+    // parks at −372 km). The plan from the apoapsis takes both burns to an apside instead, which is
     // correct from any phase and flies the sub-orbital hand-over and the descent with one
     // arithmetic (its own javadoc). At a true periapsis the two criteria coincide — dv1Raw < 0 ⟺
     // apoapsis > target — so a near-periapsis hand-over keeps its branch unchanged.
+    // The apoapsis alone is not enough: the ascent aims it at the target, so the same climbing
+    // hand-over lands a few kilometres on either side of it. Under the target, the periapsis the
+    // burn would leave is what gives it away.
     KeplerianOrbit entryOrbit = new KeplerianOrbit(state.getOrbit());
     double entryApoapsis = entryOrbit.getA() * (1.0 + entryOrbit.getE());
-    if (entryApoapsis > r2 + DV_SIGN_TOLERANCE) {
-      return computeDescendingPlan(state, vehicle, context, r1);
+    if (entryApoapsis > r2 + DV_SIGN_TOLERANCE
+        || periapsisLeftByBurningNow(state, FastMath.max(0.0, dv1Raw)) < LOWEST_PERIAPSIS) {
+      return computePlanFromApoapsis(state, vehicle, context, r1);
     }
     // A retrograde ΔV2 is a different geometry again: the target below the entry radius, leaving
     // the transfer no far apsis to circularize at. Nothing here expresses it, so it is refused.
@@ -262,13 +300,28 @@ public class AnalyticParkingInsertionStage extends MissionStage {
     return new BurnPlan(0.0, dt1, dtCoast, dt2, dv1, dv2, totalDuration);
   }
 
+  /** The periapsis altitude (m) an impulsive prograde burn at the entry would leave. */
+  private static double periapsisLeftByBurningNow(SpacecraftState state, double dv) {
+    PVCoordinates entry = state.getPVCoordinates();
+    double scale = 1.0 + dv / entry.getVelocity().getNorm();
+    PVCoordinates afterBurn =
+        new PVCoordinates(entry.getPosition(), entry.getVelocity().scalarMultiply(scale));
+    return periapsisAltitude(
+        new KeplerianOrbit(afterBurn, state.getFrame(), state.getDate(), state.getOrbit().getMu()));
+  }
+
   /**
-   * The plan for a hand-over that already carries more energy than the target parking orbit.
+   * The plan for a hand-over that is not at its periapsis, or that already carries more energy than
+   * the target parking orbit.
    *
    * <p><b>Both burns move to an apsis</b>, which is the whole difference with the raising plan. The
-   * vehicle coasts to its own apoapsis and raises the periapsis to the target there; it then coasts
-   * to that new periapsis — which is at the target radius — and brakes to circularize. Two apsidal
-   * burns, each acting on the apsis opposite it, exactly as a Hohmann does in the other direction.
+   * vehicle coasts to its own apoapsis and brings the opposite apsis to the target there; it then
+   * coasts to that apsis — which is at the target radius — and circularizes. Two apsidal burns,
+   * each acting on the apsis opposite it, exactly as a Hohmann does in the other direction.
+   *
+   * <p><b>The apoapsis may sit on either side of the target.</b> Above it, the opposite apsis is
+   * the new periapsis and the second burn brakes; below it, that apsis is the new apoapsis and the
+   * second burn pushes. The signs come out of the speeds, and nothing else tells the two apart.
    *
    * <p><b>Why not simply negate burn 1 of the raising plan.</b> That plan burns at the entry point
    * on the documented assumption that the entry <em>is</em> the periapsis. A hand-over with excess
@@ -286,31 +339,23 @@ public class AnalyticParkingInsertionStage extends MissionStage {
    * @param r1 the entry radius (m), for the refusal messages
    * @return the plan, never null — an unreachable geometry throws
    */
-  private BurnPlan computeDescendingPlan(
+  private BurnPlan computePlanFromApoapsis(
       SpacecraftState state, Vehicle vehicle, FlightContext context, double r1) {
     SpacecraftState atApogee = AnalyticTrimBurnStage.detectStateAtApogee(state, context);
     if (atApogee == null) {
       throw new OrbitlabException(
           String.format(
               "[%s] cannot plan the insertion to a %.0f km circular orbit: the entry at %.0f km "
-                  + "carries too much energy for a raising transfer, and no apoapsis is reached "
-                  + "within one period to brake at either — the arc is re-entering",
+                  + "is no periapsis to raise the orbit from, and no apoapsis is reached within one "
+                  + "period to burn at either — the arc is re-entering",
               getName(), targetAltitude / 1000.0, (r1 - EARTH_RADIUS) / 1000.0));
     }
 
     double mu = state.getOrbit().getMu();
     double rTarget = EARTH_RADIUS + targetAltitude;
     double ra = atApogee.getPosition().getNorm();
-    if (ra <= rTarget + DV_SIGN_TOLERANCE) {
-      throw new OrbitlabException(
-          String.format(
-              "[%s] cannot plan the insertion to a %.0f km circular orbit: the entry carries "
-                  + "excess energy yet its apoapsis is only %.0f km, below the target — neither "
-                  + "the raising nor the descending geometry applies",
-              getName(), targetAltitude / 1000.0, (ra - EARTH_RADIUS) / 1000.0));
-    }
 
-    // Burn 1, at apoapsis: SET the periapsis to the target, in whichever direction that takes.
+    // Burn 1, at apoapsis: SET the opposite apsis to the target, in whichever direction that takes.
     // Prograde on a sub-orbital hand-over, whose periapsis is below the target; retrograde when the
     // entry is a circle above it, which is the same manoeuvre read the other way. The sign is the
     // comparison of the two speeds and nothing else, so neither case is special-cased.
@@ -339,10 +384,9 @@ public class AnalyticParkingInsertionStage extends MissionStage {
     double g0Ve = propulsion.isp() * Constants.G0_STANDARD_GRAVITY;
     double massAfterBurn1 = atApogee.getMass() * FastMath.exp(-FastMath.abs(dv1) / g0Ve);
 
-    // Burn 2, at the periapsis of that transfer — which is the target radius: brake to circular.
-    // Retrograde by construction, the ellipse being faster at its periapsis than a circle there.
-    double vTransferPerigee = FastMath.sqrt(mu * (2.0 / rTarget - 1.0 / aTransfer));
-    double dv2 = FastMath.sqrt(mu / rTarget) - vTransferPerigee;
+    // Burn 2, at the other end of that transfer — which is the target radius: circularize.
+    double vTransferAtTarget = FastMath.sqrt(mu * (2.0 / rTarget - 1.0 / aTransfer));
+    double dv2 = FastMath.sqrt(mu / rTarget) - vTransferAtTarget;
 
     double fuelAtBurn2 = stage.remainingFuel(massAfterBurn1);
     double dt2 =
@@ -358,8 +402,8 @@ public class AnalyticParkingInsertionStage extends MissionStage {
     double dtLead = FastMath.max(0.0, dtToApogee - dt1 / 2.0);
 
     logger.info(
-        "Analytic parking plan (descending): apoapsis {} km reached in {}s, periapsis to target"
-            + " dv1={} m/s over {}s, coast {}s, brake to circular dv2={} m/s over {}s",
+        "Analytic parking plan (from the apoapsis): {} km reached in {}s, opposite apsis to target"
+            + " dv1={} m/s over {}s, coast {}s, circularize dv2={} m/s over {}s",
         (float) ((ra - EARTH_RADIUS) / 1000.0),
         (float) dtToApogee,
         (float) dv1,
@@ -430,8 +474,8 @@ public class AnalyticParkingInsertionStage extends MissionStage {
     // requireDeliverable, so a propellant-capped one never reaches this propagator and the floor is
     // unreachable by construction.
     DepletionGuard.arm(propagator, stage1.depletionFloor(), getName());
-    // The settling epsilon is what separates a raising burn from the phase boundary; a descending
-    // one is already separated by its lead coast to the apoapsis, and adding it there would shift
+    // The settling epsilon is what separates a raising burn from the phase boundary; the other plan
+    // is already separated by its lead coast to the apoapsis, and adding it there would shift
     // the burn off the apsis the plan centred it on.
     AbsoluteDate burn1Start =
         plan.dtLead() > 0 ? epoch.shiftedBy(plan.dtLead()) : epoch.shiftedBy(1.0e-3);
