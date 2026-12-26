@@ -103,7 +103,12 @@ public final class Launchers {
           // vehicle flies. Anchored on the maiden flight's timeline — booster separation T+2:33,
           // centre core MECO T+3:04, so 31 s alone — which does not pin the fraction closer than
           // [0.78, 0.83].
-          new AscentProfile(7.0, 3.0, 2.0, 0.81),
+          //
+          // Hand-off at up to 8 degrees in air: clearing the atmosphere takes this vehicle a lofted
+          // ascent on a shortened core burn, and its best ones end between 6 and 8 degrees. Asked
+          // for a level one, the search finds the same ascent with 5 896 evaluations instead of
+          // 362.
+          new AscentProfile(7.0, 3.0, 2.0, 0.81, 8.0),
           70.0);
 
   /**
@@ -202,7 +207,8 @@ public final class Launchers {
                   // -- same regime, same reason.
                   new AerodynamicProperties(22.9, 2.2))),
           // Unchanged from the Ariane 62 entry. The core is not throttled: with a flow ratio of
-          // 13.7 the boosters run dry long before it, so the block splits on its own.
+          // 13.7 the boosters run dry long before it, so the block splits on its own. Its
+          // ascents end close to level, which is what a profile declares by default.
           new AscentProfile(6.0, 3.0, 5.0),
           63.0);
 

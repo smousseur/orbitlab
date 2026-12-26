@@ -2,8 +2,10 @@ package com.smousseur.orbitlab.simulation.mission.stage.ascent;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.smousseur.orbitlab.simulation.OrekitService;
+import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.operation.EarthOrbitMission;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
@@ -13,6 +15,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.model.LauncherModel;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.orekit.time.AbsoluteDate;
 
 /**
  * The flight profile a mission flies comes from <b>its own launcher</b>, not from a default shared
@@ -66,12 +69,41 @@ class LauncherProfileWiringTest {
         "profiles must differ, otherwise the wiring test above is vacuous");
   }
 
+  /**
+   * The search of an ascent flown in air stops at a cost read off <b>its own launcher</b>. Both
+   * figures were flown from Kourou to a parking orbit: 0.354 is the best ascent a Falcon Heavy has,
+   * while 0.372 is an Ariane 64 whose core was cut 17.6 t of propellant early, on a trajectory that
+   * falls back to the ground — where that launcher otherwise reaches 0.0001.
+   */
+  @Test
+  void ascentSearch_stopsAtTheCostItsOwnLauncherCanReach() {
+    double falcon = acceptableAscentCost(Launchers.FALCON_HEAVY);
+    double ariane = acceptableAscentCost(Launchers.ARIANE_64);
+
+    assertTrue(falcon > 0.354, () -> "Falcon Heavy's best ascent must be accepted: " + falcon);
+    assertTrue(ariane < 0.372, () -> "Ariane 64's failed ascent must be refused: " + ariane);
+  }
+
+  private static double acceptableAscentCost(LauncherModel launcher) {
+    Mission mission = mission(launcher);
+    mission.setAtmosphere(AtmosphereModel.NRLMSISE);
+    mission.setCurrentState(mission.getInitialState(AbsoluteDate.J2000_EPOCH));
+    GravityTurnFirstBurnStage turn =
+        mission.getStages().stream()
+            .filter(GravityTurnFirstBurnStage.class::isInstance)
+            .map(GravityTurnFirstBurnStage.class::cast)
+            .findFirst()
+            .orElseThrow();
+    return turn.buildProblem(mission).getAcceptableCost();
+  }
+
+  private static Mission mission(LauncherModel launcher) {
+    return new EarthOrbitMission(
+        "profile wiring", LaunchConfiguration.fullyLoaded(launcher, Spacecraft.LEGACY), TARGET_ALT);
+  }
+
   private static double verticalAscentDuration(LauncherModel launcher) {
-    Mission mission =
-        new EarthOrbitMission(
-            "profile wiring",
-            LaunchConfiguration.fullyLoaded(launcher, Spacecraft.LEGACY),
-            TARGET_ALT);
+    Mission mission = mission(launcher);
     ConstantThrustStage verticalAscent = (ConstantThrustStage) mission.getStages().getFirst();
     return verticalAscent.duration;
   }

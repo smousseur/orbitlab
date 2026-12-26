@@ -59,4 +59,16 @@ class AscentProfileTest {
     assertFalse(new AscentProfile(7.0, 3.0, 2.0).throttlesCore());
     assertTrue(new AscentProfile(7.0, 3.0, 2.0, 0.81).throttlesCore());
   }
+
+  @Test
+  void dragHandoffAngle_defaultsToALevelHandOff() {
+    assertEquals(2.5, new AscentProfile(7.0, 3.0, 2.0).dragHandoffAngleDeg(), 1e-9);
+    assertEquals(2.5, new AscentProfile(7.0, 3.0, 2.0, 0.81).dragHandoffAngleDeg(), 1e-9);
+  }
+
+  @Test
+  void dragHandoffAngle_outOfRange_rejected() {
+    assertThrows(IllegalArgumentException.class, () -> new AscentProfile(7.0, 3.0, 2.0, 1.0, 0.0));
+    assertThrows(IllegalArgumentException.class, () -> new AscentProfile(7.0, 3.0, 2.0, 1.0, 90.0));
+  }
 }

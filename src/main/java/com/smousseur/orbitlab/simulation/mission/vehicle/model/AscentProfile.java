@@ -13,17 +13,44 @@ package com.smousseur.orbitlab.simulation.mission.vehicle.model;
  *     the stage because a throttle held during a shared phase is a flight program, not an engine
  *     property, and it is read by nothing but the parallel block: at booster jettison the core
  *     recovers full thrust without anything writing it.
+ * @param dragHandoffAngleDeg the steepest flight path angle this launcher's best ascent through air
+ *     ends at (degrees), margin included. It decides when the search of the ascent may stop, not
+ *     which ascent is the better one: an ascent that costs more than ending at this angle is worth
+ *     searching past. Set above what the launcher needs, it lets a failed ascent through; set
+ *     below, the search spends its whole budget and settles on the same ascent.
  */
 public record AscentProfile(
     double verticalAscentDuration,
     double pitchKickAngleDeg,
     double interstageCoastDuration,
-    double coreThrottle) {
+    double coreThrottle,
+    double dragHandoffAngleDeg) {
 
-  /** A flight profile whose core is not throttled — every launcher of the catalog so far. */
+  /**
+   * Angle of an ascent that ends level (degrees). It is what a profile declares by default because
+   * the two errors are not alike: too low, the search is slow and logs a warning; too high, it
+   * silently keeps an ascent that does not reach orbit.
+   */
+  public static final double LEVEL_HANDOFF_ANGLE_DEG = 2.5;
+
+  /** A flight profile whose core is not throttled and whose ascent ends level. */
   public AscentProfile(
       double verticalAscentDuration, double pitchKickAngleDeg, double interstageCoastDuration) {
     this(verticalAscentDuration, pitchKickAngleDeg, interstageCoastDuration, 1.0);
+  }
+
+  /** A flight profile whose ascent ends level. */
+  public AscentProfile(
+      double verticalAscentDuration,
+      double pitchKickAngleDeg,
+      double interstageCoastDuration,
+      double coreThrottle) {
+    this(
+        verticalAscentDuration,
+        pitchKickAngleDeg,
+        interstageCoastDuration,
+        coreThrottle,
+        LEVEL_HANDOFF_ANGLE_DEG);
   }
 
   public AscentProfile {
@@ -38,6 +65,10 @@ public record AscentProfile(
     }
     if (!(coreThrottle > 0 && coreThrottle <= 1)) {
       throw new IllegalArgumentException("coreThrottle must be within (0, 1]: " + coreThrottle);
+    }
+    if (!(dragHandoffAngleDeg > 0 && dragHandoffAngleDeg < 90)) {
+      throw new IllegalArgumentException(
+          "dragHandoffAngleDeg must be within (0, 90): " + dragHandoffAngleDeg);
     }
   }
 

@@ -9,6 +9,7 @@ import com.smousseur.orbitlab.simulation.mission.maneuver.GravityTurnManeuver;
 import com.smousseur.orbitlab.simulation.mission.optimizer.TrajectoryProblem;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentJettison;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentPropagation;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -62,26 +63,6 @@ public class GravityTurnProblem implements TrajectoryProblem {
   // leaves is handled here by accepting above it, not by removing the pull.
   private static final double MAX_EXPECTED_HANDOFF_FPA_RAD = FastMath.toRadians(2.5);
   private static final double ACCEPTABLE_COST = W_FPA_SOFT * sq(MAX_EXPECTED_HANDOFF_FPA_RAD);
-
-  // The same threshold, read against the hand-off an ascent flown in air has to make. The paragraph
-  // above sizes acceptance on
-  // the irreducible FPA of the reference profile; under drag that profile is a different one. The
-  // altitude floor of §5 forces the hand-off above the atmosphere, which is reached by lofting on a
-  // shortened core burn, and a lofted hand-off is not level: measured, 6.81° against the 2.1° of
-  // the vacuum reference, leaving W_FPA_SOFT·(6.81°)² = 0.353 of the 0.371 the search converges to.
-  // Against the vacuum threshold of 0.048 that is unreachable, so every drag-on ascent burned its
-  // whole budget — 13 514 evaluations against 1 989, twelve minutes against forty seconds — and
-  // logged the WARN, while the four explorations agreed on the retained solution to seven digits.
-  //
-  // Only acceptance moves. W_FPA_SOFT itself is left alone deliberately: the paragraph above
-  // records that removing the pull toward a level hand-off was measured to degrade final-orbit
-  // circularity ~6×, and weakening it here would change which candidate wins rather than when the
-  // search stops. 8° is the measured 6.81° with the same margin the vacuum constant takes over its
-  // own 2.1° reference — so a drag-on mission handing off above 8° still returns the WARN, which is
-  // what it is for.
-  private static final double MAX_EXPECTED_DRAG_HANDOFF_FPA_RAD = FastMath.toRadians(8.0);
-  private static final double DRAG_ACCEPTABLE_COST =
-      W_FPA_SOFT * sq(MAX_EXPECTED_DRAG_HANDOFF_FPA_RAD);
 
   // ── Staging floor penalty: no longer a guard, now a search regularizer ────
   //
@@ -272,6 +253,27 @@ public class GravityTurnProblem implements TrajectoryProblem {
   private final GravityTurnConstraints constraints;
   private final AscentPropagation propagation;
 
+  /**
+   * The acceptance threshold of an ascent flown in air, read off the launcher.
+   *
+   * <p>{@link #ACCEPTABLE_COST} is sized on the irreducible angle of the reference profile, and
+   * under drag that profile is a different one. The altitude floor of §5 forces the hand-off above
+   * the atmosphere, which a Falcon Heavy reaches by lofting on a shortened core burn, and a lofted
+   * hand-off is not level: measured, 6.81° against the 2.1° of the vacuum reference, leaving {@code
+   * W_FPA_SOFT·(6.81°)²} = 0.353 of the 0.371 its search converges to. Against 0.048 that is
+   * unreachable, and every ascent burned its whole budget to retain a solution four explorations
+   * already agreed on to seven digits.
+   *
+   * <p><b>Why it belongs to the launcher.</b> An Ariane 64 clears the same floor level, at a cost
+   * of 0.0001 to 0.05. Read against the 0.487 a Falcon Heavy needs, its search kept the first
+   * mediocre ascent it met: one at 0.372, with the core dropped 17.6 t of propellant early, that
+   * fell back to the ground.
+   *
+   * <p>Only acceptance depends on it. {@link #W_FPA_SOFT} is left alone deliberately: weakening it
+   * would change which candidate wins rather than when the search stops.
+   */
+  private final double dragAcceptableCost;
+
   // How far the candidate's MECO falls short of staging completion (s), handed from propagate() to
   // computeCost(). Per-thread so CMA-ES candidates evaluated in parallel cannot overwrite each
   // other's value, matching GravityTurnManeuver#lastAltitudeTracker.
@@ -279,7 +281,8 @@ public class GravityTurnProblem implements TrajectoryProblem {
 
   /**
    * Creates a gravity turn optimization problem flying candidates on the historical single
-   * propagator (burn 1, jettison detector and burn 2 on one integration).
+   * propagator (burn 1, jettison detector and burn 2 on one integration), for a launcher whose
+   * ascent ends level.
    *
    * @param maneuver the gravity turn maneuver that handles propagation
    * @param initialState the spacecraft state at the beginning of the gravity turn
@@ -289,7 +292,12 @@ public class GravityTurnProblem implements TrajectoryProblem {
       GravityTurnManeuver maneuver,
       SpacecraftState initialState,
       GravityTurnConstraints constraints) {
-    this(maneuver, initialState, constraints, maneuver.asPropagation());
+    this(
+        maneuver,
+        initialState,
+        constraints,
+        maneuver.asPropagation(),
+        AscentProfile.LEVEL_HANDOFF_ANGLE_DEG);
   }
 
   /**
@@ -301,16 +309,20 @@ public class GravityTurnProblem implements TrajectoryProblem {
    * @param initialState the spacecraft state at the beginning of the gravity turn
    * @param constraints the target apogee, velocity, and flight path angle constraints
    * @param propagation how a candidate is flown from gravity-turn entry to MECO
+   * @param dragHandoffAngleDeg the steepest flight path angle the launcher's best ascent through
+   *     air ends at (degrees), see {@link AscentProfile}
    */
   public GravityTurnProblem(
       GravityTurnManeuver maneuver,
       SpacecraftState initialState,
       GravityTurnConstraints constraints,
-      AscentPropagation propagation) {
+      AscentPropagation propagation,
+      double dragHandoffAngleDeg) {
     this.maneuver = maneuver;
     this.initialState = initialState;
     this.constraints = constraints;
     this.propagation = propagation;
+    this.dragAcceptableCost = W_FPA_SOFT * sq(FastMath.toRadians(dragHandoffAngleDeg));
   }
 
   @Override
@@ -371,7 +383,7 @@ public class GravityTurnProblem implements TrajectoryProblem {
 
   @Override
   public double getAcceptableCost() {
-    return maneuver.hasDrag() ? DRAG_ACCEPTABLE_COST : ACCEPTABLE_COST;
+    return maneuver.hasDrag() ? dragAcceptableCost : ACCEPTABLE_COST;
   }
 
   @Override

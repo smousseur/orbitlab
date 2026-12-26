@@ -70,7 +70,7 @@ public final class AscentSequence {
    * trajectory bit-for-bit.
    *
    * @param vehicle the stack that will fly it, read for its staging plan
-   * @param profile the launcher's flight profile (pitch kick, interstage coast)
+   * @param profile the launcher's flight profile (pitch kick, interstage coast, hand-off angle)
    * @param constraints the apogee, velocity and flight-path-angle targets of the turn
    * @param launchPlane the target orbital plane
    * @param launchLatitudeDeg the launch site latitude (<b>degrees</b>)
@@ -92,6 +92,7 @@ public final class AscentSequence {
             launchPlane,
             launchLatitudeDeg,
             constraints,
+            profile.dragHandoffAngleDeg(),
             AscentInstrumentation.REPLAY);
     return chain(
         vehicle,

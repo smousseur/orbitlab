@@ -13,6 +13,7 @@ import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentPropagation;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchVehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AerodynamicProperties;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import java.util.List;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
@@ -114,33 +115,42 @@ class GravityTurnProblemTest {
   }
 
   /**
-   * PHY-2 / L5 §7.6 — acceptance is read against the hand-off the environment forces, and only
-   * acceptance moves.
-   *
-   * <p>Measured: the drag-on profile converges to a 6.81° hand-off, whose irreducible {@code
-   * W_FPA_SOFT·fpa²} is 0.353 — unreachable against the vacuum threshold of 0.048, so the search
-   * spent 13 514 evaluations instead of 1 989 to retain a solution four explorations already agreed
-   * on. The threshold has to clear that floor under drag while leaving the vacuum one untouched.
+   * In air, acceptance is read against the hand-off the launcher can make: a lofted ascent that
+   * converges to 6.81° leaves an irreducible {@code W_FPA_SOFT·fpa²} of 0.353, unreachable against
+   * the threshold of a level one.
    */
   @Test
-  void getAcceptableCost_clearsTheFpaFloorTheEnvironmentImposes() {
-    GravityTurnProblem vacuum = getGravityTurnProblem();
-    GravityTurnProblem air =
-        new GravityTurnProblem(dragManeuver, null, GravityTurnConstraints.forTarget(400_000));
+  void getAcceptableCost_inAir_followsTheHandOffAngleOfTheLauncher() {
+    double measuredFloor = 25.0 * Math.pow(Math.toRadians(6.81), 2); // ≈ 0.353
+    double lofted = problemEndingAt(dragManeuver, 8.0).getAcceptableCost();
 
-    double measuredDragFpaFloor = 25.0 * Math.pow(Math.toRadians(6.81), 2); // ≈ 0.353
     assertTrue(
-        air.getAcceptableCost() > measuredDragFpaFloor,
-        () ->
-            "under drag the threshold must clear the measured 6.81° hand-off floor: "
-                + air.getAcceptableCost()
-                + " vs "
-                + measuredDragFpaFloor);
+        lofted > measuredFloor,
+        () -> "the threshold must clear the measured 6.81° floor: " + lofted);
     assertEquals(
         25.0 * Math.pow(Math.toRadians(2.5), 2),
-        vacuum.getAcceptableCost(),
+        problemEndingAt(dragManeuver, 2.5).getAcceptableCost(),
         1e-12,
-        "the vacuum threshold is untouched");
+        "a launcher that ends level is held to it");
+  }
+
+  /** With no air to climb out of, every launcher can end level. */
+  @Test
+  void getAcceptableCost_inVacuum_ignoresTheHandOffAngleOfTheLauncher() {
+    assertEquals(
+        25.0 * Math.pow(Math.toRadians(2.5), 2),
+        problemEndingAt(maneuver, 8.0).getAcceptableCost(),
+        1e-12);
+  }
+
+  private static GravityTurnProblem problemEndingAt(
+      GravityTurnManeuver flown, double dragHandoffAngleDeg) {
+    return new GravityTurnProblem(
+        flown,
+        null,
+        GravityTurnConstraints.forTarget(400_000),
+        flown.asPropagation(),
+        dragHandoffAngleDeg);
   }
 
   @Test
@@ -457,7 +467,8 @@ class GravityTurnProblemTest {
         maneuver,
         circularStateAfter(150_000, 0.0),
         GravityTurnConstraints.forTarget(400_000),
-        new RecordedJettisons(List.of(jettisons)));
+        new RecordedJettisons(List.of(jettisons)),
+        AscentProfile.LEVEL_HANDOFF_ANGLE_DEG);
   }
 
   /** A stage dropped at the apogee of a {@code perigeeAltitude} x 386 km orbit. */

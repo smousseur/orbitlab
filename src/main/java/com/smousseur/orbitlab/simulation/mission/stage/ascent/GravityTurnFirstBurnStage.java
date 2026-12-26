@@ -65,6 +65,7 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
   private final LaunchPlane launchPlane;
   private final double launchLatitudeDeg;
   private final GravityTurnConstraints constraints;
+  private final double dragHandoffAngleDeg;
 
   private OptimizationResult optimizationResult;
 
@@ -79,6 +80,8 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
    *     ascent flies the commanded-plane attitude
    * @param launchLatitudeDeg the launch site latitude (<b>degrees</b>)
    * @param constraints the apogee, velocity and flight-path-angle targets of the turn
+   * @param dragHandoffAngleDeg the steepest flight path angle the launcher's best ascent through
+   *     air ends at (degrees), which tells the search of the turn when it may stop
    * @param instrumentation the guards this phase arms (replay or optimize)
    */
   public GravityTurnFirstBurnStage(
@@ -89,6 +92,7 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
       LaunchPlane launchPlane,
       double launchLatitudeDeg,
       GravityTurnConstraints constraints,
+      double dragHandoffAngleDeg,
       AscentInstrumentation instrumentation) {
     super(name, planRef, instrumentation);
     this.pitchKickAngleDeg = pitchKickAngleDeg;
@@ -96,6 +100,7 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
     this.launchPlane = Objects.requireNonNull(launchPlane, "launchPlane");
     this.launchLatitudeDeg = launchLatitudeDeg;
     this.constraints = constraints;
+    this.dragHandoffAngleDeg = dragHandoffAngleDeg;
   }
 
   @Override
@@ -118,7 +123,11 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
     SpacecraftState entryState = mission.getCurrentState();
     GravityTurnManeuver maneuver = createManeuver(mission, entryState);
     return new GravityTurnProblem(
-        maneuver, entryState, constraints, new AscentChainPropagation(this, maneuver, mission));
+        maneuver,
+        entryState,
+        constraints,
+        new AscentChainPropagation(this, maneuver, mission),
+        dragHandoffAngleDeg);
   }
 
   @Override
@@ -206,6 +215,7 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
             launchPlane,
             launchLatitudeDeg,
             constraints,
+            dragHandoffAngleDeg,
             instrumentation),
         planRef,
         interstageCoastDuration,

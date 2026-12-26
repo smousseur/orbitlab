@@ -282,7 +282,9 @@ class ParallelBlockAscentTest {
         new AscentProfile(
             catalog.verticalAscentDuration(),
             catalog.pitchKickAngleDeg(),
-            catalog.interstageCoastDuration()));
+            catalog.interstageCoastDuration(),
+            1.0,
+            catalog.dragHandoffAngleDeg()));
   }
 
   /**

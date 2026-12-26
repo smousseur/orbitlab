@@ -168,7 +168,9 @@ class GravityTurnReplayConsistencyTest {
         new AscentProfile(
             profile.verticalAscentDuration(),
             profile.pitchKickAngleDeg(),
-            profile.interstageCoastDuration()));
+            profile.interstageCoastDuration(),
+            1.0,
+            profile.dragHandoffAngleDeg()));
   }
 
   /** Real Falcon Heavy GEO mission, fully assembled from the catalogs. */
