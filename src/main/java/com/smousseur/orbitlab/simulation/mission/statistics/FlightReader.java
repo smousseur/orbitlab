@@ -341,6 +341,7 @@ final class FlightReader {
 
     boolean metAir = !Double.isNaN(peakPressure);
     MissionEphemerisPoint end = points.get(endSample);
+    double heightSpeed = heightSpeed(end);
     double liftoffThrust =
         pairThrust(spans.getFirst().firstPair(), burns.getFirst(), spans.getFirst());
     return new AscentStatistics(
@@ -353,8 +354,22 @@ final class FlightReader {
         end.altitudeMeters(),
         end.velocity().getNorm(),
         groundSpeed(end),
+        groundSpeed(end) + heightSpeed,
         deltaV,
-        gravityLoss);
+        gravityLoss - heightSpeed);
+  }
+
+  /**
+   * The speed a vehicle would gain by falling, unpowered, to {@link
+   * AscentStatistics#REFERENCE_ALTITUDE}: negative below it, {@code NaN} when it cannot climb
+   * there.
+   */
+  private static double heightSpeed(MissionEphemerisPoint point) {
+    GravitationalContext context = BurnTimeline.contextOf(point.arc().body());
+    double reference = context.equatorialRadius() + AscentStatistics.REFERENCE_ALTITUDE;
+    double energyGap = context.mu() * (1.0 / reference - 1.0 / point.position().getNorm());
+    double speed = point.velocity().getNorm();
+    return FastMath.sqrt(speed * speed + 2.0 * energyGap) - speed;
   }
 
   /** What gravity takes over a pair: its pull along the direction of flight over the ground. */

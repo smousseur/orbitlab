@@ -249,8 +249,9 @@ class FlightStatisticsTest {
   }
 
   /**
-   * Straight up, at 0, 200, 400 then 460 m/s over the ground: gravity takes g for the whole 30 s,
-   * and what the burns delivered beyond the 460 m/s gained is the total loss.
+   * Straight up, at 0, 200, 400 then 2 600 m/s over the ground: gravity takes g for the whole 30 s.
+   * The climb ends at 19 km, and going on to the reference altitude would cost it more speed: that
+   * goes to gravity too, and drag and steering are left alone.
    */
   @Test
   void theAscentCountsItsLossesOverTheGround() {
@@ -265,16 +266,49 @@ class FlightStatisticsTest {
     double delivered =
         300.0 * G0 * Math.log(6_000.0 / 5_800.0) + 400.0 * G0 * Math.log(1_000.0 / 980.0);
 
+    double end = radius + 19_000.0;
+    double inertial = Math.hypot(2_600.0, Constants.WGS84_EARTH_ANGULAR_VELOCITY * end);
+    double climbing =
+        inertial
+            - Math.sqrt(inertial * inertial + 2.0 * mu * (1.0 / (radius + 175_000.0) - 1.0 / end));
+
     assertEquals(0.5, ascent.thrustToWeight(), 1e-9);
     assertEquals(30.0, ascent.endSeconds(), 1e-9);
-    assertEquals(8_300.0, ascent.endAltitude(), 1e-9);
-    assertEquals(460.0, ascent.endGroundSpeed(), 1e-6);
+    assertEquals(19_000.0, ascent.endAltitude(), 1e-9);
+    assertEquals(2_600.0, ascent.endGroundSpeed(), 1e-6);
     assertEquals(delivered, ascent.deltaV(), 1e-9);
-    assertEquals(gravity, ascent.gravityLoss(), 1e-3);
-    assertEquals(delivered - 460.0, ascent.totalLoss(), 1e-6);
-    assertEquals(delivered - 460.0 - gravity, ascent.dragAndSteeringLoss(), 1e-3);
+    assertTrue(ascent.hasLosses());
+    assertEquals(gravity + climbing, ascent.gravityLoss(), 1e-3);
+    assertEquals(delivered - 2_600.0 + climbing, ascent.totalLoss(), 1e-6);
+    assertEquals(delivered - 2_600.0 - gravity, ascent.dragAndSteeringLoss(), 1e-3);
     assertEquals(20.0, ascent.soundBarrierSeconds(), 1e-9);
     assertFalse(ascent.hasDynamicPressure());
+  }
+
+  @Test
+  void anAscentEndingAtTheReferenceAltitudeLosesWhatItsSpeedLacks() {
+    AscentStatistics ascent = insertion(175_000.0, 7_800.0).ascent();
+
+    assertEquals(ascent.deltaV() - ascent.endGroundSpeed(), ascent.totalLoss(), 1e-6);
+  }
+
+  /**
+   * A circular orbit at 500 km flies at 7 612.6 m/s and would reach 175 km at 7 981.2 m/s: these
+   * 368.6 m/s were spent on height, and are no loss.
+   */
+  @Test
+  void theHeightGainedAboveTheReferenceAltitudeIsNotALoss() {
+    AscentStatistics ascent = insertion(500_000.0, 7_612.6).ascent();
+
+    assertEquals(ascent.deltaV() - ascent.endGroundSpeed() - 368.6, ascent.totalLoss(), 0.1);
+  }
+
+  @Test
+  void anAscentTooSlowToReachTheReferenceAltitudeTellsNoLoss() {
+    AscentStatistics ascent = insertion(19_000.0, 1_500.0).ascent();
+
+    assertFalse(ascent.hasLosses());
+    assertTrue(Double.isNaN(ascent.totalLoss()));
   }
 
   @Test
@@ -387,10 +421,31 @@ class FlightStatisticsTest {
                 climbing(20, "S1", true, 5_800, 4_000.0, 400.0),
                 climbing(20, "Separation", false, 1_000, 4_000.0, 400.0),
                 climbing(20, "S2", true, 1_000, 4_000.0, 400.0),
-                climbing(30, "S2", true, 980, 8_300.0, 460.0),
-                climbing(40, "Coasting", false, 980, 12_900.0, 460.0))),
+                climbing(30, "S2", true, 980, 19_000.0, 2_600.0),
+                climbing(40, "Coasting", false, 980, 45_000.0, 2_600.0))),
         STACK,
         atmosphere);
+  }
+
+  /** An ascent whose upper stage cuts off flying level at the given height and inertial speed. */
+  private static FlightStatistics insertion(double altitude, double speed) {
+    MissionEphemerisPoint cutoff =
+        new MissionEphemerisPoint(
+            epoch.shiftedBy(30),
+            new Vector3D(Constants.WGS84_EARTH_EQUATORIAL_RADIUS + altitude, 0.0, 0.0),
+            new Vector3D(0.0, speed, 0.0),
+            "S2",
+            true,
+            980.0,
+            altitude,
+            TrajectoryArc.earth());
+    return read(
+        at(0, "S1", true, 6_000),
+        at(20, "S1", true, 5_800),
+        at(20, "Separation", false, 1_000),
+        at(20, "S2", true, 1_000),
+        cutoff,
+        at(40, "Coasting", false, 980));
   }
 
   /** A sample above the equator, going straight up while the Earth carries it sideways. */

@@ -116,7 +116,7 @@ public enum Metric {
       flight -> flight.burnSeconds(StageRole.UPPER)),
 
   ASCENT_LOSS(
-      "Pertes totales de la montée",
+      "Pertes totales de la montée, ramenées à 175 km",
       "m/s",
       0,
       cell -> new Range(1_300.0, 1_800.0, "Georgia Tech"),
