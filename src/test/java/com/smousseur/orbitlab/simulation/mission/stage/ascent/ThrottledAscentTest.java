@@ -120,7 +120,6 @@ class ThrottledAscentTest {
             profile.pitchKickAngleDeg(),
             profile.interstageCoastDuration(),
             profile.coreThrottle(),
-            profile.dragHandoffAngleDeg(),
             profile.maxDynamicPressure(),
             PROGRAM));
   }

@@ -13,11 +13,10 @@ import com.smousseur.orbitlab.simulation.mission.maneuver.TransferResult;
 import com.smousseur.orbitlab.simulation.mission.maneuver.TransfertTwoManeuver;
 import com.smousseur.orbitlab.simulation.mission.objective.MissionObjective;
 import com.smousseur.orbitlab.simulation.mission.objective.OrbitInsertionObjective;
-import com.smousseur.orbitlab.simulation.mission.optimizer.CMAESTrajectoryOptimizer;
 import com.smousseur.orbitlab.simulation.mission.optimizer.OptimizationResult;
 import com.smousseur.orbitlab.simulation.mission.optimizer.OptimizerDiagnostics;
 import com.smousseur.orbitlab.simulation.mission.optimizer.StageEndStateDiagnostic;
-import com.smousseur.orbitlab.simulation.mission.optimizer.TrajectoryProblem;
+import com.smousseur.orbitlab.simulation.mission.optimizer.StageProblem;
 import com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnProblem;
 import com.smousseur.orbitlab.simulation.mission.optimizer.problems.TransferProblem;
 import com.smousseur.orbitlab.simulation.mission.optimizer.problems.TransferTwoManeuverProblem;
@@ -44,7 +43,7 @@ import org.orekit.utils.Constants;
  * Orchestrates the sequential optimization of all stages in a {@link Mission}.
  *
  * <p>Iterates through the mission's stages in order. For each {@link OptimizableMissionStage}, it
- * builds the corresponding {@link TrajectoryProblem}, runs a {@link CMAESTrajectoryOptimizer}, and
+ * builds the corresponding {@link StageProblem}, runs the search that problem asks for, and
  * advances the mission state with the optimal solution. Non-optimizable stages are propagated
  * directly.
  */
@@ -56,7 +55,7 @@ public class MissionOptimizer {
   private final int maxEvaluations;
   private final Long seed;
 
-  /** Progress sink handed down to each stage's CMA-ES optimizer, or {@code null}. */
+  /** Progress sink handed down to each stage's search, or {@code null}. */
   private final MissionProgressListener progress;
 
   /**
@@ -106,7 +105,7 @@ public class MissionOptimizer {
    * @param maxEvaluations maximum number of objective function evaluations per optimizable stage
    * @param seed master seed for CMA-ES randomness, or null for non-deterministic
    * @param progress the sink told which optimizable stage is being entered, and handed down to each
-   *     stage's CMA-ES optimizer, or {@code null}
+   *     stage's search, or {@code null}
    */
   public MissionOptimizer(
       Mission mission, int maxEvaluations, Long seed, MissionProgressListener progress) {
@@ -118,12 +117,12 @@ public class MissionOptimizer {
    *
    * <p>Each stage whose key the solutions carry is propagated once at its recorded vector; the cost
    * is the problem's own, and the result reports {@code evaluations = 0}, which reads honestly as
-   * "not optimized". A stage the solutions do not carry still goes through CMA-ES — the caller is
-   * responsible for the all-or-nothing rule ({@link MissionSolutions#covers(Mission)}), because
+   * "not optimized". A stage the solutions do not carry still has to be searched for — the caller
+   * is responsible for the all-or-nothing rule ({@link MissionSolutions#covers(Mission)}), because
    * flying half a replay and optimizing the other half would produce a trajectory nobody asked for.
    *
    * @param mission the mission whose stages will be flown
-   * @param maxEvaluations the per-stage CMA-ES budget, unused for a stage that is replayed
+   * @param maxEvaluations the per-stage search budget, unused for a stage that is replayed
    * @param seed master seed for CMA-ES randomness, or null for non-deterministic
    * @param progress the sink, or {@code null}
    * @param solutions the solved variables per stage key, or {@code null} to optimize
@@ -144,8 +143,8 @@ public class MissionOptimizer {
   /**
    * Optimizes all stages of the mission sequentially.
    *
-   * <p>Each optimizable stage produces a trajectory problem that is solved via CMA-ES. The
-   * resulting optimal parameters and spacecraft state are recorded and used to advance the mission.
+   * <p>Each optimizable stage produces a problem, solved by the search it asks for. The resulting
+   * optimal parameters and spacecraft state are recorded and used to advance the mission.
    * Non-optimizable stages are propagated in standalone mode.
    *
    * @return the collected optimization results for all optimizable stages, keyed by stage name
@@ -187,12 +186,12 @@ public class MissionOptimizer {
 
         // Captured BEFORE the optimizer runs. A problem that flies real mission stages advances the
         // shared mission as it goes — and does so from the
-        // parallel CMA-ES evaluation threads — so mission.getCurrentState() is no longer the stage
+        // threads the candidates are flown on — so mission.getCurrentState() is no longer the stage
         // entry once optimize() returns. Reading it here, and restoring it below, keeps the loop on
         // the state the stage actually starts from.
         SpacecraftState entryState = mission.getCurrentState();
 
-        TrajectoryProblem problem = optimizable.buildProblem(mission);
+        StageProblem problem = optimizable.buildProblem(mission);
         double[] provided = providedVectorFor(optimizable);
         OptimizationResult result = solveStage(problem, provided, seedRng, entryState);
         mission.setCurrentState(entryState);
@@ -308,14 +307,14 @@ public class MissionOptimizer {
    * Produces the stage result, either by searching for it or by flying the vector it is given.
    *
    * <p>The replay branch is not an approximation of the other: {@code propagate} and {@code
-   * computeCost} are both on {@link TrajectoryProblem}'s contract, so what comes out is a complete
+   * computeCost} are both on {@link StageProblem}'s contract, so what comes out is a complete
    * {@link OptimizationResult} whose {@code evaluations = 0} reads as "not optimized".
    *
    * <p>Both branches record {@code entryState} rather than whatever the problem left behind, so the
    * runtime restarts a stage from exactly the point the loop entered it.
    */
   private OptimizationResult solveStage(
-      TrajectoryProblem problem,
+      StageProblem problem,
       double[] provided,
       MersenneTwister seedRng,
       SpacecraftState entryState) {
@@ -324,8 +323,7 @@ public class MissionOptimizer {
       return new OptimizationResult(provided, problem.computeCost(best), best, 0, entryState);
     }
     long stageSeed = seedRng.nextLong();
-    OptimizationResult found =
-        new CMAESTrajectoryOptimizer(problem, maxEvaluations, stageSeed, progress).optimize();
+    OptimizationResult found = problem.optimizer(maxEvaluations, stageSeed, progress).optimize();
     return new OptimizationResult(
         found.bestVariables(),
         found.bestCost(),
@@ -341,7 +339,7 @@ public class MissionOptimizer {
    * propagations of an optimization it did not run, to report on a search that did not happen.
    */
   private void logStageDiagnostics(
-      MissionStage stage, TrajectoryProblem problem, OptimizationResult result) {
+      MissionStage stage, StageProblem problem, OptimizationResult result) {
     // ── Phase 0.1 instrumentation: bound saturation ───────────────────
     String[] paramNames = paramNamesFor(problem);
     List<OptimizerDiagnostics.BoundFlag> boundFlags =
@@ -589,14 +587,14 @@ public class MissionOptimizer {
     logger.info("Achieved orbit (mean):       {}", achieved.formatMean());
   }
 
-  private static String[] paramNamesFor(TrajectoryProblem problem) {
+  private static String[] paramNamesFor(StageProblem problem) {
     if (problem instanceof GravityTurnProblem) {
       return new String[] {"transitionTime", "exponent"};
     }
     if (problem instanceof TransferProblem) {
       return new String[] {"t1", "dt1", "α1", "β1"};
     }
-    int n = problem.getNumVariables();
+    int n = problem.getLowerBounds().length;
     String[] names = new String[n];
     for (int i = 0; i < n; i++) names[i] = "x" + i;
     return names;

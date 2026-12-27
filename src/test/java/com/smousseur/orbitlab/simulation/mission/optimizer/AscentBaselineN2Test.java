@@ -40,19 +40,17 @@ import org.orekit.utils.PVCoordinates;
  * <p>Splitting the gravity turn into {@code Gravity turn (S1) → S1 separation → Gravity turn (S2)}
  * restarts the adaptive integrator at each new phase boundary, so the refactor cannot be
  * bit-identical. Non-regression is therefore defined by measured tolerances on the quantities the
- * split could plausibly move: the MECO state, the final orbit, and the CMA-ES solution retained at
- * the fixed seed 42.
+ * split could plausibly move: the MECO state, the final orbit, and the solution its search retains.
  *
  * <p>The recorded values in {@link #LEO_400_BASELINE} / {@link #GEO_BASELINE} are the reference
  * each migration step is compared against. The measured snapshot is also written to {@code
  * build/baseline/<profile>-n2.txt} on every run, so two steps can be diffed directly.
  *
- * <p><b>What a whole-mission run can and cannot pin.</b> Each fixture re-runs CMA-ES, and both
- * profiles converge far below the acceptable cost — so the optimizer returns the first good-enough
- * candidate, not a unique optimum, and any tiny change of the landscape moves which candidate that
- * is. Quantities that follow from the retained variables (the MECO date above all) therefore cannot
- * be pinned tighter than the variables themselves; see {@link #assertMeco}. The split's fidelity
- * <em>at fixed variables</em> belongs to a different, faster fixture: {@code
+ * <p><b>What a whole-mission run can and cannot pin.</b> Each fixture re-runs the search of the
+ * ascent, which stops near its optimum rather than on it: any tiny change of the landscape moves
+ * where that is. Quantities that follow from the retained variables (the MECO date above all)
+ * therefore cannot be pinned tighter than the variables themselves; see {@link #assertMeco}. The
+ * split's fidelity <em>at fixed variables</em> belongs to a different, faster fixture: {@code
  * GravityTurnReplayConsistencyTest#threePhaseAscent_reproducesThePreSplitBaseline}.
  *
  * <p><b>Each fixture is a complete mission optimization</b>, measured at 7 s (LEO) and 11 s (GEO)
@@ -197,37 +195,49 @@ class AscentBaselineN2Test extends AbstractTrajectoryOptimizerTest {
   //
   // The mass is what the reduction costs: the vehicle climbs for longer against its own weight. The
   // orbits hold: 120 m of perigee on LEO and 64 m on GEO, inside ORBIT_RELATIVE_TOLERANCE.
+  // ── RE-RECORDED when the ascent got its own search (2026-12-27) ─────────
+  // The ascent is no longer searched by CMA-ES on the shape of its hand-off, but by a short descent
+  // on the propellant the upper stage keeps once in orbit. It hands over lower and lets the
+  // transfer
+  // climb, so both ascents changed on purpose. The tolerances below are UNTOUCHED.
+  //
+  //          transitionTime            MECO mass          final perigee
+  //   LEO    336.8145 → 127.0030   +60 311.2 kg      399 655.9 → 399 789.8 m
+  //   GEO    364.9014 → 296.8565   +19 559.8 kg   35 786 316.2 → 35 786 249.8 m
+  //
+  // The mass is that of a hand-off that comes earlier, not a saving. The orbits hold: 134 m of
+  // perigee on LEO and 66 m on GEO, inside ORBIT_RELATIVE_TOLERANCE.
   private static final Baseline LEO_400_BASELINE =
       new Baseline(
-          336.814470,
+          127.003041,
           new MecoState(
-              343.814470,
-              37837.844,
-              new Vector3D(-3003592.133927, -5723847.668991, 577059.850256),
-              new Vector3D(6994.835506, -3690.549010, -195.877456)),
+              134.003041,
+              98149.080,
+              new Vector3D(-4119149.569970, -4995595.938252, 598802.601926),
+              new Vector3D(2432.604080, -3513.439361, 82.400796)),
           new MecoState(
-              343.814470,
-              37837.844,
-              new Vector3D(-3003592.133927, -5723847.668991, 577059.850256),
-              new Vector3D(6994.835506, -3690.549010, -195.877456)),
-          new OrbitShape(399655.9, 419220.4, 5.307719),
-          22.6);
+              134.003041,
+              98149.080,
+              new Vector3D(-4119149.569970, -4995595.938252, 598802.601926),
+              new Vector3D(2432.604080, -3513.439361, 82.400796)),
+          new OrbitShape(399789.8, 419559.7, 5.299030),
+          5.2);
 
   private static final Baseline GEO_BASELINE =
       new Baseline(
-          364.901390,
+          296.856452,
           new MecoState(
-              371.901390,
-              68091.531,
-              new Vector3D(-2895694.764059, -5688615.776561, 567523.668383),
-              new Vector3D(7103.662896, -3654.191256, -206.671425)),
+              303.856452,
+              87651.354,
+              new Vector3D(-3447794.907910, -5464919.936930, 587588.038790),
+              new Vector3D(5558.180403, -3970.661153, -87.003059)),
           new MecoState(
-              371.901390,
-              68091.531,
-              new Vector3D(-2895694.764059, -5688615.776561, 567523.668383),
-              new Vector3D(7103.662896, -3654.191256, -206.671425)),
-          new OrbitShape(35786316.2, 35791263.8, 0.000034),
-          17.7);
+              303.856452,
+              87651.354,
+              new Vector3D(-3447794.907910, -5464919.936930, 587588.038790),
+              new Vector3D(5558.180403, -3970.661153, -87.003059)),
+          new OrbitShape(35786249.8, 35791196.6, 0.000034),
+          5.4);
 
   @BeforeAll
   static void init() {
@@ -382,7 +392,7 @@ class AscentBaselineN2Test extends AbstractTrajectoryOptimizerTest {
         reference.transitionTime(),
         got.transitionTime(),
         TRANSITION_TIME_TOLERANCE_S,
-        "CMA-ES transitionTime moved beyond the N2 tolerance at the fixed seed");
+        "the retained transitionTime moved beyond the N2 tolerance");
 
     // N3 is watched, not enforced: wall-clock timings vary too much across machines to assert on.
     logger.info(
@@ -397,7 +407,7 @@ class AscentBaselineN2Test extends AbstractTrajectoryOptimizerTest {
    * Compares one MECO state to its reference.
    *
    * <p><b>The MECO date is not pinned directly, and must not be.</b> It is {@code launch date +
-   * vertical ascent duration + transitionTime}, and {@code transitionTime} is a CMA-ES variable
+   * vertical ascent duration + transitionTime}, and {@code transitionTime} is a search variable
    * this very method's caller allows to move by {@link #TRANSITION_TIME_TOLERANCE_S}. Demanding 1
    * ms on the date is therefore demanding 1 ms on the variable — the two criteria of §7.1 cannot
    * both hold. Measured at étape 3: the MECO date moved by 0.159559 s on LEO and 0.030238 s on GEO,
@@ -405,7 +415,7 @@ class AscentBaselineN2Test extends AbstractTrajectoryOptimizerTest {
    *
    * <p>What is pinned instead is the part the split could actually break: that the ascent still
    * ends at the MECO it was <em>asked</em> for, i.e. that {@code MECO date − transitionTime} is
-   * still the vertical ascent duration. That invariant is immune to wherever CMA-ES stops.
+   * still the vertical ascent duration. That invariant is immune to wherever the search stops.
    *
    * <p>Mass, position and velocity are compared absolutely, so they only mean something while the
    * retained variables barely moved — a longer turn burns longer and travels further, at no fault
@@ -486,9 +496,9 @@ class AscentBaselineN2Test extends AbstractTrajectoryOptimizerTest {
         .append(" (complete=")
         .append(s.complete())
         .append(")\n");
-    sb.append("CMA-ES transitionTime (s): ").append(fmt(s.transitionTime(), 6)).append('\n');
-    sb.append("CMA-ES exponent          : ").append(fmt(s.exponent(), 6)).append('\n');
-    sb.append("CMA-ES cost / evaluations: ")
+    sb.append("search transitionTime (s): ").append(fmt(s.transitionTime(), 6)).append('\n');
+    sb.append("search exponent          : ").append(fmt(s.exponent(), 6)).append('\n');
+    sb.append("search cost / evaluations: ")
         .append(fmt(s.gravityTurnCost(), 6))
         .append(" / ")
         .append(s.gravityTurnEvaluations())

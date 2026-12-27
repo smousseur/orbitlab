@@ -72,21 +72,6 @@ class LauncherProfileWiringTest {
   }
 
   /**
-   * The search of an ascent flown in air stops at a cost read off <b>its own launcher</b>. Both
-   * figures were flown from Kourou to a parking orbit: 0.354 is the best ascent a Falcon Heavy has,
-   * while 0.372 is an Ariane 64 whose core was cut 17.6 t of propellant early, on a trajectory that
-   * falls back to the ground — where that launcher otherwise reaches 0.0001.
-   */
-  @Test
-  void ascentSearch_stopsAtTheCostItsOwnLauncherCanReach() {
-    double falcon = acceptableAscentCost(Launchers.FALCON_HEAVY);
-    double ariane = acceptableAscentCost(Launchers.ARIANE_64);
-
-    assertTrue(falcon > 0.354, () -> "Falcon Heavy's best ascent must be accepted: " + falcon);
-    assertTrue(ariane < 0.372, () -> "Ariane 64's failed ascent must be refused: " + ariane);
-  }
-
-  /**
    * An ascent is charged for the pressure <b>its own launcher</b> forbids, and for the pressure it
    * really met: read back from the charge, the peak is the one of a Falcon Heavy low in its climb.
    * The peak belongs to the first phase of the turn, so this also holds it across the phases after.
@@ -98,7 +83,7 @@ class LauncherProfileWiringTest {
         costOfOneAscent(limitedTo(limit), AtmosphereModel.NRLMSISE)
             - costOfOneAscent(limitedTo(AscentProfile.NO_PRESSURE_LIMIT), AtmosphereModel.NRLMSISE);
 
-    double peak = limit * (1.0 + Math.sqrt(charge / 100.0));
+    double peak = limit * (1.0 + charge / 200.0);
     assertTrue(peak > 30_000.0 && peak < 60_000.0, () -> "peak read back: " + peak + " Pa");
   }
 
@@ -131,17 +116,12 @@ class LauncherProfileWiringTest {
             profile.pitchKickAngleDeg(),
             profile.interstageCoastDuration(),
             profile.coreThrottle(),
-            profile.dragHandoffAngleDeg(),
             maxDynamicPressure));
   }
 
   private static double costOfOneAscent(LauncherModel launcher, AtmosphereModel atmosphere) {
     GravityTurnProblem search = ascentSearch(launcher, atmosphere);
     return search.computeCost(search.propagate(new double[] {190.0, 1.0}));
-  }
-
-  private static double acceptableAscentCost(LauncherModel launcher) {
-    return ascentSearch(launcher, AtmosphereModel.NRLMSISE).getAcceptableCost();
   }
 
   private static GravityTurnProblem ascentSearch(

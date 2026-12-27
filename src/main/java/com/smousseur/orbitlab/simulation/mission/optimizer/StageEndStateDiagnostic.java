@@ -32,8 +32,7 @@ public final class StageEndStateDiagnostic {
    * @param vRad radial velocity (m/s, positive = outward)
    * @param fpaDeg flight-path angle (degrees, positive = climbing)
    * @param periapsis periapsis altitude of the osculating orbit (m); the low point of the coast the
-   *     transfer is about to fly, and what the drag-on hand-off floor of {@code GravityTurnProblem}
-   *     is read against
+   *     transfer is about to fly
    */
   public record EndState(
       double altitude, double vTan, double vRad, double fpaDeg, double periapsis) {}

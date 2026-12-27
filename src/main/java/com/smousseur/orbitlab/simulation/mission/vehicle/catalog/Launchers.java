@@ -132,13 +132,7 @@ public final class Launchers {
           // vehicle flies. Anchored on the maiden flight's timeline — booster separation T+2:33,
           // centre core MECO T+3:04, so 31 s alone — which does not pin the fraction closer than
           // [0.78, 0.83].
-          //
-          // Hand-off at up to 11.5 degrees in air: clearing the atmosphere takes this vehicle a
-          // lofted ascent on a shortened core burn, and under a full upper stage its best ones cost
-          // up to what ending at 10.8 degrees does. Asked for one ending at 10 degrees, the search
-          // spends its whole budget, some 5 800 evaluations instead of 490, on the same ascent.
-          new AscentProfile(
-              7.0, 3.0, 2.0, 0.81, 11.5, FALCON_HEAVY_MAX_PRESSURE, FALCON_HEAVY_THROTTLE),
+          new AscentProfile(7.0, 3.0, 2.0, 0.81, FALCON_HEAVY_MAX_PRESSURE, FALCON_HEAVY_THROTTLE),
           70.0);
 
   /**
@@ -238,11 +232,7 @@ public final class Launchers {
                   new AerodynamicProperties(22.9, 2.2))),
           // Unchanged from the Ariane 62 entry. The core is not throttled: with a flow ratio of
           // 13.7 the boosters run dry long before it, so the block splits on its own.
-          //
-          // Hand-off at up to 5.5 degrees in air: under the pressure limit its best ascents cost
-          // up to what ending at 4.9 degrees does. One it must refuse costs what ending at 7 does:
-          // its core is dropped 17.6 t of propellant early and it falls back to the ground.
-          new AscentProfile(6.0, 3.0, 5.0, 1.0, 5.5, ARIANE_64_MAX_PRESSURE),
+          new AscentProfile(6.0, 3.0, 5.0, 1.0, ARIANE_64_MAX_PRESSURE),
           63.0);
 
   private static final List<LauncherModel> CATALOG = List.of(FALCON_HEAVY, ARIANE_64);

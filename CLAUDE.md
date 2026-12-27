@@ -7,7 +7,7 @@ This file provides context for AI assistants working in this repository.
 OrbitLab is a desktop 3D orbital mechanics simulation and mission planning application. It combines:
 - **JMonkeyEngine 3 (JME3)**: Real-time 3D rendering
 - **Orekit**: Orbital mechanics, ephemeris, and propagation
-- **CMA-ES optimization**: Trajectory optimization for missions (e.g., gravity turn, LEO insertion)
+- **Trajectory optimization**: a short simplex search for the ascent, CMA-ES for the optimized transfers
 
 The application visualizes the solar system, computes spacecraft orbits, and simulates and optimizes launch missions.
 
@@ -110,7 +110,7 @@ src/
 │   │       ├── objective/            # Mission objectives (orbit insertion)
 │   │       ├── operation/            # Concrete missions (EarthOrbitMission, GEOMission, LunarFlybyMission,
 │   │       │                         #   LunarOrbitMission) + MissionSpec, MissionFactory, MissionComposer
-│   │       ├── optimizer/            # CMA-ES trajectory optimization
+│   │       ├── optimizer/            # Trajectory optimization (simplex search, CMA-ES)
 │   │       │   └── problems/         # Concrete trajectory problems (gravity-turn, transfer-2)
 │   │       ├── planner/              # Production computation: MissionPlanOptimizer.compute() picks the
 │   │       │                         #   planner (FixedLoad, MinimizedLoad, Replay)
@@ -235,9 +235,9 @@ Mission (abstract; operation/EarthOrbitMission, GEOMission, LunarFlybyMission, L
 ```
 - `MissionFactory` (`operation/`): Builds a `Mission` from the wizard's raw form values — resolves launcher/payload from the catalogs, fills every stage of the launcher and sizes the propellant of the payload via `PropellantBudget`.
 - `MissionContext` / `MissionEntry` (`context/`): Tracks active missions and their lifecycle status (`MissionStatus`).
-- `MissionOptimizer` (`runtime/`): Finds optimal parameters using CMA-ES (with backup multi-try / plateau detection to escape local minima); returns a `MissionOptimizerResult`/`MissionComputeResult`/`MissionPerformanceReport`.
+- `MissionOptimizer` (`runtime/`): Solves each optimizable stage with the search its `StageProblem` asks for: `SimplexOptimizer` for the ascent (a few starts, then a descent; no randomness), `CMAESTrajectoryOptimizer` for a `TrajectoryProblem` (with backup multi-try / plateau detection to escape local minima); returns a `MissionOptimizerResult`/`MissionComputeResult`/`MissionPerformanceReport`.
 - `OptimizableMissionStage<T>`: Stores optimization results for replay.
-- `optimizer/problems/`: Concrete `TrajectoryProblem` implementations (gravity-turn, I6-optimized two-maneuver transfer with depletion-aware bounds) plus their constraints.
+- `optimizer/problems/`: `GravityTurnProblem`, which grades an ascent on the propellant the upper stage keeps once in orbit (`stage/ascent/UpperStageInsertion` flies that insertion, always with the analytic transfer), and the I6-optimized two-maneuver transfer with depletion-aware bounds.
 - `detector/`: Orekit event detectors (mass depletion, minimum altitude tracking) used during propagation, plus `DepletionGuard`/`DepletionStopTrigger` — fail-fast propellant monitoring armed on propagators across stages, maneuvers and vehicle modeling.
 - `ephemeris/`: Mission-trajectory sampling (`MissionEphemeris`, `MissionEphemerisGenerator`) used by renderers.
 - `vehicle/`: `LaunchConfiguration` assembles a `LauncherModel` (from the `Launchers` catalog) with per-stage propellant loads and a `Spacecraft` payload (from the `Payloads` catalog) into a `VehicleStack`; a launcher always leaves with every stage full (`LauncherModel.fullLoads`), `PropellantBudget` sizes only what the payload carries for its own burns (inverse Tsiolkovsky), and a load is reduced by the `PRECISE` mode alone. `vehicle/model/` and `vehicle/model/stage/` hold the underlying catalog data model.

@@ -5,7 +5,6 @@ import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.disposal.DeorbitTail;
 import com.smousseur.orbitlab.simulation.mission.objective.MissionObjective;
 import com.smousseur.orbitlab.simulation.mission.objective.OrbitInsertionObjective;
-import com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnConstraints;
 import com.smousseur.orbitlab.simulation.mission.stage.AnalyticHohmannTransferStage;
 import com.smousseur.orbitlab.simulation.mission.stage.AnalyticPlaneTrimAtNodeStage;
 import com.smousseur.orbitlab.simulation.mission.stage.AnalyticTrimBurnStage;
@@ -15,6 +14,7 @@ import com.smousseur.orbitlab.simulation.mission.stage.StageSeparationStage;
 import com.smousseur.orbitlab.simulation.mission.stage.TransfertManeuverStage;
 import com.smousseur.orbitlab.simulation.mission.stage.TransfertTwoManeuverStage;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentSequence;
+import com.smousseur.orbitlab.simulation.mission.stage.ascent.UpperStageInsertion;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.VerticalAscentStage;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
@@ -198,7 +198,7 @@ public class EarthOrbitMission extends EarthMission {
         ascentThen(
             stack,
             profile,
-            GravityTurnConstraints.forTarget(targetAltitude),
+            UpperStageInsertion.direct(targetAltitude, targetAltitude, launchPlane, latitude),
             launchPlane,
             latitude,
             configuration.payload(),
@@ -268,7 +268,7 @@ public class EarthOrbitMission extends EarthMission {
         ascentThen(
             stack,
             profile,
-            GravityTurnConstraints.forTarget(perigeeAltitude),
+            UpperStageInsertion.direct(perigeeAltitude, apogeeAltitude, launchPlane, latitude),
             launchPlane,
             latitude,
             configuration.payload(),
@@ -346,7 +346,7 @@ public class EarthOrbitMission extends EarthMission {
     return ascentThen(
         vehicle,
         profile,
-        GravityTurnConstraints.forTarget(perigeeAltitude),
+        UpperStageInsertion.direct(perigeeAltitude, apogeeAltitude, launchPlane, latitude),
         launchPlane,
         latitude,
         payload,
@@ -383,7 +383,7 @@ public class EarthOrbitMission extends EarthMission {
    *
    * @param vehicle the stack that will fly it, read for its staging plan
    * @param profile the launcher's flight profile
-   * @param constraints the gravity turn's hand-off targets
+   * @param insertion what the search of the ascent is graded on
    * @param launchPlane the target orbital plane
    * @param latitude the launch site latitude in degrees
    * @param payload the payload atop the stack, asked whether it can fly its own trim
@@ -394,7 +394,7 @@ public class EarthOrbitMission extends EarthMission {
   private static List<MissionStage> ascentThen(
       Vehicle vehicle,
       AscentProfile profile,
-      GravityTurnConstraints constraints,
+      UpperStageInsertion insertion,
       LaunchPlane launchPlane,
       double latitude,
       Spacecraft payload,
@@ -402,7 +402,7 @@ public class EarthOrbitMission extends EarthMission {
       MissionStage trim) {
     List<MissionStage> stages = new ArrayList<>();
     stages.add(new VerticalAscentStage("Vertical Ascent", profile.verticalAscentDuration()));
-    stages.addAll(AscentSequence.gravityTurn(vehicle, profile, constraints, launchPlane, latitude));
+    stages.addAll(AscentSequence.gravityTurn(vehicle, profile, insertion, launchPlane, latitude));
     stages.add(transfer);
 
     // Steering the plane during the climb does not land it to the tenth of a degree: the initial

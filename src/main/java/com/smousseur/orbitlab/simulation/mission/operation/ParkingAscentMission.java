@@ -4,9 +4,9 @@ import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.simulation.gravity.GravitationalContext;
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.objective.OrbitInsertionObjective;
-import com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnConstraints;
 import com.smousseur.orbitlab.simulation.mission.stage.AnalyticParkingInsertionStage;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentSequence;
+import com.smousseur.orbitlab.simulation.mission.stage.ascent.UpperStageInsertion;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.VerticalAscentStage;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
@@ -126,11 +126,7 @@ public class ParkingAscentMission extends EarthMission {
     stages.add(new VerticalAscentStage("Vertical Ascent", profile.verticalAscentDuration()));
     stages.addAll(
         AscentSequence.gravityTurn(
-            vehicle,
-            profile,
-            GravityTurnConstraints.forTarget(parkingAltitude),
-            launchPlane,
-            latitude));
+            vehicle, profile, UpperStageInsertion.parking(parkingAltitude), launchPlane, latitude));
     stages.add(new AnalyticParkingInsertionStage(INSERTION_NAME, parkingAltitude));
     return stages;
   }

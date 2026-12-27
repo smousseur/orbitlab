@@ -293,7 +293,6 @@ class ParallelBlockAscentTest {
             catalog.pitchKickAngleDeg(),
             catalog.interstageCoastDuration(),
             coreThrottle,
-            catalog.dragHandoffAngleDeg(),
             catalog.maxDynamicPressure()));
   }
 

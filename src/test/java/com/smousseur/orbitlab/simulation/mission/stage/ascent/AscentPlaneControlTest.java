@@ -11,7 +11,6 @@ import com.smousseur.orbitlab.simulation.mission.operation.EarthOrbitMission;
 import com.smousseur.orbitlab.simulation.mission.operation.LaunchPlane;
 import com.smousseur.orbitlab.simulation.mission.operation.NodeBranch;
 import com.smousseur.orbitlab.simulation.mission.optimizer.OptimizationResult;
-import com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnConstraints;
 import com.smousseur.orbitlab.simulation.mission.runtime.StageChainRunner;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
@@ -392,7 +391,7 @@ class AscentPlaneControlTest {
         AscentSequence.gravityTurn(
             mission.getVehicle(),
             profile,
-            GravityTurnConstraints.forTarget(TARGET_ALT),
+            UpperStageInsertion.direct(TARGET_ALT, TARGET_ALT, plane, LAT_DEG),
             plane,
             LAT_DEG);
 

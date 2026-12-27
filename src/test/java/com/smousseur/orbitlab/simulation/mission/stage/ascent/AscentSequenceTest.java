@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.OptimizableMissionStage;
-import com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnConstraints;
 import com.smousseur.orbitlab.simulation.mission.stage.StageSeparationStage;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.GravityTurnBurnStage.AscentInstrumentation;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchVehicle;
@@ -49,12 +48,11 @@ class AscentSequenceTest {
               new Spacecraft(150, 0, new PropulsionSystem(300, 3_000))),
           new StagingPlan(List.of(StageRole.CORE, StageRole.UPPER, StageRole.KICK), null));
 
-  private static final GravityTurnConstraints CONSTRAINTS =
-      GravityTurnConstraints.forTarget(400_000.0);
+  private static final UpperStageInsertion INSERTION = UpperStageInsertion.parking(400_000.0);
 
   @Test
   void ascent_isThreePhasesWithTheJettisonInTheMiddle() {
-    List<MissionStage> ascent = AscentSequence.gravityTurn(STACK, PROFILE, CONSTRAINTS, LAT_DEG);
+    List<MissionStage> ascent = AscentSequence.gravityTurn(STACK, PROFILE, INSERTION, LAT_DEG);
 
     assertEquals(3, ascent.size(), "the ascent is burn 1, separation, burn 2");
     assertEquals(AscentSequence.FIRST_BURN_NAME, ascent.get(0).getName());
@@ -67,8 +65,7 @@ class AscentSequenceTest {
 
   @Test
   void separationPhase_isNonPropulsive() {
-    MissionStage separation =
-        AscentSequence.gravityTurn(STACK, PROFILE, CONSTRAINTS, LAT_DEG).get(1);
+    MissionStage separation = AscentSequence.gravityTurn(STACK, PROFILE, INSERTION, LAT_DEG).get(1);
 
     StageSeparationStage jettison = assertInstanceOf(StageSeparationStage.class, separation);
     assertFalse(jettison.isPropulsive(), "a jettison burns nothing: no propellant, no ΔV reported");
@@ -79,7 +76,7 @@ class AscentSequenceTest {
     OptimizableMissionStage<?> firstBurn =
         assertInstanceOf(
             GravityTurnFirstBurnStage.class,
-            AscentSequence.gravityTurn(STACK, PROFILE, CONSTRAINTS, LAT_DEG).getFirst());
+            AscentSequence.gravityTurn(STACK, PROFILE, INSERTION, LAT_DEG).getFirst());
 
     // The result map is keyed by string: keeping "Gravity turn" leaves results stored before the
     // split (including in a running session) valid.

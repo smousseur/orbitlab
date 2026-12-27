@@ -10,6 +10,7 @@ import com.smousseur.orbitlab.simulation.mission.detector.ReentryGuard;
 import com.smousseur.orbitlab.simulation.mission.vehicle.ActiveStageInfo;
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
+import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.hipparchus.geometry.euclidean.threed.Rotation;
@@ -66,14 +67,26 @@ public class AnalyticPlaneTrimAtNodeStage extends MissionStage {
   private static final double SKIP_DV_THRESHOLD = 0.5;
 
   private final double targetInclination;
+  private final Level planLevel;
 
   /**
    * @param name human-readable stage name
    * @param targetInclination target orbital plane inclination (rad); 0 for an equatorial GEO
    */
   public AnalyticPlaneTrimAtNodeStage(String name, double targetInclination) {
+    this(name, targetInclination, true);
+  }
+
+  /**
+   * @param name human-readable stage name
+   * @param targetInclination target orbital plane inclination (rad); 0 for an equatorial GEO
+   * @param logPlan whether the plan is logged when it is computed; {@code false} on a candidate
+   *     flight, of which a search makes dozens
+   */
+  public AnalyticPlaneTrimAtNodeStage(String name, double targetInclination, boolean logPlan) {
     super(name);
     this.targetInclination = targetInclination;
+    this.planLevel = logPlan ? Level.INFO : Level.DEBUG;
   }
 
   @Override
@@ -141,7 +154,7 @@ public class AnalyticPlaneTrimAtNodeStage extends MissionStage {
       SpacecraftState state, Vehicle vehicle, FlightContext context) {
     SpacecraftState stateAtNode = detectStateAtNode(state, context);
     if (stateAtNode == null) {
-      logger.info("Plane trim: no node found within one period, skipping.");
+      logger.log(planLevel, "Plane trim: no node found within one period, skipping.");
       return null;
     }
 
@@ -152,7 +165,8 @@ public class AnalyticPlaneTrimAtNodeStage extends MissionStage {
     Vector3D nIdeal = targetPlaneNormal(wCurrent, rNode);
     double planeError = Vector3D.angle(wCurrent, nIdeal);
     if (planeError < SKIP_PLANE_ERROR_RAD) {
-      logger.info(
+      logger.log(
+          planLevel,
           "Plane trim: residual plane error {}° below threshold, skipping.",
           FastMath.toDegrees(planeError));
       return null;
@@ -171,7 +185,7 @@ public class AnalyticPlaneTrimAtNodeStage extends MissionStage {
     Vector3D deltaV = vTarget.subtract(vNode);
     double dv = deltaV.getNorm();
     if (dv < SKIP_DV_THRESHOLD) {
-      logger.info("Plane trim: ΔV {} m/s below threshold, skipping.", dv);
+      logger.log(planLevel, "Plane trim: ΔV {} m/s below threshold, skipping.", dv);
       return null;
     }
 
@@ -191,7 +205,8 @@ public class AnalyticPlaneTrimAtNodeStage extends MissionStage {
       burnStart = state.getDate().shiftedBy(1.0e-3);
     }
 
-    logger.info(
+    logger.log(
+        planLevel,
         "Plane trim at node: plane error {}° -> ΔV {} m/s, dt {}s",
         FastMath.toDegrees(planeError),
         FastMath.round(dv),

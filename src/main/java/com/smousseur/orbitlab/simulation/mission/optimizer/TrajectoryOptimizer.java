@@ -3,7 +3,7 @@ package com.smousseur.orbitlab.simulation.mission.optimizer;
 /**
  * Strategy interface for trajectory optimization algorithms.
  *
- * <p>Implementations solve a {@link TrajectoryProblem} by searching for the parameter vector that
+ * <p>Implementations solve a {@link StageProblem} by searching for the parameter vector that
  * minimizes the cost function, subject to the problem's bounds and constraints.
  */
 @FunctionalInterface

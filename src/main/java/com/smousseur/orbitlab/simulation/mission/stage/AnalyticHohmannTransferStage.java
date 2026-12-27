@@ -13,6 +13,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.DoubleFunction;
 import java.util.function.DoubleUnaryOperator;
+import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.hipparchus.geometry.euclidean.threed.Rotation;
@@ -119,6 +120,7 @@ public class AnalyticHohmannTransferStage extends MissionStage {
   private final double targetPerigeeAltitude;
   private final double targetApogeeAltitude;
   private final double targetInclination;
+  private final Level planLevel;
 
   /**
    * @param name human-readable stage name
@@ -132,10 +134,28 @@ public class AnalyticHohmannTransferStage extends MissionStage {
       double targetPerigeeAltitude,
       double targetApogeeAltitude,
       double targetInclination) {
+    this(name, targetPerigeeAltitude, targetApogeeAltitude, targetInclination, true);
+  }
+
+  /**
+   * @param name human-readable stage name
+   * @param targetPerigeeAltitude target perigee altitude (m, above the Earth surface)
+   * @param targetApogeeAltitude target apogee altitude (m, above the Earth surface)
+   * @param targetInclination target orbital plane inclination (rad)
+   * @param logPlan whether the plan is logged when it is computed; {@code false} on a candidate
+   *     flight, of which a search makes dozens
+   */
+  public AnalyticHohmannTransferStage(
+      String name,
+      double targetPerigeeAltitude,
+      double targetApogeeAltitude,
+      double targetInclination,
+      boolean logPlan) {
     super(name);
     this.targetPerigeeAltitude = targetPerigeeAltitude;
     this.targetApogeeAltitude = targetApogeeAltitude;
     this.targetInclination = targetInclination;
+    this.planLevel = logPlan ? Level.INFO : Level.DEBUG;
   }
 
   @Override
@@ -344,7 +364,8 @@ public class AnalyticHohmannTransferStage extends MissionStage {
     double dtCoast = FastMath.max(0.0, dtToApogee - dt1 - dt2 / 2.0);
     double totalDuration = dt1 + dtCoast + dt2;
 
-    logger.info(
+    logger.log(
+        planLevel,
         "Analytic Hohmann plan: dv1={} m/s, dt1={}s, dtCoast={}s, dv2={} m/s, dt2={}s,"
             + " apogee alt={} km, r2Aim={} km",
         dv1,
@@ -354,7 +375,8 @@ public class AnalyticHohmannTransferStage extends MissionStage {
         dt2,
         (rApoMag - EARTH_RADIUS) / 1000.0,
         (r2Aim - EARTH_RADIUS) / 1000.0);
-    logger.info(
+    logger.log(
+        planLevel,
         "Transfer entry: r1={} km (alt={} km), vRadial1={} m/s",
         r1Mag / 1000.0,
         (r1Mag - EARTH_RADIUS) / 1000.0,
@@ -506,7 +528,8 @@ public class AnalyticHohmannTransferStage extends MissionStage {
         stageInfo.remainingFuel(state.getMass())
             / (stageInfo.propulsion().thrust()
                 / (stageInfo.propulsion().isp() * Constants.G0_STANDARD_GRAVITY));
-    logger.info(
+    logger.log(
+        planLevel,
         "Orbit insertion before transfer: wait {}s, burn {}s ({} s of propellant aboard), mass {}"
             + " -> {} kg, orbit {} x {} km -> {} x {} km",
         (float) dtLead,
@@ -672,7 +695,8 @@ public class AnalyticHohmannTransferStage extends MissionStage {
     double dtToPerigee = atPerigee.getDate().durationFrom(state.getDate());
     double dtCoast = FastMath.max(0.0, dtToPerigee - dt / 2.0);
 
-    logger.info(
+    logger.log(
+        planLevel,
         "Analytic Hohmann, descending: apogee {} km -> {} km, retrograde dv={} m/s over {}s at a"
             + " perigee reached in {}s",
         (float) ((apogee - EARTH_RADIUS) / 1000.0),
@@ -801,7 +825,8 @@ public class AnalyticHohmannTransferStage extends MissionStage {
       previousDt = dt;
       previousError = error;
     }
-    logger.info(
+    logger.log(
+        planLevel,
         "Orbit insertion: the best reachable perigee is {} km against {} km wanted; flying it and"
             + " letting the transfer judge.",
         (float) ((bestPerigee - EARTH_RADIUS) / 1000.0),

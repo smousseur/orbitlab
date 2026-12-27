@@ -3,7 +3,6 @@ package com.smousseur.orbitlab.simulation.mission.stage.ascent;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
-import com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnConstraints;
 import com.smousseur.orbitlab.simulation.mission.stage.StageSeparationStage;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.GravityTurnBurnStage.AscentInstrumentation;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchVehicle;
@@ -24,8 +23,7 @@ import org.junit.jupiter.api.Test;
 class AscentSequenceParallelBlockTest {
 
   private static final AscentProfile PROFILE = new AscentProfile(7.0, 3.0, 2.0);
-  private static final GravityTurnConstraints CONSTRAINTS =
-      GravityTurnConstraints.forTarget(400_000);
+  private static final UpperStageInsertion INSERTION = UpperStageInsertion.parking(400_000.0);
 
   @Test
   void sequentialStack_threePhases() {
@@ -78,7 +76,7 @@ class AscentSequenceParallelBlockTest {
   }
 
   private static List<MissionStage> ascentOf(Vehicle vehicle) {
-    return AscentSequence.gravityTurn(vehicle, PROFILE, CONSTRAINTS, 5.2);
+    return AscentSequence.gravityTurn(vehicle, PROFILE, INSERTION, 5.2);
   }
 
   private static VehicleStack sequentialStack() {

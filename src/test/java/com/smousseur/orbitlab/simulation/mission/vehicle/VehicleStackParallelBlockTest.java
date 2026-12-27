@@ -136,7 +136,7 @@ class VehicleStackParallelBlockTest {
   void theBoostersAndTheCoreFollowTheThrottleProgramOfTheProfile() {
     ThrottleProgram program = new ThrottleProgram(0.7, 30.0, 75.0, 6.0);
     VehicleStack throttled =
-        stack(200_000, new AscentProfile(7.0, 3.0, 2.0, 1.0, 5.0, 55_000.0, program));
+        stack(200_000, new AscentProfile(7.0, 3.0, 2.0, 1.0, 55_000.0, program));
 
     assertEquals(program, throttled.resolveActiveStage(695_000).throttle());
     assertEquals(program, throttled.resolveActiveStage(175_000).throttle());

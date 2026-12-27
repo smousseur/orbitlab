@@ -2,7 +2,6 @@ package com.smousseur.orbitlab.simulation.mission.stage.ascent;
 
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.operation.LaunchPlane;
-import com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnConstraints;
 import com.smousseur.orbitlab.simulation.mission.stage.StageSeparationStage;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.GravityTurnBurnStage.AscentInstrumentation;
 import com.smousseur.orbitlab.simulation.mission.vehicle.StagingPlan;
@@ -70,8 +69,8 @@ public final class AscentSequence {
    * trajectory bit-for-bit.
    *
    * @param vehicle the stack that will fly it, read for its staging plan
-   * @param profile the launcher's flight profile (pitch kick, interstage coast, hand-off angle)
-   * @param constraints the apogee, velocity and flight-path-angle targets of the turn
+   * @param profile the launcher's flight profile (pitch kick, interstage coast, pressure limit)
+   * @param insertion what the upper stage flies after the ascent, which its search is graded on
    * @param launchPlane the target orbital plane
    * @param launchLatitudeDeg the launch site latitude (<b>degrees</b>)
    * @return the ascent phases, in order
@@ -79,7 +78,7 @@ public final class AscentSequence {
   public static List<MissionStage> gravityTurn(
       Vehicle vehicle,
       AscentProfile profile,
-      GravityTurnConstraints constraints,
+      UpperStageInsertion insertion,
       LaunchPlane launchPlane,
       double launchLatitudeDeg) {
     AscentPlanRef planRef = new AscentPlanRef();
@@ -90,7 +89,7 @@ public final class AscentSequence {
             profile,
             launchPlane,
             launchLatitudeDeg,
-            constraints,
+            insertion,
             AscentInstrumentation.REPLAY);
     return chain(
         vehicle,
@@ -107,17 +106,17 @@ public final class AscentSequence {
    *
    * @param vehicle the stack that will fly it, read for its staging plan
    * @param profile the launcher's flight profile
-   * @param constraints the apogee, velocity and flight-path-angle targets of the turn
+   * @param insertion what the upper stage flies after the ascent, which its search is graded on
    * @param launchLatitudeDeg the launch site latitude (degrees)
    * @return the ascent phases, in order
    */
   public static List<MissionStage> gravityTurn(
       Vehicle vehicle,
       AscentProfile profile,
-      GravityTurnConstraints constraints,
+      UpperStageInsertion insertion,
       double launchLatitudeDeg) {
     return gravityTurn(
-        vehicle, profile, constraints, LaunchPlane.dueEast(launchLatitudeDeg), launchLatitudeDeg);
+        vehicle, profile, insertion, LaunchPlane.dueEast(launchLatitudeDeg), launchLatitudeDeg);
   }
 
   /**

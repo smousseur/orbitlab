@@ -6,7 +6,6 @@ import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.attitude.GravityTurnAttitudeProvider;
 import com.smousseur.orbitlab.simulation.mission.detector.DepletionGuard;
-import com.smousseur.orbitlab.simulation.mission.detector.MinAltitudeTracker;
 import com.smousseur.orbitlab.simulation.mission.detector.PeakDynamicPressureTracker;
 import com.smousseur.orbitlab.simulation.mission.detector.ReentryGuard;
 import java.util.Objects;
@@ -55,19 +54,11 @@ public abstract class GravityTurnBurnStage extends MissionStage {
             DepletionGuard.arm(propagator, plan.depletionFloor(), stageName);
 
     /**
-     * Optimize instrumentation: a quiet depletion guard (infeasible candidates legitimately cross
-     * the floor and are penalized by the truncation itself) plus the shared altitude tracker that
-     * grades an underground trajectory.
-     *
-     * @param tracker the tracker shared by both burn phases of one evaluation
-     * @return the instrumentation
+     * Optimize instrumentation: a quiet depletion guard. Infeasible candidates legitimately cross
+     * the floor and are penalized by the truncation itself.
      */
-    static AscentInstrumentation optimizing(MinAltitudeTracker tracker) {
-      return (propagator, plan, stageName) -> {
-        DepletionGuard.armQuiet(propagator, plan.depletionFloor());
-        propagator.addEventDetector(tracker);
-      };
-    }
+    AscentInstrumentation OPTIMIZE =
+        (propagator, plan, stageName) -> DepletionGuard.armQuiet(propagator, plan.depletionFloor());
 
     /**
      * This instrumentation, recording the peak dynamic pressure of the ascent as well.

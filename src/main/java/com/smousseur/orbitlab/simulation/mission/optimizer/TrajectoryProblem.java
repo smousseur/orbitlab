@@ -1,17 +1,18 @@
 package com.smousseur.orbitlab.simulation.mission.optimizer;
 
-import org.orekit.propagation.SpacecraftState;
+import com.smousseur.orbitlab.simulation.mission.progress.MissionProgressListener;
 
 /**
- * Defines a trajectory problem for the optimizer.
- *
- * <p>Encapsulates everything specific to a maneuver type: the initial guess, variable encoding,
- * propagator configuration, force models, and propagation error handling.
- *
- * <p>Contract of {@link #propagate(double[])}: never throws an exception, always returns a
- * SpacecraftState (possibly a fallback state far from the target).
+ * A stage problem solved by CMA-ES: what it adds to {@link StageProblem} is what that search asks
+ * for, a cost it may stop at, a guess to start from and the scale to explore around it.
  */
-public interface TrajectoryProblem {
+public interface TrajectoryProblem extends StageProblem {
+
+  @Override
+  default TrajectoryOptimizer optimizer(
+      int maxEvaluations, long seed, MissionProgressListener progress) {
+    return new CMAESTrajectoryOptimizer(this, maxEvaluations, seed, progress);
+  }
 
   /**
    * Gets acceptable threshold below which we consider the solution acceptable
@@ -43,12 +44,6 @@ public interface TrajectoryProblem {
   default double[] buildAnalyticalSeed() {
     return new double[0];
   }
-
-  /** Lower bounds for each parameter. */
-  double[] getLowerBounds();
-
-  /** Upper bounds for each parameter. */
-  double[] getUpperBounds();
 
   /** Initial standard deviation (sigma) for each parameter (CMA-ES exploration). */
   double[] getInitialSigma();
@@ -82,30 +77,4 @@ public interface TrajectoryProblem {
   default double[] getInitialSigmaForAttempt(int attempt, double[] previousBestVars) {
     return getInitialSigma();
   }
-
-  /**
-   * Propagates the trajectory from the initial state using the given variables.
-   *
-   * <p>Responsibilities:
-   *
-   * <ul>
-   *   <li>Decode unconstrained variables into physical parameters
-   *   <li>Configure the numerical propagator
-   *   <li>Add force models (gravity, thrust, etc.)
-   *   <li>Propagate to the target date
-   *   <li>In case of error: return a penalizing fallback state
-   * </ul>
-   *
-   * @param variables vector in the unconstrained space
-   * @return final spacecraft state (never null, never throws an exception)
-   */
-  SpacecraftState propagate(double[] variables);
-
-  /**
-   * Compute the scalar cost from the final state.
-   *
-   * @param state the final state
-   * @return 0.0 for a perfect solution.
-   */
-  double computeCost(SpacecraftState state);
 }

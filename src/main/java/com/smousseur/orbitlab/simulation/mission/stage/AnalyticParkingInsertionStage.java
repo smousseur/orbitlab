@@ -11,6 +11,7 @@ import com.smousseur.orbitlab.simulation.mission.detector.ReentryGuard;
 import com.smousseur.orbitlab.simulation.mission.vehicle.ActiveStageInfo;
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
+import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
@@ -120,14 +121,26 @@ public class AnalyticParkingInsertionStage extends MissionStage {
   private static final int LEVELING_ITERATIONS = 10;
 
   private final double targetAltitude;
+  private final Level planLevel;
 
   /**
    * @param name human-readable stage name
    * @param targetAltitude target circular orbit altitude (m, above Earth surface)
    */
   public AnalyticParkingInsertionStage(String name, double targetAltitude) {
+    this(name, targetAltitude, true);
+  }
+
+  /**
+   * @param name human-readable stage name
+   * @param targetAltitude target circular orbit altitude (m, above Earth surface)
+   * @param logPlan whether the plan is logged when it is computed; {@code false} on a candidate
+   *     flight, of which a search makes dozens
+   */
+  public AnalyticParkingInsertionStage(String name, double targetAltitude, boolean logPlan) {
     super(name);
     this.targetAltitude = targetAltitude;
+    this.planLevel = logPlan ? Level.INFO : Level.DEBUG;
   }
 
   @Override
@@ -298,7 +311,8 @@ public class AnalyticParkingInsertionStage extends MissionStage {
 
     double totalDuration = dt1 + dtCoast + dt2;
 
-    logger.info(
+    logger.log(
+        planLevel,
         "Analytic parking plan: dv1={} m/s, dt1={}s, dtCoast={}s, dv2={} m/s, dt2={}s",
         dv1,
         dt1,
@@ -413,7 +427,8 @@ public class AnalyticParkingInsertionStage extends MissionStage {
     double dtToApogee = atApogee.getDate().durationFrom(state.getDate());
     double dtLead = FastMath.max(0.0, dtToApogee - dt1 / 2.0);
 
-    logger.info(
+    logger.log(
+        planLevel,
         "Analytic parking plan (from the apoapsis): {} km reached in {}s, opposite apsis to target"
             + " dv1={} m/s over {}s, coast {}s, circularize dv2={} m/s over {}s",
         (float) ((ra - EARTH_RADIUS) / 1000.0),
@@ -453,7 +468,8 @@ public class AnalyticParkingInsertionStage extends MissionStage {
     // The first burn ends level, so the transfer starts at its cutoff and not at its middle.
     double dtCoast = FastMath.max(0.0, burn2.halfTransfer() - dt2 / 2.0);
 
-    logger.info(
+    logger.log(
+        planLevel,
         "Analytic parking plan (burning at once): entry at {} km, dv1={} m/s over {}s at {} deg from"
             + " the velocity, coast {}s, circularize dv2={} m/s over {}s",
         (float) ((r1 - EARTH_RADIUS) / 1000.0),

@@ -15,11 +15,6 @@ import java.util.Objects;
  *     the stage because a throttle held during a shared phase is a flight program, not an engine
  *     property, and it is read by nothing but the parallel block: at booster jettison the core
  *     recovers full thrust without anything writing it.
- * @param dragHandoffAngleDeg the steepest flight path angle this launcher's best ascent through air
- *     ends at (degrees), margin included. It decides when the search of the ascent may stop, not
- *     which ascent is the better one: an ascent that costs more than ending at this angle is worth
- *     searching past. Set above what the launcher needs, it lets a failed ascent through; set
- *     below, the search spends its whole budget and settles on the same ascent.
  * @param maxDynamicPressure the dynamic pressure this launcher may climb through (Pa), {@link
  *     #NO_PRESSURE_LIMIT} when it declares none. The search of the ascent pays for exceeding it, so
  *     it is held to about one percent rather than exactly.
@@ -32,27 +27,19 @@ public record AscentProfile(
     double pitchKickAngleDeg,
     double interstageCoastDuration,
     double coreThrottle,
-    double dragHandoffAngleDeg,
     double maxDynamicPressure,
     ThrottleProgram throttle) {
-
-  /**
-   * Angle of an ascent that ends level (degrees). It is what a profile declares by default because
-   * the two errors are not alike: too low, the search is slow and logs a warning; too high, it
-   * silently keeps an ascent that does not reach orbit.
-   */
-  public static final double LEVEL_HANDOFF_ANGLE_DEG = 2.5;
 
   /** Dynamic pressure of a launcher whose ascent is not limited by it (Pa). */
   public static final double NO_PRESSURE_LIMIT = Double.POSITIVE_INFINITY;
 
-  /** A flight profile whose core is not throttled and whose ascent ends level. */
+  /** A flight profile whose core is not throttled and whose ascent is not limited in pressure. */
   public AscentProfile(
       double verticalAscentDuration, double pitchKickAngleDeg, double interstageCoastDuration) {
     this(verticalAscentDuration, pitchKickAngleDeg, interstageCoastDuration, 1.0);
   }
 
-  /** A flight profile whose ascent ends level. */
+  /** A flight profile whose ascent is not limited in dynamic pressure. */
   public AscentProfile(
       double verticalAscentDuration,
       double pitchKickAngleDeg,
@@ -63,22 +50,6 @@ public record AscentProfile(
         pitchKickAngleDeg,
         interstageCoastDuration,
         coreThrottle,
-        LEVEL_HANDOFF_ANGLE_DEG);
-  }
-
-  /** A flight profile whose ascent is not limited in dynamic pressure. */
-  public AscentProfile(
-      double verticalAscentDuration,
-      double pitchKickAngleDeg,
-      double interstageCoastDuration,
-      double coreThrottle,
-      double dragHandoffAngleDeg) {
-    this(
-        verticalAscentDuration,
-        pitchKickAngleDeg,
-        interstageCoastDuration,
-        coreThrottle,
-        dragHandoffAngleDeg,
         NO_PRESSURE_LIMIT);
   }
 
@@ -88,14 +59,12 @@ public record AscentProfile(
       double pitchKickAngleDeg,
       double interstageCoastDuration,
       double coreThrottle,
-      double dragHandoffAngleDeg,
       double maxDynamicPressure) {
     this(
         verticalAscentDuration,
         pitchKickAngleDeg,
         interstageCoastDuration,
         coreThrottle,
-        dragHandoffAngleDeg,
         maxDynamicPressure,
         ThrottleProgram.FULL_THRUST);
   }
@@ -112,10 +81,6 @@ public record AscentProfile(
     }
     if (!(coreThrottle > 0 && coreThrottle <= 1)) {
       throw new IllegalArgumentException("coreThrottle must be within (0, 1]: " + coreThrottle);
-    }
-    if (!(dragHandoffAngleDeg > 0 && dragHandoffAngleDeg < 90)) {
-      throw new IllegalArgumentException(
-          "dragHandoffAngleDeg must be within (0, 90): " + dragHandoffAngleDeg);
     }
     if (!(maxDynamicPressure > 0)) {
       throw new IllegalArgumentException(

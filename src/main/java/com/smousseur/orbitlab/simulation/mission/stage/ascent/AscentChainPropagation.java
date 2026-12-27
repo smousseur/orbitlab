@@ -1,7 +1,6 @@
 package com.smousseur.orbitlab.simulation.mission.stage.ascent;
 
 import com.smousseur.orbitlab.simulation.mission.Mission;
-import com.smousseur.orbitlab.simulation.mission.detector.MinAltitudeTracker;
 import com.smousseur.orbitlab.simulation.mission.detector.PeakDynamicPressureTracker;
 import com.smousseur.orbitlab.simulation.mission.maneuver.GravityTurnManeuver;
 import com.smousseur.orbitlab.simulation.mission.runtime.StageChainRunner;
@@ -23,11 +22,10 @@ import org.orekit.propagation.SpacecraftState;
  * sequences of integrator restarts and were free to drift apart — the divergence closed by bilan 11
  * §3.9. One traversal, used by both, cannot drift.
  *
- * <p><b>Nothing is shared between evaluations.</b> CMA-ES explores in parallel, so each {@link
- * #propagate} builds its own plan reference, its own three phases, its own trackers and its own
- * jettison recorder, and only reads immutable state from the mission (its vehicle). The trackers
- * and the jettisons are handed back per thread, the same contract the single-propagator path used
- * for the altitude tracker.
+ * <p><b>Nothing is shared between evaluations.</b> The search flies candidates side by side, so
+ * each {@link #propagate} builds its own plan reference, its own phases, its own pressure tracker
+ * and its own jettison recorder, and only reads immutable state from the mission (its vehicle). The
+ * peak pressure and the jettisons are handed back per thread.
  */
 public final class AscentChainPropagation implements AscentPropagation {
 
@@ -35,9 +33,7 @@ public final class AscentChainPropagation implements AscentPropagation {
   private final GravityTurnManeuver maneuver;
   private final Mission mission;
 
-  // Read by GravityTurnProblem#computeCost on the thread that just propagated, exactly as
-  // GravityTurnManeuver#lastAltitudeTracker is on the single-propagator path.
-  private final ThreadLocal<MinAltitudeTracker> lastAltitudeTracker = new ThreadLocal<>();
+  // Read by GravityTurnProblem#computeCost on the thread that just propagated.
   private final ThreadLocal<JettisonRecorder> lastJettisons = new ThreadLocal<>();
   private final ThreadLocal<PeakDynamicPressureTracker> lastPressure = new ThreadLocal<>();
 
@@ -45,7 +41,7 @@ public final class AscentChainPropagation implements AscentPropagation {
    * Creates the chain-based propagation of one gravity-turn problem.
    *
    * @param firstBurn the phase owning the ascent; used as the template of the per-evaluation chain
-   * @param maneuver the maneuver decoding the CMA-ES variables into a dated plan
+   * @param maneuver the maneuver decoding the variables of the search into a dated plan
    * @param mission the parent mission, read for its vehicle
    */
   public AscentChainPropagation(
@@ -57,15 +53,13 @@ public final class AscentChainPropagation implements AscentPropagation {
 
   @Override
   public SpacecraftState propagate(SpacecraftState entryState, double[] variables) {
-    MinAltitudeTracker tracker = new MinAltitudeTracker(0.0, Double.POSITIVE_INFINITY);
-    lastAltitudeTracker.set(tracker);
     JettisonRecorder recorder = new JettisonRecorder(mission.getVehicle());
     lastJettisons.set(recorder);
     PeakDynamicPressureTracker pressure =
         maneuver.atmosphere().map(PeakDynamicPressureTracker::new).orElse(null);
     lastPressure.set(pressure);
 
-    AscentInstrumentation instrumentation = AscentInstrumentation.optimizing(tracker);
+    AscentInstrumentation instrumentation = AscentInstrumentation.OPTIMIZE;
     if (pressure != null) {
       instrumentation = instrumentation.recording(pressure);
     }
@@ -79,11 +73,6 @@ public final class AscentChainPropagation implements AscentPropagation {
             firstBurn.optimizationChain(mission.getVehicle(), planRef, instrumentation),
             entryState,
             mission);
-  }
-
-  @Override
-  public MinAltitudeTracker lastAltitudeTracker() {
-    return lastAltitudeTracker.get();
   }
 
   @Override

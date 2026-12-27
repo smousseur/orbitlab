@@ -10,11 +10,11 @@ import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.detector.DepletionGuard;
 import com.smousseur.orbitlab.simulation.mission.operation.GEOMission;
 import com.smousseur.orbitlab.simulation.mission.optimizer.OptimizationResult;
-import com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnConstraints;
 import com.smousseur.orbitlab.simulation.mission.runtime.StageChainRunner;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentPlan;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentSequence;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.GravityTurnFirstBurnStage;
+import com.smousseur.orbitlab.simulation.mission.stage.ascent.UpperStageInsertion;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Payloads;
@@ -169,7 +169,6 @@ class GravityTurnReplayConsistencyTest {
             profile.pitchKickAngleDeg(),
             profile.interstageCoastDuration(),
             1.0,
-            profile.dragHandoffAngleDeg(),
             profile.maxDynamicPressure()));
   }
 
@@ -463,7 +462,7 @@ class GravityTurnReplayConsistencyTest {
         AscentSequence.gravityTurn(
             mission.getVehicle(),
             FULL_THRUST.ascentProfile(),
-            GravityTurnConstraints.forTarget(PARKING_ALT),
+            UpperStageInsertion.parking(PARKING_ALT),
             LAT);
     ((GravityTurnFirstBurnStage) ascent.getFirst())
         .applyOptimization(new OptimizationResult(variables, 0.0, entry, 1, entry));
@@ -531,7 +530,7 @@ class GravityTurnReplayConsistencyTest {
             AscentSequence.gravityTurn(
                     optimizeMission.getVehicle(),
                     FULL_THRUST.ascentProfile(),
-                    GravityTurnConstraints.forTarget(PARKING_ALT),
+                    UpperStageInsertion.parking(PARKING_ALT),
                     LAT)
                 .getFirst();
     SpacecraftState optimize = firstBurn.buildProblem(optimizeMission).propagate(variables);
@@ -569,7 +568,7 @@ class GravityTurnReplayConsistencyTest {
             AscentSequence.gravityTurn(
                     geoMission().getVehicle(),
                     FULL_THRUST.ascentProfile(),
-                    GravityTurnConstraints.forTarget(PARKING_ALT),
+                    UpperStageInsertion.parking(PARKING_ALT),
                     LAT)
                 .getFirst();
     double[] variables = {gt.maneuver().getStagingCompleteTime() + 2.0, 0.32};

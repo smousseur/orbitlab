@@ -10,7 +10,7 @@ class AscentProfileTest {
 
   @Test
   void aProfileReducesNoThrustUnlessItSaysSo() {
-    assertTrue(new AscentProfile(7.0, 3.0, 2.0, 1.0, 5.0, 55_000.0).throttle().isFullThrust());
+    assertTrue(new AscentProfile(7.0, 3.0, 2.0, 1.0, 55_000.0).throttle().isFullThrust());
   }
 
   /** The vertical ascent is flown at full thrust: a reduction starting inside it would be cut. */
@@ -26,7 +26,6 @@ class AscentProfileTest {
         3.0,
         2.0,
         1.0,
-        5.0,
         55_000.0,
         new ThrottleProgram(0.7, seconds, 75.0, Double.POSITIVE_INFINITY));
   }
@@ -85,23 +84,11 @@ class AscentProfileTest {
   }
 
   @Test
-  void dragHandoffAngle_defaultsToALevelHandOff() {
-    assertEquals(2.5, new AscentProfile(7.0, 3.0, 2.0).dragHandoffAngleDeg(), 1e-9);
-    assertEquals(2.5, new AscentProfile(7.0, 3.0, 2.0, 0.81).dragHandoffAngleDeg(), 1e-9);
-  }
-
-  @Test
-  void dragHandoffAngle_outOfRange_rejected() {
-    assertThrows(IllegalArgumentException.class, () -> new AscentProfile(7.0, 3.0, 2.0, 1.0, 0.0));
-    assertThrows(IllegalArgumentException.class, () -> new AscentProfile(7.0, 3.0, 2.0, 1.0, 90.0));
-  }
-
-  @Test
   void maxDynamicPressure_isUnlimitedUnlessDeclared() {
     assertEquals(
-        Double.POSITIVE_INFINITY, new AscentProfile(7.0, 3.0, 2.0, 1.0, 5.0).maxDynamicPressure());
+        Double.POSITIVE_INFINITY, new AscentProfile(7.0, 3.0, 2.0, 1.0).maxDynamicPressure());
     assertEquals(
-        55_000.0, new AscentProfile(7.0, 3.0, 2.0, 1.0, 5.0, 55_000.0).maxDynamicPressure(), 1e-9);
+        55_000.0, new AscentProfile(7.0, 3.0, 2.0, 1.0, 55_000.0).maxDynamicPressure(), 1e-9);
   }
 
   @Test
@@ -109,7 +96,7 @@ class AscentProfileTest {
     for (double limit : new double[] {0.0, -1.0, Double.NaN}) {
       assertThrows(
           IllegalArgumentException.class,
-          () -> new AscentProfile(7.0, 3.0, 2.0, 1.0, 5.0, limit),
+          () -> new AscentProfile(7.0, 3.0, 2.0, 1.0, limit),
           "limit " + limit);
     }
   }
