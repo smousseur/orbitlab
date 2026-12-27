@@ -3,9 +3,33 @@ package com.smousseur.orbitlab.simulation.mission.vehicle;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import org.junit.jupiter.api.Test;
 
 class AscentProfileTest {
+
+  @Test
+  void aProfileReducesNoThrustUnlessItSaysSo() {
+    assertTrue(new AscentProfile(7.0, 3.0, 2.0, 1.0, 5.0, 55_000.0).throttle().isFullThrust());
+  }
+
+  /** The vertical ascent is flown at full thrust: a reduction starting inside it would be cut. */
+  @Test
+  void aReductionStartingBeforeTheTurnIsRefused() {
+    assertDoesNotThrow(() -> reducingFrom(7.0));
+    assertThrows(IllegalArgumentException.class, () -> reducingFrom(6.9));
+  }
+
+  private static AscentProfile reducingFrom(double seconds) {
+    return new AscentProfile(
+        7.0,
+        3.0,
+        2.0,
+        1.0,
+        5.0,
+        55_000.0,
+        new ThrottleProgram(0.7, seconds, 75.0, Double.POSITIVE_INFINITY));
+  }
 
   @Test
   void validProfile_accepted() {

@@ -67,6 +67,44 @@ class GridProgressTest {
     assertEquals(Duration.ofSeconds(5 + 30), progress.remaining(at(5)));
   }
 
+  /** Only the launcher that got slower is expected to stay so. */
+  @Test
+  void theEarlierGridIsCorrectedByThePaceOfEachLauncher() {
+    Map<String, Duration> known =
+        Map.of(
+            LEO.id(), Duration.ofSeconds(10),
+            OTHER_LEO.id(), Duration.ofSeconds(50),
+            GEO.id(), Duration.ofSeconds(30),
+            OTHER_GEO.id(), Duration.ofSeconds(20));
+    GridProgress progress =
+        new GridProgress(List.of(LEO, OTHER_LEO, GEO, OTHER_GEO), 1, known, START);
+    fly(progress, LEO, 0, 30);
+    fly(progress, OTHER_LEO, 30, 80);
+
+    assertEquals(Duration.ofSeconds(3 * 30 + 20), progress.remaining(at(80)));
+  }
+
+  @Test
+  void aLauncherNotFlownYetIsExpectedToKeepThePaceOfTheOther() {
+    Map<String, Duration> known =
+        Map.of(LEO.id(), Duration.ofSeconds(10), OTHER_GEO.id(), Duration.ofSeconds(20));
+    GridProgress progress = new GridProgress(List.of(LEO, OTHER_GEO), 1, known, START);
+    fly(progress, LEO, 0, 20);
+
+    assertEquals(Duration.ofSeconds(40), progress.remaining(at(20)));
+  }
+
+  /** A mission that never lands would otherwise leave the estimate as it was. */
+  @Test
+  void aMissionThatOverrunsDelaysTheOthersBeforeItLands() {
+    Map<String, Duration> known =
+        Map.of(LEO.id(), Duration.ofSeconds(10), GEO.id(), Duration.ofSeconds(30));
+    GridProgress progress = new GridProgress(List.of(LEO, GEO), 1, known, START);
+    progress.started(LEO, START);
+
+    assertEquals(Duration.ofSeconds(4 * 30), progress.remaining(at(40)));
+  }
+
   @Test
   void theWorkIsSharedBetweenTheProcessesButAMissionIsNot() {
     GridProgress progress = new GridProgress(List.of(LEO, OTHER_LEO), 2, Map.of(), START);

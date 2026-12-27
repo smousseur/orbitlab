@@ -205,7 +205,11 @@ final class FlightReader {
       propellant += massLoss(k);
       double pairThrust = pairThrust(k, burn, span);
       thrust = FastMath.max(thrust, pairThrust);
-      double atPairEnd = pairThrust / points.get(k + 1).mass() / Constants.G0_STANDARD_GRAVITY;
+      double atPairEnd =
+          pairThrust
+              * endOverMeanThrust(k, span)
+              / points.get(k + 1).mass()
+              / Constants.G0_STANDARD_GRAVITY;
       if (atPairEnd > peak) {
         peak = atPairEnd;
         peakSeconds = FastMath.min(seconds[k + 1], secondsAt(burn.end()));
@@ -222,6 +226,17 @@ final class FlightReader {
         thrust,
         peak,
         peakSeconds);
+  }
+
+  /**
+   * What the launcher asks of the engine at the end of a pair, over its mean along the pair: the
+   * thrust measured is that mean, while the load factor of the pair peaks at its end. One for an
+   * engine at full thrust.
+   */
+  private double endOverMeanThrust(int k, Span span) {
+    double before = span.stage().thrustFraction(seconds[k], points.get(k).mass());
+    double after = span.stage().thrustFraction(seconds[k + 1], points.get(k + 1).mass());
+    return after / (0.5 * (before + after));
   }
 
   /**

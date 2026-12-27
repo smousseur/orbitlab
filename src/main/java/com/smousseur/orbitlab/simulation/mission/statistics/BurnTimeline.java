@@ -40,11 +40,11 @@ import org.orekit.utils.Constants;
  * nozzles.
  *
  * <p>The mass flow, normalised by the active stage's nominal flow {@code thrust / (Isp·g0)}, serves
- * two purposes and is not an intensity. Measured on the production missions, it is 1.0000 inside
- * every burn — the throttled Falcon Heavy core included, since its throttle lives in the parallel
- * block's aggregate propulsion — because every engine of the model fires at constant thrust. What
- * the ratio does carry is where a burn ignites and cuts off inside its sampling step, and the proof
- * that a run of falling mass is a burn at nominal flow.
+ * two purposes. Inside a burn it is the throttle: 1.0000 for an engine at full thrust — the core of
+ * a parallel block included, whose own throttle lives in the block's aggregate propulsion — and
+ * less where the launcher holds its lower stages back. On the edges of a burn, once compared with
+ * what the launcher asked for at that instant, it tells where the engine ignites and cuts off
+ * inside its sampling step.
  */
 public final class BurnTimeline {
 
@@ -52,9 +52,9 @@ public final class BurnTimeline {
    * One burn.
    *
    * <p>Its bounds are placed inside the sampling step from the flow of its edge pairs: an engine
-   * that ignites partway through a step loses mass for only part of it, and at nominal flow the
-   * ratio of the two is the fraction of the step it ran. A burn that fits within a single pair is
-   * centred in it, its position inside the step being unknown.
+   * that ignites partway through a step loses mass for only part of it, and the ratio of that loss
+   * to the one of a whole step is the fraction of the step it ran. A burn that fits within a single
+   * pair is centred in it, its position inside the step being unknown.
    *
    * @param start when the engine ignites
    * @param end when it cuts off
@@ -117,7 +117,7 @@ public final class BurnTimeline {
       boolean timePasses = dt > 0.0;
       if (timePasses && a.propulsive() && massLoss > 0.0) {
         if (current == null) {
-          current = new BurnBuilder(vehicle.resolveActiveStage(a.mass()));
+          current = new BurnBuilder(vehicle.resolveActiveStage(a.mass()), ephemeris.startDate());
         }
         current.add(a, b, dt, massLoss);
       } else if ((timePasses || massLoss > 0.0) && current != null) {
@@ -188,6 +188,7 @@ public final class BurnTimeline {
   private static final class BurnBuilder {
 
     private final ActiveStageInfo stage;
+    private final AbsoluteDate liftoffDate;
     private final double exhaustVelocity;
     private final double nominalFlow;
 
@@ -195,18 +196,20 @@ public final class BurnTimeline {
     private AbsoluteDate firstPairStart;
     private AbsoluteDate firstPairEnd;
     private double firstPairSeconds;
-    private double firstPairRatio;
+    private double firstPairFired;
     private AbsoluteDate lastPairStart;
     private double lastPairSeconds;
     private double lastPairRatio;
+    private double lastPairFired;
     private double interiorMin = Double.POSITIVE_INFINITY;
     private double interiorMax = Double.NEGATIVE_INFINITY;
     private double deltaV;
     private double deltaEnergy;
     private double speedWeightedDeltaV;
 
-    private BurnBuilder(ActiveStageInfo stage) {
+    private BurnBuilder(ActiveStageInfo stage, AbsoluteDate liftoffDate) {
       this.stage = stage;
+      this.liftoffDate = liftoffDate;
       PropulsionSystem propulsion = stage.propulsion();
       this.exhaustVelocity = propulsion.isp() * Constants.G0_STANDARD_GRAVITY;
       this.nominalFlow = propulsion.thrust() / exhaustVelocity;
@@ -215,11 +218,12 @@ public final class BurnTimeline {
     private void add(
         MissionEphemerisPoint a, MissionEphemerisPoint b, double seconds, double massLoss) {
       double ratio = massLoss / seconds / nominalFlow;
+      double fired = Math.min(ratio / meanThrustFraction(a, b), 1.0);
       if (pairs == 0) {
         firstPairStart = a.time();
         firstPairEnd = b.time();
         firstPairSeconds = seconds;
-        firstPairRatio = ratio;
+        firstPairFired = fired;
       } else if (pairs >= 2) {
         interiorMin = Math.min(interiorMin, lastPairRatio);
         interiorMax = Math.max(interiorMax, lastPairRatio);
@@ -227,6 +231,7 @@ public final class BurnTimeline {
       lastPairStart = a.time();
       lastPairSeconds = seconds;
       lastPairRatio = ratio;
+      lastPairFired = fired;
       pairs++;
 
       // The specific energy is conserved under point-mass gravity, so over a pair it changes by
@@ -242,13 +247,13 @@ public final class BurnTimeline {
       AbsoluteDate start;
       AbsoluteDate end;
       if (pairs == 1) {
-        double running = firedFraction(firstPairRatio) * firstPairSeconds;
+        double running = firstPairFired * firstPairSeconds;
         AbsoluteDate middle = firstPairStart.shiftedBy(0.5 * firstPairSeconds);
         start = middle.shiftedBy(-0.5 * running);
         end = middle.shiftedBy(0.5 * running);
       } else {
-        start = firstPairEnd.shiftedBy(-firedFraction(firstPairRatio) * firstPairSeconds);
-        end = lastPairStart.shiftedBy(firedFraction(lastPairRatio) * lastPairSeconds);
+        start = firstPairEnd.shiftedBy(-firstPairFired * firstPairSeconds);
+        end = lastPairStart.shiftedBy(lastPairFired * lastPairSeconds);
       }
       boolean hasInterior = pairs > 2;
       return new Burn(
@@ -263,12 +268,13 @@ public final class BurnTimeline {
           hasInterior ? interiorMax : Double.NaN);
     }
 
-    /**
-     * The fraction of a step an edge pair's engine ran, capped at the whole step: a ratio a hair
-     * above one is rounding, and must not push a bound outside the pair it was read from.
-     */
-    private static double firedFraction(double ratio) {
-      return Math.min(ratio, 1.0);
+    /** The fraction of its thrust the launcher holds the engine at over a pair. */
+    private double meanThrustFraction(MissionEphemerisPoint a, MissionEphemerisPoint b) {
+      return 0.5 * (thrustFraction(a) + thrustFraction(b));
+    }
+
+    private double thrustFraction(MissionEphemerisPoint point) {
+      return stage.thrustFraction(point.time().durationFrom(liftoffDate), point.mass());
     }
   }
 }

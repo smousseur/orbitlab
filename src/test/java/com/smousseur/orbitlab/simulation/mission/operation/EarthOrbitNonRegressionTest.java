@@ -247,6 +247,7 @@ class EarthOrbitNonRegressionTest {
     return new GravityTurnManeuver(
         mission.getVehicle(),
         entry.getMass(),
+        profile.verticalAscentDuration(),
         FastMath.toRadians(profile.pitchKickAngleDeg()),
         plane.launchAzimuth(latitude),
         profile.interstageCoastDuration(),

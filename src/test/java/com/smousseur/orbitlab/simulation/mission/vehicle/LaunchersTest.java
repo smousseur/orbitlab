@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.IgnitionMode;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.PropellantType;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageCapabilities;
@@ -236,9 +237,20 @@ class LaunchersTest {
     assertEquals(0.81, Launchers.FALCON_HEAVY.ascentProfile().coreThrottle(), 0.0);
   }
 
+  /** Its nine engines a core throttle down while the air is thickest, then as the tanks empty. */
+  @Test
+  void falconHeavy_holdsItsThrustBackThroughTheDensestAirAndAtSixG() {
+    AscentProfile profile = Launchers.FALCON_HEAVY.ascentProfile();
+
+    assertEquals(new ThrottleProgram(0.7, 30.0, 82.0, 6.0), profile.throttle());
+    assertEquals(37_000.0, profile.maxDynamicPressure(), 0.0);
+  }
+
+  /** Solid boosters burn as they were cast, and nothing published throttles its core. */
   @Test
   void ariane64_doesNotThrottle() {
     assertFalse(Launchers.ARIANE_64.ascentProfile().throttlesCore());
+    assertTrue(Launchers.ARIANE_64.ascentProfile().throttle().isFullThrust());
   }
 
   @Test

@@ -2,6 +2,7 @@ package com.smousseur.orbitlab.simulation.mission.vehicle;
 
 import com.smousseur.orbitlab.simulation.mission.vehicle.StagingPlan.ParallelBlock;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AerodynamicProperties;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -112,13 +113,19 @@ public record VehicleStack(List<Vehicle> vehicles, StagingPlan stagingPlan) impl
 
     for (int i = scanFrom; i < n; i++) {
       if (currentMass > massAbove[i]) {
-        return new ActiveStageInfo(
-            i, vehicles.get(i), massAbove[i], dryMassAbove[i], stagingPlan.roleAt(i));
+        return entryInfo(i, vehicles.get(i), massAbove[i], dryMassAbove[i]);
       }
     }
     // Fallback: topmost vehicle
     int last = n - 1;
-    return new ActiveStageInfo(last, vehicles.get(last), 0, 0, stagingPlan.roleAt(last));
+    return entryInfo(last, vehicles.get(last), 0, 0);
+  }
+
+  private ActiveStageInfo entryInfo(
+      int index, Vehicle vehicle, double massAbove, double dryMassAbove) {
+    StageRole role = stagingPlan.roleAt(index);
+    return new ActiveStageInfo(
+        index, vehicle, massAbove, dryMassAbove, role, stagingPlan.throttleOf(role));
   }
 
   /**
@@ -151,8 +158,7 @@ public record VehicleStack(List<Vehicle> vehicles, StagingPlan stagingPlan) impl
             boosters.propellantLoad() + core.propellantLoad(),
             aggregatePropulsion(boosters, core, block.coreThrottle()),
             aggregateAerodynamics(boosters, core));
-    return new ActiveStageInfo(
-        b, aggregate, blockMassAbove, blockDryMassAbove, stagingPlan.roleAt(b));
+    return entryInfo(b, aggregate, blockMassAbove, blockDryMassAbove);
   }
 
   /**

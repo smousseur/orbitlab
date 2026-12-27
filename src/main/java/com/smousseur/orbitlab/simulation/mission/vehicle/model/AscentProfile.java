@@ -1,5 +1,7 @@
 package com.smousseur.orbitlab.simulation.mission.vehicle.model;
 
+import java.util.Objects;
+
 /**
  * Flight-profile parameters imposed by the launcher (launcher-driven profile). These are
  * operational constraints of the vehicle (tower clearance, staging sequence), not optimization
@@ -21,6 +23,9 @@ package com.smousseur.orbitlab.simulation.mission.vehicle.model;
  * @param maxDynamicPressure the dynamic pressure this launcher may climb through (Pa), {@link
  *     #NO_PRESSURE_LIMIT} when it declares none. The search of the ascent pays for exceeding it, so
  *     it is held to about one percent rather than exactly.
+ * @param throttle how the lower stages reduce their thrust while they climb, {@link
+ *     ThrottleProgram#FULL_THRUST} when they do not. A reduction may not start before the vertical
+ *     ascent ends, which is flown at full thrust.
  */
 public record AscentProfile(
     double verticalAscentDuration,
@@ -28,7 +33,8 @@ public record AscentProfile(
     double interstageCoastDuration,
     double coreThrottle,
     double dragHandoffAngleDeg,
-    double maxDynamicPressure) {
+    double maxDynamicPressure,
+    ThrottleProgram throttle) {
 
   /**
    * Angle of an ascent that ends level (degrees). It is what a profile declares by default because
@@ -76,6 +82,24 @@ public record AscentProfile(
         NO_PRESSURE_LIMIT);
   }
 
+  /** A flight profile whose lower stages never reduce their thrust. */
+  public AscentProfile(
+      double verticalAscentDuration,
+      double pitchKickAngleDeg,
+      double interstageCoastDuration,
+      double coreThrottle,
+      double dragHandoffAngleDeg,
+      double maxDynamicPressure) {
+    this(
+        verticalAscentDuration,
+        pitchKickAngleDeg,
+        interstageCoastDuration,
+        coreThrottle,
+        dragHandoffAngleDeg,
+        maxDynamicPressure,
+        ThrottleProgram.FULL_THRUST);
+  }
+
   public AscentProfile {
     if (!(verticalAscentDuration > 0)) {
       throw new IllegalArgumentException("verticalAscentDuration must be positive");
@@ -96,6 +120,13 @@ public record AscentProfile(
     if (!(maxDynamicPressure > 0)) {
       throw new IllegalArgumentException(
           "maxDynamicPressure must be positive: " + maxDynamicPressure);
+    }
+    Objects.requireNonNull(throttle, "throttle");
+    if (throttle.hasReduction() && throttle.reductionStart() < verticalAscentDuration) {
+      throw new IllegalArgumentException(
+          "the thrust reduction starts at "
+              + throttle.reductionStart()
+              + " s, inside the vertical ascent");
     }
   }
 

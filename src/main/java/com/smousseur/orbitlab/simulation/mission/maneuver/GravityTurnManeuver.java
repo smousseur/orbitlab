@@ -23,7 +23,6 @@ import org.hipparchus.ode.events.Action;
 import org.hipparchus.util.FastMath;
 import org.orekit.forces.maneuvers.ConstantThrustManeuver;
 import org.orekit.forces.maneuvers.Maneuver;
-import org.orekit.forces.maneuvers.propulsion.BasicConstantThrustPropulsionModel;
 import org.orekit.models.earth.atmosphere.Atmosphere;
 import org.orekit.propagation.SpacecraftState;
 import org.orekit.propagation.events.DateDetector;
@@ -54,21 +53,24 @@ public class GravityTurnManeuver {
 
   private final Vehicle vehicle;
   private final FlightContext context;
-  private final double entryMass;
   private final double pitchKickAngleRad;
   private final double launchAzimuth;
+  private final double entrySeconds;
   private final double interstageCoastDuration;
   private final boolean commandedPlane;
   private final ActiveStageInfo activeStage;
   private final ActiveStageInfo coreStage;
   private final ActiveStageInfo nextStage;
+  private final double burn1Duration;
+  private final double coreBurnDuration;
   // Stored per-thread so the CMA-ES candidates evaluated in parallel can call
   // propagateForOptimization() without overwriting each other's tracker (matches
   // TransferProblem.lastResult).
   private final ThreadLocal<MinAltitudeTracker> lastAltitudeTracker = new ThreadLocal<>();
 
   /**
-   * Creates a gravity turn maneuver for the given vehicle and launch parameters.
+   * Creates a gravity turn maneuver entered at lift-off, for the given vehicle and launch
+   * parameters.
    *
    * @param vehicle the vehicle performing the maneuver (must have at least two stages)
    * @param entryMass the actual spacecraft mass at gravity turn entry (kg); already reflects any
@@ -87,6 +89,7 @@ public class GravityTurnManeuver {
     this(
         vehicle,
         entryMass,
+        0.0,
         pitchKickAngleRad,
         launchAzimuth,
         interstageCoastDuration,
@@ -100,6 +103,8 @@ public class GravityTurnManeuver {
    * @param vehicle the vehicle performing the maneuver (must have at least two stages)
    * @param entryMass the actual spacecraft mass at gravity turn entry (kg); already reflects any
    *     propellant burnt during the vertical ascent
+   * @param entrySeconds the time since lift-off at gravity turn entry (s), which the throttle
+   *     program of the lower stages is dated from
    * @param pitchKickAngleRad the initial pitch kick angle in radians
    * @param launchAzimuth the launch azimuth angle in radians (measured from north)
    * @param interstageCoastDuration unpowered coast between jettison and next-stage ignition (s)
@@ -109,13 +114,14 @@ public class GravityTurnManeuver {
   public GravityTurnManeuver(
       Vehicle vehicle,
       double entryMass,
+      double entrySeconds,
       double pitchKickAngleRad,
       double launchAzimuth,
       double interstageCoastDuration,
       boolean commandedPlane,
       FlightContext context) {
     this.vehicle = vehicle;
-    this.entryMass = entryMass;
+    this.entrySeconds = entrySeconds;
     this.pitchKickAngleRad = pitchKickAngleRad;
     this.launchAzimuth = launchAzimuth;
     this.interstageCoastDuration = interstageCoastDuration;
@@ -133,6 +139,12 @@ public class GravityTurnManeuver {
         corePhase
             ? vehicle.resolveActiveStage(afterFirstJettison.massAfterJettison())
             : afterFirstJettison;
+    this.burn1Duration = burnToDepletion(activeStage, entrySeconds, entryMass);
+    this.coreBurnDuration =
+        corePhase
+            ? burnToDepletion(
+                coreStage, entrySeconds + burn1Duration, activeStage.massAfterJettison())
+            : 0.0;
   }
 
   /**
@@ -150,31 +162,28 @@ public class GravityTurnManeuver {
     double transitionTime = variables[0];
     double exponent = variables[1];
 
-    // Burn1 duration until propellant exhaustion
-    double burn1Duration = getBurn1Duration();
-
     // A MECO below staging completion commands the core off early instead of running it to
     // depletion — the optimizer's only lever to lower an over-delivered apogee. The full burn is
-    // kept
-    // bit-for-bit at or above staging completion: the shortfall is zero there, so subtracting it
-    // leaves getCoreBurnDuration() untouched. Below the shortfall reaches the full burn, the
-    // clamp gives a zero core burn, and getStagingFloor() is where the staging penalty stops that
-    // being reached.
-    double coreBurnDuration = getCoreBurnDuration();
+    // kept bit-for-bit at or above staging completion: the shortfall is zero there, so subtracting
+    // it leaves the full burn untouched. Once the shortfall reaches the full burn, the clamp gives
+    // a zero core burn, and getStagingFloor() is where the staging penalty stops that being
+    // reached.
+    double flownCoreBurn = coreBurnDuration;
     if (coreStage != null) {
       double stagingShortfall = FastMath.max(0.0, getStagingCompleteTime() - transitionTime);
-      coreBurnDuration = FastMath.max(0.0, coreBurnDuration - stagingShortfall);
+      flownCoreBurn = FastMath.max(0.0, coreBurnDuration - stagingShortfall);
     }
 
     // Burn2 duration after every launcher jettison and the interstage coast, until transitionTime
     double burn2Duration = FastMath.max(0.0, transitionTime - getStagingCompleteTime());
 
     return new AscentPlan(
+        entryState.getDate().shiftedBy(-entrySeconds),
         entryState.getDate(),
         transitionTime,
         exponent,
         burn1Duration,
-        coreBurnDuration,
+        flownCoreBurn,
         interstageCoastDuration,
         burn2Duration,
         maxStepSeconds(),
@@ -244,13 +253,11 @@ public class GravityTurnManeuver {
     // until stage 1's depletion floor instead of a date window, so the load can vary (outer
     // propellant-sizing loop) without recomputing the window. The analytic burn1Duration remains
     // the schedule prediction for the jettison and burn 2 dates below.
-    PropulsionSystem propulsion1 = plan.firstStage().propulsion();
     Maneuver burn1 =
         new Maneuver(
             null,
             new DepletionStopTrigger(plan.firstIgnitionDate(), plan.firstStage().depletionFloor()),
-            new BasicConstantThrustPropulsionModel(
-                propulsion1.thrust(), propulsion1.isp(), Vector3D.PLUS_I, "GT-burn1"));
+            new ThrottledPropulsionModel(plan.firstStage(), plan.liftoffDate(), "GT-burn1"));
     propagator.addForceModel(burn1);
 
     // Jettison — mass drops to the reference mass of all stages above
@@ -391,30 +398,30 @@ public class GravityTurnManeuver {
 
   /**
    * Returns the duration of burn 1, computed from the propellant remaining in the active stage at
-   * gravity turn entry. The first stage fires until propellant exhaustion.
+   * gravity turn entry. The first stage fires until propellant exhaustion, along the throttle
+   * program of the launcher.
    *
    * @return the burn 1 duration in seconds
    */
   public double getBurn1Duration() {
-    PropulsionSystem prop1 = activeStage.propulsion();
-    double massFlowRate1 = prop1.thrust() / (prop1.isp() * Constants.G0_STANDARD_GRAVITY);
-    return activeStage.remainingFuel(entryMass) / massFlowRate1;
+    return burn1Duration;
   }
 
   /**
    * Returns the duration of the core-only burn, zero when there is none. The core ignites at the
    * mass the booster jettison leaves behind and fires to its own depletion floor, at the full
-   * thrust it recovers once the boosters are gone.
+   * thrust it recovers once the boosters are gone or below it if the throttle program says so.
    *
    * @return the core burn duration in seconds
    */
   public double getCoreBurnDuration() {
-    if (coreStage == null) {
-      return 0.0;
-    }
-    PropulsionSystem propulsion = coreStage.propulsion();
-    double massFlowRate = propulsion.thrust() / (propulsion.isp() * Constants.G0_STANDARD_GRAVITY);
-    return coreStage.remainingFuel(activeStage.massAfterJettison()) / massFlowRate;
+    return coreBurnDuration;
+  }
+
+  private static double burnToDepletion(ActiveStageInfo stage, double seconds, double mass) {
+    return stage
+        .throttle()
+        .burnDuration(seconds, mass, stage.remainingFuel(mass), stage.propulsion());
   }
 
   /**

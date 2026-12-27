@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
@@ -20,9 +21,11 @@ import java.util.stream.Stream;
  * the air, and when the last one should land.
  *
  * <p>The estimate gives each mission still to fly the time it took in the grid this one is compared
- * with, when there is one. Otherwise it takes the mean of the missions already flown that look most
- * like it: same launcher and type, else same type, else all of them. The total is shared between
- * the processes. Without an earlier grid it is rough until each launcher has flown a few types.
+ * with, when there is one, times how much slower or faster its launcher has been than that grid so
+ * far: a change of code rarely costs both launchers the same. Otherwise it takes the mean of the
+ * missions already flown that look most like it: same launcher and type, else same type, else all
+ * of them. The total is shared between the processes. Without an earlier grid it is rough until
+ * each launcher has flown a few types.
  *
  * <p>The clock is handed in with every call, which makes the estimate a function of its inputs.
  * Every method may be called from any of the threads that fly the grid.
@@ -85,11 +88,12 @@ final class GridProgress {
     }
     Duration work = Duration.ZERO;
     for (GridCell cell : waiting) {
-      work = work.plus(expected(cell));
+      work = work.plus(expected(cell, now));
     }
     Duration longest = Duration.ZERO;
     for (Map.Entry<GridCell, Instant> mission : flying.entrySet()) {
-      Duration left = expected(mission.getKey()).minus(Duration.between(mission.getValue(), now));
+      Duration left =
+          expected(mission.getKey(), now).minus(Duration.between(mission.getValue(), now));
       if (left.isPositive()) {
         work = work.plus(left);
         longest = left.compareTo(longest) > 0 ? left : longest;
@@ -99,15 +103,41 @@ final class GridProgress {
     return shared.compareTo(longest) > 0 ? shared : longest;
   }
 
-  private Duration expected(GridCell cell) {
+  private Duration expected(GridCell cell, Instant now) {
     Duration earlier = known.get(cell.id());
     if (earlier != null) {
-      return earlier;
+      double pace =
+          paceOf(other -> other.launcher() == cell.launcher(), now)
+              .orElseGet(() -> paceOf(other -> true, now).orElse(1.0));
+      return Duration.ofNanos(Math.round(earlier.toNanos() * pace));
     }
     return meanOf(other -> other.profile() == cell.profile() && other.launcher() == cell.launcher())
         .or(() -> meanOf(other -> other.profile() == cell.profile()))
         .or(() -> meanOf(other -> true))
         .orElseThrow();
+  }
+
+  /**
+   * How long the matching missions took over how long they took in the earlier grid, if any of them
+   * can tell. A mission still flying tells once it overruns: one that never lands must delay the
+   * estimate too.
+   */
+  private OptionalDouble paceOf(Predicate<GridCell> like, Instant now) {
+    Map<GridCell, Duration> taken = new LinkedHashMap<>(flown);
+    flying.forEach((cell, departure) -> taken.put(cell, Duration.between(departure, now)));
+    double spent = 0.0;
+    double earlier = 0.0;
+    for (Map.Entry<GridCell, Duration> mission : taken.entrySet()) {
+      Duration before = known.get(mission.getKey().id());
+      boolean overrun = before != null && mission.getValue().compareTo(before) > 0;
+      if (before != null
+          && like.test(mission.getKey())
+          && (overrun || flown.containsKey(mission.getKey()))) {
+        spent += mission.getValue().toNanos();
+        earlier += before.toNanos();
+      }
+    }
+    return earlier > 0.0 ? OptionalDouble.of(spent / earlier) : OptionalDouble.empty();
   }
 
   /** The mean duration of the missions flown that match, if any does. */

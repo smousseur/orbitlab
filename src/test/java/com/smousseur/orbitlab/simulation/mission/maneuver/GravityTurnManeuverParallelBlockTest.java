@@ -12,6 +12,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.StagingPlan;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.VehicleStack;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import java.util.List;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
@@ -86,6 +87,56 @@ class GravityTurnManeuverParallelBlockTest {
     assertEquals(meco, plan.stagingCompleteTime(), 1e-9, "staging completes at the MECO");
   }
 
+  /** 0.3 of the flow is spared over 41 s: the block burns 12.3 s longer, and the core no more. */
+  @Test
+  void aReductionMakesTheFirstBurnLongerByWhatItSpares() {
+    VehicleStack reduced =
+        throttledStack(new ThrottleProgram(0.7, 30.0, 75.0, Double.POSITIVE_INFINITY));
+
+    assertEquals(
+        maneuverOf(splitStack()).getBurn1Duration() + 12.3,
+        maneuverEnteredAt(7.0, reduced).getBurn1Duration(),
+        1e-6);
+    assertEquals(
+        maneuverOf(splitStack()).getCoreBurnDuration(),
+        maneuverEnteredAt(7.0, reduced).getCoreBurnDuration(),
+        1e-6);
+  }
+
+  /** The program is dated from lift-off: a turn entered at 50 s only flies the end of it. */
+  @Test
+  void aReductionIsDatedFromLiftoffAndNotFromTheTurn() {
+    VehicleStack reduced =
+        throttledStack(new ThrottleProgram(0.7, 30.0, 75.0, Double.POSITIVE_INFINITY));
+
+    assertEquals(
+        maneuverOf(splitStack()).getBurn1Duration() + 0.3 * (21.0 + 2.0),
+        maneuverEnteredAt(50.0, reduced).getBurn1Duration(),
+        1e-6);
+  }
+
+  /** From 175 t to 75 t at 0.5 g, half a meganewton is too much below 102 t. */
+  @Test
+  void aLoadFactorLimitMakesTheCoreBurnLonger() {
+    VehicleStack limited = throttledStack(new ThrottleProgram(1.0, 0.0, 0.0, 0.5));
+    double reached = 500_000 / (0.5 * G0);
+    double coreFlow = 500_000 / (300 * G0);
+
+    assertEquals(
+        (175_000 - reached) / coreFlow + 300 / 0.5 * Math.log(reached / 75_000),
+        maneuverOf(limited).getCoreBurnDuration(),
+        1e-3);
+  }
+
+  @Test
+  void thePlanIsDatedFromLiftoff() {
+    AscentPlan plan =
+        maneuverEnteredAt(7.0, splitStack())
+            .plan(stateAtMass(695_000), new double[] {1_300.0, 0.32});
+
+    assertEquals(7.0, plan.kickDate().durationFrom(plan.liftoffDate()), 1e-12);
+  }
+
   @Test
   void groupedBlock_thereIsNoCorePhase() {
     assertFalse(planOf(groupedStack()).hasCorePhase());
@@ -146,6 +197,18 @@ class GravityTurnManeuverParallelBlockTest {
   private static GravityTurnManeuver maneuverOf(VehicleStack stack) {
     return new GravityTurnManeuver(
         stack, stack.getMass(), 0.05, Math.PI / 2, 2.0, FlightContext.earth());
+  }
+
+  private static GravityTurnManeuver maneuverEnteredAt(double seconds, VehicleStack stack) {
+    return new GravityTurnManeuver(
+        stack, stack.getMass(), seconds, 0.05, Math.PI / 2, 2.0, false, FlightContext.earth());
+  }
+
+  private static VehicleStack throttledStack(ThrottleProgram program) {
+    VehicleStack full = splitStack();
+    StagingPlan plan = full.stagingPlan();
+    return new VehicleStack(
+        full.vehicles(), new StagingPlan(plan.roles(), plan.parallelBlock(), program));
   }
 
   private static VehicleStack splitStack() {

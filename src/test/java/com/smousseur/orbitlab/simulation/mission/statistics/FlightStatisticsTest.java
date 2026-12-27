@@ -16,6 +16,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.StagingPlan;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.VehicleStack;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import java.util.ArrayList;
 import java.util.List;
@@ -223,6 +224,31 @@ class FlightStatisticsTest {
     assertEquals(110.0, tank.capacity(), 1e-9);
     assertEquals(90.0, tank.burnt(), 1e-9);
     assertEquals(10.0, tank.left(), 1e-9);
+  }
+
+  /**
+   * Held at 1 g, the mass falls as an exponential. Read from the mean thrust of a step over the
+   * mass at its end, the peak would come out at 1.017 g.
+   */
+  @Test
+  void theLoadFactorOfAStageHeldAtItsLimitReadsAsThatLimit() {
+    Vehicle limited =
+        new VehicleStack(
+            ((VehicleStack) STACK).vehicles(),
+            new StagingPlan(
+                STACK.stagingPlan().roles(), null, new ThrottleProgram(1.0, 0.0, 0.0, 1.0)));
+    FlightStatistics flight =
+        FlightStatistics.of(
+            new MissionEphemeris(
+                List.of(
+                    at(0, "S1", true, 2_700),
+                    at(10, "S1", true, 2_700 * Math.exp(-10.0 / 300.0)),
+                    at(20, "S1", true, 2_700 * Math.exp(-20.0 / 300.0)),
+                    at(30, "S1", true, 2_700 * Math.exp(-30.0 / 300.0)))),
+            limited,
+            null);
+
+    assertEquals(1.0, flight.burns().get(0).peakLoadFactor(), 1e-3);
   }
 
   /** The engine ignites at 0.4 of its first step and cuts off at 0.7 of its last one. */

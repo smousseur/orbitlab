@@ -15,6 +15,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.StagingPlan;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.VehicleStack;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import java.util.ArrayList;
 import java.util.List;
@@ -169,6 +170,38 @@ class BurnTimelineTest {
     assertTrue(burn.hasInteriorFlow());
     assertEquals(0.81, burn.minInteriorFlowRatio(), 1e-9);
     assertEquals(1.0, burn.maxInteriorFlowRatio(), 1e-9);
+  }
+
+  /**
+   * An engine held at half its thrust burns 5 kg/s: half a second of it at either end of the burn,
+   * and not the quarter its flow would mean at full thrust.
+   */
+  @Test
+  void theEdgesOfAThrottledBurnAreReadAtTheThrustTheEngineWasHeldAt() {
+    StagingPlan plan = STACK.stagingPlan();
+    Vehicle throttled =
+        new VehicleStack(
+            ((VehicleStack) STACK).vehicles(),
+            new StagingPlan(
+                plan.roles(),
+                null,
+                new ThrottleProgram(0.5, 10.0, 40.0, Double.POSITIVE_INFINITY)));
+    BurnTimeline timeline =
+        BurnTimeline.of(
+            new MissionEphemeris(
+                List.of(
+                    at(0, "S1", true, 6_000),
+                    at(20, "S1", true, 6_000),
+                    at(21, "S1", true, 5_997.5),
+                    at(22, "S1", true, 5_992.5),
+                    at(23, "S1", true, 5_987.5),
+                    at(24, "S1", true, 5_985),
+                    at(25, "S1", true, 5_985))),
+            throttled);
+
+    BurnTimeline.Burn burn = timeline.burns().get(0);
+    assertBounds(burn, 20.5, 23.5);
+    assertEquals(0.5, burn.minInteriorFlowRatio(), 1e-9);
   }
 
   @Test

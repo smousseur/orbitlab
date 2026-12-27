@@ -4,6 +4,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AerodynamicProperties;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.LauncherModel;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.*;
 import java.util.List;
 
@@ -12,12 +13,32 @@ public final class Launchers {
   private Launchers() {}
 
   /**
-   * Dynamic pressure both launchers may climb through (Pa). Neither publishes its own, so it is the
-   * lowest round figure every mission still flies at with its engines at full thrust: at 50 kPa an
-   * Ariane 64 launched from Kourou no longer reaches a 550 km orbit, its upper stage starting the
-   * transfer while the vehicle still climbs. It is a high figure: a Saturn V met 30 to 37 kPa.
+   * Dynamic pressure a Falcon Heavy may climb through (Pa). None is published for it: this is the
+   * top of what a Saturn V met, 30 to 37 kPa. At full thrust it cannot be held, the best ascents
+   * peaking at 54 to 56 kPa; it takes the reduction of {@link #FALCON_HEAVY_THROTTLE}.
    */
-  private static final double MAX_DYNAMIC_PRESSURE = 55_000.0;
+  private static final double FALCON_HEAVY_MAX_PRESSURE = 37_000.0;
+
+  /**
+   * Dynamic pressure an Ariane 64 may climb through (Pa). None is published for it either, and its
+   * engines hold nothing back, so it is the lowest round figure every mission still flies at: at 50
+   * kPa, launched from Kourou, it no longer reaches a 550 km orbit, its upper stage starting the
+   * transfer while the vehicle still climbs. It is a high figure, half again what a Saturn V met.
+   */
+  private static final double ARIANE_64_MAX_PRESSURE = 55_000.0;
+
+  /**
+   * How a Falcon Heavy holds its three cores back. The window surrounds the peak of pressure, which
+   * the real vehicle meets 66 to 69 s after lift-off, and the level is what brings that peak under
+   * {@link #FALCON_HEAVY_MAX_PRESSURE} on every orbit flown. The load factor is the axial limit the
+   * Falcon user's guide gives a standard payload, 6 g.
+   *
+   * <p>The reduction has to be complete before the limit is met. Begun at 37 s it was not: from
+   * Cape Canaveral the pressure reached the limit at 41 s, as the engines ended throttling down,
+   * and the best ascent had to be lofted to a hand-off at 10.4 degrees instead of 7.
+   */
+  private static final ThrottleProgram FALCON_HEAVY_THROTTLE =
+      new ThrottleProgram(0.7, 30.0, 82.0, 6.0);
 
   /**
    * Falcon Heavy (expendable): two strap-on cores burning in parallel with a third, identical
@@ -114,9 +135,10 @@ public final class Launchers {
           //
           // Hand-off at up to 10 degrees in air: clearing the atmosphere takes this vehicle a
           // lofted ascent on a shortened core burn, and under the pressure limit its best ones cost
-          // up to what ending at 9.1 degrees does. Asked for a level one, the search spends its
+          // up to what ending at 7.4 degrees does. Asked for a level one, the search spends its
           // whole budget, some 5 900 evaluations instead of 360, on the same ascent.
-          new AscentProfile(7.0, 3.0, 2.0, 0.81, 10.0, MAX_DYNAMIC_PRESSURE),
+          new AscentProfile(
+              7.0, 3.0, 2.0, 0.81, 10.0, FALCON_HEAVY_MAX_PRESSURE, FALCON_HEAVY_THROTTLE),
           70.0);
 
   /**
@@ -220,7 +242,7 @@ public final class Launchers {
           // Hand-off at up to 5.5 degrees in air: under the pressure limit its best ascents cost
           // up to what ending at 4.9 degrees does. One it must refuse costs what ending at 7 does:
           // its core is dropped 17.6 t of propellant early and it falls back to the ground.
-          new AscentProfile(6.0, 3.0, 5.0, 1.0, 5.5, MAX_DYNAMIC_PRESSURE),
+          new AscentProfile(6.0, 3.0, 5.0, 1.0, 5.5, ARIANE_64_MAX_PRESSURE),
           63.0);
 
   private static final List<LauncherModel> CATALOG = List.of(FALCON_HEAVY, ARIANE_64);

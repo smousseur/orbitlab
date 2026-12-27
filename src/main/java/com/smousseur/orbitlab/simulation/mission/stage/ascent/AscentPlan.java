@@ -23,6 +23,8 @@ import org.orekit.time.AbsoluteDate;
  * these chains would move the burn boundaries by femtoseconds and take the refactor off its
  * iso-trajectory guarantee for no gain.
  *
+ * @param liftoffDate the lift-off date, which the throttle program of the lower stages is dated
+ *     from
  * @param kickDate the pitch-kick date, anchor of the pitch law and origin of every date below
  * @param transitionTime total gravity turn duration up to MECO (s) — CMA-ES variable 0
  * @param exponent power-law exponent controlling the pitch-over profile — CMA-ES variable 1
@@ -42,6 +44,7 @@ import org.orekit.time.AbsoluteDate;
  *     {@link #hasCommandedPlane()} rather than the value
  */
 public record AscentPlan(
+    AbsoluteDate liftoffDate,
     AbsoluteDate kickDate,
     double transitionTime,
     double exponent,
@@ -70,7 +73,10 @@ public record AscentPlan(
    */
   public static final double BOOSTER_SEPARATION_COAST = 1.0e-3;
 
-  /** An ascent that stages sequentially: one jettison, two burns, no core-only phase. */
+  /**
+   * An ascent that stages sequentially, its turn entered at lift-off: one jettison, two burns, no
+   * core-only phase.
+   */
   public AscentPlan(
       AbsoluteDate kickDate,
       double transitionTime,
@@ -83,6 +89,7 @@ public record AscentPlan(
       ActiveStageInfo secondStage,
       Vector3D commandedPlaneNormal) {
     this(
+        kickDate,
         kickDate,
         transitionTime,
         exponent,

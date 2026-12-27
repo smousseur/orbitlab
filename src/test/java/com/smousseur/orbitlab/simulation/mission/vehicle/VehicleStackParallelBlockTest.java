@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AerodynamicProperties;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.*;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -130,6 +131,19 @@ class VehicleStackParallelBlockTest {
     assertEquals(StageRole.KICK, SPLIT.resolveActiveStage(1_000).role());
   }
 
+  /** The program belongs to the climb: the upper stage and the payload burn at full thrust. */
+  @Test
+  void theBoostersAndTheCoreFollowTheThrottleProgramOfTheProfile() {
+    ThrottleProgram program = new ThrottleProgram(0.7, 30.0, 75.0, 6.0);
+    VehicleStack throttled =
+        stack(200_000, new AscentProfile(7.0, 3.0, 2.0, 1.0, 5.0, 55_000.0, program));
+
+    assertEquals(program, throttled.resolveActiveStage(695_000).throttle());
+    assertEquals(program, throttled.resolveActiveStage(175_000).throttle());
+    assertEquals(ThrottleProgram.FULL_THRUST, throttled.resolveActiveStage(55_000).throttle());
+    assertEquals(ThrottleProgram.FULL_THRUST, throttled.resolveActiveStage(1_000).throttle());
+  }
+
   @Test
   void aStackAssembledByHandCarriesNoRole() {
     VehicleStack plain =
@@ -139,6 +153,10 @@ class VehicleStackParallelBlockTest {
   }
 
   private static VehicleStack stack(double coreLoad) {
+    return stack(coreLoad, new AscentProfile(7.0, 3.0, 2.0));
+  }
+
+  private static VehicleStack stack(double coreLoad, AscentProfile profile) {
     List<StageModel> stages = List.of(boosters(), core(coreLoad), upper());
     double[] loads = {400_000, coreLoad, 50_000};
     List<Vehicle> vehicles =
@@ -147,8 +165,7 @@ class VehicleStackParallelBlockTest {
             stages.get(1).toVehicle(loads[1]),
             stages.get(2).toVehicle(loads[2]),
             PAYLOAD);
-    return new VehicleStack(
-        vehicles, StagingPlan.forLauncher(stages, loads, new AscentProfile(7.0, 3.0, 2.0)));
+    return new VehicleStack(vehicles, StagingPlan.forLauncher(stages, loads, profile));
   }
 
   private static StageModel boosters() {

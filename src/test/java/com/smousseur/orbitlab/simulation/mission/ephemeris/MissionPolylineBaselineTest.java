@@ -92,24 +92,23 @@ class MissionPolylineBaselineTest {
       int index, String stage, boolean propulsive, double t, double x, double y, double z) {}
 
   // ════════════════════════════════════════════════════════════════════════
-  // The pinned polyline — re-measured at PHY-8 / L3, the core throttled to 0.81
-  //
-  // The last three vertices come from a later measurement, made when the analytic stages began to
-  // coast at the step of a coast up to their burns. They moved by 2 m at most.
+  // The pinned polyline — re-measured when the Falcon Heavy began to reduce its thrust while the
+  // air is at its thickest and to hold 6 g until its core burns out. The first two vertices come
+  // before the reduction, and did not move.
   // ════════════════════════════════════════════════════════════════════════
 
   /**
-   * <b>The fixture decimates, and that was not a given.</b> 9 993 raw samples against a budget of 8
-   * 192: the drawn line is strided down to 5 000 vertices. So this gate does not merely check that
-   * an under-budget trail is copied through — it exercises the stride path that spec §4.1 names as
-   * the one numerical risk of the lot, on a real trajectory rather than a synthetic one.
+   * <b>The fixture decimates, and that was not a given.</b> 10 016 raw samples against a budget of
+   * 8 192: the drawn line is strided down to 5 012 vertices. So this gate does not merely check
+   * that an under-budget trail is copied through — it exercises the stride path that spec §4.1
+   * names as the one numerical risk of the lot, on a real trajectory rather than a synthetic one.
    *
    * <p>9 992 until {@code PHY-8 / L3}: throttling the core adds two ascent phases, hence one more
-   * boundary sample.
+   * boundary sample. 9 999 until the boosters and the core burned for longer at a reduced thrust.
    */
-  private static final int RAW_POINTS = 9999;
+  private static final int RAW_POINTS = 10016;
 
-  private static final int TRAIL_SIZE = 5003;
+  private static final int TRAIL_SIZE = 5012;
 
   /**
    * When {@code -Dorbitlab.recordBaseline=true}, {@link #leo400_polylineHasNotMoved} logs the
@@ -137,69 +136,69 @@ class MissionPolylineBaselineTest {
               -4726509.002388164,
               588472.1822954301),
           new Vertex(
-              41,
+              51,
               "Booster separation",
               false,
-              76.90778157894736,
-              -4164668.1748928297,
-              -4827349.187134846,
-              590353.930350174),
+              96.49734695879036,
+              -4129652.090532052,
+              -4858686.919428472,
+              590246.4002385554),
           new Vertex(
-              42,
+              52,
               "Gravity turn (core)",
               true,
-              76.90878157894737,
-              -4164665.6272986224,
-              -4827352.175944691,
-              590353.9705446459),
+              96.49834695879036,
+              -4129649.3513432904,
+              -4858689.715571766,
+              590246.4151528528),
           new Vertex(
-              50,
+              60,
               "S1 separation",
               false,
-              91.52269007894738,
-              -4123430.068932636,
-              -4874463.288304344,
-              590918.7146906375),
+              111.12597039815482,
+              -4085403.992351387,
+              -4902885.10040194,
+              590421.488479406),
           new Vertex(
-              51,
+              61,
               "Gravity turn (S2)",
               true,
-              93.52269007894738,
-              -4117176.965161573,
-              -4881412.294381424,
-              590991.1277456145),
+              113.12597039815482,
+              -4078721.9372084844,
+              -4909407.787211559,
+              590437.6267054213),
           new Vertex(
-              162,
+              163,
               "Transfert",
               true,
               314.193166,
-              -3062082.8517169217,
-              -5655492.564903674,
-              576217.1621287308),
+              -3107037.9492456513,
+              -5562970.638372003,
+              572801.1618577616),
           new Vertex(
-              1506,
+              1516,
               "Trim",
               true,
-              2999.837940037137,
-              3151089.8394951816,
-              5970753.669876234,
-              -602485.5627934075),
+              3016.2452982696414,
+              2964372.921522456,
+              6066237.302468783,
+              -596929.3323002602),
           new Vertex(
-              4283,
+              4292,
               "Coasting",
               false,
-              8550.070715211064,
-              3065597.9273622544,
-              6015738.422836073,
-              -598566.8737770783),
+              8566.04885848894,
+              2881345.2116319775,
+              6106704.662352974,
+              -592701.008838998),
           new Vertex(
-              5002,
+              5011,
               "Coasting",
               false,
-              94714.07071521107,
-              -2024020.4002079403,
-              -6447726.359436349,
-              518400.6117861554));
+              94730.04885848894,
+              -1826992.4218573421,
+              -6507172.06934686,
+              507350.5414332659));
 
   @Test
   void leo400_polylineHasNotMoved() {

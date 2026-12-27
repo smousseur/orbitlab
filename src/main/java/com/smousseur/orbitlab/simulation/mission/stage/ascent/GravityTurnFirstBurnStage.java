@@ -6,11 +6,11 @@ import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.OptimizableMissionStage;
 import com.smousseur.orbitlab.simulation.mission.detector.DepletionStopTrigger;
 import com.smousseur.orbitlab.simulation.mission.maneuver.GravityTurnManeuver;
+import com.smousseur.orbitlab.simulation.mission.maneuver.ThrottledPropulsionModel;
 import com.smousseur.orbitlab.simulation.mission.operation.LaunchPlane;
 import com.smousseur.orbitlab.simulation.mission.optimizer.OptimizationResult;
 import com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnConstraints;
 import com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnProblem;
-import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
 import java.util.List;
@@ -18,10 +18,8 @@ import java.util.Locale;
 import java.util.Objects;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.hipparchus.util.FastMath;
 import org.orekit.forces.maneuvers.Maneuver;
-import org.orekit.forces.maneuvers.propulsion.BasicConstantThrustPropulsionModel;
 import org.orekit.propagation.SpacecraftState;
 import org.orekit.propagation.numerical.NumericalPropagator;
 import org.orekit.time.AbsoluteDate;
@@ -168,13 +166,11 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
     // Flame-out semantics: the first stage thrusts until its own depletion floor
     // rather than for a fixed window, so a varying propellant load needs no window recomputation.
     // The analytic burn1Duration stays the schedule prediction the jettison date hangs off.
-    PropulsionSystem propulsion = plan.firstStage().propulsion();
     propagator.addForceModel(
         new Maneuver(
             null,
             new DepletionStopTrigger(plan.firstIgnitionDate(), plan.firstStage().depletionFloor()),
-            new BasicConstantThrustPropulsionModel(
-                propulsion.thrust(), propulsion.isp(), Vector3D.PLUS_I, "GT-burn1")));
+            new ThrottledPropulsionModel(plan.firstStage(), plan.liftoffDate(), "GT-burn1")));
   }
 
   @Override
@@ -218,6 +214,7 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
     return new GravityTurnManeuver(
         vehicle,
         entryState.getMass(),
+        profile.verticalAscentDuration(),
         Math.toRadians(profile.pitchKickAngleDeg()),
         launchPlane.launchAzimuth(launchLatitude),
         profile.interstageCoastDuration(),

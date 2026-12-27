@@ -400,6 +400,7 @@ class AscentPlaneControlTest {
         new GravityTurnManeuver(
             mission.getVehicle(),
             entry.getMass(),
+            profile.verticalAscentDuration(),
             FastMath.toRadians(profile.pitchKickAngleDeg()),
             plane.launchAzimuth(LAT_RAD),
             profile.interstageCoastDuration(),
