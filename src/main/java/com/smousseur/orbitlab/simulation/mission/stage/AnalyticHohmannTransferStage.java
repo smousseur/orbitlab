@@ -10,6 +10,9 @@ import com.smousseur.orbitlab.simulation.mission.detector.ReentryGuard;
 import com.smousseur.orbitlab.simulation.mission.vehicle.ActiveStageInfo;
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.DoubleFunction;
+import java.util.function.DoubleUnaryOperator;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.hipparchus.geometry.euclidean.threed.Rotation;
@@ -40,7 +43,8 @@ import org.orekit.utils.Constants;
  *
  * <ul>
  *   <li>Burn 1 is a pure prograde Hohmann burn; the perigee of the transfer ellipse sits at the
- *       node and matches the target-orbit perigee.
+ *       node and matches the target-orbit perigee. A hand-over still climbing is no perigee, and
+ *       burns towards another heading (see {@code headingAfterBurn1}).
  *   <li>The transfer ellipse retains the parking-orbit plane; its apogee sits at the antipodal
  *       node, also on the equator.
  *   <li>Burn 2 is a single vector burn at apogee that sets the velocity to the elliptical
@@ -56,10 +60,11 @@ import org.orekit.utils.Constants;
  * <p>Accepted approximations (v2):
  *
  * <ul>
- *   <li>Burn 1's tangential ΔV magnitude is computed from the impulsive Hohmann formula. The full
- *       ΔV vector cancels any pre-burn radial velocity and adds the tangential boost, so the
- *       post-burn velocity is purely tangential. This is essential when the parking orbit has a
- *       non-zero eccentricity at the node (a residual of the analytic parking insertion under J2).
+ *   <li>Burn 1's ΔV magnitude is computed from the impulsive formula. From an entry that is not
+ *       climbing, the full ΔV vector cancels any pre-burn radial velocity and adds the tangential
+ *       boost, so the post-burn velocity is purely tangential. This is essential when the parking
+ *       orbit has a non-zero eccentricity at the node (a residual of the analytic parking insertion
+ *       under J2).
  *   <li>Burn 2's epoch, position and velocity are computed by propagating the post-burn-1 state
  *       under the full 8×8 gravity model up to the next apogee (detected via {@link
  *       ApsideDetector}). This captures J2/J3+ effects exactly rather than approximating them with
@@ -78,6 +83,12 @@ public class AnalyticHohmannTransferStage extends MissionStage {
   /** How far above its target an apogee must sit before the descending branch is worth firing. */
   private static final double DESCENT_THRESHOLD_M = 5_000.0;
 
+  /**
+   * How far from its target (m) an apsis may be left to the final trim. An Ariane 64 bound for 400
+   * km hands it a perigee 21 km low, and the payload raises it on 53 kg of its own propellant.
+   */
+  private static final double TRIM_REACH_M = 20_000.0;
+
   /** Convergence threshold on the perigee the insertion branch aims at (m). */
   private static final double INSERTION_PERIGEE_TOLERANCE_M = 2_000.0;
 
@@ -89,6 +100,21 @@ public class AnalyticHohmannTransferStage extends MissionStage {
 
   /** How far past the impulsive circularization the scan looks, in multiples of it. */
   private static final double INSERTION_SPAN_FACTOR = 2.5;
+
+  /** Shortfall, relative to the time the tank can burn, under which an insertion has emptied it. */
+  private static final double DRY_TANK_TOLERANCE = 1.0e-6;
+
+  /** Attempts at centring an insertion on the apoapsis: its length depends on where it starts. */
+  private static final int INSERTION_CENTRING_STEPS = 6;
+
+  /** Change in the length of a centred insertion under which it is settled (s). */
+  private static final double INSERTION_CENTRING_TOLERANCE_S = 1.0;
+
+  /** Headings tried between level and the entry velocity before the cheapest is refined. */
+  private static final int HEADING_SCAN_POINTS = 64;
+
+  /** Ternary-search steps refining the cheapest heading between its two neighbours. */
+  private static final int HEADING_REFINE_STEPS = 30;
 
   private final double targetPerigeeAltitude;
   private final double targetApogeeAltitude;
@@ -165,7 +191,12 @@ public class AnalyticHohmannTransferStage extends MissionStage {
   // Analytical computation
   // ════════════════════════════════════════════════════════════════════════
 
+  /**
+   * The burns and the coasts between them, in flight order. {@code dtLead} is the wait before the
+   * insertion burn, zero unless that burn has to reach the apoapsis first.
+   */
   private record AnalyticBurnPlan(
+      double dtLead,
       double dtInsertion,
       Vector3D insertionDirectionInertial,
       double dt1,
@@ -184,12 +215,13 @@ public class AnalyticHohmannTransferStage extends MissionStage {
 
   /**
    * @param mayInsert whether an unreachable apogee may be answered by inserting first; false on the
-   *     re-plan that follows an insertion, so a state that is still unplannable fails loudly rather
-   *     than looping
+   *     re-plan that follows an insertion, which starts from a perigee and therefore burns level,
+   *     and where a state that is still unplannable fails loudly rather than looping
    */
   private AnalyticBurnPlan computeBurnPlan(
       SpacecraftState state, Vehicle vehicle, FlightContext context, boolean mayInsert) {
-    AnalyticBurnPlan descending = computeDescendingPlan(state, vehicle, context);
+    AnalyticBurnPlan descending =
+        computeDescendingPlan(state, vehicle, context, DESCENT_THRESHOLD_M);
     if (descending != null) {
       return descending;
     }
@@ -200,7 +232,6 @@ public class AnalyticHohmannTransferStage extends MissionStage {
     double r1Mag = r1.getNorm();
     Vector3D rHat = r1.normalize();
     double vRadial1 = v1.dotProduct(rHat);
-    Vector3D vTangential1 = v1.subtract(rHat.scalarMultiply(vRadial1));
 
     // ── Newton iteration on r2Aim to make the simulated post-burn-1 apogee = r2_target ──
     // Finite burn 1 loses ~200 km of effective tangential ΔV to steering (thrust direction
@@ -211,7 +242,13 @@ public class AnalyticHohmannTransferStage extends MissionStage {
     // and the small finite-burn-2 plane-change miss.
     double rPerigeeTarget = EARTH_RADIUS + targetPerigeeAltitude;
     double r2 = EARTH_RADIUS + targetApogeeAltitude;
-    Vector3D tHat = vTangential1.normalize();
+    boolean climbing = mayInsert && vRadial1 > 0;
+    if (climbing && r1Mag >= r2) {
+      return insertThenTransfer(state, vehicle, context);
+    }
+    Vector3D heading =
+        climbing ? headingAfterBurn1(r1, v1, mu, rPerigeeTarget, r2) : levelDirection(r1, v1);
+    double sinFlightPath = climbing ? heading.dotProduct(rHat) : 0.0;
     ActiveStageInfo stage1 = vehicle.resolveActiveStage(state.getMass());
     PropulsionSystem propulsion1 = stage1.propulsion();
     double g0Ve = propulsion1.isp() * Constants.G0_STANDARD_GRAVITY;
@@ -224,9 +261,8 @@ public class AnalyticHohmannTransferStage extends MissionStage {
     Vector3D vAfterBurn1;
     SpacecraftState stateAtApogee = null;
     for (int iter = 0; iter < 4; iter++) {
-      double aTransfer = (r1Mag + r2Aim) / 2.0;
-      double vTransferPerigee = FastMath.sqrt(mu * (2.0 / r1Mag - 1.0 / aTransfer));
-      vAfterBurn1 = tHat.scalarMultiply(vTransferPerigee);
+      double aTransfer = semiMajorAxisReaching(r2Aim, r1Mag, sinFlightPath);
+      vAfterBurn1 = heading.scalarMultiply(FastMath.sqrt(mu * (2.0 / r1Mag - 1.0 / aTransfer)));
       deltaV1 = vAfterBurn1.subtract(v1);
       dv1 = deltaV1.getNorm();
       dt1 =
@@ -257,12 +293,16 @@ public class AnalyticHohmannTransferStage extends MissionStage {
       if (FastMath.abs(bias) < 100.0) {
         break;
       }
+      if (climbing && r2Aim <= r1Mag) {
+        // Whatever the burn, this climb peaks above the target.
+        stateAtApogee = null;
+        break;
+      }
     }
     if (stateAtApogee == null) {
-      if (!mayInsert) {
-        throw new IllegalStateException("No apogee found within one transfer half-period.");
-      }
-      return insertThenTransfer(state, vehicle, context);
+      return mayInsert
+          ? insertThenTransfer(state, vehicle, context)
+          : finishInsertedOrbit(state, vehicle, context);
     }
 
     Vector3D burn1DirectionInertial = deltaV1.normalize();
@@ -322,6 +362,7 @@ public class AnalyticHohmannTransferStage extends MissionStage {
 
     return new AnalyticBurnPlan(
         0.0,
+        0.0,
         null,
         dt1,
         burn1DirectionInertial,
@@ -331,6 +372,99 @@ public class AnalyticHohmannTransferStage extends MissionStage {
         totalDuration,
         dv1,
         dv2);
+  }
+
+  /**
+   * The direction of the velocity burn 1 leaves a climbing vehicle with: the one, between level and
+   * the direction it already flies, whose two burns cost least together.
+   *
+   * <p><b>Neither end is right on its own.</b> Level throws the climb away: a Falcon Heavy handing
+   * over at 116 km with 886 m/s of it burns 5.8 t to a 550 km orbit, against 3.5 t. Along the
+   * velocity keeps all of it, but reaches the apogee so soon, on an orbit whose perigee is so deep,
+   * that the second burn pays for the whole insertion: an Ariane 64 handing over 60 km under its
+   * target burns 3.0 t that way, 2.1 t level, and 1.6 t in between.
+   *
+   * <p>The cost is impulsive and Keplerian, plane change included. It only chooses the heading; the
+   * burn itself is then resolved by flying it.
+   */
+  private Vector3D headingAfterBurn1(
+      Vector3D position, Vector3D velocity, double mu, double perigeeRadius, double apogeeRadius) {
+    Vector3D up = position.normalize();
+    Vector3D level = levelDirection(position, velocity);
+    double entryAngle = FastMath.atan2(velocity.dotProduct(up), velocity.dotProduct(level));
+    DoubleFunction<Vector3D> headingAt =
+        angle -> new Vector3D(FastMath.cos(angle), level, FastMath.sin(angle), up);
+    DoubleUnaryOperator cost =
+        angle ->
+            transferDeltaV(
+                position, velocity, headingAt.apply(angle), mu, perigeeRadius, apogeeRadius);
+
+    double step = entryAngle / HEADING_SCAN_POINTS;
+    int cheapest = 0;
+    for (int i = 1; i <= HEADING_SCAN_POINTS; i++) {
+      if (cost.applyAsDouble(i * step) < cost.applyAsDouble(cheapest * step)) {
+        cheapest = i;
+      }
+    }
+    double low = FastMath.max(0, cheapest - 1) * step;
+    double high = FastMath.min(HEADING_SCAN_POINTS, cheapest + 1) * step;
+    for (int i = 0; i < HEADING_REFINE_STEPS; i++) {
+      double third = (high - low) / 3.0;
+      if (cost.applyAsDouble(low + third) <= cost.applyAsDouble(high - third)) {
+        high -= third;
+      } else {
+        low += third;
+      }
+    }
+    return headingAt.apply(0.5 * (low + high));
+  }
+
+  /** The impulsive cost of both burns when the first one leaves the vehicle on {@code heading}. */
+  private double transferDeltaV(
+      Vector3D position,
+      Vector3D velocity,
+      Vector3D heading,
+      double mu,
+      double perigeeRadius,
+      double apogeeRadius) {
+    double radius = position.getNorm();
+    double a =
+        semiMajorAxisReaching(apogeeRadius, radius, heading.dotProduct(position.normalize()));
+    Vector3D afterBurn1 = heading.scalarMultiply(FastMath.sqrt(mu * (2.0 / radius - 1.0 / a)));
+
+    Vector3D momentum = Vector3D.crossProduct(position, afterBurn1);
+    Vector3D towardsPerigee =
+        Vector3D.crossProduct(afterBurn1, momentum)
+            .scalarMultiply(1.0 / mu)
+            .subtract(position.normalize());
+    Vector3D apogee = towardsPerigee.normalize().scalarMultiply(-apogeeRadius);
+    Vector3D atApogee =
+        Vector3D.crossProduct(momentum, apogee).scalarMultiply(1.0 / (apogeeRadius * apogeeRadius));
+    Vector3D wanted =
+        computeTargetVelocityAtApogee(
+            apogee, atApogee, mu, perigeeRadius, apogeeRadius, targetInclination);
+    return afterBurn1.subtract(velocity).getNorm() + wanted.subtract(atApogee).getNorm();
+  }
+
+  /**
+   * The semi-major axis of the orbit that leaves {@code radius} at a given flight path angle and
+   * peaks at {@code apogeeRadius}. Level, it is the Hohmann ellipse, to the bit.
+   */
+  private static double semiMajorAxisReaching(
+      double apogeeRadius, double radius, double sinFlightPath) {
+    double hohmann = (radius + apogeeRadius) / 2.0;
+    if (sinFlightPath == 0.0) {
+      return hohmann;
+    }
+    double sinSquared = sinFlightPath * sinFlightPath;
+    return hohmann
+        - radius * apogeeRadius * sinSquared / (2.0 * (apogeeRadius - radius * (1.0 - sinSquared)));
+  }
+
+  /** The horizontal direction the vehicle flies towards. */
+  private static Vector3D levelDirection(Vector3D position, Vector3D velocity) {
+    Vector3D up = position.normalize();
+    return velocity.subtract(up.scalarMultiply(velocity.dotProduct(up))).normalize();
   }
 
   /**
@@ -350,30 +484,46 @@ public class AnalyticHohmannTransferStage extends MissionStage {
    * already at 420 km, and circularizing at 77 km throws that apogee away — {@code dv1} goes from
    * 199 to 638 m/s. Reaching an apogee the ascent already paid for is what this stage is good at;
    * the branch must not take that away.
+   *
+   * <p><b>A vehicle still climbing waits, so that the insertion is centred on its apoapsis.</b>
+   * Burning at once, over minutes of climb, throws the far side of the orbit away: an Ariane 64 3.5
+   * km under a 400 km target went through 396 x 4 594 km and burnt 14.3 t, against 5.7.
+   *
+   * <p><b>An insertion that empties the stage is the whole plan</b>, and so is one that already
+   * reaches the target. Planning a transfer the stage cannot fly would end the computation on an
+   * exception, where a stage handed over dry tells the propellant sizing to load more.
    */
   private AnalyticBurnPlan insertThenTransfer(
-      SpacecraftState state, Vehicle vehicle, FlightContext context) {
-    Vector3D direction = insertionDirection(state);
-    double dtInsertion = resolveInsertion(state, vehicle, context, direction);
+      SpacecraftState handOver, Vehicle vehicle, FlightContext context) {
+    Insertion insertion = planInsertion(handOver, vehicle, context);
+    SpacecraftState state = insertion.ignition();
+    Vector3D direction = insertion.direction();
+    double dtInsertion = insertion.duration();
+    double dtLead = state.getDate().durationFrom(handOver.getDate());
     SpacecraftState inserted = flyInsertion(state, dtInsertion, direction, vehicle, context);
     ActiveStageInfo stageInfo = vehicle.resolveActiveStage(state.getMass());
+    double dtTank =
+        stageInfo.remainingFuel(state.getMass())
+            / (stageInfo.propulsion().thrust()
+                / (stageInfo.propulsion().isp() * Constants.G0_STANDARD_GRAVITY));
     logger.info(
-        "Orbit insertion before transfer: burn {}s ({} s of propellant aboard), mass {} -> {} kg,"
-            + " orbit {} x {} km -> {} x {} km",
+        "Orbit insertion before transfer: wait {}s, burn {}s ({} s of propellant aboard), mass {}"
+            + " -> {} kg, orbit {} x {} km -> {} x {} km",
+        (float) dtLead,
         (float) dtInsertion,
-        (float)
-            (stageInfo.remainingFuel(state.getMass())
-                / (stageInfo.propulsion().thrust()
-                    / (stageInfo.propulsion().isp() * Constants.G0_STANDARD_GRAVITY))),
+        (float) dtTank,
         (float) state.getMass(),
         (float) inserted.getMass(),
         (float) perigeeKm(state),
         (float) apogeeKm(state),
         (float) perigeeKm(inserted),
         (float) apogeeKm(inserted));
-    AnalyticBurnPlan onward = computeBurnPlan(inserted, vehicle, context, false);
+    boolean dry = dtInsertion >= dtTank * (1.0 - DRY_TANK_TOLERANCE);
+    AnalyticBurnPlan onward =
+        dry ? nothingToFly(direction) : computeBurnPlan(inserted, vehicle, context, false);
 
     return new AnalyticBurnPlan(
+        dtLead,
         dtInsertion,
         direction,
         onward.dt1(),
@@ -381,9 +531,77 @@ public class AnalyticHohmannTransferStage extends MissionStage {
         onward.dtCoast(),
         onward.dt2(),
         onward.burn2DirectionInertial(),
-        dtInsertion + onward.totalDuration(),
+        dtLead + dtInsertion + onward.totalDuration(),
         onward.dv1(),
         onward.dv2());
+  }
+
+  /**
+   * What finishes an inserted orbit the ordinary plan finds no apogee ahead of: one so close to
+   * circular that the oblateness of the Earth, and not its shape, decides where it peaks. Too high
+   * an apogee is lowered; the rest is the final trim's.
+   */
+  private AnalyticBurnPlan finishInsertedOrbit(
+      SpacecraftState state, Vehicle vehicle, FlightContext context) {
+    AnalyticBurnPlan descending = computeDescendingPlan(state, vehicle, context, TRIM_REACH_M);
+    if (descending != null) {
+      return descending;
+    }
+    KeplerianOrbit orbit = new KeplerianOrbit(state.getOrbit());
+    double apogee = orbit.getA() * (1 + orbit.getE()) - EARTH_RADIUS;
+    double perigee = orbit.getA() * (1 - orbit.getE()) - EARTH_RADIUS;
+    if (FastMath.abs(apogee - targetApogeeAltitude) > TRIM_REACH_M
+        || FastMath.abs(perigee - targetPerigeeAltitude) > TRIM_REACH_M) {
+      throw new IllegalStateException("No apogee found within one transfer half-period.");
+    }
+    return nothingToFly(state.getPVCoordinates().getVelocity().normalize());
+  }
+
+  private static AnalyticBurnPlan nothingToFly(Vector3D direction) {
+    return new AnalyticBurnPlan(0.0, 0.0, null, 0.0, direction, 0.0, 0.0, direction, 0.0, 0.0, 0.0);
+  }
+
+  /** An insertion burn: the state it ignites from, where it points and how long it lasts. */
+  private record Insertion(SpacecraftState ignition, Vector3D direction, double duration) {}
+
+  private Insertion planInsertion(
+      SpacecraftState handOver, Vehicle vehicle, FlightContext context) {
+    boolean climbing =
+        handOver.getPosition().dotProduct(handOver.getPVCoordinates().getVelocity()) > 0;
+    SpacecraftState apoapsis =
+        climbing ? AnalyticTrimBurnStage.detectStateAtApogee(handOver, context) : null;
+    if (apoapsis == null) {
+      Vector3D direction = insertionDirection(handOver);
+      return new Insertion(
+          handOver, direction, resolveInsertion(handOver, vehicle, context, direction));
+    }
+
+    Vector3D direction = insertionDirection(apoapsis);
+    double dtToApoapsis = apoapsis.getDate().durationFrom(handOver.getDate());
+    SpacecraftState ignition = handOver;
+    double duration = resolveInsertion(apoapsis, vehicle, context, direction);
+    for (int i = 0; i < INSERTION_CENTRING_STEPS; i++) {
+      double previous = duration;
+      ignition = coast(handOver, dtToApoapsis - duration / 2.0, vehicle, context);
+      duration = resolveInsertion(ignition, vehicle, context, direction);
+      if (FastMath.abs(duration - previous) < INSERTION_CENTRING_TOLERANCE_S) {
+        break;
+      }
+    }
+    return new Insertion(ignition, direction, duration);
+  }
+
+  /** The state {@code duration} seconds later, or {@code state} itself when that is in the past. */
+  private SpacecraftState coast(
+      SpacecraftState state, double duration, Vehicle vehicle, FlightContext context) {
+    if (duration <= 0) {
+      return state;
+    }
+    NumericalPropagator propagator =
+        OrekitService.get().createBurnAwarePropagator(context, burnAwareMaxStep(state, vehicle));
+    propagator.setInitialState(state);
+    ReentryGuard.armQuiet(propagator, context.gravity());
+    return propagator.propagate(state.getDate().shiftedBy(duration));
   }
 
   /**
@@ -407,18 +625,19 @@ public class AnalyticHohmannTransferStage extends MissionStage {
    * is already on. Lowering an apogee takes a burn at the <em>perigee</em>, retrograde, which is
    * the mirror of what this stage already does at apogee.
    *
+   * @param perigeeShortfall how far under its target (m) the perigee may sit and be left there
    * @return the plan, or {@code null} when the orbit is not above its target and the ordinary
    *     ascending Hohmann applies
    */
   private AnalyticBurnPlan computeDescendingPlan(
-      SpacecraftState state, Vehicle vehicle, FlightContext context) {
+      SpacecraftState state, Vehicle vehicle, FlightContext context, double perigeeShortfall) {
     KeplerianOrbit orbit = new KeplerianOrbit(state.getOrbit());
     double apogee = orbit.getA() * (1 + orbit.getE());
     double perigee = orbit.getA() * (1 - orbit.getE());
     double targetApogee = EARTH_RADIUS + targetApogeeAltitude;
     double targetPerigee = EARTH_RADIUS + targetPerigeeAltitude;
     if (apogee <= targetApogee + DESCENT_THRESHOLD_M
-        || perigee < targetPerigee - DESCENT_THRESHOLD_M) {
+        || perigee < targetPerigee - perigeeShortfall) {
       return null;
     }
 
@@ -463,7 +682,7 @@ public class AnalyticHohmannTransferStage extends MissionStage {
         (float) dtToPerigee);
 
     return new AnalyticBurnPlan(
-        0.0, null, 0.0, retrograde, dtCoast, dt, retrograde, dtCoast + dt, 0.0, -dv);
+        0.0, 0.0, null, 0.0, retrograde, dtCoast, dt, retrograde, dtCoast + dt, 0.0, -dv);
   }
 
   /**
@@ -703,27 +922,29 @@ public class AnalyticHohmannTransferStage extends MissionStage {
     propagator.addForceModel(
         new ConstantThrustManeuver(burnStart, dt1, thrust, isp, attitude, Vector3D.PLUS_I));
 
-    RecordAndContinue recorder = new RecordAndContinue();
-    propagator.addEventDetector(new ApsideDetector(state.getOrbit()).withHandler(recorder));
+    // Skip any apsis caught during the burn (the pre-burn parking orbit was near-circular so
+    // ApsideDetector can fire spuriously on it). minDt requires the event well after burn end,
+    // and within the transfer half-period it should be the transfer apogee.
+    double minDt = dt1 + 60.0;
+    // Stops at the apogee: a hand-over that keeps its climb coasts there on an orbit whose perigee
+    // is underground, and the density model throws on the re-entry that follows.
+    AtomicReference<SpacecraftState> apogee = new AtomicReference<>();
+    propagator.addEventDetector(
+        new ApsideDetector(state.getOrbit())
+            .withHandler(
+                (s, detector, increasing) -> {
+                  if (increasing || s.getDate().durationFrom(state.getDate()) <= minDt) {
+                    return Action.CONTINUE;
+                  }
+                  apogee.set(s);
+                  return Action.STOP;
+                }));
 
     // Propagate up to slightly past one transfer half-period; the transfer apogee occurs at
     // roughly dt1/2 + transferHalfPeriod after burn start. 1.2× transferHalfPeriod is enough
     // headroom for J2 timing drift.
     propagator.propagate(state.getDate().shiftedBy(transferHalfPeriod * 1.2));
-
-    // Skip any apsis caught during the burn (the pre-burn parking orbit was near-circular so
-    // ApsideDetector can fire spuriously on it). minDt requires the event well after burn end,
-    // and within the transfer half-period it should be the transfer apogee.
-    double minDt = dt1 + 60.0;
-    for (RecordAndContinue.Event event : recorder.getEvents()) {
-      if (!event.isIncreasing()) {
-        double dt = event.getState().getDate().durationFrom(state.getDate());
-        if (dt > minDt) {
-          return event.getState();
-        }
-      }
-    }
-    return null;
+    return apogee.get();
   }
 
   /**
@@ -785,19 +1006,19 @@ public class AnalyticHohmannTransferStage extends MissionStage {
     PropulsionSystem propulsion1 = stage1.propulsion();
     DepletionGuard.armCappedBurn(propagator, stage1.depletionFloor(), getName());
 
-    // The insertion burn, when the plan needed one: it fires first, from the hand-over state, and
-    // everything below is shifted by its duration.
+    // The insertion burn, when the plan needed one: it fires first, at the hand-over or after a
+    // wait, and everything below is shifted by both.
     if (plan.dtInsertion() > 0) {
       propagator.addForceModel(
           new ConstantThrustManeuver(
-              epoch.shiftedBy(1.0e-3),
+              epoch.shiftedBy(1.0e-3 + plan.dtLead()),
               plan.dtInsertion(),
               propulsion1.thrust(),
               propulsion1.isp(),
               inertialFrameAttitude(plan.insertionDirectionInertial(), state),
               Vector3D.PLUS_I));
     }
-    AbsoluteDate burn1Start = epoch.shiftedBy(1.0e-3 + plan.dtInsertion());
+    AbsoluteDate burn1Start = epoch.shiftedBy(1.0e-3 + plan.dtLead() + plan.dtInsertion());
     // A descending plan has no first burn: it coasts to the perigee and brakes there.
     if (plan.dt1() > 0) {
       // Burn 1 uses a frame-aligned inertial attitude: the ΔV₁ vector has a radial component
@@ -815,7 +1036,8 @@ public class AnalyticHohmannTransferStage extends MissionStage {
 
     // Burn 2 fires the same stage as burn 1 (no jettison in this phase, see
     // VehicleStack#resolveActiveStage), so it reuses propulsion1.
-    AbsoluteDate burn2Start = epoch.shiftedBy(plan.dtInsertion() + plan.dt1() + plan.dtCoast());
+    AbsoluteDate burn2Start =
+        epoch.shiftedBy(plan.dtLead() + plan.dtInsertion() + plan.dt1() + plan.dtCoast());
     // Burn 2 uses a frame-aligned attitude so the thrust direction stays constant in inertial
     // throughout the finite burn — this is what makes the combined circularization + plane change
     // converge to the impulsive target instead of losing authority to LOF rotation.
