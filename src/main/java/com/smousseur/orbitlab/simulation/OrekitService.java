@@ -28,6 +28,7 @@ import org.orekit.forces.gravity.potential.NormalizedSphericalHarmonicsProvider;
 import org.orekit.frames.FieldTransform;
 import org.orekit.frames.Frame;
 import org.orekit.frames.FramesFactory;
+import org.orekit.frames.ShiftingTransformProvider;
 import org.orekit.frames.Transform;
 import org.orekit.frames.TransformProvider;
 import org.orekit.models.earth.atmosphere.Atmosphere;
@@ -50,6 +51,9 @@ import org.orekit.utils.IERSConventions;
  * Access the singleton instance via {@link #get()}.
  */
 public final class OrekitService {
+  /** Hours of the Earth's orientation held at once: over a year of flight, for a few megabytes. */
+  private static final int MAX_HELD_ORIENTATIONS = 10_000;
+
   private final AtomicBoolean initialized = new AtomicBoolean(false);
 
   /** Gravity providers, cached per central body — created once, reused for every propagator. */
@@ -124,9 +128,7 @@ public final class OrekitService {
    * every path warmed works without it, merely slowly, once.
    *
    * <p><b>Synchronous, and deliberately not spawned.</b> This method does not start a thread and is
-   * not called from {@link #initialize()}: tests initialize Orekit in {@code @BeforeAll} and share
-   * a JVM, where a background thread touching these caches would deepen {@code BUG-7} (cross-test
-   * contamination) rather than help. The caller chooses the thread.
+   * not called from {@link #initialize()}. The caller chooses the thread.
    */
   public void warmUpFrames() {
     itrf();
@@ -145,10 +147,43 @@ public final class OrekitService {
   /**
    * Returns the International Terrestrial Reference Frame (ITRF) using IERS 2010 conventions.
    *
-   * @return the ITRF frame
+   * <p>It is Orekit's, but for the dates its precession and nutation are interpolated between:
+   * those are fixed, so that a mission flies on the same Earth, to the bit, whatever the process
+   * computed before it. See {@link FixedGridTransformProvider}. Take the frame from here and never
+   * from {@link FramesFactory}, whose own depends on the first date it was asked for.
+   *
+   * @return the ITRF frame, always the same instance
    */
   public Frame itrf() {
+    return ItrfHolder.INSTANCE;
+  }
+
+  /** Orekit's own terrestrial frame, which {@link #buildItrf()} takes its models from. */
+  static Frame orekitItrf() {
     return FramesFactory.getITRF(IERSConventions.IERS_2010, true);
+  }
+
+  /**
+   * Builds the terrestrial frame on Orekit's models. The rotation of the Earth and the motion of
+   * its pole are read at each date; only the frame they hang on, slow and costly, is interpolated.
+   *
+   * @return a new frame, whose dates of interpolation are not filled yet
+   */
+  static Frame buildItrf() {
+    Frame itrf = orekitItrf();
+    Frame tirf = itrf.getParent();
+    Frame cirf = tirf.getParent();
+    ShiftingTransformProvider interpolated =
+        (ShiftingTransformProvider) cirf.getTransformProvider();
+    TransformProvider steady =
+        new FixedGridTransformProvider(
+            interpolated.getRawProvider(),
+            interpolated.getStep(),
+            interpolated.getGridPoints(),
+            MAX_HELD_ORIENTATIONS);
+    Frame steadyCirf = new Frame(cirf.getParent(), steady, cirf.getName(), true);
+    Frame steadyTirf = new Frame(steadyCirf, tirf.getTransformProvider(), tirf.getName());
+    return new Frame(steadyTirf, itrf.getTransformProvider(), itrf.getName());
   }
 
   /**
@@ -713,6 +748,10 @@ public final class OrekitService {
   public OneAxisEllipsoid getEarthEllipsoid() {
     return new OneAxisEllipsoid(
         Constants.WGS84_EARTH_EQUATORIAL_RADIUS, Constants.WGS84_EARTH_FLATTENING, itrf());
+  }
+
+  private static final class ItrfHolder {
+    private static final Frame INSTANCE = buildItrf();
   }
 
   private static class Holder {

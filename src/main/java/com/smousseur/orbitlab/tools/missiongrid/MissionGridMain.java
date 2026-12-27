@@ -46,11 +46,10 @@ import org.apache.logging.log4j.core.config.LoggerConfig;
  * {@code --against} names the CSV of an earlier grid: the Markdown then opens on what changed. The
  * figures are compared as they are written.
  *
- * <p>{@code --jobs} missions fly at once, three by default, each in a process of its own, so that
- * the outcome does not depend on how many, nor on the order. While they fly, {@code progress.log}
- * takes two lines per mission: how it ended, and where the grid stands, with the time it should end
- * at. That time is best known with {@code --against}, which tells how long each mission took
- * before.
+ * <p>{@code --jobs} missions fly at once, three by default, each in a process of its own. The
+ * outcome depends neither on how many, nor on the order. While they fly, {@code progress.log} takes
+ * two lines per mission: how it ended, and where the grid stands, with the time it should end at.
+ * That time is best known with {@code --against}, which tells how long each mission took before.
  */
 public final class MissionGridMain {
 

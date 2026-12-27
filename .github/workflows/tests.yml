@@ -56,7 +56,7 @@ jobs:
 
   # ──────────────────────────────────────────────────────────────────────────
   # 2. Non-regression gates, each class in its own JVM: some are pinned to the
-  #    last bit, which tests run earlier in the same JVM can move.
+  #    last bit, and nothing that tests leave behind must move them.
   # ──────────────────────────────────────────────────────────────────────────
   gates:
     runs-on: ubuntu-latest

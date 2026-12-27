@@ -13,13 +13,9 @@ import java.util.concurrent.TimeUnit;
 /**
  * Flies each mission in a process of its own.
  *
- * <p><b>The process has to be a new one.</b> What a process computed before can change the ascent
- * the optimizer finds next: the polar mission of an Ariane 64 from Baikonur was measured with 1 513
- * m/s of losses on its own, and with 2 041 m/s after other missions. Two grids of the same code
- * would then differ, and a comparison would show changes nobody made.
- *
- * <p>It also means that a mission that never ends can be stopped, and that one that exhausts the
- * memory takes no other down with it.
+ * <p>A mission that never ends can then be stopped, and one that exhausts the memory takes no other
+ * down with it. Each also starts from the same cold process, so that the times of two grids
+ * compare. The outcome does not need it: a mission flies the same whatever was computed before it.
  *
  * <p>Everything the process prints goes to a log named after the mission, its row included, on a
  * line that starts with {@link #ANSWER}.
