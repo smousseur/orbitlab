@@ -150,7 +150,28 @@ public record StagingPlan(
       throw new OrbitlabException(
           "the booster stage at index " + boosterIndex + " has no core stage directly above it");
     }
+    checkThrustCurves(stages, profile);
     return roles;
+  }
+
+  /**
+   * Refuses the thrust curves the ascent would not follow: it dates its jettisons on the boosters'
+   * alone, and has no rule to combine one with a throttle program.
+   */
+  private static void checkThrustCurves(List<StageModel> stages, AscentProfile profile) {
+    for (StageModel stage : stages) {
+      if (stage.unitPropulsion().profile().isSteady()) {
+        continue;
+      }
+      if (stage.capabilities().role() != StageRole.BOOSTER) {
+        throw new OrbitlabException(
+            "the stage '" + stage.name() + "' follows a thrust curve and is not a booster");
+      }
+      if (!profile.throttle().isFullThrust()) {
+        throw new OrbitlabException(
+            "the boosters '" + stage.name() + "' follow a thrust curve: nothing throttles them");
+      }
+    }
   }
 
   private static ParallelBlock block(

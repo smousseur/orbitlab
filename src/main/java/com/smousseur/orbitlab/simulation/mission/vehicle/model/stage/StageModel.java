@@ -3,6 +3,7 @@ package com.smousseur.orbitlab.simulation.mission.vehicle.model.stage;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchVehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AerodynamicProperties;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.BurnProfile;
 import java.util.Objects;
 
 /**
@@ -65,6 +66,9 @@ public record StageModel(
     this(name, unitDryMass, unitPropellantCapacity, unitPropulsion, capabilities, null, 1);
   }
 
+  /** How far off its curve a solid may burn out, in seconds: the rounding of its mean thrust. */
+  private static final double BURNOUT_TOLERANCE = 1.0e-6;
+
   public StageModel {
     Objects.requireNonNull(name, "name");
     Objects.requireNonNull(unitPropulsion, "unitPropulsion");
@@ -74,6 +78,14 @@ public record StageModel(
     }
     if (Double.isNaN(unitPropellantCapacity) || unitPropellantCapacity < 0) {
       throw new IllegalArgumentException("propellantCapacity cannot be negative");
+    }
+    BurnProfile profile = unitPropulsion.profile();
+    if (!profile.isSteady()
+        && Math.abs(
+                unitPropellantCapacity / unitPropulsion.massFlow() - profile.curve().burnSeconds())
+            > BURNOUT_TOLERANCE) {
+      throw new IllegalArgumentException(
+          "the thrust curve does not burn the " + unitPropellantCapacity + " kg of the stage");
     }
     if (multiplicity < 1) {
       throw new IllegalArgumentException("multiplicity must be at least 1: " + multiplicity);
@@ -91,14 +103,18 @@ public record StageModel(
   }
 
   /**
-   * The propulsion of the whole stack entry: thrust summed, specific impulse untouched. Identical
-   * exemplars share one exhaust velocity, so the aggregate of {@code N} of them is exactly {@code
-   * (N·F, Isp)} — no averaging, no loss.
+   * The propulsion of the whole stack entry: thrusts and nozzle areas summed, specific impulse and
+   * thrust curve untouched. Identical exemplars share one exhaust velocity, so the aggregate of
+   * {@code N} of them is exactly {@code (N·F, Isp)} — no averaging, no loss.
    */
   public PropulsionSystem propulsion() {
     return multiplicity == 1
         ? unitPropulsion
-        : new PropulsionSystem(unitPropulsion.isp(), multiplicity * unitPropulsion.thrust());
+        : new PropulsionSystem(
+            unitPropulsion.isp(),
+            multiplicity * unitPropulsion.thrust(),
+            multiplicity * unitPropulsion.nozzleExitArea(),
+            unitPropulsion.profile());
   }
 
   /**

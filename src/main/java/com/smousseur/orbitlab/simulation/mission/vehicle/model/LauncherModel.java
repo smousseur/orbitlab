@@ -1,5 +1,6 @@
 package com.smousseur.orbitlab.simulation.mission.vehicle.model;
 
+import com.smousseur.orbitlab.simulation.flight.StandardAtmosphere;
 import com.smousseur.orbitlab.simulation.mission.vehicle.*;
 import com.smousseur.orbitlab.simulation.mission.vehicle.StagingPlan;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
@@ -75,13 +76,22 @@ public record LauncherModel(
    * flight, and it is the one figure of the wizard card a reader can check against the trajectory .
    * The factor is 1 on every launcher that does not throttle.
    *
+   * <p><b>Solids leave the pad at the start of their curve, and the air takes its part</b>, for the
+   * same reason: both are what the vehicle pushes with at that instant.
+   *
    * @return the lift-off thrust in newtons
    */
   public double liftOffThrust() {
     return stages.stream()
         .filter(stage -> stage.capabilities().ignition() == IgnitionMode.GROUND)
-        .mapToDouble(stage -> stage.propulsion().thrust() * throttleOf(stage))
+        .mapToDouble(this::liftOffThrustOf)
         .sum();
+  }
+
+  private double liftOffThrustOf(StageModel stage) {
+    PropulsionSystem propulsion = stage.propulsion();
+    return propulsion.thrust() * throttleOf(stage) * propulsion.profile().thrustLevel(0.0)
+        - propulsion.nozzleExitArea() * StandardAtmosphere.pressure(0.0);
   }
 
   /**

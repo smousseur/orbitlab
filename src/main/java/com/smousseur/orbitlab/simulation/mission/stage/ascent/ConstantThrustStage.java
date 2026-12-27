@@ -6,26 +6,29 @@ import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.detector.DepletionGuard;
 import com.smousseur.orbitlab.simulation.mission.detector.ReentryGuard;
+import com.smousseur.orbitlab.simulation.mission.maneuver.ThrottledPropulsionModel;
 import com.smousseur.orbitlab.simulation.mission.vehicle.ActiveStageInfo;
-import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
-import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.hipparchus.ode.events.Action;
 import org.orekit.attitudes.AttitudeProvider;
 import org.orekit.attitudes.LofOffset;
-import org.orekit.forces.maneuvers.ConstantThrustManeuver;
+import org.orekit.forces.maneuvers.Maneuver;
+import org.orekit.forces.maneuvers.trigger.DateBasedManeuverTriggers;
 import org.orekit.frames.LOFType;
 import org.orekit.propagation.SpacecraftState;
 import org.orekit.propagation.events.DateDetector;
 import org.orekit.propagation.numerical.NumericalPropagator;
 import org.orekit.time.AbsoluteDate;
-import org.orekit.utils.Constants;
 
 /**
- * A mission stage that applies a constant-thrust maneuver along the velocity direction in the TNW
+ * A mission stage that burns the active stage along the velocity direction in the TNW
  * (Tangential-Normal-Binormal) local orbital frame. The stage terminates after the specified burn
  * duration. If the duration is set to zero, it is automatically computed from the active stage's
  * available propellant and thrust at entry time.
+ *
+ * <p>The thrust is constant but for what the climb makes of it: the thrust curve of solids, the
+ * throttle program and the pressure of the air. They are dated from the start of this stage, which
+ * opens the flight.
  */
 public class ConstantThrustStage extends MissionStage {
   protected double duration;
@@ -47,9 +50,8 @@ public class ConstantThrustStage extends MissionStage {
     if (duration == 0) {
       Vehicle vehicle = mission.getVehicle();
       ActiveStageInfo activeStage = vehicle.resolveActiveStage(previousState.getMass());
-      PropulsionSystem propulsion = activeStage.propulsion();
-      double mDot = propulsion.thrust() / (propulsion.isp() * Constants.G0_STANDARD_GRAVITY);
-      this.duration = activeStage.remainingFuel(vehicle.getMass()) / mDot;
+      double mass = vehicle.getMass();
+      this.duration = activeStage.burnDuration(0.0, mass, activeStage.remainingFuel(mass));
     }
     return previousState;
   }
@@ -59,17 +61,7 @@ public class ConstantThrustStage extends MissionStage {
     SpacecraftState currentState = mission.getCurrentState();
 
     ActiveStageInfo activeStage = mission.getVehicle().resolveActiveStage(currentState.getMass());
-    PropulsionSystem propulsion = activeStage.propulsion();
-    ConstantThrustManeuver burn =
-        new ConstantThrustManeuver(
-            currentState.getDate().shiftedBy(1.0e-3),
-            this.duration,
-            propulsion.thrust(),
-            propulsion.isp(),
-            getAttitudeProvider(currentState),
-            Vector3D.PLUS_I);
-
-    propagator.addForceModel(burn);
+    propagator.addForceModel(burn(activeStage, currentState, flightContext(currentState, mission)));
     DepletionGuard.arm(propagator, activeStage.depletionFloor(), getName());
 
     AbsoluteDate mecoDate = currentState.getDate().shiftedBy(this.duration);
@@ -83,6 +75,13 @@ public class ConstantThrustStage extends MissionStage {
                 });
 
     propagator.addEventDetector(mecoDetector);
+  }
+
+  private Maneuver burn(ActiveStageInfo stage, SpacecraftState entry, FlightContext context) {
+    return new Maneuver(
+        getAttitudeProvider(entry),
+        new DateBasedManeuverTriggers(entry.getDate().shiftedBy(1.0e-3), this.duration),
+        new ThrottledPropulsionModel(stage, entry.getDate(), context, getName()));
   }
 
   protected AttitudeProvider getAttitudeProvider(SpacecraftState state) {
@@ -102,16 +101,7 @@ public class ConstantThrustStage extends MissionStage {
 
     ActiveStageInfo activeStage =
         mission.getVehicle().resolveActiveStage(stateAfterEnter.getMass());
-    PropulsionSystem propulsion = activeStage.propulsion();
-    ConstantThrustManeuver burn =
-        new ConstantThrustManeuver(
-            stateAfterEnter.getDate().shiftedBy(1.0e-3),
-            this.duration,
-            propulsion.thrust(),
-            propulsion.isp(),
-            getAttitudeProvider(stateAfterEnter),
-            Vector3D.PLUS_I);
-    propagator.addForceModel(burn);
+    propagator.addForceModel(burn(activeStage, stateAfterEnter, context));
     DepletionGuard.arm(propagator, activeStage.depletionFloor(), getName());
     ReentryGuard.armQuiet(propagator, context.gravity());
 

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AerodynamicProperties;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrustCurve;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.*;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,11 @@ import org.junit.jupiter.api.Test;
  * </pre>
  */
 class VehicleStackParallelBlockTest {
+
+  private static final double G0 = 9.80665;
+
+  /** How long the 200 t of a booster last at its mean 1 000 kN. */
+  private static final double BURN_SECONDS = 200_000 * 300 * G0 / 1_000_000;
 
   private static final Spacecraft PAYLOAD =
       new Spacecraft(1_000, 0, new PropulsionSystem(300, 3_000));
@@ -144,6 +150,68 @@ class VehicleStackParallelBlockTest {
     assertEquals(ThrottleProgram.FULL_THRUST, throttled.resolveActiveStage(1_000).throttle());
   }
 
+  /**
+   * The boosters push from twice their mean thrust down to nothing in 588 s, the time their 400 t
+   * last at that mean; the core holds its own beside them.
+   */
+  @Test
+  void solidBoostersBendTheThrustOfTheBlockAndTheCoreDoesNot() {
+    VehicleStack stack = solidStack(200_000, 300);
+    ActiveStageInfo block = stack.resolveActiveStage(stack.getMass());
+    ActiveStageInfo core = stack.resolveActiveStage(block.massAfterJettison());
+
+    assertEquals(2_500_000, block.propulsion().thrust(), 1e-3);
+    assertEquals(0.2 + 0.8 * 2.0, block.thrustFraction(0.0, 695_000), 1e-12);
+    assertEquals(0.2 + 0.8 * 1.0, block.thrustFraction(BURN_SECONDS / 2, 400_000), 1e-12);
+    assertEquals(0.2 + 0.8 * 2.0, block.flowFraction(0.0, 695_000), 1e-12);
+    assertEquals(1.0, core.thrustFraction(0.0, 175_000), 0.0);
+  }
+
+  /**
+   * At another specific impulse the solids weigh more in the flow of the block than in its push.
+   */
+  @Test
+  void theBlockPushesAtTheSpecificImpulseOfTheMoment() {
+    VehicleStack stack = solidStack(200_000, 450);
+    ActiveStageInfo block = stack.resolveActiveStage(stack.getMass());
+
+    double solidFlow = 2_000_000 / 300.0;
+    double coreFlow = 500_000 / 450.0;
+    double atIgnition = (2 * 2_000_000 + 500_000) / (2 * solidFlow + coreFlow);
+    assertEquals(atIgnition * G0, block.exhaustVelocity(0.0), 1e-6);
+    assertEquals(450 * G0, block.exhaustVelocity(BURN_SECONDS), 1e-6);
+  }
+
+  @Test
+  void theBlockLastsAsLongAsItsSolids() {
+    VehicleStack stack = solidStack(200_000, 300);
+    ActiveStageInfo block = stack.resolveActiveStage(stack.getMass());
+
+    double fuel = block.remainingFuel(stack.getMass());
+    assertEquals(BURN_SECONDS, block.burnDuration(0.0, stack.getMass(), fuel), 1e-6);
+    assertEquals(100_000, block.massAfterJettison() - 75_000, 1e-6, "left in the core");
+  }
+
+  /** Halfway through, the solids have burnt 300 t of their 400 and the core 50 t of its 200. */
+  @Test
+  void theTwoTanksDrainAlongTheCurve() {
+    List<StagePropellant> perStage =
+        solidStack(200_000, 300).resolveStagePropellant(695_000 - 350_000);
+
+    assertEquals(100_000, perStage.get(0).residual(), 1e-3);
+    assertEquals(150_000, perStage.get(1).residual(), 1e-3);
+  }
+
+  @Test
+  void theNozzlesOfTheBlockAddUp() {
+    VehicleStack stack = solidStack(200_000, 300);
+
+    assertEquals(
+        2 * 4.5 + 3.0,
+        stack.resolveActiveStage(stack.getMass()).propulsion().nozzleExitArea(),
+        1e-12);
+  }
+
   @Test
   void aStackAssembledByHandCarriesNoRole() {
     VehicleStack plain =
@@ -156,8 +224,28 @@ class VehicleStackParallelBlockTest {
     return stack(coreLoad, new AscentProfile(7.0, 3.0, 2.0));
   }
 
+  private static VehicleStack solidStack(double coreLoad, double coreIsp) {
+    ThrustCurve line = new ThrustCurve(new double[][] {{0, 2}, {BURN_SECONDS, 0}});
+    PropulsionSystem solid = PropulsionSystem.solid(300, 200_000, 4.5, line);
+    PropulsionSystem engine = new PropulsionSystem(coreIsp, 500_000, 3.0);
+    return stack(
+        List.of(boosters(solid), core(coreLoad, engine), upper()),
+        coreLoad,
+        new AscentProfile(7.0, 3.0, 2.0));
+  }
+
   private static VehicleStack stack(double coreLoad, AscentProfile profile) {
-    List<StageModel> stages = List.of(boosters(), core(coreLoad), upper());
+    return stack(
+        List.of(
+            boosters(new PropulsionSystem(300, 1_000_000)),
+            core(coreLoad, new PropulsionSystem(300, 500_000)),
+            upper()),
+        coreLoad,
+        profile);
+  }
+
+  private static VehicleStack stack(
+      List<StageModel> stages, double coreLoad, AscentProfile profile) {
     double[] loads = {400_000, coreLoad, 50_000};
     List<Vehicle> vehicles =
         List.of(
@@ -168,23 +256,23 @@ class VehicleStackParallelBlockTest {
     return new VehicleStack(vehicles, StagingPlan.forLauncher(stages, loads, profile));
   }
 
-  private static StageModel boosters() {
+  private static StageModel boosters(PropulsionSystem propulsion) {
     return new StageModel(
         "Boosters",
         10_000,
         200_000,
-        new PropulsionSystem(300, 1_000_000),
+        propulsion,
         capabilities(PropellantType.SOLID, ShutdownMode.BURN_TO_DEPLETION, StageRole.BOOSTER),
         new AerodynamicProperties(12.0, 0.4),
         2);
   }
 
-  private static StageModel core(double capacity) {
+  private static StageModel core(double capacity, PropulsionSystem propulsion) {
     return new StageModel(
         "Core",
         20_000,
         capacity,
-        new PropulsionSystem(300, 500_000),
+        propulsion,
         capabilities(PropellantType.CRYOGENIC, ShutdownMode.COMMANDED, StageRole.CORE),
         new AerodynamicProperties(10.0, 0.4));
   }

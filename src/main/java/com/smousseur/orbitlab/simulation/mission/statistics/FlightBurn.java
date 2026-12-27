@@ -13,7 +13,8 @@ import java.util.Objects;
  * @param role that stage's role, or {@code null} on a stack that declares none
  * @param deltaV the velocity it delivers (m/s)
  * @param propellant the propellant it consumes (kg)
- * @param thrust the highest thrust it reaches (N)
+ * @param thrust the highest thrust it reaches (N), less what the air takes on the nozzles of a
+ *     stage that declares their area
  * @param peakLoadFactor the highest thrust acceleration it reaches, in units of standard gravity.
  *     Drag is not subtracted. At constant thrust it is reached at cutoff, where the mass is lowest
  * @param peakSeconds when that peak is reached, counted from lift-off (s)

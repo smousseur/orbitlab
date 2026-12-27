@@ -2,6 +2,7 @@ package com.smousseur.orbitlab.simulation.mission.vehicle;
 
 import com.smousseur.orbitlab.simulation.mission.vehicle.StagingPlan.ParallelBlock;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AerodynamicProperties;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.BurnProfile;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import java.util.ArrayList;
 import java.util.List;
@@ -162,16 +163,30 @@ public record VehicleStack(List<Vehicle> vehicles, StagingPlan stagingPlan) impl
   }
 
   /**
-   * Thrust summed, effective specific impulse {@code ΣF / Σ(F/Isp)}. At constant thrusts and
-   * specific impulses the total thrust and the total flow are both constant, so one equivalent
-   * engine reproduces the mass history and the acceleration exactly — the aggregation loses
-   * nothing, it only stops being written by hand.
+   * Thrusts and nozzle areas summed, effective specific impulse {@code ΣF / Σ(F/Isp)}. At constant
+   * thrusts and specific impulses the total thrust and the total flow are both constant, so one
+   * equivalent engine reproduces the mass history and the acceleration exactly — the aggregation
+   * loses nothing, it only stops being written by hand. Solid boosters bend that engine by their
+   * part of its thrust and by their part of its flow, which loses nothing either.
    */
   private static PropulsionSystem aggregatePropulsion(
       Vehicle boosters, Vehicle core, double throttle) {
     double thrust = boosters.propulsion().thrust() + throttle * core.propulsion().thrust();
-    double flow = massFlow(boosters, 1.0) + massFlow(core, throttle);
-    return new PropulsionSystem(thrust / (flow * Constants.G0_STANDARD_GRAVITY), thrust);
+    double boosterFlow = massFlow(boosters, 1.0);
+    double flow = boosterFlow + massFlow(core, throttle);
+    BurnProfile boosterProfile = boosters.propulsion().profile();
+    BurnProfile profile =
+        boosterProfile.isSteady()
+            ? BurnProfile.STEADY
+            : new BurnProfile(
+                boosterProfile.curve(),
+                boosters.propulsion().thrust() / thrust,
+                boosterFlow / flow);
+    return new PropulsionSystem(
+        thrust / (flow * Constants.G0_STANDARD_GRAVITY),
+        thrust,
+        boosters.propulsion().nozzleExitArea() + core.propulsion().nozzleExitArea(),
+        profile);
   }
 
   /**
@@ -208,8 +223,9 @@ public record VehicleStack(List<Vehicle> vehicles, StagingPlan stagingPlan) impl
    * untouched at its full load.
    *
    * <p><b>A parallel block is the one active stage holding two tanks</b>, and they drain together.
-   * Both flows being constant over the whole shared phase, the split depends on nothing but the
-   * total consumed, so this stays a pure function of the current mass.
+   * Both flows are known over the whole shared phase, constant or along the thrust curve of the
+   * boosters, so the split depends on nothing but the total consumed and this stays a pure function
+   * of the current mass.
    *
    * <p>A stage jettisoned early with propellant aboard is the one case this cannot see after the
    * fact: once the mass has dropped, the discarded propellant is indistinguishable from burnt
@@ -221,17 +237,17 @@ public record VehicleStack(List<Vehicle> vehicles, StagingPlan stagingPlan) impl
     int activeIndex = active.stageIndex();
     ParallelBlock block = stagingPlan.parallelBlock();
     boolean blockActive = block != null && activeIndex == block.bottomIndex();
-    double boosterShare = blockActive ? boosterShare(block) : 0.0;
     double consumed = blockActive ? getMass() - currentMass : 0.0;
+    double fromBoosters = blockActive ? burntByTheBoosters(block, active, consumed) : 0.0;
 
     List<StagePropellant> perStage = new ArrayList<>(vehicles.size());
     for (int i = 0; i < vehicles.size(); i++) {
       double loaded = vehicles.get(i).propellantLoad();
       double residual;
       if (blockActive && i == block.bottomIndex()) {
-        residual = loaded - consumed * boosterShare;
+        residual = loaded - fromBoosters;
       } else if (blockActive && i == block.coreIndex()) {
-        residual = loaded - consumed * (1.0 - boosterShare);
+        residual = loaded - (consumed - fromBoosters);
       } else if (i < activeIndex) {
         residual = 0.0;
       } else if (i == activeIndex) {
@@ -244,9 +260,14 @@ public record VehicleStack(List<Vehicle> vehicles, StagingPlan stagingPlan) impl
     return List.copyOf(perStage);
   }
 
-  private double boosterShare(ParallelBlock block) {
+  private double burntByTheBoosters(ParallelBlock block, ActiveStageInfo active, double consumed) {
+    PropulsionSystem propulsion = active.propulsion();
+    if (!propulsion.profile().isSteady()) {
+      double flow = propulsion.massFlow();
+      return flow * propulsion.profile().burntByTheCurve(consumed / flow);
+    }
     double boosterFlow = massFlow(vehicles.get(block.bottomIndex()), 1.0);
     double coreFlow = massFlow(vehicles.get(block.coreIndex()), block.coreThrottle());
-    return boosterFlow / (boosterFlow + coreFlow);
+    return consumed * (boosterFlow / (boosterFlow + coreFlow));
   }
 }

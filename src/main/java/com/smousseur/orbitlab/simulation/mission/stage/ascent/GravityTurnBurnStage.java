@@ -110,7 +110,7 @@ public abstract class GravityTurnBurnStage extends MissionStage {
     propagator.setAttitudeProvider(
         new GravityTurnAttitudeProvider(
             plan.kickDate(), plan.transitionTime(), plan.exponent(), plan.commandedPlaneNormal()));
-    configureBurn(propagator, plan);
+    configureBurn(propagator, plan, flightContext(propagator.getInitialState(), mission));
     instrumentation.arm(propagator, plan, getName());
 
     AbsoluteDate endDate = endDate(plan, propagator.getInitialState());
@@ -140,8 +140,10 @@ public abstract class GravityTurnBurnStage extends MissionStage {
    *
    * @param propagator the phase propagator
    * @param plan the ascent plan being flown
+   * @param context the flight this phase burns in
    */
-  protected abstract void configureBurn(NumericalPropagator propagator, AscentPlan plan);
+  protected abstract void configureBurn(
+      NumericalPropagator propagator, AscentPlan plan, FlightContext context);
 
   /**
    * The date this phase hands over at.

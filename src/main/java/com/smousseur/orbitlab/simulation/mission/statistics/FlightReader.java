@@ -2,6 +2,7 @@ package com.smousseur.orbitlab.simulation.mission.statistics;
 
 import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.simulation.Physics;
+import com.smousseur.orbitlab.simulation.flight.StandardAtmosphere;
 import com.smousseur.orbitlab.simulation.gravity.GravitationalContext;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
@@ -9,6 +10,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.ActiveStageInfo;
 import com.smousseur.orbitlab.simulation.mission.vehicle.StagePropellant;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.VehicleStack;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.BurnProfile;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,14 +42,6 @@ final class FlightReader {
   /** Below this ground speed the direction of flight is noise, and the vehicle climbs straight. */
   private static final double STANDSTILL_SPEED = 1.0;
 
-  // The international standard atmosphere up to 20 km: a ground temperature, a lapse rate, and the
-  // constant temperature of the lower stratosphere. A launcher goes through Mach 1 below 10 km.
-  private static final double GROUND_TEMPERATURE = 288.15;
-  private static final double LAPSE_RATE = 0.0065;
-  private static final double STRATOSPHERE_TEMPERATURE = 216.65;
-  private static final double AIR_GAMMA = 1.4;
-  private static final double AIR_GAS_CONSTANT = 287.05;
-
   private static final Vector3D EARTH_SPIN =
       new Vector3D(0.0, 0.0, Constants.WGS84_EARTH_ANGULAR_VELOCITY);
 
@@ -58,12 +52,7 @@ final class FlightReader {
    * @param lastPair the index of its last pair
    * @param stage the active stage, one for the whole burn
    */
-  private record Span(int firstPair, int lastPair, ActiveStageInfo stage) {
-
-    private double exhaustVelocity() {
-      return stage.propulsion().isp() * Constants.G0_STANDARD_GRAVITY;
-    }
-  }
+  private record Span(int firstPair, int lastPair, ActiveStageInfo stage) {}
 
   private final MissionEphemeris ephemeris;
   private final Vehicle vehicle;
@@ -241,15 +230,32 @@ final class FlightReader {
 
   /**
    * The thrust over a pair, from the mass it lost while the engine was actually running: an engine
-   * that ignites or cuts off inside a pair runs for only part of it. Capped at the engine's nominal
-   * thrust, which a pair a hair long would otherwise exceed by rounding.
+   * that ignites or cuts off inside a pair runs for only part of it. Capped at the highest thrust
+   * the engine is meant to reach, which a pair a hair long would otherwise exceed by rounding, and
+   * less what the air takes on the nozzles.
    */
   private double pairThrust(int k, BurnTimeline.Burn burn, Span span) {
     double from = FastMath.max(seconds[k], secondsAt(burn.start()));
     double to = FastMath.min(seconds[k + 1], secondsAt(burn.end()));
-    double measured = massLoss(k) / (to - from) * span.exhaustVelocity();
-    double nominal = span.stage().propulsion().thrust();
-    return to > from ? FastMath.min(measured, nominal) : nominal;
+    double measured = massLoss(k) / (to - from) * pairExhaustVelocity(k, span);
+    BurnProfile profile = span.stage().propulsion().profile();
+    double highest =
+        span.stage().propulsion().thrust()
+            * FastMath.max(profile.thrustLevel(seconds[k]), profile.thrustLevel(seconds[k + 1]));
+    double inVacuum = to > from ? FastMath.min(measured, highest) : highest;
+    return inVacuum - airTake(k, span);
+  }
+
+  private double airTake(int k, Span span) {
+    if (atmosphere == null) {
+      return 0.0;
+    }
+    double altitude = 0.5 * (points.get(k).altitudeMeters() + points.get(k + 1).altitudeMeters());
+    return span.stage().propulsion().nozzleExitArea() * StandardAtmosphere.pressure(altitude);
+  }
+
+  private double pairExhaustVelocity(int k, Span span) {
+    return span.stage().exhaustVelocity(0.5 * (seconds[k] + seconds[k + 1]));
   }
 
   private List<FlightJettison> jettisons() {
@@ -340,7 +346,7 @@ final class FlightReader {
       deltaV += fires(k) ? pairDeltaV(k) : 0.0;
       gravityLoss += pairGravityLoss(k);
       if (Double.isNaN(soundBarrier)
-          && groundSpeed(point) >= speedOfSound(point.altitudeMeters())) {
+          && groundSpeed(point) >= StandardAtmosphere.speedOfSound(point.altitudeMeters())) {
         soundBarrier = seconds[k];
       }
       if (atmosphere != null && point.altitudeMeters() < AIR_CEILING_METERS) {
@@ -526,12 +532,6 @@ final class FlightReader {
     return point.velocity().subtract(Vector3D.crossProduct(EARTH_SPIN, point.position())).getNorm();
   }
 
-  private static double speedOfSound(double altitude) {
-    double temperature =
-        FastMath.max(STRATOSPHERE_TEMPERATURE, GROUND_TEMPERATURE - LAPSE_RATE * altitude);
-    return FastMath.sqrt(AIR_GAMMA * AIR_GAS_CONSTANT * temperature);
-  }
-
   private boolean fires(int k) {
     return burnOfPair[k] != NO_BURN;
   }
@@ -545,7 +545,7 @@ final class FlightReader {
   }
 
   private double pairDeltaV(int k) {
-    return spans.get(burnOfPair[k]).exhaustVelocity()
+    return pairExhaustVelocity(k, spans.get(burnOfPair[k]))
         * FastMath.log(points.get(k).mass() / points.get(k + 1).mass());
   }
 

@@ -1,6 +1,7 @@
 package com.smousseur.orbitlab.simulation.mission.stage.ascent;
 
 import com.smousseur.orbitlab.core.OrbitlabException;
+import com.smousseur.orbitlab.simulation.flight.FlightContext;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.OptimizableMissionStage;
@@ -162,7 +163,8 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
   }
 
   @Override
-  protected void configureBurn(NumericalPropagator propagator, AscentPlan plan) {
+  protected void configureBurn(
+      NumericalPropagator propagator, AscentPlan plan, FlightContext context) {
     // Flame-out semantics: the first stage thrusts until its own depletion floor
     // rather than for a fixed window, so a varying propellant load needs no window recomputation.
     // The analytic burn1Duration stays the schedule prediction the jettison date hangs off.
@@ -170,7 +172,8 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
         new Maneuver(
             null,
             new DepletionStopTrigger(plan.firstIgnitionDate(), plan.firstStage().depletionFloor()),
-            new ThrottledPropulsionModel(plan.firstStage(), plan.liftoffDate(), "GT-burn1")));
+            new ThrottledPropulsionModel(
+                plan.firstStage(), plan.liftoffDate(), context, "GT-burn1")));
   }
 
   @Override

@@ -247,7 +247,8 @@ public class GravityTurnManeuver {
         new Maneuver(
             null,
             new DepletionStopTrigger(plan.firstIgnitionDate(), plan.firstStage().depletionFloor()),
-            new ThrottledPropulsionModel(plan.firstStage(), plan.liftoffDate(), "GT-burn1"));
+            new ThrottledPropulsionModel(
+                plan.firstStage(), plan.liftoffDate(), context, "GT-burn1"));
     propagator.addForceModel(burn1);
 
     // Jettison — mass drops to the reference mass of all stages above
@@ -370,9 +371,7 @@ public class GravityTurnManeuver {
   }
 
   private static double burnToDepletion(ActiveStageInfo stage, double seconds, double mass) {
-    return stage
-        .throttle()
-        .burnDuration(seconds, mass, stage.remainingFuel(mass), stage.propulsion());
+    return stage.burnDuration(seconds, mass, stage.remainingFuel(mass));
   }
 
   /**

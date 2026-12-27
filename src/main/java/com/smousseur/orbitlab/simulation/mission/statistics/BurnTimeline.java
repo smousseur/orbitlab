@@ -5,7 +5,6 @@ import com.smousseur.orbitlab.simulation.gravity.GravitationalContext;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.simulation.mission.vehicle.ActiveStageInfo;
-import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import java.util.ArrayList;
@@ -13,7 +12,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.orekit.time.AbsoluteDate;
-import org.orekit.utils.Constants;
 
 /**
  * The burns of one trajectory, read off its raw ephemeris: when each one fires, which stage flies
@@ -189,7 +187,6 @@ public final class BurnTimeline {
 
     private final ActiveStageInfo stage;
     private final AbsoluteDate liftoffDate;
-    private final double exhaustVelocity;
     private final double nominalFlow;
 
     private int pairs;
@@ -210,15 +207,13 @@ public final class BurnTimeline {
     private BurnBuilder(ActiveStageInfo stage, AbsoluteDate liftoffDate) {
       this.stage = stage;
       this.liftoffDate = liftoffDate;
-      PropulsionSystem propulsion = stage.propulsion();
-      this.exhaustVelocity = propulsion.isp() * Constants.G0_STANDARD_GRAVITY;
-      this.nominalFlow = propulsion.thrust() / exhaustVelocity;
+      this.nominalFlow = stage.propulsion().massFlow();
     }
 
     private void add(
         MissionEphemerisPoint a, MissionEphemerisPoint b, double seconds, double massLoss) {
       double ratio = massLoss / seconds / nominalFlow;
-      double fired = Math.min(ratio / meanThrustFraction(a, b), 1.0);
+      double fired = Math.min(ratio / meanFlowFraction(a, b), 1.0);
       if (pairs == 0) {
         firstPairStart = a.time();
         firstPairEnd = b.time();
@@ -237,7 +232,8 @@ public final class BurnTimeline {
       // The specific energy is conserved under point-mass gravity, so over a pair it changes by
       // the thrust's work, |v|·Δv·cos θ: summing both sides weights each pair by what it delivers.
       double mu = contextOf(a.arc().body()).mu();
-      double pairDeltaV = exhaustVelocity * Math.log(a.mass() / b.mass());
+      double pairDeltaV =
+          stage.exhaustVelocity(secondsAt(a) + 0.5 * seconds) * Math.log(a.mass() / b.mass());
       deltaV += pairDeltaV;
       deltaEnergy += energy(b, mu) - energy(a, mu);
       speedWeightedDeltaV += 0.5 * (a.velocity().getNorm() + b.velocity().getNorm()) * pairDeltaV;
@@ -268,13 +264,17 @@ public final class BurnTimeline {
           hasInterior ? interiorMax : Double.NaN);
     }
 
-    /** The fraction of its thrust the launcher holds the engine at over a pair. */
-    private double meanThrustFraction(MissionEphemerisPoint a, MissionEphemerisPoint b) {
-      return 0.5 * (thrustFraction(a) + thrustFraction(b));
+    /** The fraction of its nominal flow the engine is meant to burn over a pair. */
+    private double meanFlowFraction(MissionEphemerisPoint a, MissionEphemerisPoint b) {
+      return 0.5 * (flowFraction(a) + flowFraction(b));
     }
 
-    private double thrustFraction(MissionEphemerisPoint point) {
-      return stage.thrustFraction(point.time().durationFrom(liftoffDate), point.mass());
+    private double flowFraction(MissionEphemerisPoint point) {
+      return stage.flowFraction(secondsAt(point), point.mass());
+    }
+
+    private double secondsAt(MissionEphemerisPoint point) {
+      return point.time().durationFrom(liftoffDate);
     }
   }
 }

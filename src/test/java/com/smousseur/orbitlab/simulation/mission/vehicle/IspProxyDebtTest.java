@@ -18,10 +18,10 @@ import org.junit.jupiter.api.Test;
 /**
  * <b>PHY-1 / L2 — how much the proxy ISPs are paying for</b>. Recorded for PHY-2, not asserted.
  *
- * <p>The catalog's two first stages carry a "mean-trajectory" ISP instead of a vacuum one, and say
- * so in their own comments: Falcon Heavy S1 flies 298 s (296 s before PHY-2/L3) inside a [282 s at
- * sea level, 311 s in vacuum] bracket, Ariane 64 S1 flies 300 s inside [271 s, 331 s]. With no
- * atmosphere modelled, that deficit is what stands in for the losses of a real ascent.
+ * <p>The first stage of the Falcon Heavy carries a "mean-trajectory" ISP instead of a vacuum one,
+ * and says so in its own comment: it flies 298 s inside a [282 s at sea level, 311 s in vacuum]
+ * bracket. That deficit is what stands in for the thrust the air takes. The Ariane 64 flies its
+ * vacuum figures and has the air take its part on the nozzles, so it owes nothing.
  *
  * <p><b>The debt is the Δv that convention is quietly absorbing</b>: {@code g₀·ΔIsp·ln R} over the
  * first stage's own mass ratio. PHY-2 owes it back the day it models the drag and restores a vacuum
@@ -31,13 +31,6 @@ import org.junit.jupiter.api.Test;
  *
  * <p><b>The mass ratio is read off the stack a mission leaves with</b>: every tank full, under a
  * payload of the catalog.
- *
- * <p><b>Measured 2026-08-21: 408 m/s on Falcon Heavy S1, 671 m/s on Ariane 64 S1</b> — since
- * revised, see the assertions. Both sat <em>above</em> the 100–300 m/s of ascent drag the impact
- * study attributes to a heavy launcher, and Ariane 64 more than doubles its upper bound — the wider
- * its sea-level-to-vacuum bracket, the more the mean-trajectory convention absorbs. PHY-2 therefore
- * does not simply hand back what the drag will cost: on these two entries the proxy is paying for
- * more than drag alone.
  *
  * <p>No propagation, no Orekit data — this is arithmetic on the catalog.
  */
@@ -57,12 +50,11 @@ class IspProxyDebtTest {
 
     logger.info("L2 ISP proxy debt — the losses the catalog compensates by a mean-trajectory ISP:");
     logger.info("  Falcon Heavy S1 (298 s against 311 s in vacuum) = {} m/s", round(falconHeavy));
-    logger.info(
-        "  Ariane 64 block (P120C honest, Vulcain 360 against 431) = {} m/s", round(ariane64));
+    logger.info("  Ariane 64 block (both at their vacuum ISP) = {} m/s", round(ariane64));
     logger.info("  for comparison, the impact study puts ascent drag losses at 100-300 m/s");
 
     assertTrue(
-        falconHeavy > 0 && ariane64 > 0,
+        falconHeavy > 0,
         "a mean-trajectory ISP is below the vacuum one, so the debt is a positive number");
     // Pinned loosely, because the figure is quoted outside this test - the DT-13 roadmap entry, the
     // PHY-8 decoupage §3.4 and its L0 §3 all carry it. Splitting the Falcon Heavy's first stage in
@@ -80,12 +72,7 @@ class IspProxyDebtTest {
         falconHeavy,
         5,
         "the Falcon Heavy S1 residual proxy debt after L3 handed back the drag");
-    // PHY-8 / L4 collapsed this one, and that is the finding rather than the number. The Ariane 62
-    // aggregate blended a solid with a cryogenic core into a single 300 s proxy inside a [271, 331]
-    // bracket, and 671 m/s of the debt was that blend rather than any real loss. Split, the four
-    // P120C fly their true vacuum ISP and carry nothing, the Vulcain gives up 71 s over the 21 % of
-    // the flow it owns, and what is left is the debt PHY-2 actually has to hand back.
-    assertEquals(62, ariane64, 10, "the Ariane 64 block proxy debt recorded for PHY-2");
+    assertEquals(0, ariane64, 1e-6, "the Ariane 64 flies its vacuum ISPs");
   }
 
   /**

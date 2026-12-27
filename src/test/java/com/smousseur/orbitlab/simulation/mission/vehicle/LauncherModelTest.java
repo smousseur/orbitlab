@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.LauncherModel;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrustCurve;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.*;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -95,6 +96,30 @@ class LauncherModelTest {
   void aLauncherStatingNoHeightTakesTheOneItsFallbackMeshIsDrawnAt() {
     assertEquals(70.0, MODEL.heightMeters(), 1e-9);
     assertEquals(LauncherModel.DEFAULT_HEIGHT_METERS, MODEL.heightMeters(), 1e-9);
+  }
+
+  /** Solids leave the pad at the start of their curve, and every nozzle pushes against the air. */
+  @Test
+  void liftOffThrust_isTheOneOfTheGround() {
+    StageModel boosters =
+        new StageModel(
+            BOOSTERS.name(),
+            BOOSTERS.unitDryMass(),
+            BOOSTERS.unitPropellantCapacity(),
+            PropulsionSystem.solid(
+                300, 100_000, 4.0, new ThrustCurve(new double[][] {{0, 2}, {100, 0}})),
+            BOOSTERS.capabilities(),
+            null,
+            2);
+    LauncherModel strapOn =
+        new LauncherModel(
+            "STRAP_ON",
+            "Strap-on",
+            List.of(boosters, STAGE_1, STAGE_2),
+            new AscentProfile(7, 3, 2));
+
+    double mean = 100_000 * 300 * 9.80665 / 100;
+    assertEquals(2 * (2 * mean - 4.0 * 101_325) + 1_000_000, strapOn.liftOffThrust(), 1e-3);
   }
 
   @Test

@@ -1,5 +1,6 @@
 package com.smousseur.orbitlab.simulation.mission.stage.ascent;
 
+import com.smousseur.orbitlab.simulation.flight.FlightContext;
 import com.smousseur.orbitlab.simulation.mission.detector.DepletionStopTrigger;
 import com.smousseur.orbitlab.simulation.mission.maneuver.ThrottledPropulsionModel;
 import org.orekit.forces.maneuvers.Maneuver;
@@ -37,12 +38,14 @@ public class GravityTurnCoreBurnStage extends GravityTurnBurnStage {
   }
 
   @Override
-  protected void configureBurn(NumericalPropagator propagator, AscentPlan plan) {
+  protected void configureBurn(
+      NumericalPropagator propagator, AscentPlan plan, FlightContext context) {
     propagator.addForceModel(
         new Maneuver(
             null,
             new DepletionStopTrigger(plan.coreIgnitionDate(), plan.coreStage().depletionFloor()),
-            new ThrottledPropulsionModel(plan.coreStage(), plan.liftoffDate(), "GT-core")));
+            new ThrottledPropulsionModel(
+                plan.coreStage(), plan.liftoffDate(), context, "GT-core")));
   }
 
   @Override
