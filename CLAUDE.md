@@ -418,7 +418,7 @@ The user runs the slow flights and commits; leave both to them.
 > **AI assistants: do not run `./gradlew test` (or any test task) after code changes on your own initiative.** GitHub runs them: `.github/workflows/tests.yml` runs `check` (fast tests, PMD, formatting) and `gateTest` on every pull request and every push to `main`, and the slow suite only when started by hand (*Run workflow*). `.github/workflows/release.yml` fires on a `vX.Y.Z` tag (or manual dispatch) and runs `check` again before `shadowJar` and `jpackage`. Locally, the user runs tests manually. Only run tests when the user explicitly asks, or when you need to investigate/debug something to complete the feature you're actively working on.
 
 **Slow suites and long runs.** The full/slow suite (mission-optimization flights) takes
-**2–5 hours** — never launch it unprompted, and never as an opaque foreground call.
+**about 8 minutes** — never launch it unprompted, and never as an opaque foreground call.
 Default to the fast unit tests. When a long run is genuinely needed: ask first; make sure
 `git status` is clean (everything committed or stashed) so a stall cannot cost the working
 tree; run it in the **background** with progress that can be tailed. The user runs these

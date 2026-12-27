@@ -53,8 +53,9 @@ class MissionSchedulerTest {
    * earlier date, as an edit would: it must be chosen again, not kept.
    *
    * <p>The confirmation flies the mass the ascent measured due east, less what the azimuth's
-   * surcharge burns: a few tens of kilograms, read here on the free-azimuth problem the planner
-   * builds from the same ascent.
+   * surcharge burns, read here on the free-azimuth problem the planner builds from the same ascent.
+   * It is judged as a share of the mass in parking: the 4.3 m/s of this surcharge burn 0.13 % of
+   * it, whatever the propellant left aboard.
    */
   @Test
   void kourouIsScheduledOnTheRequestedDateAtAFreeAzimuth() {
@@ -125,7 +126,7 @@ class MissionSchedulerTest {
         insertion.mass(),
         confirmedMass);
     assertTrue(
-        surchargePropellant > 0.0 && surchargePropellant < 50.0,
+        surchargePropellant > 0.0 && surchargePropellant < 0.0025 * insertion.mass(),
         () -> "the surcharge burns " + surchargePropellant + " kg of the measured mass");
   }
 
