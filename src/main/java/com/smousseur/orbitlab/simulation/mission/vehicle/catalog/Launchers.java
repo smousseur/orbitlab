@@ -38,9 +38,14 @@ public final class Launchers {
    * <p>The reduction has to be complete before the limit is met. Begun at 37 s it was not: from
    * Cape Canaveral the pressure reached the limit at 41 s, as the engines ended throttling down,
    * and the best ascent had to be lofted to a hand-off at 10.4 degrees instead of 7.
+   *
+   * <p>It must not hold back too much either. At 70 % the vehicle was still low and slow when the
+   * thrust came back, and the pressure climbed to a second peak, higher than the first, 85 to 92 s
+   * after lift-off. At this level the highest peak comes 63 to 70 s after lift-off on the 34
+   * missions flown, for the same propellant left in orbit.
    */
   private static final ThrottleProgram FALCON_HEAVY_THROTTLE =
-      new ThrottleProgram(0.7, 30.0, 82.0, 6.0);
+      new ThrottleProgram(0.78, 30.0, 82.0, 6.0);
 
   /**
    * Falcon Heavy (expendable): two strap-on cores burning in parallel with a third, identical

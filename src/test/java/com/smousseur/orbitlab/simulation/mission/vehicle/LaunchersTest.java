@@ -256,7 +256,7 @@ class LaunchersTest {
   void falconHeavy_holdsItsThrustBackThroughTheDensestAirAndAtSixG() {
     AscentProfile profile = Launchers.FALCON_HEAVY.ascentProfile();
 
-    assertEquals(new ThrottleProgram(0.7, 30.0, 82.0, 6.0), profile.throttle());
+    assertEquals(new ThrottleProgram(0.78, 30.0, 82.0, 6.0), profile.throttle());
     assertEquals(37_000.0, profile.maxDynamicPressure(), 0.0);
   }
 
