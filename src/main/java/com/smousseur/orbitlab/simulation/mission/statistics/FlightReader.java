@@ -195,10 +195,7 @@ final class FlightReader {
       double pairThrust = pairThrust(k, burn, span);
       thrust = FastMath.max(thrust, pairThrust);
       double atPairEnd =
-          pairThrust
-              * endOverMeanThrust(k, span)
-              / points.get(k + 1).mass()
-              / Constants.G0_STANDARD_GRAVITY;
+          endThrust(k, pairThrust, span) / points.get(k + 1).mass() / Constants.G0_STANDARD_GRAVITY;
       if (atPairEnd > peak) {
         peak = atPairEnd;
         peakSeconds = FastMath.min(seconds[k + 1], secondsAt(burn.end()));
@@ -218,14 +215,19 @@ final class FlightReader {
   }
 
   /**
-   * What the launcher asks of the engine at the end of a pair, over its mean along the pair: the
-   * thrust measured is that mean, while the load factor of the pair peaks at its end. One for an
-   * engine at full thrust.
+   * The thrust at the end of a pair, where its load factor peaks: the thrust measured is the mean
+   * over the pair, and is carried to its end by what the launcher asks of the engine there and at
+   * its start.
+   *
+   * <p>Capped at what is asked at that end. In the pair a limit starts holding in, the thrust is
+   * steady and then falls: its mean is above that of its two ends, and a flight held at 6 g would
+   * read 6.01.
    */
-  private double endOverMeanThrust(int k, Span span) {
+  private double endThrust(int k, double pairThrust, Span span) {
     double before = span.stage().thrustFraction(seconds[k], points.get(k).mass());
     double after = span.stage().thrustFraction(seconds[k + 1], points.get(k + 1).mass());
-    return after / (0.5 * (before + after));
+    double asked = after * span.stage().propulsion().thrust() - airTake(k, span);
+    return FastMath.min(pairThrust * after / (0.5 * (before + after)), asked);
   }
 
   /**
@@ -407,15 +409,15 @@ final class FlightReader {
   }
 
   /**
-   * The last full revolution flown without a burn. Two things step over the disposal and lead the
-   * search back to the orbit the mission was flown for: its coasts run from one apogee burn to the
-   * next, which is less than a revolution, and its fall is on no orbit at all.
+   * The first revolution of the last coast that holds one. Two things step over the disposal and
+   * lead the search back to the orbit the mission was flown for: its coasts run from one apogee
+   * burn to the next, which is less than a revolution, and its fall is on no orbit at all.
    */
   private FlownOrbit finalOrbit() {
     for (int next = spans.size(); next >= 0; next--) {
       int first = next == 0 ? 0 : spans.get(next - 1).lastPair() + 1;
       int last = next == spans.size() ? points.size() - 1 : spans.get(next).firstPair();
-      FlownOrbit orbit = lastRevolution(first, last);
+      FlownOrbit orbit = firstRevolution(first, last);
       if (orbit != null) {
         return orbit;
       }
@@ -424,13 +426,13 @@ final class FlightReader {
   }
 
   /**
-   * The last revolution of a coast, or {@code null} when the coast is shorter, changes body, or
-   * ends on a trajectory that meets the ground.
+   * The first revolution of a coast, or {@code null} when the coast is shorter, changes body over
+   * it, or starts on a trajectory that meets the ground.
    */
-  private FlownOrbit lastRevolution(int first, int last) {
-    MissionEphemerisPoint end = points.get(last);
-    GravitationalContext context = BurnTimeline.contextOf(end.arc().body());
-    double period = orbitalPeriod(end, context);
+  private FlownOrbit firstRevolution(int first, int last) {
+    MissionEphemerisPoint start = points.get(first);
+    GravitationalContext context = BurnTimeline.contextOf(start.arc().body());
+    double period = orbitalPeriod(start, context);
     if (seconds[last] - seconds[first] < period) {
       return null;
     }
@@ -438,10 +440,10 @@ final class FlightReader {
     double highestRadius = Double.NEGATIVE_INFINITY;
     double lowestAltitude = Double.POSITIVE_INFINITY;
     double highestAltitude = Double.NEGATIVE_INFINITY;
-    double start = seconds[last] - period;
-    for (int i = last; i >= first && seconds[i] >= start; i--) {
+    double end = seconds[first] + period;
+    for (int i = first; i <= last && seconds[i] <= end; i++) {
       MissionEphemerisPoint point = points.get(i);
-      if (point.arc().body() != end.arc().body()) {
+      if (point.arc().body() != start.arc().body()) {
         return null;
       }
       double radius = point.position().getNorm();
@@ -452,8 +454,8 @@ final class FlightReader {
     }
     double equator = context.equatorialRadius();
     return new FlownOrbit(
-        end.arc().body(),
-        start,
+        start.arc().body(),
+        seconds[first],
         period,
         lowestRadius - equator,
         highestRadius - equator,

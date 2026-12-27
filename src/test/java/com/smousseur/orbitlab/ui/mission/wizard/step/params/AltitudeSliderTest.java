@@ -55,6 +55,15 @@ class AltitudeSliderTest {
   }
 
   @Test
+  void theGeostationaryParkingOpensOnTheDefaultOfItsBand() {
+    GEODynamicParameters geostationary =
+        new GEODynamicParameters(new MissionProfile.AltitudeRange(200, 2_000, 700));
+
+    assertEquals(List.of("700"), geostationary.getTexts());
+    assertEquals(700L, geostationary.getDynamicValues().get(FormField.GTO_PARKING_ALT.key()));
+  }
+
+  @Test
   void theThumbIsWhatThePointerMeetsOverItsWholeHeight() {
     Panel thumb = slider.getThumbButton();
     Vector3f corner = thumb.getWorldTranslation();

@@ -8,8 +8,8 @@ import org.orekit.utils.Constants;
  * What two impulses take from a circular parking orbit to the geostationary one: the reference the
  * burns of a geostationary mission are judged against.
  *
- * <p>The parking orbit is a range and not a value: the grid asks for 550 km, and the planner is
- * free to stop lower.
+ * <p>The parking orbit is a range and not a value: the grid asks for 400 km, and the planner may
+ * stop some tens of kilometres away from it.
  */
 final class GeostationaryTransfer {
 

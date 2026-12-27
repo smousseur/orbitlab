@@ -232,11 +232,6 @@ class FlightStatisticsTest {
    */
   @Test
   void theLoadFactorOfAStageHeldAtItsLimitReadsAsThatLimit() {
-    Vehicle limited =
-        new VehicleStack(
-            ((VehicleStack) STACK).vehicles(),
-            new StagingPlan(
-                STACK.stagingPlan().roles(), null, new ThrottleProgram(1.0, 0.0, 0.0, 1.0)));
     FlightStatistics flight =
         FlightStatistics.of(
             new MissionEphemeris(
@@ -245,10 +240,29 @@ class FlightStatisticsTest {
                     at(10, "S1", true, 2_700 * Math.exp(-10.0 / 300.0)),
                     at(20, "S1", true, 2_700 * Math.exp(-20.0 / 300.0)),
                     at(30, "S1", true, 2_700 * Math.exp(-30.0 / 300.0)))),
-            limited,
+            limitedToOneG(),
             null);
 
     assertEquals(1.0, flight.burns().get(0).peakLoadFactor(), 1e-3);
+  }
+
+  /**
+   * The limit of 1 g is met at 3 000 kg, halfway through the first step. The thrust is then steady
+   * for half of it and falls for the other half: its mean is above that of its two ends.
+   */
+  @Test
+  void theLoadFactorIsNotOverstatedInTheStepTheLimitStartsHoldingIn() {
+    FlightStatistics flight =
+        FlightStatistics.of(
+            new MissionEphemeris(
+                List.of(
+                    at(0, "S1", true, 3_050),
+                    at(10, "S1", true, 3_000 * Math.exp(-5.0 / 300.0)),
+                    at(20, "S1", true, 3_000 * Math.exp(-15.0 / 300.0)))),
+            limitedToOneG(),
+            null);
+
+    assertEquals(1.0, flight.burns().get(0).peakLoadFactor(), 1e-9);
   }
 
   /** The engine ignites at 0.4 of its first step and cuts off at 0.7 of its last one. */
@@ -356,23 +370,21 @@ class FlightStatisticsTest {
   }
 
   /**
-   * Two revolutions at 550 km, a deorbit burn, then the fall down to the ground. The fall is the
-   * trap: at touchdown the speed is so low that the Keplerian period is half an hour, less than the
-   * fall itself.
+   * Two revolutions at 550 km, a deorbit burn, then the fall down to the ground, which is on no
+   * orbit.
    */
   @Test
-  void theFinalOrbitIsTheLastRevolutionBeforeTheDisposal() {
+  void theFinalOrbitIsTheOneFlownBeforeTheDisposal() {
     double radius = Constants.WGS84_EARTH_EQUATORIAL_RADIUS + 550_000.0;
-    double period =
-        2.0 * Math.PI * Math.sqrt(Math.pow(radius, 3) / GravitationalContext.earth().mu());
+    double period = circularPeriod(radius);
     List<MissionEphemerisPoint> points = new ArrayList<>();
     int steps = 200;
     for (int i = 0; i <= steps; i++) {
       double angle = 4.0 * Math.PI * i / steps;
-      points.add(circling(radius, angle, 2.0 * period * i / steps, "Coasting", false));
+      points.add(circling(radius, angle, 2.0 * period * i / steps, "Coasting", false, 6_000));
     }
     double ignition = 2.0 * period;
-    points.add(circling(radius, 0.0, ignition, "Deorbit burn", true));
+    points.add(circling(radius, 0.0, ignition, "Deorbit burn", true, 6_000));
     points.add(at(ignition + 10.0, "Deorbit burn", true, 5_900));
     points.add(at(ignition + 10.0, "Reentry", false, 5_900));
     points.add(
@@ -390,11 +402,34 @@ class FlightStatisticsTest {
 
     assertEquals(SolarSystemBody.EARTH, orbit.body());
     assertEquals(period, orbit.seconds(), 1e-3);
-    assertEquals(ignition - period, orbit.startSeconds(), 1e-3);
+    assertEquals(0.0, orbit.startSeconds(), 1e-9);
     assertEquals(550_000.0, orbit.lowestHeight(), 1e-3);
     assertEquals(550_000.0, orbit.highestHeight(), 1e-3);
     assertEquals(550_000.0, orbit.lowestAltitude(), 1.0);
     assertEquals(570_000.0, orbit.highestAltitude(), 1.0);
+  }
+
+  /** A burn onto 550 km, one revolution there, then one 10 km lower, as the air would have it. */
+  @Test
+  void theFinalOrbitIsTheFirstRevolutionAfterTheLastBurn() {
+    double radius = Constants.WGS84_EARTH_EQUATORIAL_RADIUS + 550_000.0;
+    double period = circularPeriod(radius);
+    List<MissionEphemerisPoint> points = new ArrayList<>();
+    points.add(at(0, "Trim", true, 6_000));
+    points.add(circling(radius, 0.0, 10.0, "Trim", true, 5_900));
+    int steps = 200;
+    for (int i = 0; i <= steps; i++) {
+      double flown = i <= steps / 2 ? radius : radius - 10_000.0;
+      double angle = 4.0 * Math.PI * i / steps;
+      points.add(circling(flown, angle, 10.0 + 2.0 * period * i / steps, "Coasting", false, 5_900));
+    }
+
+    FlownOrbit orbit = FlightStatistics.of(new MissionEphemeris(points), STACK, null).finalOrbit();
+
+    assertEquals(10.0, orbit.startSeconds(), 1e-9);
+    assertEquals(period, orbit.seconds(), 1e-3);
+    assertEquals(550_000.0, orbit.lowestHeight(), 1e-3);
+    assertEquals(550_000.0, orbit.highestHeight(), 1e-3);
   }
 
   @Test
@@ -491,7 +526,7 @@ class FlightStatisticsTest {
 
   /** A sample of a circular orbit whose altitude above the ground swings by 20 km. */
   private static MissionEphemerisPoint circling(
-      double radius, double angle, double seconds, String stage, boolean propulsive) {
+      double radius, double angle, double seconds, String stage, boolean propulsive, double mass) {
     double speed = Math.sqrt(GravitationalContext.earth().mu() / radius);
     double height = radius - Constants.WGS84_EARTH_EQUATORIAL_RADIUS;
     return new MissionEphemerisPoint(
@@ -500,9 +535,21 @@ class FlightStatisticsTest {
         new Vector3D(-speed * Math.sin(angle), 0.0, speed * Math.cos(angle)),
         stage,
         propulsive,
-        6_000.0,
+        mass,
         height + 20_000.0 * Math.pow(Math.sin(angle), 2),
         TrajectoryArc.earth());
+  }
+
+  private static double circularPeriod(double radius) {
+    return 2.0 * Math.PI * Math.sqrt(Math.pow(radius, 3) / GravitationalContext.earth().mu());
+  }
+
+  /** The stack of the other tests, its lower stage throttled to stay under 1 g. */
+  private static Vehicle limitedToOneG() {
+    return new VehicleStack(
+        ((VehicleStack) STACK).vehicles(),
+        new StagingPlan(
+            STACK.stagingPlan().roles(), null, new ThrottleProgram(1.0, 0.0, 0.0, 1.0)));
   }
 
   private static double phaseSeconds(FlightStatistics flight) {

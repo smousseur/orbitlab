@@ -11,6 +11,7 @@ import com.smousseur.orbitlab.simulation.mission.optimizer.OptimizationResult;
 import com.smousseur.orbitlab.simulation.mission.runtime.StageChainRunner;
 import com.smousseur.orbitlab.simulation.mission.stage.AnalyticPlaneTrimAtNodeStage;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.GravityTurnFirstBurnStage;
+import com.smousseur.orbitlab.simulation.mission.stage.ascent.GravityTurnSecondBurnStage;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
@@ -42,12 +43,12 @@ import org.orekit.utils.Constants;
  * orbit it flattens the flight path angle as well as rotating the plane, and pays for both. Fired
  * on the MECO arc, as this fixture used to fire it, it spent 1 028 m/s and 10 349 kg — a figure
  * read as the cost of a polar mission, which it never was. Fired where the mission actually fires
- * it, on the circularized orbit, it costs <b>47 m/s and 700 kg</b>.
+ * it, on the circularized orbit, it costs <b>6 m/s and 88 kg</b>.
  *
- * <p><b>Where the plane is actually closed, measured.</b> The ascent alone lands 3.43° short of the
+ * <p><b>Where the plane is actually closed, measured.</b> The ascent alone lands 3.41° short of the
  * polar command — the thrust stays in the target plane, so it never cancels the out-of-plane
  * entrainment ({@code AscentPlaneControlTest}) — which is coverage to 86.7°, not to the poles. The
- * transfer's apogee burn closes that to 0.354°, and the plane trim closes the 0.354°. So the stage
+ * transfer's apogee burn closes that to 0.045°, and the plane trim closes the 0.045°. So the stage
  * that makes this mission polar is the transfer, and the plane trim is the residual cleanup its own
  * javadoc describes, in the regime it is written for.
  *
@@ -80,9 +81,6 @@ class PolarCoverageTest {
 
   private static final double TURN_EXPONENT = 0.2333948255412948;
 
-  /** Stages 1 to 3: the three gravity-turn phases, the vertical ascent being flown on its own. */
-  private static final int END_OF_ASCENT = 4;
-
   /** The coverage a polar mission is bought for. */
   private static final double MIN_GROUND_TRACK_LATITUDE_DEG = 89.0;
 
@@ -106,11 +104,11 @@ class PolarCoverageTest {
   void aPolarMission_sweepsTheGroundTrackToThePoles() {
     EarthOrbitMission mission = mission(LaunchPlane.ofDegrees(90.0));
     List<MissionStage> stages = mission.getStages();
-    int planeTrim = planeTrimIndex(stages);
+    int insertion = indexOf(stages, GravityTurnSecondBurnStage.class) + 1;
+    int planeTrim = indexOf(stages, AnalyticPlaneTrimAtNodeStage.class);
 
     SpacecraftState afterAscent = flyAscent(mission);
-    SpacecraftState afterTransfer =
-        fly(mission, stages.subList(END_OF_ASCENT, planeTrim), afterAscent);
+    SpacecraftState afterTransfer = fly(mission, stages.subList(insertion, planeTrim), afterAscent);
     SpacecraftState afterTrim =
         fly(mission, stages.subList(planeTrim, planeTrim + 1), afterTransfer);
 
@@ -210,7 +208,7 @@ class PolarCoverageTest {
         0.0);
   }
 
-  /** Flies the vertical ascent and the three gravity-turn phases at the frozen variables. */
+  /** Flies the ascent at the frozen variables, up to the cutoff of the upper stage's first burn. */
   private static SpacecraftState flyAscent(EarthOrbitMission mission) {
     List<MissionStage> stages = mission.getStages();
     mission.setCurrentState(mission.getInitialState(epoch()));
@@ -222,7 +220,8 @@ class PolarCoverageTest {
             new OptimizationResult(
                 new double[] {TRANSITION_TIME, TURN_EXPONENT}, 0.0, entry, 1, entry));
 
-    return fly(mission, stages.subList(1, END_OF_ASCENT), entry);
+    int insertion = indexOf(stages, GravityTurnSecondBurnStage.class) + 1;
+    return fly(mission, stages.subList(1, insertion), entry);
   }
 
   /**
@@ -240,13 +239,13 @@ class PolarCoverageTest {
     return exit;
   }
 
-  private static int planeTrimIndex(List<MissionStage> stages) {
+  private static int indexOf(List<MissionStage> stages, Class<? extends MissionStage> type) {
     for (int index = 0; index < stages.size(); index++) {
-      if (stages.get(index) instanceof AnalyticPlaneTrimAtNodeStage) {
+      if (type.isInstance(stages.get(index))) {
         return index;
       }
     }
-    throw new IllegalStateException("a commanded plane must compose a plane trim");
+    throw new IllegalStateException("the mission composes no " + type.getSimpleName());
   }
 
   private static void logStep(String label, SpacecraftState state, double coverage) {

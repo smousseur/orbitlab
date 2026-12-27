@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.operation.LaunchPlane;
+import com.smousseur.orbitlab.simulation.mission.operation.MissionComposer;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
 import com.smousseur.orbitlab.simulation.mission.operation.NodeBranch;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
@@ -219,6 +220,14 @@ class MissionProfileTest {
           band.defaultKm() >= band.minKm() && band.defaultKm() <= band.maxKm(),
           profile + " default altitude outside its own band");
     }
+  }
+
+  /** The geostationary card asks for its parking orbit: every other mission is given that one. */
+  @Test
+  void theGeostationaryCardOpensOnTheParkingAltitudeOfTheOtherMissions() {
+    assertEquals(
+        MissionComposer.parkingAltitudeFor(20_200_000.0) / 1_000.0,
+        MissionProfile.GEO.altitudes().defaultKm());
   }
 
   /** AUTO means "the site's free plane", which is the whole of the non-regression rule of §2.0. */

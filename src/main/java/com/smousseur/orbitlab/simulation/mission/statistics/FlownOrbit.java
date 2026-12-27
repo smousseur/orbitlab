@@ -4,8 +4,12 @@ import com.smousseur.orbitlab.core.SolarSystemBody;
 import java.util.Objects;
 
 /**
- * The orbit a flight was left on, as it was flown: the altitudes met over its last full revolution
- * without a burn.
+ * The orbit a flight was left on, as it was flown: the altitudes met over the first full revolution
+ * after its last burn, those of a disposal aside.
+ *
+ * <p>The first one and not the last, because what the orbit becomes is no longer the work of the
+ * launcher: the air takes one at 200 km down by 8 km over the three days a mission is displayed
+ * for.
  *
  * <p>Read off the samples and not off orbital elements, because the elements of a low orbit do not
  * describe where the vehicle flies: on a circular orbit at 550 km, the flattening of the Earth
