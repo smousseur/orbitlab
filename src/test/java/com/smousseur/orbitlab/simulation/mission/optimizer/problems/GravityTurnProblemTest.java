@@ -1,6 +1,5 @@
 package com.smousseur.orbitlab.simulation.mission.optimizer.problems;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -201,7 +200,7 @@ class GravityTurnProblemTest {
         GravityTurnProblem problem =
             new GravityTurnProblem(maneuver, entry(), ascent, ascent::left, PRESSURE_LIMIT);
 
-        double[] found = problem.optimizer(40_000, 42L, null).optimize().bestVariables();
+        double[] found = problem.optimizer(null).optimize().bestVariables();
 
         assertEquals(best, found[0], 15.0, launcher.id() + " at " + fraction);
         assertTrue(ascent.flown.size() <= 62, "flights: " + ascent.flown.size());
@@ -233,23 +232,10 @@ class GravityTurnProblemTest {
                   Math.max(ascent.left(handOff), shallower.leftBy(ascent.last.get()) - 1_000.0),
               PRESSURE_LIMIT);
 
-      double[] found = problem.optimizer(40_000, 42L, null).optimize().bestVariables();
+      double[] found = problem.optimizer(null).optimize().bestVariables();
 
       assertEquals(valleys[0], found[0], 15.0);
     }
-  }
-
-  @Test
-  void theSeedChangesNothing() {
-    GravityTurnManeuver maneuver = maneuverOf(Launchers.ARIANE_64);
-    SyntheticAscent ascent = new SyntheticAscent(700.0, 1.12);
-    GravityTurnProblem problem =
-        new GravityTurnProblem(maneuver, entry(), ascent, ascent::left, PRESSURE_LIMIT);
-
-    assertArrayEquals(
-        problem.optimizer(40_000, 1L, null).optimize().bestVariables(),
-        problem.optimizer(40_000, 2L, null).optimize().bestVariables(),
-        0.0);
   }
 
   /** An ascent that loses 1 t for 100 s of MECO, and 1 t for 0.05 of early pitch, off its best. */

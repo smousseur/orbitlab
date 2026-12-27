@@ -7,13 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
-import com.smousseur.orbitlab.simulation.mission.planner.MissionPlan;
 import com.smousseur.orbitlab.simulation.mission.planner.MissionPlanOptimizer;
+import com.smousseur.orbitlab.simulation.mission.runtime.MissionComputeResult;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Payloads;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.LauncherModel;
@@ -110,11 +109,10 @@ class DefaultAtmosphereCostFlightTest extends AbstractTrajectoryOptimizerTest {
    */
   private double timeProductionComputation(MissionSpec spec) {
     MissionEntry entry = new MissionEntry(spec);
-    entry.setOptimizationType(OptimizationType.FAST);
     AbsoluteDate epoch = new AbsoluteDate(2026, 1, 1, 12, 0, 0.0, TimeScalesFactory.getUTC());
 
     long start = System.nanoTime();
-    MissionPlan plan =
+    MissionComputeResult result =
         assertTimeoutPreemptively(
             TERMINATION_BUDGET,
             () -> new MissionPlanOptimizer(entry, epoch).compute(),
@@ -124,9 +122,9 @@ class DefaultAtmosphereCostFlightTest extends AbstractTrajectoryOptimizerTest {
                     + " production computation did not terminate within the budget");
     double seconds = (System.nanoTime() - start) / 1e9;
 
-    assertNotNull(plan, "the planner must return a plan under " + spec.atmosphere());
+    assertNotNull(result, "nothing was computed under " + spec.atmosphere());
 
-    MissionEphemerisPoint last = plan.computation().ephemeris().lastPoint();
+    MissionEphemerisPoint last = result.ephemeris().lastPoint();
     KeplerianOrbit orbit =
         new KeplerianOrbit(
             new PVCoordinates(last.position(), last.velocity()),

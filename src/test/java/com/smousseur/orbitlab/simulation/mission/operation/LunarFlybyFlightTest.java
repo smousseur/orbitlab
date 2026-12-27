@@ -9,7 +9,6 @@ import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.Mission;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.simulation.mission.maneuver.TranslunarInjectionPlan;
@@ -74,7 +73,7 @@ import org.orekit.utils.TimeStampedPVCoordinates;
  * second flies the same chain with the catalog's own probe, which is what a mission created in the
  * wizard takes off with; see {@link #theWizardsProbeAlsoReachesThePerilune()}.
  *
- * <p><b>Contrainte de méthode</b>: each flight costs a full CMA-ES ascent plus seven days of
+ * <p><b>Contrainte de méthode</b>: each flight costs the search of the ascent plus seven days of
  * propagation, and it is the user who runs them.
  */
 @EnabledIfSystemProperty(named = "orbitlab.slowTests", matches = "true")
@@ -90,8 +89,6 @@ class LunarFlybyFlightTest {
 
   /** The budget and the seed of every mission optimization test of the repository. */
   private static final int MAX_EVALUATIONS = 40_000;
-
-  private static final long TEST_SEED = 42L;
 
   /** The budget the window accepts an epoch under (m/s), a little above the 3 124 m/s baseline. */
   private static final double MAX_DELTA_V = 3_400.0;
@@ -206,12 +203,12 @@ class LunarFlybyFlightTest {
           FastMath.round(slot.best().deltaV()),
           String.format(Locale.ROOT, "%.4f", FastMath.toDegrees(plannedMisalignment)));
 
-      mission = MissionComposer.compose(spec, OptimizationType.FAST);
+      mission = MissionComposer.compose(spec);
       mission.setCurrentState(mission.getInitialState(launchDate));
 
       long startedAt = System.nanoTime();
       try {
-        result = new MissionOptimizer(mission, MAX_EVALUATIONS, TEST_SEED).optimize();
+        result = new MissionOptimizer(mission).optimize();
       } catch (OrbitlabException refused) {
         lastRefusal = refused;
         logger.info(

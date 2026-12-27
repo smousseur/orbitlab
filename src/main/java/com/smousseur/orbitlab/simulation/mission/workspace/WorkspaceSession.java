@@ -6,7 +6,6 @@ import com.smousseur.orbitlab.app.converters.TimeConverter;
 import com.smousseur.orbitlab.app.settings.SavedDisplay;
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
@@ -176,9 +175,6 @@ public final class WorkspaceSession {
                 WorkspaceMapper.toMissionValues(mission), mission.type())
             .withAtmosphere(restoredAtmosphere(mission));
     MissionEntry entry = new MissionEntry(spec);
-    // Before anything derived is posted: the mode recomposes, and a recomposition drops everything
-    // the previous composition produced — the pending solutions included.
-    entry.setOptimizationType(optimizationMode(mission));
     if (mission.launchDate() != null) {
       entry.setScheduledDate(
           TimeConverter.parseUtcDate(mission.launchDate())
@@ -206,7 +202,7 @@ public final class WorkspaceSession {
       return;
     }
     WorkspaceSolution solution = mission.solution();
-    MissionSolutions solutions = new MissionSolutions(solution.vectors(), solution.launcherLoads());
+    MissionSolutions solutions = new MissionSolutions(solution.vectors());
     if (!solutions.covers(entry.mission())) {
       logger.info(
           "Mission '{}' was saved with another stage composition; it will be optimized rather than"
@@ -239,18 +235,6 @@ public final class WorkspaceSession {
     }
   }
 
-  private static OptimizationType optimizationMode(WorkspaceMission mission) {
-    String name = mission.optimizationMode();
-    if (name == null || name.isBlank()) {
-      return OptimizationType.FAST;
-    }
-    try {
-      return OptimizationType.valueOf(name);
-    } catch (IllegalArgumentException e) {
-      throw new OrbitlabException("Unknown optimization mode: " + name, e);
-    }
-  }
-
   /**
    * The solutions to write for this mission: those of its trajectory or, for a mission of a
    * workspace that is still to be flown again or could not be, those it came with. {@code null}
@@ -259,9 +243,9 @@ public final class WorkspaceSession {
   private static WorkspaceSolution solutionOf(MissionEntry entry) {
     return entry
         .getOptimizerResult()
-        .map(result -> MissionSolutions.from(result, entry.getFlownLauncherLoads()))
+        .map(MissionSolutions::from)
         .or(entry::getSolutionsOfItsFile)
-        .map(solutions -> new WorkspaceSolution(solutions.vectors(), solutions.launcherLoads()))
+        .map(solutions -> new WorkspaceSolution(solutions.vectors()))
         .orElse(null);
   }
 

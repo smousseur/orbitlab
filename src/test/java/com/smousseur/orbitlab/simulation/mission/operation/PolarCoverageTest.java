@@ -63,9 +63,9 @@ import org.orekit.utils.Constants;
  * ascent alone does not.
  *
  * <p><b>The ascent variables are frozen optimizer output, not a hand-picked pair.</b> They are what
- * CMA-ES returns for this mission at seed 42, inlined so the fixture stays deterministic and free
- * of an optimization run. The hand-picked pair used before — a second burn of 250 s at exponent
- * 0.32 — could not be kept: it leaves MECO on a suborbital arc whose perigee is −131 km, and {@code
+ * a search returned for this mission, inlined so the fixture stays deterministic and free of an
+ * optimization run. The hand-picked pair used before — a second burn of 250 s at exponent 0.32 —
+ * could not be kept: it leaves MECO on a suborbital arc whose perigee is −131 km, and {@code
  * AnalyticHohmannTransferStage} refuses to plan from it ("No apogee found within one transfer
  * half-period"). Putting the plane trim back in envelope therefore required moving the ascent too.
  */
@@ -75,7 +75,7 @@ class PolarCoverageTest {
   private static final double LAT_DEG = 5.23;
   private static final double TARGET_ALT = 400_000.0;
 
-  /** CMA-ES output for this mission at seed 42, frozen — see the class javadoc. */
+  /** Optimizer output for this mission, frozen — see the class javadoc. */
   private static final double TRANSITION_TIME = 386.8398273626129;
 
   private static final double TURN_EXPONENT = 0.2333948255412948;

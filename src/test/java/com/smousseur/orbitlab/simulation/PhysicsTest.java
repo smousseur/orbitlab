@@ -107,28 +107,6 @@ class PhysicsTest {
   // The general derivation asin(cos i / cos φ) — the site-latitude case, the pole guard and the
   // branch choice — now belongs to LaunchPlane, and is covered by LaunchPlaneTest.
 
-  // --- computeRadialVelocity ---
-
-  @Test
-  void computeRadialVelocity_pureRadial_equalsVelocityMagnitude() {
-    Frame gcrf = OrekitService.get().gcrf();
-    PVCoordinates pv = new PVCoordinates(new Vector3D(7_000_000, 0, 0), new Vector3D(1000, 0, 0));
-    SpacecraftState state =
-        new SpacecraftState(
-            new CartesianOrbit(pv, gcrf, AbsoluteDate.J2000_EPOCH, Constants.WGS84_EARTH_MU));
-    assertEquals(1000.0, Physics.computeRadialVelocity(state), 1e-6);
-  }
-
-  @Test
-  void computeRadialVelocity_pureTangential_returnsZero() {
-    Frame gcrf = OrekitService.get().gcrf();
-    PVCoordinates pv = new PVCoordinates(new Vector3D(7_000_000, 0, 0), new Vector3D(0, 7500, 0));
-    SpacecraftState state =
-        new SpacecraftState(
-            new CartesianOrbit(pv, gcrf, AbsoluteDate.J2000_EPOCH, Constants.WGS84_EARTH_MU));
-    assertEquals(0.0, Physics.computeRadialVelocity(state), 1e-6);
-  }
-
   // --- applyPitchKick ---
 
   @Test

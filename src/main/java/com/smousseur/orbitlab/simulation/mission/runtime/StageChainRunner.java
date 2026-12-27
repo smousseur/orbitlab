@@ -22,10 +22,11 @@ import org.orekit.time.AbsoluteDate;
  * drift apart in how often the integrator restarts, which is exactly the optimize-vs-ephemeris
  * divergence closed by bilan 11 §3.9. One implementation, used by both, cannot drift.
  *
- * <p><b>Stateless by contract.</b> CMA-ES explores in parallel, so a runner instance carries no
- * per-run state: everything mutable lives in the caller's sampler and listener, and each {@code
- * run} threads its state through locals. A runner may be shared or created per run indifferently —
- * but a sampler or listener that accumulates must not be shared across concurrent runs.
+ * <p><b>Stateless by contract.</b> The search of the ascent flies its candidates in parallel, so a
+ * runner instance carries no per-run state: everything mutable lives in the caller's sampler and
+ * listener, and each {@code run} threads its state through locals. A runner may be shared or
+ * created per run indifferently — but a sampler or listener that accumulates must not be shared
+ * across concurrent runs.
  */
 public final class StageChainRunner {
   private static final Logger logger = LogManager.getLogger(StageChainRunner.class);
@@ -129,7 +130,7 @@ public final class StageChainRunner {
    * <p>This is the optimize-pass runner, so it is also the strict one: a stage that fails aborts
    * the chain and the run returns its <b>entry</b> state. That is the penalty contract the cost
    * functions rely on (a candidate that barely advanced is scored as failed), and it keeps the run
-   * from reading the shared mission state — which parallel CMA-ES evaluations would race on.
+   * from reading the shared mission state — which the parallel flights of the search would race on.
    *
    * @return the runner
    */
@@ -220,7 +221,7 @@ public final class StageChainRunner {
       if (flight.failure() != null) {
         // On the optimize-pass runner a failure is the penalty contract, not an anomaly: plain()
         // aborts, the cost function reads the barely-advanced state and grades the candidate as
-        // failed. Reporting a contractual outcome at WARN meant one line per rejected CMA-ES
+        // failed. Reporting a contractual outcome at WARN meant one line per rejected
         // candidate, from every evaluation thread at once, queued on a single appender — the same
         // noise the jettison line was taken out of when the ascent became three explicit phases
         // (StageSeparationStage#logJettison). On a real flight the same failure is a genuine

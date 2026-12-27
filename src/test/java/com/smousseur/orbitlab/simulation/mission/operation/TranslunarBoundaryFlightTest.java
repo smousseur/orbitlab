@@ -44,8 +44,8 @@ import org.orekit.time.TimeScalesFactory;
  * declares the terminating predicate before L5, and {@code LunarFlybyMission.buildStages} is
  * private with its stages frozen by {@code List.copyOf}, so a ground launch would mean a permanent
  * copy of the ascent chain in a test — for a chain L5 will not build that way. From parking the
- * copy is three stages, the aim and the sphere are real, and the price falls from a CMA-ES ascent
- * to a handful of seconds.
+ * copy is three stages, the aim and the sphere are real, and the price falls from the search of an
+ * ascent to a handful of seconds.
  *
  * <p><b>The parking geometry is {@link TranslunarInjectionPlan#parkingState}</b>, production and
  * public, kept precisely as a reference. It is 185 km / 30° and not the 400 km / 28.562° MIS-5 will

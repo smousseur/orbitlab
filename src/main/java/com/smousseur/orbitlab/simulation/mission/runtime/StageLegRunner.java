@@ -36,8 +36,9 @@ import org.orekit.time.AbsoluteDate;
  * same order — so the L1 gate's 62 boundaries stay at a zero tolerance by construction rather than
  * by measurement, the way L2's empty perturber set did.
  *
- * <p><b>Stateless by contract</b>, for the reason {@link StageChainRunner} gives: CMA-ES explores
- * in parallel, so everything mutable lives in the caller's sampler or in a local of {@link #fly}.
+ * <p><b>Stateless by contract</b>, for the reason {@link StageChainRunner} gives: a search flies
+ * its candidates in parallel, so everything mutable lives in the caller's sampler or in a local of
+ * {@link #fly}.
  */
 final class StageLegRunner {
 

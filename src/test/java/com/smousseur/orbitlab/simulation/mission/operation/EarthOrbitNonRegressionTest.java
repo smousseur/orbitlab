@@ -9,7 +9,6 @@ import com.smousseur.orbitlab.simulation.Physics;
 import com.smousseur.orbitlab.simulation.flight.FlightContext;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.maneuver.GravityTurnManeuver;
 import com.smousseur.orbitlab.simulation.mission.optimizer.OptimizationResult;
 import com.smousseur.orbitlab.simulation.mission.runtime.StageChainRunner;
@@ -45,7 +44,7 @@ import org.orekit.time.TimeScalesFactory;
  * <em>not</em> numerically identical even when the planes coincide, so "the planes agree, use the
  * new code" would silently move every calibrated trajectory.
  *
- * <p>Everything here runs at <b>fixed variables</b>: no CMA-ES, no seed, no optimizer.
+ * <p>Everything here runs at <b>fixed variables</b>: no optimizer.
  */
 class EarthOrbitNonRegressionTest {
   private static final Logger logger = LogManager.getLogger(EarthOrbitNonRegressionTest.class);
@@ -87,24 +86,19 @@ class EarthOrbitNonRegressionTest {
   // ════════════════════════════════════════════════════════════════════════
 
   /**
-   * A due-east target must never install the commanded-plane attitude, on any of the seven shapes
-   * and in either optimization mode. This is the single assertion the rest of the calibration
-   * depends on: as long as it holds, the ascent runs the pre-MIS-7 code path.
+   * A due-east target must never install the commanded-plane attitude, on any of the seven shapes.
+   * This is the single assertion the rest of the calibration depends on: as long as it holds, the
+   * ascent runs the pre-MIS-7 code path.
    */
   @Test
   void everyDueEastTarget_fliesTheHistoricalAttitude() {
     for (double target : CIRCULAR_TARGETS) {
-      for (OptimizationType mode : OptimizationType.values()) {
-        assertNotCommanded(
-            compose(circularSpec(target), mode), "circular " + target + " / " + mode);
-      }
+      assertNotCommanded(MissionComposer.compose(circularSpec(target)), "circular " + target);
     }
     for (double[] target : ELLIPTIC_TARGETS) {
-      for (OptimizationType mode : OptimizationType.values()) {
-        assertNotCommanded(
-            compose(ellipticSpec(target[0], target[1]), mode),
-            "elliptic " + target[0] + "/" + target[1] + " / " + mode);
-      }
+      assertNotCommanded(
+          MissionComposer.compose(ellipticSpec(target[0], target[1])),
+          "elliptic " + target[0] + "/" + target[1]);
     }
   }
 
@@ -138,22 +132,15 @@ class EarthOrbitNonRegressionTest {
     for (double target : CIRCULAR_TARGETS) {
       assertEquals(
           stageNames(new EarthOrbitMission("direct", falconHeavy(), target, target, LAT, LON, ALT)),
-          stageNames(compose(circularSpec(target), OptimizationType.FAST)),
-          () -> "analytic chain differs at " + target + " m");
-      assertEquals(
-          stageNames(
-              EarthOrbitMission.circularWithOptimizedTransfer(
-                  "direct", falconHeavy(), target, LAT, LON, ALT)),
-          stageNames(compose(circularSpec(target), OptimizationType.BALANCED)),
-          () -> "optimized circular chain differs at " + target + " m");
+          stageNames(MissionComposer.compose(circularSpec(target))),
+          () -> "circular chain differs at " + target + " m");
     }
     for (double[] target : ELLIPTIC_TARGETS) {
       assertEquals(
           stageNames(
-              EarthOrbitMission.ellipticWithOptimizedTransfer(
-                  "direct", falconHeavy(), target[0], target[1], LAT, LON, ALT)),
-          stageNames(compose(ellipticSpec(target[0], target[1]), OptimizationType.BALANCED)),
-          () -> "optimized elliptic chain differs at " + target[0] + "/" + target[1] + " m");
+              new EarthOrbitMission("direct", falconHeavy(), target[0], target[1], LAT, LON, ALT)),
+          stageNames(MissionComposer.compose(ellipticSpec(target[0], target[1]))),
+          () -> "elliptic chain differs at " + target[0] + "/" + target[1] + " m");
     }
   }
 
@@ -173,7 +160,7 @@ class EarthOrbitNonRegressionTest {
    */
   @Test
   void theFlownAscent_isIdenticalThroughBothPaths() {
-    SpacecraftState viaSpec = flyAscent(compose(circularSpec(400_000.0), OptimizationType.FAST));
+    SpacecraftState viaSpec = flyAscent(MissionComposer.compose(circularSpec(400_000.0)));
     SpacecraftState viaConstructor =
         flyAscent(new EarthOrbitMission("direct", falconHeavy(), 400_000.0));
 
@@ -213,10 +200,6 @@ class EarthOrbitNonRegressionTest {
   private static MissionSpec.EarthOrbit ellipticSpec(double perigee, double apogee) {
     return MissionSpec.EarthOrbit.dueEast(
         "T2", falconHeavy(), perigee, apogee, "Kourou", LAT, LON, ALT, null);
-  }
-
-  private static Mission compose(MissionSpec spec, OptimizationType mode) {
-    return MissionComposer.compose(spec, mode);
   }
 
   private static List<String> stageNames(Mission mission) {

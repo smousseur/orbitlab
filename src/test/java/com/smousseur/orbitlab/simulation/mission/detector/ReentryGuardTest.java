@@ -126,8 +126,7 @@ class ReentryGuardTest {
   /**
    * The end-to-end contract: a re-entering phase flown through {@link StageChainRunner} comes back
    * flagged <em>truncated</em>, which is what {@code MissionEphemerisGenerator} turns into {@code
-   * complete=false} and {@code MissionLoadEvaluator} reads as infeasible. Not an exception — a
-   * clean shortfall.
+   * complete=false}. Not an exception — a clean shortfall.
    */
   @Test
   void stageChainRunner_flagsTheReentringStageTruncated() {

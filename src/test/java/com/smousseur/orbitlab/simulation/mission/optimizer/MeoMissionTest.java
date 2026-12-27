@@ -2,7 +2,6 @@ package com.smousseur.orbitlab.simulation.mission.optimizer;
 
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.Mission;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.simulation.mission.operation.LaunchPlane;
@@ -78,7 +77,7 @@ class MeoMissionTest extends AbstractTrajectoryOptimizerTest {
   @Test
   void ariane64_reachesMediumEarthOrbitThroughTheParkingChain() {
     MissionSpec.EarthOrbit spec = meoSpec();
-    Mission mission = MissionComposer.compose(spec, OptimizationType.FAST);
+    Mission mission = MissionComposer.compose(spec);
 
     logger.info("[MEO] Stages: {}", mission.getStages().stream().map(s -> s.getName()).toList());
     logger.info(
@@ -90,7 +89,7 @@ class MeoMissionTest extends AbstractTrajectoryOptimizerTest {
 
     AbsoluteDate epoch = new AbsoluteDate(2026, 1, 1, 12, 0, 0.0, TimeScalesFactory.getUTC());
     mission.setCurrentState(mission.getInitialState(epoch));
-    MissionComputeResult result = new MissionOptimizer(mission, 40_000, TEST_SEED).optimize();
+    MissionComputeResult result = new MissionOptimizer(mission).optimize();
     MissionEphemeris ephemeris = result.ephemeris();
 
     MinMaxAltitudeResults coast = extractMinMaxAltitudes(ephemeris, "Coasting");

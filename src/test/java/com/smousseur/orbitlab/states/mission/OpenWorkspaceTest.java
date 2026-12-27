@@ -41,7 +41,7 @@ class OpenWorkspaceTest {
   void aMissionAddedComputedOrDeletedIsToBeSaved() {
     workspace.hold("w1", List.of(ALPHA));
     WorkspaceMission computed =
-        mission("Alpha", true, new WorkspaceSolution(Map.of("ascent", new double[] {0.1}), null));
+        mission("Alpha", true, new WorkspaceSolution(Map.of("ascent", new double[] {0.1})));
 
     assertFalse(workspace.hasToBeSaved(List.of(ALPHA)));
     assertTrue(workspace.hasToBeSaved(List.of(ALPHA, BRAVO)));
@@ -82,7 +82,7 @@ class OpenWorkspaceTest {
   void theMissionsToBeSavedAreNamed() {
     workspace.hold("w1", List.of(ALPHA, BRAVO));
     WorkspaceMission computed =
-        mission("Alpha", true, new WorkspaceSolution(Map.of("ascent", new double[] {0.1}), null));
+        mission("Alpha", true, new WorkspaceSolution(Map.of("ascent", new double[] {0.1})));
     WorkspaceMission charlie = mission("Charlie", true, null);
 
     assertEquals(List.of(), workspace.unsaved(List.of(ALPHA, BRAVO)));
@@ -108,7 +108,7 @@ class OpenWorkspaceTest {
   @Test
   void ofTwoMissionsNamedAlikeTheOneDeletedIsMissed() {
     WorkspaceMission other =
-        mission("Alpha", true, new WorkspaceSolution(Map.of("ascent", new double[] {0.1}), null));
+        mission("Alpha", true, new WorkspaceSolution(Map.of("ascent", new double[] {0.1})));
     workspace.hold("w1", List.of(ALPHA, other));
 
     assertEquals(List.of("Alpha (removed)"), workspace.unsaved(List.of(ALPHA)));
@@ -124,7 +124,6 @@ class OpenWorkspaceTest {
         new WorkspaceVehicle("FALCON_HEAVY", "GEO_SAT", 2_000.0),
         null,
         "NONE",
-        "FAST",
         "#FFAA00",
         visible,
         solution,

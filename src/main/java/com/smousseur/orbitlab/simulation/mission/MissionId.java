@@ -16,10 +16,9 @@ import java.util.UUID;
  * <p>Identity is carried by {@link com.smousseur.orbitlab.simulation.mission.context.MissionEntry},
  * not by {@link Mission} or {@link
  * com.smousseur.orbitlab.simulation.mission.operation.MissionSpec}: both of those are recomposable
- * artifacts <em>under</em> a stable identity. {@code MissionEntry.setOptimizationType} replaces the
- * {@code Mission} object on every FAST↔PRECISE toggle, and {@code MissionSpec.withLauncherLoads}
- * mints one spec per candidate during the propellant sweep — an id living on either would change
- * (or be duplicated) mid-flight and desynchronize the renderer and the camera focus.
+ * artifacts <em>under</em> a stable identity. {@code MissionEntry.applySpec} replaces both of them
+ * on every edit, and a stopped computation has its {@code Mission} composed again — an id living on
+ * either would change and desynchronize the renderer and the camera focus.
  */
 public record MissionId(UUID value) {
 

@@ -16,12 +16,9 @@ import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.TrajectoryPolyline;
-import com.smousseur.orbitlab.simulation.mission.planner.MissionPlan;
 import com.smousseur.orbitlab.simulation.mission.planner.MissionPlanOptimizer;
-import com.smousseur.orbitlab.simulation.mission.planner.PropellantSizing;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgressListener;
-import com.smousseur.orbitlab.simulation.mission.runtime.MissionSolutions;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -190,10 +187,7 @@ public final class MissionOrchestratorAppState extends BaseAppState {
   }
 
   private void submitForComputation(MissionEntry entry) {
-    if (!entry.prepareComputation()) {
-      return;
-    }
-    // Read after the preparation, which may have composed another one.
+    entry.prepareComputation();
     Mission mission = entry.mission();
     mission.setStatus(MissionStatus.COMPUTING);
 
@@ -219,17 +213,10 @@ public final class MissionOrchestratorAppState extends BaseAppState {
             AbsoluteDate launchDate = entry.getScheduledDate().orElseGet(context.clock()::now);
             entry.setScheduledDate(launchDate);
 
-            // The planner is selected from the entry's optimization mode; FAST reproduces the
-            // legacy fixed-load path (analytic composition, single CMA-ES pass).
             StopSignal signal = computation.signal;
             MissionProgressListener listener = MissionProgressListener.stoppedBy(signal, progress);
-            MissionPlan plan =
-                signal.watchOver(new MissionPlanOptimizer(entry, launchDate, listener)::compute);
-            // In PRECISE the loads were searched, not derived, and the sizing is the only place
-            // they exist as such: kept here as absolute kilograms so a workspace saves the vehicle
-            // that flew rather than one today's budget would rebuild.
-            entry.setFlownLauncherLoads(flownLoads(entry, plan.sizing()));
-            entry.computationSucceeded(plan.computation());
+            entry.computationSucceeded(
+                signal.watchOver(new MissionPlanOptimizer(entry, launchDate, listener)::compute));
             logger.info(
                 "Computation completed for mission '{}' [{}]",
                 mission.getName(),
@@ -307,31 +294,6 @@ public final class MissionOrchestratorAppState extends BaseAppState {
     private boolean take() {
       return taken.compareAndSet(false, true);
     }
-  }
-
-  /**
-   * The launcher loads a plan actually flew, or an empty array when its tanks were full.
-   *
-   * <p>A plan without a sizing flew full tanks, or the loads of the solutions it replayed: a
-   * workspace saved after the replay has to carry them as the first one did.
-   *
-   * <p>A sizing is attached by the planner that resolves loads rather than takes them: {@code
-   * MinimizedLoadPlanner} ({@code PRECISE}, searched by sweep). The rule is the one the workspace
-   * format applies: loads that follow from the catalog are read from it again, loads that were
-   * resolved against a flight are remembered. The product is taken here, while the λ and the base
-   * it scales are both unambiguously in hand.
-   */
-  static double[] flownLoads(MissionEntry entry, PropellantSizing sizing) {
-    if (sizing == null) {
-      return entry
-          .getPendingSolutions()
-          .map(MissionSolutions::launcherLoads)
-          .orElseGet(() -> new double[0]);
-    }
-    return entry
-        .spec()
-        .map(spec -> sizing.applyTo(spec.configuration().propellantLoads()))
-        .orElseGet(() -> new double[0]);
   }
 
   /**

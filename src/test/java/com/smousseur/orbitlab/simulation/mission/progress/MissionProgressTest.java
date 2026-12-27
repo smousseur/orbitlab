@@ -1,7 +1,6 @@
 package com.smousseur.orbitlab.simulation.mission.progress;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -40,62 +39,31 @@ class MissionProgressTest {
   }
 
   @Test
-  void stageThenAttemptThenStepComposeOneTrajectoryPhase() {
+  void aStageThenAStepComposeOnePhase() {
     MissionProgress progress = new MissionProgress();
 
     progress.onProgress(new MissionProgressEvent.StageEntered(2, 2));
-    progress.onProgress(new MissionProgressEvent.AttemptStarted(3, 3));
     progress.onProgress(new MissionProgressEvent.StepStarted(OptimizationStep.REFINEMENT));
 
-    ProgressPhase.Trajectory phase =
-        assertInstanceOf(ProgressPhase.Trajectory.class, progress.phase().orElseThrow());
-    assertEquals(2, phase.stage());
-    assertEquals(2, phase.stageCount());
-    assertEquals(3, phase.attempt());
-    assertEquals(3, phase.attemptCount());
-    assertEquals(OptimizationStep.REFINEMENT, phase.step());
+    assertEquals(
+        new ProgressPhase(2, 2, OptimizationStep.REFINEMENT), progress.phase().orElseThrow());
   }
 
   @Test
-  void enteringAStageRewindsTheAttemptAndTheStep() {
+  void enteringAStageRewindsTheStep() {
     MissionProgress progress = new MissionProgress();
 
     progress.onProgress(new MissionProgressEvent.StageEntered(1, 2));
-    progress.onProgress(new MissionProgressEvent.AttemptStarted(3, 3));
     progress.onProgress(new MissionProgressEvent.StepStarted(OptimizationStep.REFINEMENT));
     progress.onProgress(new MissionProgressEvent.StageEntered(2, 2));
 
-    ProgressPhase.Trajectory phase =
-        assertInstanceOf(ProgressPhase.Trajectory.class, progress.phase().orElseThrow());
-    assertEquals(2, phase.stage());
-    assertEquals(1, phase.attempt(), "a new stage starts at its first attempt");
-    assertEquals(OptimizationStep.EXPLORATION, phase.step());
-    assertEquals(3, phase.attemptCount(), "the ceiling already announced still holds");
-  }
-
-  @Test
-  void sizingReplacesTheTrajectoryFormRatherThanNestingUnderIt() {
-    MissionProgress progress = new MissionProgress();
-
-    progress.onProgress(new MissionProgressEvent.StageEntered(1, 2));
-    progress.onProgress(new MissionProgressEvent.SizingAdvanced(2, 3, 7, 45));
-
-    ProgressPhase.Sizing phase =
-        assertInstanceOf(ProgressPhase.Sizing.class, progress.phase().orElseThrow());
-    assertEquals(2, phase.pass());
-    assertEquals(3, phase.passCount());
-    assertEquals(7, phase.load());
-    assertEquals(45, phase.loadBudget());
+    assertEquals(
+        new ProgressPhase(2, 2, OptimizationStep.EXPLORATION), progress.phase().orElseThrow());
   }
 
   @Test
   void malformedTransitionsAreRejectedAtTheEvent() {
     assertThrows(IllegalArgumentException.class, () -> new MissionProgressEvent.StageEntered(3, 2));
-    assertThrows(
-        IllegalArgumentException.class, () -> new MissionProgressEvent.AttemptStarted(0, 3));
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> new MissionProgressEvent.SizingAdvanced(1, 3, -1, 45));
   }
 
   @Test
@@ -128,18 +96,5 @@ class MissionProgressTest {
     }
 
     assertEquals((long) threads * perThread, progress.evaluations());
-  }
-
-  @Test
-  void evaluationsOnlyDropsTransitionsAndKeepsCounting() {
-    MissionProgress progress = new MissionProgress();
-    MissionProgressListener inner = MissionProgressListener.evaluationsOnly(progress);
-
-    inner.onProgress(new MissionProgressEvent.StageEntered(1, 2));
-    inner.onEvaluation();
-    inner.onEvaluation();
-
-    assertTrue(progress.phase().isEmpty(), "an inner optimization must not publish its stages");
-    assertEquals(2L, progress.evaluations());
   }
 }

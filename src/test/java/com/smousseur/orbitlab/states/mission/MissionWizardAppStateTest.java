@@ -20,7 +20,6 @@ import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.SyntheticFlight;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
@@ -152,9 +151,8 @@ class MissionWizardAppStateTest {
   }
 
   @Test
-  void sayingYesUpdatesTheMissionInTheChosenMode() {
+  void sayingYesUpdatesTheMission() {
     fly();
-    mission.chooseOptimizationType(OptimizationType.BALANCED);
     edit();
     type("Coastal imager", "Renamed");
     update();
@@ -164,7 +162,6 @@ class MissionWizardAppStateTest {
     assertFalse(asking());
     assertFalse(state.isWizardVisible());
     assertEquals("Renamed", mission.mission().getName());
-    assertEquals(OptimizationType.BALANCED, mission.getOptimizationType());
     assertTrue(mission.getEphemeris().isEmpty());
   }
 

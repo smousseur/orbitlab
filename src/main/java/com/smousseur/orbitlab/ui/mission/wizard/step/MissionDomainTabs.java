@@ -150,9 +150,8 @@ final class MissionDomainTabs {
   /**
    * Sets what to do when a reachable tab is clicked.
    *
-   * <p>The strip does not move itself: the step mounts the grid and calls {@link #setActive}, the
-   * same split {@code ModePicker} uses so that the control never holds a selection the screen has
-   * not applied.
+   * <p>The strip does not move itself: the step mounts the grid and calls {@link #setActive}, so
+   * that the control never holds a selection the screen has not applied.
    *
    * @param action the listener, called with the clicked domain
    */

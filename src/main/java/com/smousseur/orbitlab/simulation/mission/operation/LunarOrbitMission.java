@@ -79,9 +79,8 @@ public class LunarOrbitMission extends EarthMission {
   /**
    * Name of the terminal coast.
    *
-   * <p><b>The one load-bearing string of this chain</b>: {@code
-   * MissionLoadEvaluator.FINAL_COAST_STAGE} compares against it to decide which samples the
-   * insertion objective is scored on. The eleven other stage names are read by nothing.
+   * <p><b>The one load-bearing string of this chain</b>, see {@link StageNames}. The eleven other
+   * stage names are read by nothing.
    */
   private static final String FINAL_COAST_NAME = StageNames.TERMINAL_COAST;
 

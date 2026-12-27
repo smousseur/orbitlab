@@ -44,9 +44,8 @@ public enum MissionType {
 
   /**
    * Tells whether this mission type can only be flown by a payload carrying its own propulsion. GEO
-   * hands the apogee circularization to the payload's kick motor whatever the {@code
-   * OptimizationType} — {@code MissionComposer} offers a single (analytic) GEO composition — so an
-   * inert payload cannot fly it.
+   * hands the apogee circularization to the payload's kick motor, so an inert payload cannot fly
+   * it.
    *
    * <p><b>Different from {@link #deliversToStableOrbit()}</b>, which they only disagree on for LEO:
    * this one asks whether the mission delegates a burn to the payload <em>during</em> the flight,

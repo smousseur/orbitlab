@@ -83,24 +83,11 @@ class AtmosphereChoiceTest {
   @Test
   @DisplayName("The composer is the single writer, and it copies the spec's choice")
   void composer_writesTheSpecChoice() {
-    Mission fromDefault = MissionComposer.compose(earthOrbitSpec(null), OptimizationType.FAST);
+    Mission fromDefault = MissionComposer.compose(earthOrbitSpec(null));
     assertEquals(AtmosphereModel.NONE, fromDefault.getAtmosphere());
 
-    Mission fromChoice =
-        MissionComposer.compose(
-            earthOrbitSpec(AtmosphereModel.HARRIS_PRIESTER), OptimizationType.FAST);
+    Mission fromChoice = MissionComposer.compose(earthOrbitSpec(AtmosphereModel.HARRIS_PRIESTER));
     assertEquals(AtmosphereModel.HARRIS_PRIESTER, fromChoice.getAtmosphere());
-  }
-
-  /** The choice survives the spec copy the propellant planner makes at every candidate load. */
-  @Test
-  @DisplayName("withLauncherLoads carries the choice over")
-  void withLauncherLoads_keepsTheChoice() {
-    MissionSpec spec = earthOrbitSpec(AtmosphereModel.NRLMSISE);
-    double[] loads = spec.configuration().propellantLoads();
-    loads[0] = loads[0] / 2.0;
-
-    assertEquals(AtmosphereModel.NRLMSISE, spec.withLauncherLoads(loads).atmosphere());
   }
 
   // ════════════════════════════════════════════════════════════════════════

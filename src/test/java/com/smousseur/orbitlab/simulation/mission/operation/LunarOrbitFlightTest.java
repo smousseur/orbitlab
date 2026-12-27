@@ -11,11 +11,9 @@ import com.smousseur.orbitlab.simulation.gravity.GravitationalContext;
 import com.smousseur.orbitlab.simulation.gravity.SoiCrossingDetector;
 import com.smousseur.orbitlab.simulation.gravity.SphereOfInfluence;
 import com.smousseur.orbitlab.simulation.mission.Mission;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionComputeResult;
-import com.smousseur.orbitlab.simulation.mission.runtime.MissionLoadEvaluator;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionOptimizer;
 import com.smousseur.orbitlab.simulation.mission.runtime.ObjectiveEvaluator;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
@@ -64,7 +62,7 @@ import org.orekit.utils.PVCoordinates;
  * was measured on a <em>real</em> arrival, every figure of that lot coming from a fabricated
  * hyperbola.
  *
- * <p><b>Contrainte de méthode</b>: a full CMA-ES ascent plus five days of propagation on both
+ * <p><b>Contrainte de méthode</b>: the search of the ascent plus five days of propagation on both
  * passes, and it is the user who runs it.
  */
 @EnabledIfSystemProperty(named = "orbitlab.slowTests", matches = "true")
@@ -83,11 +81,6 @@ class LunarOrbitFlightTest {
 
   /** Dry mass of the orbiter, as the wizard will pre-fill it. */
   private static final double ORBITER_DRY_MASS = 2_000.0;
-
-  /** The budget and the seed of every mission optimization test of the repository. */
-  private static final int MAX_EVALUATIONS = 40_000;
-
-  private static final long TEST_SEED = 42L;
 
   /**
    * How many window openings are tried before giving up: one.
@@ -135,12 +128,12 @@ class LunarOrbitFlightTest {
           attempt + 1,
           WINDOW_ATTEMPTS);
 
-      mission = MissionComposer.compose(spec, OptimizationType.FAST);
+      mission = MissionComposer.compose(spec);
       mission.setCurrentState(mission.getInitialState(launchDate));
 
       long startedAt = System.nanoTime();
       try {
-        result = new MissionOptimizer(mission, MAX_EVALUATIONS, TEST_SEED).optimize();
+        result = new MissionOptimizer(mission).optimize();
       } catch (OrbitlabException refused) {
         lastRefusal = refused;
         logger.info(
@@ -184,9 +177,7 @@ class LunarOrbitFlightTest {
     // ── the product's own verdict ────────────────────────────────────────────
     assertTrue(
         ObjectiveEvaluator.met(
-            ephemeris,
-            mission.getObjective(),
-            MissionLoadEvaluator.DEFAULT_OBJECTIVE_TOLERANCE_RATIO),
+            ephemeris, mission.getObjective(), ObjectiveEvaluator.DEFAULT_TOLERANCE_RATIO),
         "the flown orbit must satisfy the mission's own insertion objective");
 
     logAchievedOrbit(ephemeris);
@@ -195,7 +186,7 @@ class LunarOrbitFlightTest {
 
   /**
    * MEASURES 2 and 3 — the orbit the mission ended in, read on the terminal coast's lunar samples,
-   * which is exactly the set {@code MissionLoadEvaluator.objectiveMet} scores.
+   * which is exactly the set {@code ObjectiveEvaluator} scores.
    *
    * <p><b>The inclination is reported with its frame named</b>, and that is not decoration: L0
    * measure 1 found a near-constant 21° between the selenocentric ICRF-oriented reading — the one

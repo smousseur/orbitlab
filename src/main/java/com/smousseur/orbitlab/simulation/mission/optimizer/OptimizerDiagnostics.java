@@ -6,10 +6,10 @@ import java.util.Locale;
 import org.apache.logging.log4j.Logger;
 
 /**
- * Stateless diagnostics helpers for inspecting CMA-ES results post-mortem.
+ * Stateless diagnostics helpers for inspecting the result of a search post-mortem.
  *
  * <p>Used by {@code MissionOptimizer} after each stage optimization to surface pathologies
- * (parameters saturated at their bounds) that would otherwise remain opaque. See
+ * (parameters saturated at their bounds) that would otherwise remain opaque.
  */
 public final class OptimizerDiagnostics {
 

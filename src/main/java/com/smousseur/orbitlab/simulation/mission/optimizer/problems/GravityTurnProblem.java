@@ -128,8 +128,8 @@ public class GravityTurnProblem implements StageProblem {
   private static final double COST_TOLERANCE = 0.04;
 
   /**
-   * Flights past which the search ends, whatever it was given. It takes 20 to 55 of them, and those
-   * past the thirtieth are worth less than 50 kg.
+   * Flights past which the search ends. It takes 20 to 55 of them, and those past the thirtieth are
+   * worth less than 50 kg.
    */
   private static final int MAX_FLIGHTS = 60;
 
@@ -181,14 +181,8 @@ public class GravityTurnProblem implements StageProblem {
     };
   }
 
-  /**
-   * {@inheritDoc}
-   *
-   * <p>The seed is ignored: this search draws nothing at random.
-   */
   @Override
-  public TrajectoryOptimizer optimizer(
-      int maxEvaluations, long seed, MissionProgressListener progress) {
+  public TrajectoryOptimizer optimizer(MissionProgressListener progress) {
     double burn = maneuver.getUpperStageBurnCapacity();
     List<double[]> starts =
         Arrays.stream(START_BURN_FRACTIONS)
@@ -204,7 +198,7 @@ public class GravityTurnProblem implements StageProblem {
         starts,
         new double[] {-STEP_BURN_FRACTION * burn, EARLY_PITCH_STEP},
         COST_TOLERANCE,
-        FastMath.min(maxEvaluations, MAX_FLIGHTS),
+        MAX_FLIGHTS,
         progress);
   }
 

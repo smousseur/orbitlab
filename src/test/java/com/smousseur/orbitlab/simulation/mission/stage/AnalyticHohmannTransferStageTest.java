@@ -7,7 +7,6 @@ import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionComposer;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchVehicle;
@@ -248,8 +247,7 @@ class AnalyticHohmannTransferStageTest {
   void theApogeeSearchDoesNotFlyTheReEntryThatFollows() {
     Mission mission =
         MissionComposer.compose(
-            MissionFactory.specFromWizardValues(tanegashimaPolar(), MissionType.LEO),
-            OptimizationType.FAST);
+            MissionFactory.specFromWizardValues(tanegashimaPolar(), MissionType.LEO));
     MissionStage transfer =
         mission.getStages().stream()
             .filter(AnalyticHohmannTransferStage.class::isInstance)

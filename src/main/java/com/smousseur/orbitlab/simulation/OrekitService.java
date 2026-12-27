@@ -274,11 +274,10 @@ public final class OrekitService {
    * 1e-10} held position to ~0.7 mm for a cost graded in kilometres — some seven orders below the
    * REL-18 comparison noise, and paid for by many small integrator steps (each an NRLMSISE call).
    * The bench sweep measured the step as tolerance-bound and this value as the sweet spot: −58 %
-   * FAST / −66 % BALANCED / −63 % PRECISE wall, verdict bit-identical on PRECISE and within tens of
-   * metres elsewhere (~0.7 m local error, still ~27 000× under REL-18). Loosening further
-   * (1e-4/1e-6) bought only 3-11 % more for ten times the truncation error and a visible drift, not
-   * worth it when this is the only propagator the verdict is read from. The bench overrides it
-   * through {@link #OPT_ABS_TOL_PROPERTY} / {@link #OPT_REL_TOL_PROPERTY}.
+   * wall, verdict within tens of metres (~0.7 m local error, still ~27 000× under REL-18).
+   * Loosening further (1e-4/1e-6) bought only 3-11 % more for ten times the truncation error and a
+   * visible drift, not worth it when this is the only propagator the verdict is read from. The
+   * bench overrides it through {@link #OPT_ABS_TOL_PROPERTY} / {@link #OPT_REL_TOL_PROPERTY}.
    */
   public static final double DEFAULT_OPT_ABS_TOL = 1e-5;
 
@@ -588,7 +587,7 @@ public final class OrekitService {
    * #nonCentralField(SolarSystemBody)}, deliberately.
    *
    * <p><b>The shared instance is an invariant, not an optimisation</b>, for the same reason the
-   * gravity models are: CMA-ES evaluates candidates in parallel, and {@code computeIfAbsent}
+   * gravity models are: a search flies its candidates in parallel, and {@code computeIfAbsent}
    * guarantees one instance per key rather than merely a coherent value. It matters more here —
    * {@link NRLMSISE00} is driven by a space-weather file that would otherwise be parsed once per
    * propagator.
@@ -668,7 +667,7 @@ public final class OrekitService {
   /**
    * The third-body attraction of the given body, resolved once and shared by every propagator.
    *
-   * <p>Cached not for speed: CMA-ES evaluates candidates in parallel, and {@code computeIfAbsent}
+   * <p>Cached not for speed: a search flies its candidates in parallel, and {@code computeIfAbsent}
    * guarantees a single instance per body rather than merely a coherent value.
    *
    * <p><b>A constraint this hands to L4:</b> {@link ThirdBodyAttraction} expresses the perturbing

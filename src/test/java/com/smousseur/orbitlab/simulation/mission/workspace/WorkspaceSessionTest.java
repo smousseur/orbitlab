@@ -11,7 +11,6 @@ import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.OptimizableMissionStage;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.simulation.mission.optimizer.OptimizationResult;
@@ -64,16 +63,14 @@ class WorkspaceSessionTest {
     return values;
   }
 
-  private static MissionEntry entry(String name, OptimizationType mode, ColorRGBA color) {
-    return entry(leoValues(name), mode, color);
+  private static MissionEntry entry(String name, ColorRGBA color) {
+    return entry(leoValues(name), color);
   }
 
-  private static MissionEntry entry(
-      Map<String, Object> values, OptimizationType mode, ColorRGBA color) {
+  private static MissionEntry entry(Map<String, Object> values, ColorRGBA color) {
     MissionEntry entry =
         new MissionEntry(MissionFactory.specFromWizardValues(values, MissionType.LEO));
     entry.setScheduledDate(TimeConverter.parseUtcDate(LAUNCH_DATE).orElseThrow());
-    entry.setOptimizationType(mode);
     entry.setColor(color);
     entry.setVisible(true);
     return entry;
@@ -113,8 +110,8 @@ class WorkspaceSessionTest {
   /** The save goes on without it, and says which one it left out, and why. */
   @Test
   void aMissionThatCannotBeSavedIsLeftOutByName() {
-    MissionEntry kept = entry("First", OptimizationType.FAST, ColorRGBA.Cyan);
-    MissionEntry broken = entry("Second", OptimizationType.FAST, ColorRGBA.Red);
+    MissionEntry kept = entry("First", ColorRGBA.Cyan);
+    MissionEntry broken = entry("Second", ColorRGBA.Red);
 
     WorkspaceCapture captured =
         WorkspaceSession.capture(
@@ -137,9 +134,9 @@ class WorkspaceSessionTest {
 
   @Test
   void theMissionsOfASessionAreThoseASaveWouldWrite() {
-    MissionEntry solved = entry("First", OptimizationType.BALANCED, ColorRGBA.Cyan);
+    MissionEntry solved = entry("First", ColorRGBA.Cyan);
     fakeOptimizerResult(solved);
-    MissionEntry broken = entry("Second", OptimizationType.FAST, ColorRGBA.Red);
+    MissionEntry broken = entry("Second", ColorRGBA.Red);
 
     List<WorkspaceMission> missions =
         WorkspaceSession.missionsOf(
@@ -157,18 +154,14 @@ class WorkspaceSessionTest {
   /** From its opening to the end of its replay, a mission has nothing new to save. */
   @Test
   void aMissionFlownAgainKeepsTheContentItWasOpenedWith() {
-    MissionEntry saved = entry("First", OptimizationType.PRECISE, ColorRGBA.Cyan);
+    MissionEntry saved = entry("First", ColorRGBA.Cyan);
     fakeOptimizerResult(saved);
-    double[] flown = saved.spec().orElseThrow().configuration().propellantLoads();
-    flown[0] *= 0.9;
-    saved.setFlownLauncherLoads(flown);
     MissionEntry reopened = WorkspaceSession.restore(capture(List.of(saved))).missions().getFirst();
     List<String> opened = contentsOf(reopened);
 
     reopened.prepareComputation();
     assertEquals(opened, contentsOf(reopened), "while it is flown");
 
-    reopened.setFlownLauncherLoads(flown);
     fakeOptimizerResult(reopened);
     assertEquals(opened, contentsOf(reopened), "once it is ready");
   }
@@ -184,28 +177,23 @@ class WorkspaceSessionTest {
   @Test
   void capturesTheWholeSession() {
     WorkspaceFile file =
-        capture(
-            List.of(
-                entry("First", OptimizationType.BALANCED, ColorRGBA.Cyan),
-                entry("Second", OptimizationType.FAST, ColorRGBA.Red)));
+        capture(List.of(entry("First", ColorRGBA.Cyan), entry("Second", ColorRGBA.Red)));
 
     assertEquals(WorkspaceFile.CURRENT_FORMAT_VERSION, file.formatVersion());
     assertEquals("2030-02-28T05:30:00Z", file.clockDate());
     assertEquals(
         List.of("First", "Second"), file.missions().stream().map(WorkspaceMission::name).toList());
-    assertEquals("BALANCED", file.missions().getFirst().optimizationMode());
   }
 
   @Test
   void restoresWhatItCaptured() {
-    MissionEntry saved = entry("First", OptimizationType.BALANCED, ColorRGBA.Cyan);
+    MissionEntry saved = entry("First", ColorRGBA.Cyan);
 
     WorkspaceLoadReport report = WorkspaceSession.restore(capture(List.of(saved)));
 
     assertFalse(report.hasRejections());
     MissionEntry restored = report.missions().getFirst();
     assertEquals("First", restored.mission().getName());
-    assertEquals(OptimizationType.BALANCED, restored.getOptimizationType());
     assertTrue(restored.isVisible());
     assertEquals(ColorRGBA.Cyan, restored.getColor());
     assertEquals(
@@ -236,8 +224,7 @@ class WorkspaceSessionTest {
   /** Without it the screen is black: the orchestrator hides any mission launching after "now". */
   @Test
   void restoresTheClock() {
-    WorkspaceLoadReport report =
-        WorkspaceSession.restore(capture(List.of(entry("First", OptimizationType.FAST, null))));
+    WorkspaceLoadReport report = WorkspaceSession.restore(capture(List.of(entry("First", null))));
 
     assertTrue(report.hasClockDate());
     AbsoluteDate expected = TimeConverter.parseUtcDate(CLOCK_DATE).orElseThrow();
@@ -246,7 +233,7 @@ class WorkspaceSessionTest {
 
   @Test
   void solvedVectorsComeBackReadyToReplay() {
-    MissionEntry saved = entry("First", OptimizationType.BALANCED, ColorRGBA.Cyan);
+    MissionEntry saved = entry("First", ColorRGBA.Cyan);
     fakeOptimizerResult(saved);
 
     MissionEntry restored = WorkspaceSession.restore(capture(List.of(saved))).missions().getFirst();
@@ -265,51 +252,11 @@ class WorkspaceSessionTest {
         0.0);
   }
 
-  /**
-   * The PRECISE case: the loads a sizing sweep searched for are the ones that come back, not the
-   * ones {@code PropellantBudget} would derive again today.
-   */
-  @Test
-  void flownLoadsComeBackInsteadOfTheBudgetedOnes() {
-    MissionEntry saved = entry("First", OptimizationType.PRECISE, ColorRGBA.Cyan);
-    fakeOptimizerResult(saved);
-    double[] budgeted = saved.spec().orElseThrow().configuration().propellantLoads();
-    double[] flown = budgeted.clone();
-    flown[0] *= 0.9;
-    saved.setFlownLauncherLoads(flown);
-
-    MissionEntry restored = WorkspaceSession.restore(capture(List.of(saved))).missions().getFirst();
-
-    MissionSolutions solutions = restored.getPendingSolutions().orElseThrow();
-    assertTrue(solutions.hasLauncherLoads());
-    assertArrayEquals(flown, solutions.launcherLoads(), 1e-9);
-    assertArrayEquals(
-        budgeted,
-        restored.spec().orElseThrow().configuration().propellantLoads(),
-        1e-9,
-        "the spec keeps the budgeted loads; the flown ones ride in the solution");
-  }
-
-  @Test
-  void aComputedMissionIsSavedInTheModeOfItsTrajectory() {
-    MissionEntry saved = entry("First", OptimizationType.BALANCED, ColorRGBA.Cyan);
-    fakeOptimizerResult(saved);
-    saved.chooseOptimizationType(OptimizationType.PRECISE);
-
-    WorkspaceMission written = capture(List.of(saved)).missions().getFirst();
-
-    assertEquals("BALANCED", written.optimizationMode());
-    assertVectors(vectorsOf(saved), written);
-  }
-
   /** The replay waits its turn in the queue, or runs: there is no result to read yet. */
   @Test
   void aReopenedMissionIsSavedAgainBeforeItsReplayIsOver() {
-    MissionEntry saved = entry("First", OptimizationType.PRECISE, ColorRGBA.Cyan);
+    MissionEntry saved = entry("First", ColorRGBA.Cyan);
     fakeOptimizerResult(saved);
-    double[] flown = saved.spec().orElseThrow().configuration().propellantLoads();
-    flown[0] *= 0.9;
-    saved.setFlownLauncherLoads(flown);
     WorkspaceFile original = capture(List.of(saved));
     MissionEntry reopened = WorkspaceSession.restore(original).missions().getFirst();
 
@@ -320,79 +267,47 @@ class WorkspaceSessionTest {
 
   /** Its file is the only place left that holds them: saved without them, they would be lost. */
   @Test
-  void aReopenedMissionThatCouldNotBeFlownAgainIsSavedAsItWasUntilComputedInAnotherMode() {
-    MissionEntry saved = entry("First", OptimizationType.BALANCED, ColorRGBA.Cyan);
+  void aReopenedMissionThatCouldNotBeFlownAgainIsSavedAsItWasUntilEdited() {
+    MissionEntry saved = entry("First", ColorRGBA.Cyan);
     fakeOptimizerResult(saved);
-    saved.setFlownLauncherLoads(saved.spec().orElseThrow().configuration().propellantLoads());
     WorkspaceFile original = capture(List.of(saved));
     MissionEntry reopened = WorkspaceSession.restore(original).missions().getFirst();
     reopened.prepareComputation();
 
     reopened.computationFailed(new IllegalStateException("the upper stage runs dry"));
     assertWrittenAs(original, reopened);
-    reopened.chooseOptimizationType(OptimizationType.FAST);
+    reopened.prepareComputation();
     assertWrittenAs(original, reopened);
 
-    reopened.prepareComputation();
-    assertWrittenWithoutSolutions("FAST", reopened);
-  }
-
-  @Test
-  void aMissionWithoutAResultIsSavedInTheChosenMode() {
-    MissionEntry draft = entry("First", OptimizationType.FAST, ColorRGBA.Cyan);
-    draft.chooseOptimizationType(OptimizationType.PRECISE);
-    assertWrittenWithoutSolutions("PRECISE", draft);
-
-    draft.prepareComputation();
-    assertWrittenWithoutSolutions("PRECISE", draft);
-
-    draft.computationFailed(new IllegalStateException("the upper stage runs dry"));
-    assertWrittenWithoutSolutions("PRECISE", draft);
+    assertTrue(reopened.applySpec(saved.spec().orElseThrow()));
+    assertWrittenWithoutSolutions(reopened);
   }
 
   @Test
   void aMissionComputedAgainIsSavedWithoutItsOldSolutions() {
-    MissionEntry computed = entry("First", OptimizationType.BALANCED, ColorRGBA.Cyan);
+    MissionEntry computed = entry("First", ColorRGBA.Cyan);
     fakeOptimizerResult(computed);
 
     computed.prepareComputation();
 
-    assertWrittenWithoutSolutions("BALANCED", computed);
+    assertWrittenWithoutSolutions(computed);
   }
 
-  private static void assertWrittenWithoutSolutions(String mode, MissionEntry entry) {
+  private static void assertWrittenWithoutSolutions(MissionEntry entry) {
     WorkspaceMission written = capture(List.of(entry)).missions().getFirst();
     assertNull(written.solution());
-    assertEquals(mode, written.optimizationMode());
   }
 
   private static void assertWrittenAs(WorkspaceFile original, MissionEntry entry) {
     WorkspaceMission expected = original.missions().getFirst();
     WorkspaceMission written = capture(List.of(entry)).missions().getFirst();
-    assertEquals(expected.optimizationMode(), written.optimizationMode());
     assertVectors(expected.solution().vectors(), written);
-    assertArrayEquals(expected.solution().launcherLoads(), written.solution().launcherLoads(), 0.0);
   }
 
   private static void assertVectors(Map<String, double[]> expected, WorkspaceMission written) {
     Map<String, double[]> vectors = written.solution().vectors();
     assertEquals(expected.keySet(), vectors.keySet());
     expected.forEach((stage, vector) -> assertArrayEquals(vector, vectors.get(stage), 0.0, stage));
-  }
-
-  private static Map<String, double[]> vectorsOf(MissionEntry entry) {
-    return MissionSolutions.from(entry.getOptimizerResult().orElseThrow(), null).vectors();
-  }
-
-  /** Outside PRECISE nothing was searched, so nothing is remembered. */
-  @Test
-  void fixedLoadMission_carriesNoFlownLoads() {
-    MissionEntry saved = entry("First", OptimizationType.BALANCED, ColorRGBA.Cyan);
-    fakeOptimizerResult(saved);
-
-    MissionEntry restored = WorkspaceSession.restore(capture(List.of(saved))).missions().getFirst();
-
-    assertFalse(restored.getPendingSolutions().orElseThrow().hasLauncherLoads());
   }
 
   /**
@@ -402,7 +317,7 @@ class WorkspaceSessionTest {
    */
   @Test
   void restoresANonNoneAtmosphere() {
-    MissionEntry saved = entry("Drag", OptimizationType.FAST, ColorRGBA.Cyan);
+    MissionEntry saved = entry("Drag", ColorRGBA.Cyan);
     assertEquals(
         AtmosphereModel.NRLMSISE,
         saved.spec().orElseThrow().atmosphere(),
@@ -433,7 +348,7 @@ class WorkspaceSessionTest {
   /** An atmosphere naming a model this build does not know is set aside, not defaulted. */
   @Test
   void unknownAtmosphereModelIsRefused() {
-    WorkspaceFile captured = capture(List.of(entry("Alien", OptimizationType.FAST, ColorRGBA.Red)));
+    WorkspaceFile captured = capture(List.of(entry("Alien", ColorRGBA.Red)));
     List<WorkspaceMission> missions = new ArrayList<>(captured.missions());
     missions.set(0, withAtmosphere((WorkspaceMission.EarthOrbit) missions.get(0), "PLASMA"));
     WorkspaceFile file =
@@ -463,7 +378,6 @@ class WorkspaceSessionTest {
         mission.vehicle(),
         mission.horizonDays(),
         atmosphere,
-        mission.optimizationMode(),
         mission.color(),
         mission.visible(),
         mission.solution(),
@@ -478,10 +392,7 @@ class WorkspaceSessionTest {
   @Test
   void oneBrokenMissionDoesNotTakeTheOthersDown() {
     WorkspaceFile captured =
-        capture(
-            List.of(
-                entry("Good", OptimizationType.FAST, ColorRGBA.Cyan),
-                entry("Broken", OptimizationType.FAST, ColorRGBA.Red)));
+        capture(List.of(entry("Good", ColorRGBA.Cyan), entry("Broken", ColorRGBA.Red)));
     List<WorkspaceMission> missions = new ArrayList<>(captured.missions());
     missions.set(1, withUnknownLauncher((WorkspaceMission.EarthOrbit) missions.get(1)));
     WorkspaceFile file =
@@ -515,7 +426,6 @@ class WorkspaceSessionTest {
             mission.vehicle().payloadDryMassKg()),
         mission.horizonDays(),
         mission.atmosphere(),
-        mission.optimizationMode(),
         mission.color(),
         mission.visible(),
         mission.solution(),
@@ -529,7 +439,7 @@ class WorkspaceSessionTest {
   /** We do not know what we are reading, so nothing is salvaged from it. */
   @Test
   void futureFormatVersionIsRefusedWhole() {
-    WorkspaceFile captured = capture(List.of(entry("First", OptimizationType.FAST, null)));
+    WorkspaceFile captured = capture(List.of(entry("First", null)));
     WorkspaceFile fromTheFuture =
         new WorkspaceFile(
             99, captured.savedAt(), captured.clockDate(), captured.display(), captured.missions());
@@ -547,7 +457,7 @@ class WorkspaceSessionTest {
     MissionEntry legacy =
         new MissionEntry(MissionFactory.fromWizardValues(leoValues("Legacy"), MissionType.LEO));
 
-    WorkspaceFile file = capture(List.of(legacy, entry("Good", OptimizationType.FAST, null)));
+    WorkspaceFile file = capture(List.of(legacy, entry("Good", null)));
 
     assertEquals(List.of("Good"), file.missions().stream().map(WorkspaceMission::name).toList());
   }
@@ -560,11 +470,10 @@ class WorkspaceSessionTest {
   void restoresTheDeorbitTailOnlyForTheMissionThatAskedForIt() {
     Map<String, Object> deorbitValues = leoValues("Deorbits");
     deorbitValues.put("DEORBIT", Boolean.TRUE);
-    MissionEntry deorbiting = entry(deorbitValues, OptimizationType.FAST, ColorRGBA.Cyan);
+    MissionEntry deorbiting = entry(deorbitValues, ColorRGBA.Cyan);
 
     List<MissionEntry> restored =
-        WorkspaceSession.restore(
-                capture(List.of(deorbiting, entry("Plain", OptimizationType.FAST, ColorRGBA.Red))))
+        WorkspaceSession.restore(capture(List.of(deorbiting, entry("Plain", ColorRGBA.Red))))
             .missions();
 
     assertTrue(restored.get(0).mission().hasDisposalTail());

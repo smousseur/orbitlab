@@ -241,8 +241,7 @@ public class GravityTurnManeuver {
     propagator.setAttitudeProvider(attitudeProvider);
 
     // Burn 1 — active stage propulsion, flame-out semantics: the engine thrusts
-    // until stage 1's depletion floor instead of a date window, so the load can vary (outer
-    // propellant-sizing loop) without recomputing the window. The analytic burn1Duration remains
+    // until stage 1's depletion floor instead of a date window. The analytic burn1Duration remains
     // the schedule prediction for the jettison and burn 2 dates below.
     Maneuver burn1 =
         new Maneuver(

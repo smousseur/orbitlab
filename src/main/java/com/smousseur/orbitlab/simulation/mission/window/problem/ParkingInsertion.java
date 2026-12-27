@@ -6,9 +6,7 @@ import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.simulation.mission.operation.LaunchPlane;
 import com.smousseur.orbitlab.simulation.mission.operation.ParkingAscentMission;
-import com.smousseur.orbitlab.simulation.mission.planner.MissionPlanOptimizer;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionComputeResult;
-import com.smousseur.orbitlab.simulation.mission.runtime.MissionLoadEvaluator;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionOptimizer;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentSequence;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
@@ -35,8 +33,8 @@ import org.orekit.utils.TimeStampedPVCoordinates;
  * from the parking state. Posed at the pad at the instant of lift-off, that state made the window
  * inject on a passage the vehicle cannot reach: the chain is in parking about an hour after
  * lift-off, and takes the first passage after that. The ascent alone ({@link ParkingAscentMission})
- * flown by the optimizer, budget and seed of the production compute lands, at the same date and
- * loads, on the insertion that compute flies — to the kilogram, in some fifty seconds.
+ * flown by the optimizer of the production compute lands, at the same date and loads, on the
+ * insertion that compute flies, to the kilogram, in a few seconds.
  *
  * <p><b>Carried through the Earth-fixed frame.</b> The ascent turns with the pad and changes little
  * from one lift-off to the next, so its insertion expressed in ITRF, brought back to GCRF at
@@ -108,12 +106,7 @@ public record ParkingInsertion(
     long started = System.nanoTime();
     MissionComputeResult result;
     try {
-      result =
-          new MissionOptimizer(
-                  mission,
-                  MissionLoadEvaluator.DEFAULT_OPTIMIZER_MAX_EVALUATIONS,
-                  MissionPlanOptimizer.SEED)
-              .optimize();
+      result = new MissionOptimizer(mission).optimize();
     } catch (OrbitlabException refused) {
       throw refused;
     } catch (RuntimeException failure) {

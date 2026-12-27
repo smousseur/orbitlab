@@ -31,12 +31,9 @@ import org.orekit.time.AbsoluteDate;
  *
  * <p><b>Two paths, and they do not cost the same</b>. An Earth window is closed form throughout —
  * some ninety evaluations of an angle between two vectors, 40 ms measured. A lunar one first flies
- * the mission's ascent to measure the parking orbit it reaches, 44 to 57 s, then confirms each
- * refined candidate by flying the aim, seven to ten seconds apiece. Measured on the production
- * configuration — Falcon Heavy, a 2 000 kg orbiter — a Canaveral mission is scheduled in 70 to 85
- * s, its due-east search confirming three or four candidates; a Kourou one in 106 to 108 s, its
- * due-east search screening every epoch out above the ceiling before the free azimuth confirms
- * five. It runs on the wizard's creation thread, not on the render thread.
+ * the mission's ascent to measure the parking orbit it reaches, then confirms each refined
+ * candidate by flying the aim: 15 to 34 s in all, measured from five launch sites on a Falcon Heavy
+ * with a 2 000 kg orbiter. It runs on the wizard's creation thread, not on the render thread.
  */
 public final class MissionScheduler {
   private static final Logger logger = LogManager.getLogger(MissionScheduler.class);

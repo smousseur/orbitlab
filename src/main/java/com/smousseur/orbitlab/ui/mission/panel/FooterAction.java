@@ -21,8 +21,7 @@ enum FooterAction {
   }
 
   /**
-   * The step for a mission. A ready mission whose result comes from another mode than the one now
-   * chosen is to be computed again: that is what choosing the mode asked for.
+   * The step for a mission.
    *
    * @param entry the selected mission
    * @return its next step
@@ -32,10 +31,7 @@ enum FooterAction {
     if (status == MissionStatus.COMPUTING || status.isSearchingWindow()) {
       return COMPUTE_GREYED;
     }
-    if (status != MissionStatus.READY) {
-      return COMPUTE;
-    }
-    return entry.getOptimizationType() == entry.getChosenOptimizationType() ? WATCH : COMPUTE;
+    return status == MissionStatus.READY ? WATCH : COMPUTE;
   }
 
   String text() {

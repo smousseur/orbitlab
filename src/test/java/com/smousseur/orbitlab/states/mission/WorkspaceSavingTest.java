@@ -186,7 +186,7 @@ class WorkspaceSavingTest extends WorkspaceScreen {
   /** The mission comes back, but the hours its trajectory took are only in the file. */
   @Test
   void aTrajectoryThatNoLongerFitsItsMissionIsNotErasedBySavingAgain() {
-    WorkspaceSolution old = new WorkspaceSolution(Map.of("a stage gone", new double[] {1.0}), null);
+    WorkspaceSolution old = new WorkspaceSolution(Map.of("a stage gone", new double[] {1.0}));
     workspaces.write("old", workspace(geo("FALCON_HEAVY", old)));
     open("old");
     assertEquals(1, context.missionContext().getMissions().size());

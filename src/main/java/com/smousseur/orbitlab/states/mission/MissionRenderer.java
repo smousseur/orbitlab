@@ -327,7 +327,7 @@ public final class MissionRenderer {
    * rather than from the built {@link Mission}, because the mission only keeps the assembled {@code
    * VehicleStack} — the stages' masses and propulsion, with the launcher identity already dissolved
    * into them. The spec is also stable across the recompositions {@link MissionEntry} performs on a
-   * mode toggle or a wizard edit; a legacy entry carries none and falls back.
+   * wizard edit or a stopped computation; a legacy entry carries none and falls back.
    *
    * <p>Static, and public, for the same reason as {@link #renderBodyOf}: {@link
    * MissionOrchestratorAppState} evaluates it on an entry whose renderer already exists, to find

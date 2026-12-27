@@ -62,8 +62,7 @@ public final class GridFlight {
       launchDate = schedule.date().toString(TimeScalesFactory.getUTC());
 
       long computeStart = System.nanoTime();
-      MissionComputeResult result =
-          new MissionPlanOptimizer(entry, schedule.date()).compute().computation();
+      MissionComputeResult result = new MissionPlanOptimizer(entry, schedule.date()).compute();
       double computeSeconds = secondsSince(computeStart);
       return rowOf(measure(cell, entry, result), launchDate, searchSeconds, computeSeconds);
     } catch (RuntimeException e) {
@@ -87,14 +86,12 @@ public final class GridFlight {
    */
   public static FlownCell flyAt(GridCell cell, AbsoluteDate date) {
     MissionEntry entry = compose(cell, cell.wizardValues());
-    return measure(cell, entry, new MissionPlanOptimizer(entry, date).compute().computation());
+    return measure(cell, entry, new MissionPlanOptimizer(entry, date).compute());
   }
 
   private static MissionEntry compose(GridCell cell, Map<String, Object> values) {
     MissionSpec spec = MissionScheduler.unplannedSpec(values, cell.profile().missionType());
-    MissionEntry entry = new MissionEntry(spec);
-    entry.setOptimizationType(cell.mode());
-    return entry;
+    return new MissionEntry(spec);
   }
 
   /** Records the result as the application does, and takes the figures it then holds. */

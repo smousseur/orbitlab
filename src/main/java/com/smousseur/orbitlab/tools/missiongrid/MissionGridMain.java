@@ -40,7 +40,7 @@ import org.apache.logging.log4j.core.config.LoggerConfig;
  *
  * <p>Without a filter it flies the 70 missions of {@link GridCell#base()}. A filter is a
  * case-insensitive substring of a mission id, and a mission flies when it matches any of them.
- * {@code --variants} flies the 18 variants of {@link GridCell#variants()} instead.
+ * {@code --variants} flies the 14 variants of {@link GridCell#variants()} instead.
  *
  * <p>It writes {@code grid.csv}, one line per mission, and {@code grid.md}, the tables to read.
  * {@code --against} names the CSV of an earlier grid: the Markdown then opens on what changed. The

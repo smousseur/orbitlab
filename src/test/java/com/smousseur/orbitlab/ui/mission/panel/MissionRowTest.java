@@ -15,7 +15,6 @@ import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
@@ -37,11 +36,7 @@ import org.junit.jupiter.api.Test;
 class MissionRowTest {
 
   private static final List<String> DRAWINGS =
-      List.of(
-          "icon-action-edit-white",
-          "mode-fast-white",
-          "icon-action-compute-white",
-          "icon-action-delete-white");
+      List.of("icon-action-edit-white", "icon-action-compute-white", "icon-action-delete-white");
 
   private static HeadlessInterface app;
 
@@ -70,28 +65,10 @@ class MissionRowTest {
 
     DRAWINGS.forEach(name -> SimulatedPointer.enter(target(row, name)));
     SimulatedPointer.click(target(row, "icon-action-edit-white"));
-    SimulatedPointer.click(target(row, "mode-balanced-white"));
     SimulatedPointer.click(target(row, "icon-action-compute-white"));
     SimulatedPointer.click(target(row, "icon-action-delete-white"));
 
-    assertEquals(List.of("edit", "BALANCED", "compute", "delete"), asked);
-  }
-
-  @Test
-  void showsTheChosenMode() {
-    mission.chooseOptimizationType(OptimizationType.PRECISE);
-
-    assertEquals(FormStyles.WARNING, tint(row(), "mode-precise-white"));
-  }
-
-  @Test
-  void balancedIsGreyOnAMissionItChangesNothingTo() {
-    compose(MissionType.GEO, "GEO_SAT", 2_000);
-    MissionRow row = row();
-    SimulatedPointer.enter(target(row, "mode-fast-white"));
-
-    assertEquals(FormStyles.DISABLED_ICON, tint(row, "mode-balanced-white"));
-    assertEquals(FormStyles.TEXT_SECONDARY, tint(row, "mode-precise-white"));
+    assertEquals(List.of("edit", "compute", "delete"), asked);
   }
 
   @Test
@@ -110,8 +87,7 @@ class MissionRowTest {
     mission.mission().setStatus(MissionStatus.COMPUTING);
     MissionRow row = row();
 
-    for (String name :
-        List.of("icon-action-edit-white", "mode-fast-white", "icon-action-delete-white")) {
+    for (String name : List.of("icon-action-edit-white", "icon-action-delete-white")) {
       assertEquals(FormStyles.DISABLED_ICON, tint(row, name), name);
     }
     Spatial stop = target(row, "icon-action-stop-white");
@@ -147,7 +123,7 @@ class MissionRowTest {
       mission.mission().setStatus(searching);
       MissionRow row = row();
 
-      for (String name : DRAWINGS.subList(0, 3)) {
+      for (String name : DRAWINGS.subList(0, 2)) {
         assertEquals(FormStyles.DISABLED_ICON, tint(row, name), () -> searching + ", " + name);
       }
       Spatial bin = target(row, "icon-action-delete-white");
@@ -309,11 +285,6 @@ class MissionRowTest {
     @Override
     public void onStop(MissionId missionId) {
       asked.add("stop");
-    }
-
-    @Override
-    public void onSetMode(MissionId missionId, OptimizationType type) {
-      asked.add(type.name());
     }
 
     @Override

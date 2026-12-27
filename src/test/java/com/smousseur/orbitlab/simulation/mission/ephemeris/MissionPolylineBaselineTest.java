@@ -51,7 +51,7 @@ import org.orekit.time.TimeScalesFactory;
  *
  * <p><b>What it does not pin.</b> No evaluation count, no timing, no optimizer output — the rule of
  * {@code 02-baseline-L0.md} §6. The gravity turn's two variables are the fixed literals of the
- * baseline, injected the way {@code EarthOrbitNonRegressionTest} injects them; no CMA-ES runs.
+ * baseline, injected the way {@code EarthOrbitNonRegressionTest} injects them; no search runs.
  */
 class MissionPolylineBaselineTest {
 

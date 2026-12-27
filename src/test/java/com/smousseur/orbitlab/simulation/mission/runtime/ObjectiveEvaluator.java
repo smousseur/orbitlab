@@ -1,29 +1,28 @@
 package com.smousseur.orbitlab.simulation.mission.runtime;
 
+import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.simulation.mission.objective.FlybyObjective;
 import com.smousseur.orbitlab.simulation.mission.objective.MissionObjective;
 import com.smousseur.orbitlab.simulation.mission.objective.OrbitInsertionObjective;
+import com.smousseur.orbitlab.simulation.mission.stage.StageNames;
 import java.util.List;
 
 /**
  * Scores a flown ephemeris against the objective it was flown for, whatever kind of objective that
- * is.
+ * is. The flight tests share it.
  *
  * <p><b>The switch below is the only place in the repository where {@code MissionObjective} being
  * sealed does any work.</b> The two other sites that read an objective's type do it with an {@code
  * instanceof} and a fallback branch, so adding a member to the hierarchy breaks no compilation unit
  * — the compiler has nowhere to complain. Being exhaustive and having no {@code default}, this
  * switch is where a third objective kind will be pointed out.
- *
- * <p><b>It lives beside {@link MissionLoadEvaluator} rather than in the objective package</b>
- * because the insertion branch delegates to it, and {@code runtime} already depends on {@code
- * objective}: placing this class the other way round and delegating back would make a package
- * cycle, and moving {@code objectiveMet} across would relocate a public API and its ten test call
- * sites for no gain.
  */
 public final class ObjectiveEvaluator {
+
+  /** Default ± band on an insertion, as a fraction of each target altitude. */
+  public static final double DEFAULT_TOLERANCE_RATIO = 0.07;
 
   private ObjectiveEvaluator() {}
 
@@ -43,9 +42,68 @@ public final class ObjectiveEvaluator {
       MissionEphemeris ephemeris, MissionObjective objective, double insertionToleranceRatio) {
     return switch (objective) {
       case OrbitInsertionObjective insertion ->
-          MissionLoadEvaluator.objectiveMet(ephemeris, insertion, insertionToleranceRatio);
+          insertionMet(ephemeris, insertion, insertionToleranceRatio);
       case FlybyObjective flyby -> flybyMet(ephemeris, flyby);
     };
+  }
+
+  /**
+   * Whether the terminal coast orbit meets the insertion objective within tolerance, measured from
+   * the ephemeris the same way the mission optimization tests do: the min and max altitude of the
+   * final {@code "Coasting"} stage must land within {@code toleranceRatio} of the target perigee
+   * and apogee respectively.
+   *
+   * <p><b>Only the arc the coast ends in is measured</b>. A terminal coast may cross a sphere of
+   * influence and therefore span two arcs, whose altitudes are measured against different bodies:
+   * mixing a geocentric ~380 000 km with a selenocentric ~1 000 km would not make the predicate
+   * approximate, it would make it meaningless. On a single-arc coast — every mission in production
+   * today — the last point's arc body is the only one there is, so this restriction changes nothing
+   * by construction rather than by measurement. It is a guard and not a javadoc warning on purpose:
+   * a silent net is discovered months later.
+   *
+   * @param ephemeris the computed mission ephemeris
+   * @param objective the orbit insertion objective (perigee/apogee targets)
+   * @param toleranceRatio the ± band, as a fraction of each target altitude
+   * @return {@code true} when both perigee and apogee land within tolerance
+   */
+  private static boolean insertionMet(
+      MissionEphemeris ephemeris, OrbitInsertionObjective objective, double toleranceRatio) {
+    SolarSystemBody finalArcBody = finalCoastArcBody(ephemeris);
+    double minAltitude = Double.POSITIVE_INFINITY;
+    double maxAltitude = Double.NEGATIVE_INFINITY;
+    for (MissionEphemerisPoint point : ephemeris.allPoints()) {
+      if (StageNames.TERMINAL_COAST.equals(point.stageName())
+          && point.arc().body() == finalArcBody) {
+        minAltitude = Math.min(minAltitude, point.altitudeMeters());
+        maxAltitude = Math.max(maxAltitude, point.altitudeMeters());
+      }
+    }
+    if (!Double.isFinite(minAltitude) || !Double.isFinite(maxAltitude)) {
+      return false; // no terminal coast samples — the mission did not reach its final orbit
+    }
+    boolean apogeeOk =
+        Math.abs(maxAltitude - objective.apogeeAltitude())
+            <= toleranceRatio * objective.apogeeAltitude();
+    boolean perigeeOk =
+        Math.abs(minAltitude - objective.perigeeAltitude())
+            <= toleranceRatio * objective.perigeeAltitude();
+    return apogeeOk && perigeeOk;
+  }
+
+  /**
+   * The arc body of the <em>last</em> terminal-coast sample, or {@code null} when the coast
+   * produced none. Reading the last one rather than the first is what makes the predicate judge the
+   * orbit the mission ended in: a translunar coast starts geocentric and ends selenocentric, and it
+   * is the arrival orbit an insertion objective is about.
+   */
+  private static SolarSystemBody finalCoastArcBody(MissionEphemeris ephemeris) {
+    SolarSystemBody body = null;
+    for (MissionEphemerisPoint point : ephemeris.allPoints()) {
+      if (StageNames.TERMINAL_COAST.equals(point.stageName())) {
+        body = point.arc().body();
+      }
+    }
+    return body;
   }
 
   /**
@@ -59,9 +117,9 @@ public final class ObjectiveEvaluator {
    * <p><b>Points are selected by body alone</b> — not by stage name, and not by the arc's rank in
    * the flown sequence. A round trip flies {@code [EARTH, MOON, EARTH]} and the arc to measure is
    * the middle one, so selecting by rank would have to pick a rank, and the answer would depend on
-   * the mission horizon. Selecting by stage name would replicate the {@code "Coasting"} string
-   * coupling {@link MissionLoadEvaluator} carries, for a measurement that has no reason to fall
-   * during a terminal coast: on a round trip closest approach happens mid-flight.
+   * the mission horizon. Selecting by stage name, as the insertion branch does, would fit a
+   * measurement that falls during the terminal coast: on a round trip closest approach happens
+   * mid-flight.
    */
   private static boolean flybyMet(MissionEphemeris ephemeris, FlybyObjective flyby) {
     // MissionEphemeris refuses to exist with fewer than two points, so there is a first one.
@@ -69,11 +127,9 @@ public final class ObjectiveEvaluator {
     if (points.get(0).arc().body() == flyby.body()) {
       // A flyby is scored on an arc the flight did not start in. Without this, a flyby objective on
       // the launch body would read the pad as its closest approach and report a miss by the whole
-      // target altitude, with nothing saying why. It is thrown rather than returned false because a
-      // malformed objective that merely returns false travels through the feasibility AND and comes
-      // back out as "no feasible propellant load", sending its author looking for propellant. The
-      // condition depends on the objective and the first sample only, never on the propellant
-      // scaling, so it fires on the first evaluation of a search rather than half way through one.
+      // target altitude, with nothing saying why. It is thrown rather than returned false because
+      // it
+      // is the objective that is malformed, not the flight that missed it.
       throw new IllegalArgumentException(
           "flyby objective targets "
               + flyby.body()

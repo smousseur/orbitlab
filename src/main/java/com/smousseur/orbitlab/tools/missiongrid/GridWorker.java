@@ -1,6 +1,5 @@
 package com.smousseur.orbitlab.tools.missiongrid;
 
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.tools.missiongrid.GridRow.Outcome;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -33,11 +32,8 @@ final class GridWorker {
   /** The heap of a process: twenty missions flown in a row were measured to hold in it. */
   private static final String HEAP = "-Xmx1g";
 
-  /** Over nine times the slowest FAST mission measured, 124 s. */
-  private static final Duration FAST_LIMIT = Duration.ofMinutes(20);
-
-  /** The other modes search for longer, by an amount the grid has not measured yet. */
-  private static final Duration SEARCH_LIMIT = Duration.ofMinutes(90);
+  /** Over nine times the slowest mission measured, 124 s. */
+  private static final Duration LIMIT = Duration.ofMinutes(20);
 
   private final Path logs;
 
@@ -60,13 +56,12 @@ final class GridWorker {
    */
   GridRow fly(GridCell cell) throws IOException, InterruptedException {
     Path log = logs.resolve(cell.id() + ".log");
-    Duration limit = cell.mode() == OptimizationType.FAST ? FAST_LIMIT : SEARCH_LIMIT;
     long start = System.nanoTime();
     Process process = start(cell, log);
     try {
-      if (!process.waitFor(limit.toSeconds(), TimeUnit.SECONDS)) {
+      if (!process.waitFor(LIMIT.toSeconds(), TimeUnit.SECONDS)) {
         return failed(
-            cell, "aucune réponse après " + limit.toMinutes() + " min, calcul arrêté", start);
+            cell, "aucune réponse après " + LIMIT.toMinutes() + " min, calcul arrêté", start);
       }
     } finally {
       process.destroyForcibly();

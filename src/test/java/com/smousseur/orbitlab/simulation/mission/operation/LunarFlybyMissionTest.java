@@ -10,7 +10,6 @@ import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionHorizon;
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.objective.FlybyObjective;
 import com.smousseur.orbitlab.simulation.mission.stage.AnalyticParkingInsertionStage;
 import com.smousseur.orbitlab.simulation.mission.stage.ParkingCoastStage;
@@ -83,7 +82,7 @@ class LunarFlybyMissionTest {
   @Test
   @DisplayName("The composer builds the ascent, the parking coast, the injection and the coast")
   void compose_yieldsTheLunarChain() {
-    Mission mission = MissionComposer.compose(spec(null, null), OptimizationType.FAST);
+    Mission mission = MissionComposer.compose(spec(null, null));
 
     assertInstanceOf(LunarFlybyMission.class, mission);
 

@@ -394,7 +394,7 @@ class GravityTurnReplayConsistencyTest {
   /**
    * Étape 0 of the explicit-staging migration: the numeric reference of the gravity turn at
    * <b>fixed variables</b>, so the split into {@code Gravity turn (S1) → S1 separation → Gravity
-   * turn (S2)} can be checked without running CMA-ES.
+   * turn (S2)} can be checked without running a search.
    *
    * <p>Three quantities are pinned, and they are exactly the ones the split must reproduce:
    *
@@ -510,8 +510,8 @@ class GravityTurnReplayConsistencyTest {
   }
 
   /**
-   * The optimize-vs-replay contract of the split: the chain the CMA-ES problem flies and the chain
-   * the ephemeris pass replays are the <b>same</b> traversal of the same three phases, so they must
+   * The optimize-vs-replay contract of the split: the chain the search flies and the chain the
+   * ephemeris pass replays are the <b>same</b> traversal of the same three phases, so they must
    * land on the same MECO — not merely within the N2 budget.
    *
    * <p>This is what closes the door the divergence of bilan 11 §3.9 came through. Two

@@ -16,18 +16,17 @@ import org.orekit.propagation.numerical.NumericalPropagator;
  *
  * <p><b>The defect class it closes.</b> Nothing in the mission phase chain used to stop a numerical
  * propagation that re-enters. The integrator follows the trajectory under the surface, the adaptive
- * step collapses as {@code r → 0}, and the propagation never returns. Observed on 2026-08-04 on the
- * I7 GEO multi-stage sweep at {@code λ(S1) = 0.3}: the depletion guard stopped the gravity turn on
- * the stack's dry mass, the parking insertion planned two burns it could not fly, and the phase
- * went on to propagate 2 666 s of pure ballistics from 36 km at 7 603 m/s. The evaluation hung for
- * four hours instead of reporting an infeasible λ in seconds. {@code
- * AnalyticParkingInsertionStage.requireDeliverable} closed that one instance; this guard closes the
- * class — any phase can produce a re-entry, and this stops all of them.
+ * step collapses as {@code r → 0}, and the propagation never returns. Observed on a geostationary
+ * mission whose first stage was loaded at 30 %: the depletion guard stopped the gravity turn on the
+ * stack's dry mass, the parking insertion planned two burns it could not fly, and the phase went on
+ * to propagate 2 666 s of pure ballistics from 36 km at 7 603 m/s. The computation hung for four
+ * hours instead of failing in seconds. {@code AnalyticParkingInsertionStage.requireDeliverable}
+ * closed that one instance; this guard closes the class — any phase can produce a re-entry, and
+ * this stops all of them.
  *
  * <p><b>It only has to stop.</b> The verdict machinery downstream is already in place: an early
  * STOP shows up as {@code StageChainRunner.StageRun.shortfallSeconds() > 0}, which makes {@code
- * MissionEphemerisGenerator} mark the trajectory incomplete, which {@code MissionLoadEvaluator}
- * reads as infeasible.
+ * MissionEphemerisGenerator} mark the trajectory incomplete.
  */
 public final class ReentryGuard {
   private static final Logger logger = LogManager.getLogger(ReentryGuard.class);

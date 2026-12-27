@@ -56,7 +56,8 @@ import org.orekit.utils.Constants;
  *
  * <p>The stage does not implement {@link
  * com.smousseur.orbitlab.simulation.mission.OptimizableMissionStage}; the mission optimizer
- * propagates it via {@link #propagateStandalone(SpacecraftState, Mission)} without running CMA-ES.
+ * propagates it via {@link #propagateStandalone(SpacecraftState, Mission)} without searching
+ * anything.
  *
  * <p>Accepted approximations (v2):
  *
@@ -513,7 +514,7 @@ public class AnalyticHohmannTransferStage extends MissionStage {
    *
    * <p><b>An insertion that empties the stage is the whole plan</b>, and so is one that already
    * reaches the target. Planning a transfer the stage cannot fly would end the computation on an
-   * exception, where a stage handed over dry tells the propellant sizing to load more.
+   * exception, where a stage handed over dry fails the mission.
    */
   private AnalyticBurnPlan insertThenTransfer(
       SpacecraftState handOver, Vehicle vehicle, FlightContext context) {

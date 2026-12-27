@@ -75,8 +75,6 @@ class AscentBaselineN2Test extends AbstractTrajectoryOptimizerTest {
     return new AbsoluteDate(2026, 1, 1, 12, 0, 0.0, TimeScalesFactory.getUTC());
   }
 
-  private static final int MAX_EVALUATIONS = 40_000;
-
   /** Every ascent phase name starts with this, before and after the split. */
   private static final String ASCENT_PHASE_PREFIX = "Gravity turn";
 
@@ -271,8 +269,7 @@ class AscentBaselineN2Test extends AbstractTrajectoryOptimizerTest {
     mission.setCurrentState(initialState);
 
     long startNanos = System.nanoTime();
-    MissionComputeResult result =
-        new MissionOptimizer(mission, MAX_EVALUATIONS, TEST_SEED).optimize();
+    MissionComputeResult result = new MissionOptimizer(mission).optimize();
     double optimizeSeconds = (System.nanoTime() - startNanos) / 1.0e9;
 
     MissionEphemeris ephemeris = result.ephemeris();
@@ -488,7 +485,6 @@ class AscentBaselineN2Test extends AbstractTrajectoryOptimizerTest {
   private static String format(Snapshot s, MissionComputeResult result) {
     StringBuilder sb = new StringBuilder();
     sb.append("profile                  : ").append(s.profile()).append('\n');
-    sb.append("seed                     : ").append(TEST_SEED).append('\n');
     sb.append("epoch                    : ").append(epoch()).append('\n');
     sb.append("optimize wall clock (s)  : ").append(fmt(s.optimizeSeconds(), 1)).append('\n');
     sb.append("ephemeris points         : ")

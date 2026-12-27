@@ -28,9 +28,8 @@ import org.orekit.utils.Constants;
  * ascents of an Ariane 64 wrongly: its upper stage starts at 0.4 g, and spends on a long burn what
  * the impulse does not see.
  *
- * <p>The stages flown here are its own and not those of the mission. A mission whose transfer is
- * itself optimized has none to fly yet when its ascent is searched, so the analytic one stands in
- * for it: the ascent is then the same whatever the optimization mode.
+ * <p>The stages flown here are its own and not those of the mission: the candidates of a search are
+ * flown side by side, and a stage of the mission keeps the plan of its last flight.
  *
  * <p>Immutable, and flown from several threads at once.
  */

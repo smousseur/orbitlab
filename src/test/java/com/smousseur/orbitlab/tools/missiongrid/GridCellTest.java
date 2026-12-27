@@ -1,10 +1,8 @@
 package com.smousseur.orbitlab.tools.missiongrid;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.smousseur.orbitlab.simulation.OrekitService;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.window.problem.MissionScheduler;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -22,18 +20,13 @@ class GridCellTest {
   }
 
   @Test
-  void theGridHoldsSeventyMissionsAndEighteenVariantsUnderDistinctNames() {
+  void theGridHoldsSeventyMissionsAndFourteenVariantsUnderDistinctNames() {
     Set<String> ids = new HashSet<>();
     everyCell().forEach(cell -> ids.add(cell.id()));
 
     assertEquals(70, GridCell.base().size());
-    assertEquals(18, GridCell.variants().size());
-    assertEquals(88, ids.size());
-  }
-
-  @Test
-  void theBaseGridIsFlownInFastOnly() {
-    assertTrue(GridCell.base().stream().allMatch(cell -> cell.mode() == OptimizationType.FAST));
+    assertEquals(14, GridCell.variants().size());
+    assertEquals(84, ids.size());
   }
 
   /** A key the factory does not find is a mission that would be shown as refused by mistake. */

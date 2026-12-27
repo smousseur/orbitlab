@@ -102,10 +102,9 @@ public sealed interface MissionHorizon
   /**
    * Resolves this horizon into the number of seconds the trailing coast must be flown for.
    *
-   * <p><b>Never throws.</b> This is called from inside {@code MissionOptimizer.optimize()}, where
-   * {@code MissionLoadEvaluator} turns any escaping {@code RuntimeException} into "lambda
-   * infeasible" — an exception here would silently move the propellant load retained by the sizing
-   * sweep. Same boundary discipline as {@code AchievedOrbit.of}.
+   * <p><b>Never throws.</b> This is called from inside {@code MissionOptimizer.optimize()}: an
+   * exception here would fail a mission whose trajectory is already flown. Same boundary discipline
+   * as {@code AchievedOrbit.of}.
    *
    * <p>The result is always within {@code [0, MAX_COAST_SECONDS]}.
    *

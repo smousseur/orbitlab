@@ -22,7 +22,7 @@ import org.orekit.models.earth.atmosphere.Atmosphere;
  * covers what was flown: the coasts, the disposal at the end of the mission, and the trajectory as
  * it was cut when a stage ran dry. That is what sets it apart from {@code
  * MissionPerformanceReport}, which is filled while the mission is being optimized, before the
- * coasts and the disposal exist, and which the propellant sizing reads back.
+ * coasts and the disposal exist.
  *
  * <p>It measures and does not judge: no expected range, no verdict.
  *

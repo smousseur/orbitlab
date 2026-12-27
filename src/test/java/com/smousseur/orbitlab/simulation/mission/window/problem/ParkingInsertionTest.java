@@ -5,9 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
+import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
+import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.simulation.mission.maneuver.TranslunarInjectionPlan;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
+import com.smousseur.orbitlab.simulation.mission.operation.ParkingAscentMission;
+import com.smousseur.orbitlab.simulation.mission.planner.MissionPlanOptimizer;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -26,8 +30,8 @@ import org.orekit.time.TimeScalesFactory;
  * The ascent a lunar launch window measures its parking orbit on, flown alone from Canaveral on the
  * production configuration — Falcon Heavy, a 2 000 kg orbiter, a 400 km parking orbit.
  *
- * <p><b>Behind {@code orbitlab.slowTests}</b>: each ascent is a full CMA-ES gravity turn, some
- * fifty seconds, and this class flies two.
+ * <p><b>Behind {@code orbitlab.slowTests}</b>: it flies two ascents and a whole mission to the
+ * Moon.
  */
 @EnabledIfSystemProperty(named = "orbitlab.slowTests", matches = "true")
 class ParkingInsertionTest {
@@ -49,7 +53,7 @@ class ParkingInsertionTest {
     return new AbsoluteDate(iso, TimeScalesFactory.getUTC());
   }
 
-  private static ParkingInsertion fly(AbsoluteDate liftOff) {
+  private static MissionSpec.LunarOrbit spec() {
     Map<String, Object> values = new HashMap<>();
     values.put("MISSION_NAME", "ascent");
     values.put("LAUNCH_SITE_LAT", 28.562);
@@ -59,9 +63,12 @@ class ParkingInsertionTest {
     values.put("PAYLOAD_TYPE", "LUNAR_ORBITER");
     values.put("PAYLOAD_MASS", 2_000.0);
     values.put("LUNAR_ORBIT_ALT", 100.0);
-    MissionSpec.LunarOrbit spec =
-        (MissionSpec.LunarOrbit)
-            MissionFactory.specFromWizardValues(values, MissionType.LUNAR_ORBIT);
+    return (MissionSpec.LunarOrbit)
+        MissionFactory.specFromWizardValues(values, MissionType.LUNAR_ORBIT);
+  }
+
+  private static ParkingInsertion fly(AbsoluteDate liftOff) {
+    MissionSpec.LunarOrbit spec = spec();
     ParkingInsertion insertion =
         ParkingInsertion.fly(
             spec.configuration(),
@@ -83,13 +90,20 @@ class ParkingInsertionTest {
   }
 
   /**
-   * Flown alone at the date of the production compute's first Canaveral window, the ascent lands on
-   * the insertion that compute flew there, to the tenth of a second and of a kilogram.
+   * Flown alone, the ascent lands on the insertion the whole mission flies from the same lift-off,
+   * to the tenth of a second and of a kilogram.
    */
   @Test
   void theAscentLandsOnTheInsertionTheChainFlies() {
-    assertEquals(3_656.4, atMorningWindow.insertionDelay(), 0.05);
-    assertEquals(20_150.3, atMorningWindow.mass(), 0.05);
+    MissionEphemerisPoint parked =
+        new MissionPlanOptimizer(new MissionEntry(spec()), morningWindow)
+            .compute().ephemeris().allPoints().stream()
+                .filter(point -> ParkingAscentMission.INSERTION_NAME.equals(point.stageName()))
+                .reduce((earlier, later) -> later)
+                .orElseThrow();
+
+    assertEquals(parked.time().durationFrom(morningWindow), atMorningWindow.insertionDelay(), 0.05);
+    assertEquals(parked.mass(), atMorningWindow.mass(), 0.05);
   }
 
   /**

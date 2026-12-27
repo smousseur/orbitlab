@@ -5,7 +5,6 @@ import com.smousseur.orbitlab.simulation.mission.FollowedObject;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.DebrisTrack;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionComposer;
@@ -46,12 +45,6 @@ public final class MissionEntry {
   private volatile MissionSpec spec;
   private volatile Mission mission;
 
-  /** The mode {@link #mission} is composed for, and its result computed in. */
-  private volatile OptimizationType optimizationType = OptimizationType.FAST;
-
-  /** The mode the next computation is to run in. */
-  private volatile OptimizationType chosenOptimizationType = optimizationType;
-
   private volatile MissionOptimizerResult optimizerResult;
   private volatile MissionEphemeris ephemeris;
 
@@ -72,10 +65,10 @@ public final class MissionEntry {
 
   /**
    * How many times {@link #mission} has been replaced. Read by the UI as a "everything derived from
-   * the mission is stale" marker: a wizard edit or a launch in another mode rebuilds the name, the
-   * type, the launch site and the whole stage chain at once, and none of those show up in the
-   * status, visibility or result fields a panel would otherwise watch. Enumerating the changed
-   * fields instead would have to be extended every time a panel renders one more of them.
+   * the mission is stale" marker: a wizard edit rebuilds the name, the launch site and the whole
+   * stage chain at once, and none of those show up in the status, visibility or result fields a
+   * panel would otherwise watch. Enumerating the changed fields instead would have to be extended
+   * every time a panel renders one more of them.
    */
   private final AtomicInteger compositionRevision = new AtomicInteger();
 
@@ -84,13 +77,6 @@ public final class MissionEntry {
    * count sees the reason and the status that came with it.
    */
   private final AtomicInteger failures = new AtomicInteger();
-
-  /**
-   * The per-stage launcher loads the last computation actually flew (kg), or {@code null} when they
-   * were full tanks. Only a {@code PRECISE} sizing sweep <em>searches</em> for loads, so there is
-   * nothing worth remembering in any other mode.
-   */
-  private volatile double[] flownLauncherLoads;
 
   /**
    * Solved vectors waiting to be flown instead of searched for, posted by a workspace load and read
@@ -107,20 +93,19 @@ public final class MissionEntry {
   private volatile MissionSolutions failedSolutions;
 
   /**
-   * Creates a mission entry from a spec, composing the mission for the default {@link
-   * OptimizationType#FAST} mode. This is the path that supports recomposition in another mode.
+   * Creates a mission entry from a spec, composing the mission. This is the path that supports an
+   * edit.
    *
    * @param spec the mission spec (targets, vehicle, site)
    */
   public MissionEntry(MissionSpec spec) {
     this.spec = Objects.requireNonNull(spec, "spec");
-    this.mission = MissionComposer.compose(spec, optimizationType);
+    this.mission = MissionComposer.compose(spec);
   }
 
   /**
    * Creates a mission entry wrapping a pre-built mission (legacy path). The entry carries no spec,
-   * so {@link #setOptimizationType(OptimizationType)} records the mode but cannot recompose the
-   * stages.
+   * so its stages cannot be recomposed.
    *
    * @param mission the mission to wrap
    */
@@ -131,7 +116,7 @@ public final class MissionEntry {
 
   /**
    * Returns this mission's stable identity. Unique across installations and unchanged for the whole
-   * life of the entry, including across changes of optimization mode and propellant-sizing sweeps.
+   * life of the entry, edits included.
    *
    * @return the mission id
    */
@@ -159,10 +144,10 @@ public final class MissionEntry {
   }
 
   /**
-   * How many times the wrapped mission has been replaced — by a wizard edit, a launch in another
-   * mode, or the adoption of the mission a sizing sweep actually flew. A UI that caches anything
-   * read off {@link #mission()} or {@link #spec()} can compare this against the value it drew with
-   * to know its copy is stale, without watching each displayed field individually.
+   * How many times the wrapped mission has been replaced, by a wizard edit or a stopped
+   * computation. A UI that caches anything read off {@link #mission()} or {@link #spec()} can
+   * compare this against the value it drew with to know its copy is stale, without watching each
+   * displayed field individually.
    *
    * @return the composition revision, starting at 0
    */
@@ -423,32 +408,6 @@ public final class MissionEntry {
   }
 
   /**
-   * Returns the per-stage launcher loads the last computation flew, when they were searched for
-   * rather than derived.
-   *
-   * @return the flown loads in kilograms, or {@code null} outside {@code PRECISE}
-   */
-  public double[] getFlownLauncherLoads() {
-    double[] loads = flownLauncherLoads;
-    return loads == null ? null : loads.clone();
-  }
-
-  /**
-   * Records the loads a sizing sweep resolved, so a workspace can be saved on the vehicle that
-   * actually flew rather than on the one the budget would rebuild today.
-   *
-   * @param flownLauncherLoads the flown loads in kilograms, or {@code null} — as an empty array
-   *     also is, which is what the orchestrator passes when a plan carries no sizing — to forget
-   *     them
-   */
-  public void setFlownLauncherLoads(double[] flownLauncherLoads) {
-    this.flownLauncherLoads =
-        flownLauncherLoads == null || flownLauncherLoads.length == 0
-            ? null
-            : flownLauncherLoads.clone();
-  }
-
-  /**
    * Returns the solutions a workspace load left for the next computation to fly.
    *
    * @return an optional containing the pending solutions, or empty for an ordinary mission
@@ -472,10 +431,9 @@ public final class MissionEntry {
   /**
    * Posts solutions to be replayed instead of searched for on the next computation.
    *
-   * <p>Set after the mode has been applied, never before: {@link
-   * #setOptimizationType(OptimizationType)} recomposes and therefore drops them, together with
-   * everything else the previous composition produced. A computation that fails no longer has them
-   * flown either, see {@link #computationFailed(Throwable)}.
+   * <p>An edit drops them, together with everything else the previous composition produced. A
+   * computation that fails no longer has them flown either, see {@link
+   * #computationFailed(Throwable)}.
    *
    * @param pendingSolutions the solutions to replay, or {@code null} to drop them
    */
@@ -484,66 +442,19 @@ public final class MissionEntry {
   }
 
   /**
-   * Returns the mode this mission is composed for, which is also the one its result was computed
-   * in. It is not always the one the user has chosen since, see {@link
-   * #getChosenOptimizationType()}.
+   * Makes this entry ready to be computed: everything the last computation left is erased, the
+   * reason of a failure included.
    *
-   * @return the optimization type
+   * <p>Solutions posted by a workspace load stay: they are what is about to be flown.
    */
-  public OptimizationType getOptimizationType() {
-    return optimizationType;
-  }
-
-  /**
-   * Returns the mode the next computation is to run in.
-   *
-   * @return the chosen optimization type
-   */
-  public OptimizationType getChosenOptimizationType() {
-    return chosenOptimizationType;
-  }
-
-  /**
-   * Chooses the mode of the next computation. Only the setting is written: the mission and all that
-   * was computed for it stay as they are until {@link #prepareComputation()}.
-   *
-   * @param optimizationType the optimization type
-   */
-  public void chooseOptimizationType(OptimizationType optimizationType) {
-    this.chosenOptimizationType = Objects.requireNonNull(optimizationType, "optimizationType");
-  }
-
-  /**
-   * Makes this entry ready to be computed: the mission is composed again if another mode has been
-   * chosen, and everything the last computation left is erased, the reason of a failure included.
-   *
-   * <p>Solutions posted by a workspace load stay when the mode does: they are what is about to be
-   * flown.
-   *
-   * @return {@code false} when the mission cannot be composed in the chosen mode; it is then {@code
-   *     FAILED}, with the reason
-   */
-  public boolean prepareComputation() {
-    if (chosenOptimizationType != optimizationType) {
-      setOptimizationType(chosenOptimizationType);
-    }
-    if (chosenOptimizationType != optimizationType) {
-      return false;
-    }
+  public void prepareComputation() {
     forgetResult();
-    return true;
   }
 
   /**
    * Records what the computation of this mission produced, then says it is {@code READY}. The
    * status is written last, so that a mission said ready has its trajectory whenever the render
    * thread looks; no one else says a mission is ready.
-   *
-   * <p>The mission flown becomes the one of this entry. It already is for a computation at fixed
-   * loads; a propellant sizing flies missions of its own at other loads, and adopting the one it
-   * retained keeps the mission-level data (vehicle loads, solved stages) consistent with the
-   * trajectory. The spec is unchanged, so a later launch in another mode still recomposes from the
-   * full tanks.
    *
    * <p>The statistics are read here, on the thread of the computation: they take up to a quarter of
    * a second, which the render thread cannot give. They describe the trajectory recorded beside
@@ -553,19 +464,13 @@ public final class MissionEntry {
    * @param result what the computation produced
    */
   public void computationSucceeded(MissionComputeResult result) {
-    Mission flown = result.mission();
     FlightStatistics statistics = statisticsOf(result);
-    // A sizing composes its missions as drafts: adopted as it is, the one it retained would pass
-    // for a computation the user has just stopped.
-    flown.setStatus(MissionStatus.COMPUTING);
-    this.mission = flown;
-    compositionRevision.incrementAndGet();
     setOptimizerResult(result.optimizerResult());
     setEphemeris(result.ephemeris());
     setDebris(result.debris());
     setAchievedOrbit(result.achievedOrbit());
     setFlightStatistics(statistics);
-    flown.setStatus(MissionStatus.READY);
+    mission.setStatus(MissionStatus.READY);
   }
 
   /**
@@ -622,7 +527,7 @@ public final class MissionEntry {
       mission.setStatus(MissionStatus.DRAFT);
       return;
     }
-    Mission recomposed = recompose(spec, optimizationType, "Stop");
+    Mission recomposed = recompose(spec, "Stop");
     if (recomposed == null) {
       return;
     }
@@ -634,55 +539,18 @@ public final class MissionEntry {
   }
 
   /**
-   * Sets the optimization type, chosen one included. When the mode actually changes and this entry
-   * carries a {@link MissionSpec}, the mission is recomposed for the new mode and any previous
-   * computation is invalidated: the recomposed mission starts in {@code DRAFT}, so status-gated
-   * consumers stop rendering it until it is recomputed (via a fresh {@code OPTIMIZE} action).
-   *
-   * <p>This runs on the JME update thread (launching a computation calls it), so a composition
-   * failure must not escape: the switch is rolled back — previous mission, previous mode, previous
-   * result and ephemeris all kept — and the failure is surfaced by marking the retained mission
-   * {@code FAILED}, the same signal the orchestrator uses when a computation blows up. A fresh
-   * {@code OPTIMIZE} clears it. Mirrors the {@code RuntimeException} net around composition in
-   * {@code MissionCreation}.
-   *
-   * @param optimizationType the optimization type
-   */
-  public void setOptimizationType(OptimizationType optimizationType) {
-    Objects.requireNonNull(optimizationType, "optimizationType");
-    if (optimizationType == this.optimizationType) {
-      this.chosenOptimizationType = optimizationType;
-      return;
-    }
-    if (spec == null) {
-      // Legacy entry: nothing to recompose, the mode is only recorded.
-      this.optimizationType = optimizationType;
-      this.chosenOptimizationType = optimizationType;
-      return;
-    }
-    Mission recomposed = recompose(spec, optimizationType, "Mode switch to " + optimizationType);
-    if (recomposed == null) {
-      return;
-    }
-    // Published only once composition succeeded, so a failed toggle leaves a coherent entry.
-    this.optimizationType = optimizationType;
-    this.chosenOptimizationType = optimizationType;
-    publish(recomposed);
-  }
-
-  /**
-   * Replaces the spec this entry was built from and recomposes the mission for the chosen mode.
-   * This is the wizard's edit path: the user reopens a mission, changes its targets, vehicle or
-   * launch site, and the entry keeps its identity — {@link #id()}, color, visibility and telemetry
-   * focus all survive — while everything derived from the previous spec is dropped, exactly as
-   * {@link #setOptimizationType(OptimizationType)} does.
+   * Replaces the spec this entry was built from and recomposes the mission. This is the wizard's
+   * edit path: the user reopens a mission, changes its targets, vehicle or launch site, and the
+   * entry keeps its identity — {@link #id()}, color, visibility and telemetry focus all survive —
+   * while everything derived from the previous spec is dropped: the recomposed mission starts in
+   * {@code DRAFT}, so status-gated consumers stop rendering it until it is computed.
    *
    * <p>The mission type is not editable (the wizard locks the type step in edit mode), so a spec of
    * another type is a programming error rather than something a user can do.
    *
-   * <p>Same contract as {@link #setOptimizationType(OptimizationType)} on failure: this runs on the
-   * JME update thread, so a composition failure must not escape. The previous spec, mission, result
-   * and ephemeris are all kept and the retained mission is marked {@code FAILED}.
+   * <p>This runs on the JME update thread, so a composition failure must not escape. The previous
+   * spec, mission, result and ephemeris are all kept and the retained mission is marked {@code
+   * FAILED}, the same signal the orchestrator uses when a computation blows up.
    *
    * @param spec the edited spec, of the same {@link MissionSpec#type() type} as the current one
    * @return {@code true} when the mission was recomposed, {@code false} when composition failed
@@ -700,34 +568,30 @@ public final class MissionEntry {
       throw new IllegalArgumentException(
           "Mission type is not editable: " + current.type() + " -> " + spec.type());
     }
-    OptimizationType mode = chosenOptimizationType;
-    Mission recomposed = recompose(spec, mode, "Edit");
+    Mission recomposed = recompose(spec, "Edit");
     if (recomposed == null) {
       return false;
     }
     this.spec = spec;
-    this.optimizationType = mode;
     publish(recomposed);
     return true;
   }
 
   /**
-   * Composes {@code spec} for {@code mode}, absorbing a failure rather than letting it escape to
-   * the render loop.
+   * Composes {@code spec}, absorbing a failure rather than letting it escape to the render loop.
    *
-   * @param change what was being applied, for the failure log ("Edit", "Mode switch to PRECISE")
+   * @param change what was being applied, for the failure log ("Edit", "Stop")
    * @return the recomposed mission, or {@code null} when composition failed
    */
-  private Mission recompose(MissionSpec spec, OptimizationType mode, String change) {
+  private Mission recompose(MissionSpec spec, String change) {
     try {
-      return MissionComposer.compose(spec, mode);
+      return MissionComposer.compose(spec);
     } catch (RuntimeException e) {
       logger.error(
-          "{} failed for mission '{}' [{}], keeping the previous composition (mode {}): {}",
+          "{} failed for mission '{}' [{}], keeping the previous composition: {}",
           change,
           mission.getName(),
           id.shortForm(),
-          optimizationType,
           e.getMessage(),
           e);
       this.lastError = describeFailure(e);
@@ -760,7 +624,6 @@ public final class MissionEntry {
     this.debris = List.of();
     this.achievedOrbit = null;
     this.flightStatistics = null;
-    this.flownLauncherLoads = null;
     this.lastError = null;
   }
 }

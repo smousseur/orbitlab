@@ -28,8 +28,7 @@ import org.orekit.time.TimeScalesFactory;
  * not at all.
  *
  * <p><b>Behind {@code orbitlab.slowTests}</b>: each creation flies the ascent the window measures
- * the parking orbit on, some fifty seconds for a 2 000 kg orbiter and a hundred for a thirty-tonne
- * probe, then confirms its candidates by flying the aim.
+ * the parking orbit on, then confirms its candidates by flying the aim.
  */
 @EnabledIfSystemProperty(named = "orbitlab.slowTests", matches = "true")
 class MissionSchedulerTest {

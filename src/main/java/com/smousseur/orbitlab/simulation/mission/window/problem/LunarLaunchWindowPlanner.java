@@ -28,10 +28,9 @@ import org.orekit.time.AbsoluteDate;
  *
  * <p><b>And where the ascent is flown.</b> The window prices and confirms from the parking orbit
  * the mission's ascent really reaches, which only a flight measures: once per dating, due east, at
- * the requested date, by the optimizer, budget and seed of the production compute — 44 to 57 s for
- * a 2 000 kg orbiter on a Falcon Heavy, 116 s for a thirty-tonne probe. Both searches read that one
- * ascent, the free azimuth included. An ascent that does not reach its parking orbit is the
- * opportunity's refusal.
+ * the requested date, by the optimizer of the production compute, in a few seconds. Both searches
+ * read that one ascent, the free azimuth included. An ascent that does not reach its parking orbit
+ * is the opportunity's refusal.
  */
 public final class LunarLaunchWindowPlanner {
 

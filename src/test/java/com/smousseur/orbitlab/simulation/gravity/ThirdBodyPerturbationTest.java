@@ -164,7 +164,7 @@ class ThirdBodyPerturbationTest {
 
   /**
    * One instance per body, shared by every propagator — the guarantee {@code computeIfAbsent} gives
-   * and an explicit lock would not, with CMA-ES explorations running in parallel.
+   * and an explicit lock would not, with the flights of a search running in parallel.
    */
   @Test
   void theThirdBodyModel_isSharedPerBody() {

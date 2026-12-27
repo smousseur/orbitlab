@@ -7,7 +7,7 @@ This file provides context for AI assistants working in this repository.
 OrbitLab is a desktop 3D orbital mechanics simulation and mission planning application. It combines:
 - **JMonkeyEngine 3 (JME3)**: Real-time 3D rendering
 - **Orekit**: Orbital mechanics, ephemeris, and propagation
-- **Trajectory optimization**: a short simplex search for the ascent, CMA-ES for the optimized transfers
+- **Trajectory optimization**: a short simplex search for the ascent; the analytic stages plan the rest
 
 The application visualizes the solar system, computes spacecraft orbits, and simulates and optimizes launch missions.
 
@@ -103,17 +103,16 @@ src/
 │   │   └── mission/                  # Mission model
 │   │       ├── attitude/             # Attitude providers (gravity-turn, zenith-thrust)
 │   │       ├── context/              # MissionContext + MissionEntry (active mission tracking)
-│   │       ├── detector/             # Event detectors (mass depletion, min-altitude tracker,
+│   │       ├── detector/             # Event detectors (mass depletion, re-entry, peak pressure,
 │   │       │                         #   fail-fast DepletionGuard/DepletionStopTrigger)
 │   │       ├── ephemeris/            # Mission-trajectory ephemeris (point + generator)
-│   │       ├── maneuver/             # Maneuver implementations (gravity-turn, transfer-2)
+│   │       ├── maneuver/             # Maneuvers and burn plans (gravity-turn, translunar, lunar)
 │   │       ├── objective/            # Mission objectives (orbit insertion)
 │   │       ├── operation/            # Concrete missions (EarthOrbitMission, GEOMission, LunarFlybyMission,
 │   │       │                         #   LunarOrbitMission) + MissionSpec, MissionFactory, MissionComposer
-│   │       ├── optimizer/            # Trajectory optimization (simplex search, CMA-ES)
-│   │       │   └── problems/         # Concrete trajectory problems (gravity-turn, transfer-2)
-│   │       ├── planner/              # Production computation: MissionPlanOptimizer.compute() picks the
-│   │       │                         #   planner (FixedLoad, MinimizedLoad, Replay)
+│   │       ├── optimizer/            # Trajectory optimization (simplex search)
+│   │       │   └── problems/         # Concrete trajectory problems (gravity-turn)
+│   │       ├── planner/              # Production computation: MissionPlanOptimizer.compute()
 │   │       ├── progress/             # Optimization progress events and listeners
 │   │       ├── runtime/              # MissionOptimizer + compute/optimizer/performance results
 │   │       ├── statistics/           # Figures of a flown trajectory (FlightStatistics: phases, burns,
@@ -121,8 +120,7 @@ src/
 │   │       ├── workspace/            # Workspace save/load (codec, store, mapper, session)
 │   │       ├── stage/                # Mission phase implementations (coasting, stage separation,
 │   │       │   │                     #   analytic GTO injection/apogee circularization/Hohmann
-│   │       │   │                     #   transfer/parking insertion/trim burn/plane trim at node,
-│   │       │   │                     #   transfer-2 maneuver)
+│   │       │   │                     #   transfer/parking insertion/trim burn/plane trim at node)
 │   │       │   └── ascent/           # Vertical ascent + gravity turn stages
 │   │       ├── window/               # Launch window search and solver
 │   │       └── vehicle/              # Spacecraft, launch vehicle, propulsion, vehicle stack,
@@ -171,7 +169,7 @@ src/
     │   │   ├── operation/            # MissionFactory tests
     │   │   ├── optimizer/            # Trajectory optimizer tests (LEO, GEO, sweeps, convergence)
     │   │   │   └── problems/         # Per-problem optimizer tests (gravity-turn)
-    │   │   ├── stage/                # Mission stage tests (stage separation, transfer-2)
+    │   │   ├── stage/                # Mission stage tests
     │   │   ├── statistics/           # Flight statistics and burn timeline tests
     │   │   └── vehicle/              # Vehicle/propulsion/catalog tests (launchers, payloads,
     │   │                             #   propellant budget, launch configuration)
@@ -228,21 +226,20 @@ Mission (abstract; operation/EarthOrbitMission, GEOMission, LunarFlybyMission, L
         ├── ascent/ConstantThrustStage
         ├── CoastingStage
         ├── StageSeparationStage
-        ├── TransfertTwoManeuverStage
         └── analytic stages (GEO): AnalyticGtoInjectionStage, AnalyticApogeeCircularizationStage,
             AnalyticHohmannTransferStage, AnalyticParkingInsertionStage, AnalyticTrimBurnStage,
             AnalyticPlaneTrimAtNodeStage (node-targeted plane trim)
 ```
 - `MissionFactory` (`operation/`): Builds a `Mission` from the wizard's raw form values — resolves launcher/payload from the catalogs, fills every stage of the launcher and sizes the propellant of the payload via `PropellantBudget`.
 - `MissionContext` / `MissionEntry` (`context/`): Tracks active missions and their lifecycle status (`MissionStatus`).
-- `MissionOptimizer` (`runtime/`): Solves each optimizable stage with the search its `StageProblem` asks for: `SimplexOptimizer` for the ascent (a few starts, then a descent; no randomness), `CMAESTrajectoryOptimizer` for a `TrajectoryProblem` (with backup multi-try / plateau detection to escape local minima); returns a `MissionOptimizerResult`/`MissionComputeResult`/`MissionPerformanceReport`.
+- `MissionOptimizer` (`runtime/`): Solves each optimizable stage with the search its `StageProblem` asks for, today `SimplexOptimizer` on the ascent alone (a few starts, then a descent; no randomness, so a mission computed twice gives the same trajectory); returns a `MissionOptimizerResult`/`MissionComputeResult`/`MissionPerformanceReport`.
 - `OptimizableMissionStage<T>`: Stores optimization results for replay.
-- `optimizer/problems/`: `GravityTurnProblem`, which grades an ascent on the propellant the upper stage keeps once in orbit (`stage/ascent/UpperStageInsertion` flies that insertion, always with the analytic transfer), and the I6-optimized two-maneuver transfer with depletion-aware bounds.
-- `detector/`: Orekit event detectors (mass depletion, minimum altitude tracking) used during propagation, plus `DepletionGuard`/`DepletionStopTrigger` — fail-fast propellant monitoring armed on propagators across stages, maneuvers and vehicle modeling.
+- `optimizer/problems/`: `GravityTurnProblem`, which grades an ascent on the propellant the upper stage keeps once in orbit (`stage/ascent/UpperStageInsertion` flies that insertion).
+- `detector/`: Orekit event detectors (mass depletion, re-entry, peak dynamic pressure) used during propagation, plus `DepletionGuard`/`DepletionStopTrigger` — fail-fast propellant monitoring armed on propagators across stages, maneuvers and vehicle modeling.
 - `ephemeris/`: Mission-trajectory sampling (`MissionEphemeris`, `MissionEphemerisGenerator`) used by renderers.
-- `vehicle/`: `LaunchConfiguration` assembles a `LauncherModel` (from the `Launchers` catalog) with per-stage propellant loads and a `Spacecraft` payload (from the `Payloads` catalog) into a `VehicleStack`; a launcher always leaves with every stage full (`LauncherModel.fullLoads`), `PropellantBudget` sizes only what the payload carries for its own burns (inverse Tsiolkovsky), and a load is reduced by the `PRECISE` mode alone. `vehicle/model/` and `vehicle/model/stage/` hold the underlying catalog data model.
+- `vehicle/`: `LaunchConfiguration` assembles a `LauncherModel` (from the `Launchers` catalog) with per-stage propellant loads and a `Spacecraft` payload (from the `Payloads` catalog) into a `VehicleStack`; a launcher always leaves with every stage full (`LauncherModel.fullLoads`), `PropellantBudget` sizes only what the payload carries for its own burns (inverse Tsiolkovsky). `vehicle/model/` and `vehicle/model/stage/` hold the underlying catalog data model.
 
-**Coasts on the optimize pass:** `MissionOptimizer` walks non-optimizable stages through `propagateStandalone`, whose default in `MissionStage` only calls `enter` — no time passes. The bare `CoastingStage` and `StageSeparationStage` keep that default on purpose, so on the optimize pass a coast lasts 0 s while the replayed flight flies it. A coast is therefore either an **explicit stage that propagates itself** (a `CoastingStage` subclass overriding `propagateStandalone`, like `ParkingCoastStage`, `TranslunarCoastStage`, `LunarApproachCoastStage`) or **owned by the stage that follows it**, which propagates it internally (the interstage coast inside `GravityTurnManeuver`, the lead-in coast of `AnalyticApogeeCircularizationStage`, the coast to the node of `AnalyticGtoInjectionStage`). **Never** place a bare `CoastingStage` or `StageSeparationStage` ahead of a stage whose outcome depends on its entry state and is decided on the optimize pass; the trailing coast is the accepted exception, since nothing follows it. Do not change the base classes to propagate instead: that moves the GEO/LEO optimize pass, and the propellant sizing that reads its residuals, for a gain that has never been measured.
+**Coasts on the optimize pass:** `MissionOptimizer` walks non-optimizable stages through `propagateStandalone`, whose default in `MissionStage` only calls `enter` — no time passes. The bare `CoastingStage` and `StageSeparationStage` keep that default on purpose, so on the optimize pass a coast lasts 0 s while the replayed flight flies it. A coast is therefore either an **explicit stage that propagates itself** (a `CoastingStage` subclass overriding `propagateStandalone`, like `ParkingCoastStage`, `TranslunarCoastStage`, `LunarApproachCoastStage`) or **owned by the stage that follows it**, which propagates it internally (the interstage coast inside `GravityTurnManeuver`, the lead-in coast of `AnalyticApogeeCircularizationStage`, the coast to the node of `AnalyticGtoInjectionStage`). **Never** place a bare `CoastingStage` or `StageSeparationStage` ahead of a stage whose outcome depends on its entry state and is decided on the optimize pass; the trailing coast is the accepted exception, since nothing follows it. Do not change the base classes to propagate instead: that moves the GEO/LEO optimize pass for a gain that has never been measured.
 
 ### Ephemeris System
 `SlidingWindowEphemerisBuffer` caches celestial body positions in a sliding time window. `EphemerisWorker` computes positions ahead of the simulation clock. `EphemerisAppState` drives this in the JME3 update loop. Ephemeris data is sourced through `simulation/source/` (`OrekitPvSource`, `DatasetEphemerisSource`, `PrefetchingEphemerisSource`, with `LruCache`), and `EphemerisServiceRegistry` exposes per-body services.
@@ -393,8 +390,7 @@ conversation first (see *Design Documents*), then recorded. **In Jira (project `
 **Closing a lot ends with three things — none skipped, and none reported done until it
 actually exists:**
 1. The **measurement / verification run against the production path** — the real production
-   computation (`MissionPlanOptimizer.compute()`, which selects the planner the mission actually
-   uses) and the production propagator, not a fixture stand-in — with the measured before/after
+   computation (`MissionPlanOptimizer.compute()`) and the production propagator, not a fixture stand-in — with the measured before/after
    numbers. The zero-tolerance gates run via `gateTest`
    (`forkEvery=1`); confirm they are untouched, or that a re-baseline was a deliberate,
    stated decision.
@@ -456,7 +452,7 @@ runs it unasked.
 
 **Test logging:** Configured via `src/test/resources/Log4j2-test.xml` at INFO level.
 
-**Base test class:** `AbstractTrajectoryOptimizerTest` provides `testMission(mission, perigee, apogee)`, which flies the mission through `MissionOptimizer.optimize()` (40 000 evaluations, `TEST_SEED` = 42) and asserts the flown altitude band of the `Coasting` stage against the targets within `ORBIT_MARGIN_RATIO` (±7 %), plus `extractMinMaxAltitudes(ephemeris, stageName)`. Extend it for new mission optimization tests.
+**Base test class:** `AbstractTrajectoryOptimizerTest` provides `testMission(mission, perigee, apogee)`, which flies the mission through `MissionOptimizer.optimize()` and asserts the flown altitude band of the `Coasting` stage against the targets within `ORBIT_MARGIN_RATIO` (±7 %), plus `extractMinMaxAltitudes(ephemeris, stageName)`. Extend it for new mission optimization tests.
 
 ---
 

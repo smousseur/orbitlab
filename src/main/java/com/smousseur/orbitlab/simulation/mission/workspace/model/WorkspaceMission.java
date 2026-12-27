@@ -11,7 +11,7 @@ import com.smousseur.orbitlab.simulation.mission.MissionType;
  *
  * <p>The mirror is on the hierarchy, not on the components, which differ deliberately: wizard units
  * rather than spec units (kilometres, degrees, days), a three-field {@link WorkspaceVehicle} rather
- * than a resolved {@code LaunchConfiguration}, and five values that come from {@code MissionEntry}
+ * than a resolved {@code LaunchConfiguration}, and four values that come from {@code MissionEntry}
  * and have no spec component at all. What it buys is elsewhere: {@code WorkspaceMapper} switches
  * exhaustively with no default branch, so a new mission type cannot silently become unpersistable —
  * which is what happened to the lunar branch, flagged by MIS-4 / L4 §10 pt 5 and filled by MIS-4 /
@@ -81,12 +81,6 @@ public sealed interface WorkspaceMission
   String atmosphere();
 
   /**
-   * @return the {@code OptimizationType} name; it drives the stage composition, hence the
-   *     trajectory
-   */
-  String optimizationMode();
-
-  /**
    * @return the trajectory colour as {@code #RRGGBB}
    */
   String color();
@@ -115,7 +109,6 @@ public sealed interface WorkspaceMission
    * @param vehicle the launcher and payload
    * @param horizonDays the forced horizon in days, or {@code null} for "auto"
    * @param atmosphere the atmosphere model name
-   * @param optimizationMode the optimization mode name
    * @param color the trajectory colour as {@code #RRGGBB}
    * @param visible whether the mission was displayed
    * @param solution the optimization outcome, or {@code null}
@@ -144,7 +137,6 @@ public sealed interface WorkspaceMission
       WorkspaceVehicle vehicle,
       Double horizonDays,
       String atmosphere,
-      String optimizationMode,
       String color,
       boolean visible,
       WorkspaceSolution solution,
@@ -165,7 +157,6 @@ public sealed interface WorkspaceMission
    * @param vehicle the launcher and payload
    * @param horizonDays the forced horizon in days, or {@code null} for "auto"
    * @param atmosphere the atmosphere model name
-   * @param optimizationMode the optimization mode name
    * @param color the trajectory colour as {@code #RRGGBB}
    * @param visible whether the mission was displayed
    * @param solution the optimization outcome, or {@code null}
@@ -180,7 +171,6 @@ public sealed interface WorkspaceMission
       WorkspaceVehicle vehicle,
       Double horizonDays,
       String atmosphere,
-      String optimizationMode,
       String color,
       boolean visible,
       WorkspaceSolution solution,
@@ -201,7 +191,6 @@ public sealed interface WorkspaceMission
    * @param vehicle the launcher and payload
    * @param horizonDays the forced horizon in days, or {@code null} for "auto"
    * @param atmosphere the atmosphere model name
-   * @param optimizationMode the optimization mode name
    * @param color the trajectory colour as {@code #RRGGBB}
    * @param visible whether the mission was displayed
    * @param solution the optimization outcome, or {@code null}
@@ -222,7 +211,6 @@ public sealed interface WorkspaceMission
       WorkspaceVehicle vehicle,
       Double horizonDays,
       String atmosphere,
-      String optimizationMode,
       String color,
       boolean visible,
       WorkspaceSolution solution,
@@ -246,7 +234,6 @@ public sealed interface WorkspaceMission
    * @param vehicle the launcher and payload
    * @param horizonDays the forced horizon in days, or {@code null} for "auto"
    * @param atmosphere the atmosphere model name
-   * @param optimizationMode the optimization mode name
    * @param color the trajectory colour as {@code #RRGGBB}
    * @param visible whether the mission was displayed
    * @param solution the optimization outcome, or {@code null}
@@ -265,7 +252,6 @@ public sealed interface WorkspaceMission
       WorkspaceVehicle vehicle,
       Double horizonDays,
       String atmosphere,
-      String optimizationMode,
       String color,
       boolean visible,
       WorkspaceSolution solution,

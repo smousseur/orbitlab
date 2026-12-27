@@ -48,10 +48,8 @@ public interface StageProblem {
   /**
    * The search this problem is solved with.
    *
-   * @param maxEvaluations the most trajectories it may fly
-   * @param seed what its randomness is drawn from, ignored by a search that has none
    * @param progress the sink told how the search advances, or {@code null}
    * @return the search, not started
    */
-  TrajectoryOptimizer optimizer(int maxEvaluations, long seed, MissionProgressListener progress);
+  TrajectoryOptimizer optimizer(MissionProgressListener progress);
 }

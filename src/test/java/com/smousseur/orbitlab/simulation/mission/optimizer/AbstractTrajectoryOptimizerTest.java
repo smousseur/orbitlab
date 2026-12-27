@@ -54,9 +54,6 @@ public abstract class AbstractTrajectoryOptimizerTest {
    */
   private static final double FLOWN_PERIGEE_FLOOR_MARGIN_M = 20_000.0;
 
-  /** Fixed seed for reproducible CMA-ES runs across test executions. */
-  protected static final long TEST_SEED = 42L;
-
   protected static class MinMaxAltitudeResults {
     double minAltitude = Double.MAX_VALUE;
     double maxAltitude = Double.MIN_VALUE;
@@ -90,7 +87,7 @@ public abstract class AbstractTrajectoryOptimizerTest {
     SpacecraftState initialState = mission.getInitialState(epoch);
     mission.setCurrentState(initialState);
 
-    MissionOptimizer optimizer = new MissionOptimizer(mission, 40_000, TEST_SEED);
+    MissionOptimizer optimizer = new MissionOptimizer(mission);
     MissionComputeResult computeResult = optimizer.optimize();
     MissionEphemeris ephemeris = computeResult.ephemeris();
 
@@ -158,9 +155,7 @@ public abstract class AbstractTrajectoryOptimizerTest {
 
     // The assertions read the FLOWN altitude band over the terminal coast: its minimum against the
     // requested perigee, its maximum against the requested apogee. That is the quantity the trim
-    // now targets, it needs no mean theory to be computed, and it is
-    // exactly what MissionLoadEvaluator.objectiveMet already reads — so the accuracy bar of these
-    // tests and the feasibility gate of the λ campaigns finally measure the same thing.
+    // now targets, and it needs no mean theory to be computed.
     double errorApogeeMargin = ORBIT_MARGIN_RATIO * apogeeAltitude;
     Assertions.assertTrue(
         Math.abs(results.maxAltitude - apogeeAltitude) <= errorApogeeMargin,

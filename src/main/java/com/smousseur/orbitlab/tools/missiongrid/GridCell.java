@@ -1,6 +1,5 @@
 package com.smousseur.orbitlab.tools.missiongrid;
 
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.operation.GEOMission;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Payloads;
@@ -22,7 +21,6 @@ import java.util.Objects;
  *     geostationary mission, or the height above the Moon
  * @param payloadKg the dry mass of the payload (kg)
  * @param deorbit whether the payload is deorbited at the end of the mission
- * @param mode the optimization mode
  */
 public record GridCell(
     String id,
@@ -31,8 +29,7 @@ public record GridCell(
     MissionProfile profile,
     double altitudeKm,
     double payloadKg,
-    boolean deorbit,
-    OptimizationType mode) {
+    boolean deorbit) {
 
   /** The payload of the low orbits (kg), the one the reference measurements were flown with. */
   private static final double LOW_ORBIT_PAYLOAD_KG = 10_000.0;
@@ -98,12 +95,11 @@ public record GridCell(
     Objects.requireNonNull(launcher, "launcher");
     Objects.requireNonNull(site, "site");
     Objects.requireNonNull(profile, "profile");
-    Objects.requireNonNull(mode, "mode");
   }
 
   /**
-   * The base grid: every launcher from every site on every mission type, in FAST, at the altitude
-   * the wizard opens the type on.
+   * The base grid: every launcher from every site on every mission type, at the altitude the wizard
+   * opens the type on.
    *
    * @return the 70 missions
    */
@@ -122,22 +118,19 @@ public record GridCell(
   /**
    * The variants: the low orbit from Kourou with one input moved at a time.
    *
-   * @return the 18 missions, 9 per launcher
+   * @return the 14 missions, 7 per launcher
    */
   public static List<GridCell> variants() {
     List<GridCell> cells = new ArrayList<>();
     for (Launcher launcher : Launcher.values()) {
       GridCell reference = standard(launcher, Site.KOUROU, MissionProfile.LEO);
       for (int altitude : new int[] {200, 400, 1_000, 2_000}) {
-        cells.add(reference.variant(altitude + "km", altitude, false, OptimizationType.FAST));
+        cells.add(reference.variant(altitude + "km", altitude, false));
       }
       for (int tonnes : new int[] {2, 15}) {
         cells.add(reference.loaded(tonnes));
       }
-      double altitude = reference.altitudeKm();
-      cells.add(reference.variant("BALANCED", altitude, false, OptimizationType.BALANCED));
-      cells.add(reference.variant("PRECISE", altitude, false, OptimizationType.PRECISE));
-      cells.add(reference.variant("DEORBIT", altitude, true, OptimizationType.FAST));
+      cells.add(reference.variant("DEORBIT", reference.altitudeKm(), true));
     }
     return List.copyOf(cells);
   }
@@ -155,26 +148,17 @@ public record GridCell(
         profile,
         profile.altitudes().defaultKm(),
         low ? LOW_ORBIT_PAYLOAD_KG : HIGH_ORBIT_PAYLOAD_KG,
-        false,
-        OptimizationType.FAST);
+        false);
   }
 
-  private GridCell variant(
-      String suffix, double altitude, boolean withDeorbit, OptimizationType withMode) {
+  private GridCell variant(String suffix, double altitude, boolean withDeorbit) {
     return new GridCell(
-        id + "_" + suffix, launcher, site, profile, altitude, payloadKg, withDeorbit, withMode);
+        id + "_" + suffix, launcher, site, profile, altitude, payloadKg, withDeorbit);
   }
 
   private GridCell loaded(int tonnes) {
     return new GridCell(
-        id + "_" + tonnes + "t",
-        launcher,
-        site,
-        profile,
-        altitudeKm,
-        tonnes * 1_000.0,
-        deorbit,
-        mode);
+        id + "_" + tonnes + "t", launcher, site, profile, altitudeKm, tonnes * 1_000.0, deorbit);
   }
 
   /**

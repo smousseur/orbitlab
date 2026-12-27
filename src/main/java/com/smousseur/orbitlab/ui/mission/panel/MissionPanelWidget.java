@@ -22,7 +22,6 @@ import com.smousseur.orbitlab.app.WindowPlaces;
 import com.smousseur.orbitlab.engine.events.EventBus;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionContext;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.ui.AppStyles;
@@ -228,17 +227,6 @@ public class MissionPanelWidget implements AutoCloseable {
       }
 
       @Override
-      public void onSetMode(MissionId missionId, OptimizationType type) {
-        missionContext
-            .findMission(missionId)
-            .ifPresent(
-                entry -> {
-                  entry.chooseOptimizationType(type);
-                  refresh();
-                });
-      }
-
-      @Override
       public void onDelete(MissionId missionId) {
         missionContext
             .findMission(missionId)
@@ -252,8 +240,8 @@ public class MissionPanelWidget implements AutoCloseable {
   }
 
   /**
-   * Computes a mission in the chosen mode. Its trajectory is erased as soon as the computation is
-   * launched, so a mission that has one is asked about first.
+   * Computes a mission. Its trajectory is erased as soon as the computation is launched, so a
+   * mission that has one is asked about first.
    */
   private void compute(MissionEntry entry) {
     Runnable launch =
@@ -410,12 +398,9 @@ public class MissionPanelWidget implements AutoCloseable {
     snapshot.add("tel=" + (telemetered == null ? "" : telemetered));
     snapshot.add("screen=" + screen + ":" + (detailMissionId == null ? "" : detailMissionId));
     for (MissionEntry entry : entries) {
-      // Keyed on the id so two homonymous missions produce distinct snapshot lines. Both modes are
-      // part of the snapshot because the footer's details line compares them: a mode set outside
-      // this panel must still redraw the selection details. The result markers
-      // are there for the same reason at the result line: a FAILED -> FAILED recomputation with a
-      // different message changes what the footer and the detail view must say without changing the
-      // status.
+      // Keyed on the id so two homonymous missions produce distinct snapshot lines. The result
+      // markers are there for the result line: a FAILED -> FAILED recomputation with a different
+      // message changes what the footer and the detail view must say without changing the status.
       //
       // The composition revision stands for everything a wizard edit rewrites at once — the name in
       // the row, the type and the site in the footer, the stage chain in the detail view — none of
@@ -427,10 +412,6 @@ public class MissionPanelWidget implements AutoCloseable {
               + entry.mission().getStatus()
               + ":"
               + entry.isVisible()
-              + ":"
-              + entry.getOptimizationType()
-              + ":"
-              + entry.getChosenOptimizationType()
               + ":"
               + entry.getAchievedOrbit().isPresent()
               + ":"

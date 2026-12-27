@@ -2,7 +2,6 @@ package com.smousseur.orbitlab.simulation.mission.optimizer;
 
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.Mission;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.simulation.mission.operation.EarthOrbitMission;
@@ -172,7 +171,7 @@ class BoosterSplitBaselineTest {
         "ariane-64-meo",
         "GEO communications satellite, 2 t dry",
         configuration,
-        MissionComposer.compose(spec, OptimizationType.FAST),
+        MissionComposer.compose(spec),
         earthEpoch());
   }
 
@@ -234,7 +233,7 @@ class BoosterSplitBaselineTest {
         "falcon-heavy-lunar-flyby",
         "Lunar probe, 2 t dry, inert",
         configuration,
-        MissionComposer.compose(spec, OptimizationType.FAST),
+        MissionComposer.compose(spec),
         lunarEpoch());
   }
 
@@ -265,7 +264,7 @@ class BoosterSplitBaselineTest {
         "falcon-heavy-lunar-orbit",
         "Lunar orbiter, 2 t dry, propelled",
         configuration,
-        MissionComposer.compose(spec, OptimizationType.FAST),
+        MissionComposer.compose(spec),
         lunarEpoch());
   }
 
@@ -279,7 +278,7 @@ class BoosterSplitBaselineTest {
     mission.setCurrentState(mission.getInitialState(launchDate));
 
     long startedAt = System.nanoTime();
-    MissionComputeResult result = new MissionOptimizer(mission, MAX_EVALUATIONS, SEED).optimize();
+    MissionComputeResult result = new MissionOptimizer(mission).optimize();
     double wallSeconds = (System.nanoTime() - startedAt) / 1.0e9;
 
     String report = format(cell, payloadLabel, configuration, launchDate, result, wallSeconds);

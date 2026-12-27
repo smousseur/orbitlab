@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.smousseur.orbitlab.simulation.OrekitService;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
 import com.smousseur.orbitlab.simulation.mission.runtime.AchievedOrbit;
 import com.smousseur.orbitlab.simulation.mission.statistics.MadeUpStatistics;
@@ -109,9 +108,9 @@ class MissionEntryFailureTest {
     entry.setFlightStatistics(MadeUpStatistics.of(List.of(), 0.0, 0.0));
     entry.setLastError("OrekitException: from the previous run");
 
-    // A mode toggle recomposes the mission and returns it to DRAFT; everything derived from the
-    // abandoned composition must go with it, or the footer keeps showing an orbit no longer flown.
-    entry.setOptimizationType(OptimizationType.PRECISE);
+    // An edit recomposes the mission and returns it to DRAFT; everything derived from the abandoned
+    // composition must go with it, or the footer keeps showing an orbit no longer flown.
+    assertTrue(entry.applySpec(leoSpec()));
 
     assertTrue(entry.getAchievedOrbit().isEmpty(), "achieved orbit must not survive a recompose");
     assertTrue(entry.getFlightStatistics().isEmpty(), "figures must not survive a recompose");

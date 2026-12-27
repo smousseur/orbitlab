@@ -32,12 +32,12 @@ import org.junit.jupiter.api.Test;
 import org.orekit.propagation.SpacecraftState;
 
 /**
- * The hook {@link MissionPlanOptimizer#compute()} ends on: a plan whose mission carries a disposal
- * tail comes back with the tail flown past the horizon — followed by the payload's fall to the
- * ground when the tail leaves it falling — and any other plan comes back untouched.
+ * The hook {@link MissionPlanOptimizer#compute()} ends on: a mission that carries a disposal tail
+ * comes back with the tail flown past the horizon — followed by the payload's fall to the ground
+ * when the tail leaves it falling — and any other one comes back untouched.
  *
- * <p>Built on a hand-made plan rather than a planner run: what is under test is the hook, and the
- * planners in front of it are the slow part.
+ * <p>Built on a hand-made computation rather than a search: what is under test is the hook, and the
+ * search in front of it is the slow part.
  */
 class MissionPlanDisposalTailTest {
 
@@ -48,7 +48,7 @@ class MissionPlanDisposalTailTest {
   /** The altitude below which the renderer reads a last sample as landed. */
   private static final double LANDED_ALTITUDE_METERS = 1000.0;
 
-  /** Coast of the hand-made plan's own chain, before its horizon (s). */
+  /** Coast of the hand-made mission's own chain, before its horizon (s). */
   private static final double TERMINAL_COAST_SECONDS = 600.0;
 
   @BeforeAll
@@ -60,39 +60,36 @@ class MissionPlanDisposalTailTest {
   }
 
   @Test
-  void aPlanWithoutATailIsReturnedUntouched() {
-    MissionPlan plan =
-        computedPlan(
+  void aMissionWithoutATailIsReturnedUntouched() {
+    MissionComputeResult before =
+        computed(
             DisposalFixtures::payloadMission,
             sizedReserve(),
             circularInsertion(sizedReserve()),
             TERMINAL_COAST_SECONDS);
 
-    assertSame(plan, MissionPlanOptimizer.withDisposalTail(plan));
+    assertSame(before, MissionPlanOptimizer.withDisposalTail(before));
   }
 
   @Test
   void aTailReachingItsTargetIsFollowedByTheFallToTheGround() {
-    MissionPlan plan =
-        computedPlan(
+    MissionComputeResult before =
+        computed(
             DisposalFixtures::payloadMissionWithTail,
             sizedReserve(),
             circularInsertion(sizedReserve()),
             TERMINAL_COAST_SECONDS);
-    MissionComputeResult before = plan.computation();
     Mission mission = before.mission();
     SpacecraftState horizon = mission.getCurrentState();
     assertEquals(DeorbitSequence.End.TARGET_REACHED, planFrom(horizon, mission).end());
 
-    MissionPlan extended = MissionPlanOptimizer.withDisposalTail(plan);
+    MissionComputeResult after = MissionPlanOptimizer.withDisposalTail(before);
 
-    MissionComputeResult after = extended.computation();
     assertSame(before.optimizerResult(), after.optimizerResult());
     assertSame(before.performanceReport(), after.performanceReport());
     assertSame(mission, after.mission());
     assertSame(before.achievedOrbit(), after.achievedOrbit());
     assertEquals(before.debris(), after.debris());
-    assertSame(plan.sizing(), extended.sizing());
     assertSame(horizon, mission.getCurrentState(), "the horizon state is left where it was");
 
     List<MissionEphemerisPoint> original = before.ephemeris().allPoints();
@@ -118,18 +115,17 @@ class MissionPlanDisposalTailTest {
   @Test
   void aTailRunningOutOfPropellantEndsOnItsLastBurnAsBefore() {
     double reserve = 50.0;
-    MissionPlan plan =
-        computedPlan(
+    MissionComputeResult before =
+        computed(
             DisposalFixtures::payloadMissionWithTail,
             reserve,
             circularInsertion(reserve),
             TERMINAL_COAST_SECONDS);
-    Mission mission = plan.computation().mission();
+    Mission mission = before.mission();
     assertEquals(
         DeorbitSequence.End.PROPELLANT_SPENT, planFrom(mission.getCurrentState(), mission).end());
 
-    MissionEphemeris ephemeris =
-        MissionPlanOptimizer.withDisposalTail(plan).computation().ephemeris();
+    MissionEphemeris ephemeris = MissionPlanOptimizer.withDisposalTail(before).ephemeris();
 
     assertEquals(StageNames.DEORBIT_BURN, ephemeris.lastPoint().stageName());
     assertTrue(
@@ -146,17 +142,15 @@ class MissionPlanDisposalTailTest {
     // so the tail stops before its first burn.
     SpacecraftState insertion =
         DisposalFixtures.orbitState(20_000.0, 400_000.0, 300.0, MODEL.defaultDryMass() + reserve);
-    MissionPlan plan =
-        computedPlan(DisposalFixtures::payloadMissionWithTail, reserve, insertion, 60.0);
-    MissionComputeResult before = plan.computation();
+    MissionComputeResult before =
+        computed(DisposalFixtures::payloadMissionWithTail, reserve, insertion, 60.0);
     Mission mission = before.mission();
     SpacecraftState horizon = mission.getCurrentState();
     DeorbitSequence sequence = planFrom(horizon, mission);
     assertEquals(DeorbitSequence.End.FELL_BEFORE_NEXT_BURN, sequence.end());
     assertTrue(sequence.stages().isEmpty());
 
-    MissionEphemeris ephemeris =
-        MissionPlanOptimizer.withDisposalTail(plan).computation().ephemeris();
+    MissionEphemeris ephemeris = MissionPlanOptimizer.withDisposalTail(before).ephemeris();
 
     List<MissionEphemerisPoint> original = before.ephemeris().allPoints();
     List<MissionEphemerisPoint> appended =
@@ -186,10 +180,11 @@ class MissionPlanDisposalTailTest {
   }
 
   /**
-   * A plan as a planner hands it back: a mission whose current state is the end of its restitution
-   * pass, and an ephemeris ending there. The mission's own chain is a single terminal coast.
+   * A computation as the search hands it back: a mission whose current state is the end of its
+   * restitution pass, and an ephemeris ending there. The mission's own chain is a single terminal
+   * coast.
    */
-  private static MissionPlan computedPlan(
+  private static MissionComputeResult computed(
       Function<Spacecraft, Mission> missionOf,
       double reserve,
       SpacecraftState insertion,
@@ -202,15 +197,13 @@ class MissionPlanDisposalTailTest {
                 List.of(new CoastingStage(StageNames.TERMINAL_COAST, coastSeconds)),
                 insertion);
     GravitationalContext earth = GravitationalContext.earth();
-    MissionComputeResult computation =
-        new MissionComputeResult(
-            new MissionOptimizerResult(Map.of()),
-            ephemeris,
-            new MissionPerformanceReport(List.of(), 0.0, 0.0, 0.0),
-            mission,
-            AchievedOrbit.of(mission.getCurrentState(), earth.equatorialRadius()),
-            List.of());
-    return new MissionPlan(computation);
+    return new MissionComputeResult(
+        new MissionOptimizerResult(Map.of()),
+        ephemeris,
+        new MissionPerformanceReport(List.of(), 0.0, 0.0, 0.0),
+        mission,
+        AchievedOrbit.of(mission.getCurrentState(), earth.equatorialRadius()),
+        List.of());
   }
 
   private static int firstIndexOf(List<MissionEphemerisPoint> points, String stageName) {

@@ -58,7 +58,8 @@ import org.orekit.utils.PVCoordinates;
  *
  * <p>The stage does not implement {@link
  * com.smousseur.orbitlab.simulation.mission.OptimizableMissionStage}; the mission optimizer
- * propagates it via {@link #propagateStandalone(SpacecraftState, Mission)} without running CMA-ES.
+ * propagates it via {@link #propagateStandalone(SpacecraftState, Mission)} without searching
+ * anything.
  *
  * <p>Accepted approximations (v1):
  *
@@ -101,14 +102,14 @@ public class AnalyticParkingInsertionStage extends MissionStage {
    *
    * <p><b>Why refusing rather than under-burning.</b> {@link Physics#computeBurnDurationCapped}
    * caps a burn at depletion on the premise that the shortfall shows up later as a missed
-   * objective. That premise does not hold here. Observed on the I7 GEO multi-stage sweep at {@code
-   * λ(S1) = 0.3}: the gravity turn tripped the {@code DepletionGuard} on its second burn and handed
-   * this stage a stack sitting exactly on its dry mass, so both burns were capped to {@code 0 s}
-   * while the plan still asked for 372 and 107 m/s. Nothing refused, and the phase went on to
-   * propagate 2 666 s of pure ballistics from 36 km at 7 603 m/s — a re-entering trajectory, which
-   * no detector on this chain stops: the integrator follows it below the surface, the step control
-   * collapses as {@code r → 0} and the evaluation never returns. The outer loop would have read
-   * this λ as infeasible in seconds; instead it hung for hours.
+   * objective. That premise does not hold here. Observed on a geostationary mission whose first
+   * stage was loaded at 30 %: the gravity turn tripped the {@code DepletionGuard} on its second
+   * burn and handed this stage a stack sitting exactly on its dry mass, so both burns were capped
+   * to {@code 0 s} while the plan still asked for 372 and 107 m/s. Nothing refused, and the phase
+   * went on to propagate 2 666 s of pure ballistics from 36 km at 7 603 m/s — a re-entering
+   * trajectory, which no detector on this chain stops: the integrator follows it below the surface,
+   * the step control collapses as {@code r → 0} and the evaluation never returns. It hung for hours
+   * instead of failing in seconds.
    *
    * <p>This is the capability sibling of {@code DV_SIGN_TOLERANCE}: that one guards the sign of the
    * ΔV, this one guards the ability to deliver it.

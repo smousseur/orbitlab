@@ -27,9 +27,9 @@ import org.orekit.time.TimeScalesFactory;
  * nothing, and the reason carried back when neither has anything.
  *
  * <p><b>The creation's searches run behind {@code orbitlab.slowTests}</b>: they fly the ascent the
- * window measures the parking orbit on, some fifty seconds, then confirm by flying the aim on every
- * candidate offered, because the order of the two searches is decided on confirmed windows, not on
- * screened ones. The timeline's, which screens only, runs in the default suite.
+ * window measures the parking orbit on, then confirm by flying the aim on every candidate offered,
+ * because the order of the two searches is decided on confirmed windows, not on screened ones. The
+ * timeline's, which screens only, runs in the default suite.
  */
 class LunarLaunchWindowPlannerTest {
   private static final Logger logger = LogManager.getLogger(LunarLaunchWindowPlannerTest.class);

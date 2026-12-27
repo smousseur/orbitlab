@@ -75,21 +75,6 @@ class UpperStageInsertionTest {
     assertEquals(-left / 1_000.0, ascent.computeCost(handOff), 1e-9);
   }
 
-  /** The transfer such a mission flies is not known yet: an analytic one stands in for it. */
-  @Test
-  void aMissionWithAnOptimizedTransferGradesItsAscentTheSameWay() {
-    GravityTurnProblem analytic = ascentOf(analytic());
-    GravityTurnProblem optimized =
-        ascentOf(
-            EarthOrbitMission.circularWithOptimizedTransfer(
-                "optimized", ariane(), TARGET, POLAR, KOUROU_LAT_DEG, KOUROU_LON_DEG, 0.0));
-
-    assertEquals(
-        analytic.computeCost(analytic.propagate(ASCENT)),
-        optimized.computeCost(optimized.propagate(ASCENT)),
-        0.0);
-  }
-
   @Test
   void anOrbitOutOfReach_leavesLessThanNothing() {
     Mission mission = analytic();

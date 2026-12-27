@@ -7,7 +7,6 @@ import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.disposal.DeorbitTail;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropellantBudget;
@@ -83,8 +82,7 @@ class MissionFactoryTest {
         "the parking altitude is the mission's constant, not a wizard field");
     assertEquals(
         0.0, lunar.configuration().payload().propellantLoad(), 1e-9, "the payload flies inert");
-    assertInstanceOf(
-        LunarFlybyMission.class, MissionComposer.compose(lunar, OptimizationType.FAST));
+    assertInstanceOf(LunarFlybyMission.class, MissionComposer.compose(lunar));
   }
 
   /**
@@ -98,8 +96,7 @@ class MissionFactoryTest {
     MissionSpec spec = MissionFactory.specFromWizardValues(baseValues(), MissionType.LEO);
     assertEquals(AtmosphereModel.NRLMSISE, spec.atmosphere());
 
-    Mission mission =
-        MissionFactory.fromWizardValues(baseValues(), MissionType.LEO, OptimizationType.FAST);
+    Mission mission = MissionFactory.fromWizardValues(baseValues(), MissionType.LEO);
     assertEquals(AtmosphereModel.NRLMSISE, mission.getAtmosphere());
   }
 
@@ -199,13 +196,11 @@ class MissionFactoryTest {
     assertEquals(LaunchPlane.dueEast(5.236), dueEast.launchPlane());
     assertEquals(plane, planed.plane());
     LunarOrbitMission mission =
-        assertInstanceOf(
-            LunarOrbitMission.class, MissionComposer.compose(planed, OptimizationType.FAST));
+        assertInstanceOf(LunarOrbitMission.class, MissionComposer.compose(planed));
     assertEquals(plane, mission.getLaunchPlane());
     assertEquals(
         LaunchPlane.dueEast(5.236),
-        assertInstanceOf(
-                LunarOrbitMission.class, MissionComposer.compose(dueEast, OptimizationType.FAST))
+        assertInstanceOf(LunarOrbitMission.class, MissionComposer.compose(dueEast))
             .getLaunchPlane());
   }
 
@@ -223,8 +218,7 @@ class MissionFactoryTest {
     LaunchPlane plane = LaunchPlane.ofDegrees(9.0, NodeBranch.DESCENDING);
     assertEquals(plane, planed.plane());
     LunarFlybyMission mission =
-        assertInstanceOf(
-            LunarFlybyMission.class, MissionComposer.compose(planed, OptimizationType.FAST));
+        assertInstanceOf(LunarFlybyMission.class, MissionComposer.compose(planed));
     assertEquals(plane, mission.getLaunchPlane());
   }
 
@@ -521,7 +515,7 @@ class MissionFactoryTest {
     assertEquals(expectedReserve, spec.configuration().payload().disposalReserve(), 1e-9);
     assertTrue(spec.deorbits());
 
-    assertTrue(MissionComposer.compose(spec, OptimizationType.FAST).hasDisposalTail());
+    assertTrue(MissionComposer.compose(spec).hasDisposalTail());
   }
 
   @Test

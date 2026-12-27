@@ -2,7 +2,6 @@ package com.smousseur.orbitlab.ui.mission;
 
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
 import com.smousseur.orbitlab.simulation.mission.progress.OptimizationStep;
-import com.smousseur.orbitlab.simulation.mission.progress.ProgressPhase;
 import java.util.Locale;
 
 /**
@@ -36,7 +35,7 @@ public final class MissionProgressText {
   private MissionProgressText() {}
 
   /**
-   * The short form for the list's status column, e.g. {@code "1/2"} or {@code "LOAD 7/45"}.
+   * The short form for the list's status column, e.g. {@code "1/2"}.
    *
    * @param progress the live progress
    * @return the cell text, never null
@@ -47,20 +46,13 @@ public final class MissionProgressText {
     }
     return progress
         .phase()
-        .map(
-            phase ->
-                switch (phase) {
-                  case ProgressPhase.Trajectory t ->
-                      String.format(Locale.ROOT, "%d/%d", t.stage(), t.stageCount());
-                  case ProgressPhase.Sizing s ->
-                      String.format(Locale.ROOT, "LOAD %d/%d", s.load(), s.loadBudget());
-                })
+        .map(phase -> String.format(Locale.ROOT, "%d/%d", phase.stage(), phase.stageCount()))
         .orElse(STARTING);
   }
 
   /**
-   * The detailed line for the footer of the selected mission, e.g. {@code "1/2 attempt 1/3
-   * exploration 12 480 evals 0:42"}.
+   * The detailed line for the footer of the selected mission, e.g. {@code "1/2 exploration 12 evals
+   * 0:42"}.
    *
    * @param progress the live progress
    * @return the line, never null
@@ -79,27 +71,13 @@ public final class MissionProgressText {
         .phase()
         .map(
             phase ->
-                switch (phase) {
-                  case ProgressPhase.Trajectory t ->
-                      String.format(
-                          Locale.ROOT,
-                          "%d/%d  attempt %d/%d  %s   %s",
-                          t.stage(),
-                          t.stageCount(),
-                          t.attempt(),
-                          t.attemptCount(),
-                          stepLabel(t.step()),
-                          tail);
-                  case ProgressPhase.Sizing s ->
-                      String.format(
-                          Locale.ROOT,
-                          "LOAD %d/%d  pass %d/%d   %s",
-                          s.load(),
-                          s.loadBudget(),
-                          s.pass(),
-                          s.passCount(),
-                          tail);
-                })
+                String.format(
+                    Locale.ROOT,
+                    "%d/%d  %s   %s",
+                    phase.stage(),
+                    phase.stageCount(),
+                    stepLabel(phase.step()),
+                    tail))
         .orElse(STARTING + "   " + tail);
   }
 

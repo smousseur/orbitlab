@@ -33,9 +33,6 @@ import org.orekit.time.TimeScalesFactory;
 @EnabledIfSystemProperty(named = "orbitlab.slowTests", matches = "true")
 class Phy5ReplayCostBench {
 
-  private static final long TEST_SEED = 42L;
-  private static final int BUDGET = 40_000;
-
   @BeforeAll
   static void init() {
     OrekitService.get().initialize();
@@ -73,7 +70,7 @@ class Phy5ReplayCostBench {
     SpacecraftState initialState = mission.getInitialState(epoch);
     mission.setCurrentState(initialState);
 
-    MissionComputeResult result = new MissionOptimizer(mission, BUDGET, TEST_SEED).optimize();
+    MissionComputeResult result = new MissionOptimizer(mission).optimize();
     Mission flown = result.mission();
 
     MissionEphemerisGenerator generator = new MissionEphemerisGenerator();

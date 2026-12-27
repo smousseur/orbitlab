@@ -9,8 +9,6 @@ import com.smousseur.orbitlab.simulation.mission.ephemeris.DebrisTrack;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.GeneratedTrajectory;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisGenerator;
-import com.smousseur.orbitlab.simulation.mission.maneuver.TransferResult;
-import com.smousseur.orbitlab.simulation.mission.maneuver.TransfertTwoManeuver;
 import com.smousseur.orbitlab.simulation.mission.objective.MissionObjective;
 import com.smousseur.orbitlab.simulation.mission.objective.OrbitInsertionObjective;
 import com.smousseur.orbitlab.simulation.mission.optimizer.OptimizationResult;
@@ -18,8 +16,6 @@ import com.smousseur.orbitlab.simulation.mission.optimizer.OptimizerDiagnostics;
 import com.smousseur.orbitlab.simulation.mission.optimizer.StageEndStateDiagnostic;
 import com.smousseur.orbitlab.simulation.mission.optimizer.StageProblem;
 import com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnProblem;
-import com.smousseur.orbitlab.simulation.mission.optimizer.problems.TransferProblem;
-import com.smousseur.orbitlab.simulation.mission.optimizer.problems.TransferTwoManeuverProblem;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgressEvent;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgressListener;
 import com.smousseur.orbitlab.simulation.mission.stage.StageSeparationStage;
@@ -33,7 +29,6 @@ import java.util.Locale;
 import java.util.Map;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.hipparchus.random.MersenneTwister;
 import org.hipparchus.util.FastMath;
 import org.orekit.propagation.SpacecraftState;
 import org.orekit.time.AbsoluteDate;
@@ -49,11 +44,8 @@ import org.orekit.utils.Constants;
  */
 public class MissionOptimizer {
   private static final Logger logger = LogManager.getLogger(MissionOptimizer.class);
-  private static final long DEFAULT_SEED = 42L;
 
   private final Mission mission;
-  private final int maxEvaluations;
-  private final Long seed;
 
   /** Progress sink handed down to each stage's search, or {@code null}. */
   private final MissionProgressListener progress;
@@ -64,52 +56,12 @@ public class MissionOptimizer {
   private final MissionSolutions solutions;
 
   /**
-   * Creates a mission optimizer with a specified evaluation budget per stage and a
-   * non-deterministic CMA-ES seed.
+   * Creates an optimizer that searches for every optimizable stage.
    *
    * @param mission the mission whose stages will be optimized
-   * @param maxEvaluations maximum number of objective function evaluations per optimizable stage
    */
-  public MissionOptimizer(Mission mission, int maxEvaluations) {
-    this(mission, maxEvaluations, DEFAULT_SEED, null);
-  }
-
-  /**
-   * Creates a mission optimizer with the built-in deterministic seed and a progress sink.
-   *
-   * @param mission the mission whose stages will be optimized
-   * @param maxEvaluations maximum number of objective function evaluations per optimizable stage
-   * @param progress the sink, or {@code null}
-   */
-  public MissionOptimizer(Mission mission, int maxEvaluations, MissionProgressListener progress) {
-    this(mission, maxEvaluations, DEFAULT_SEED, progress);
-  }
-
-  /**
-   * Creates a mission optimizer with an explicit master seed driving CMA-ES randomness. When {@code
-   * seed} is non-null, the same seed yields bit-identical optimization results across runs. When
-   * null, a {@link System#nanoTime()} value is used and logged for traceability.
-   *
-   * @param mission the mission whose stages will be optimized
-   * @param maxEvaluations maximum number of objective function evaluations per optimizable stage
-   * @param seed master seed for CMA-ES randomness, or null for non-deterministic
-   */
-  public MissionOptimizer(Mission mission, int maxEvaluations, Long seed) {
-    this(mission, maxEvaluations, seed, null);
-  }
-
-  /**
-   * Creates a mission optimizer reporting its advancement to a progress sink.
-   *
-   * @param mission the mission whose stages will be optimized
-   * @param maxEvaluations maximum number of objective function evaluations per optimizable stage
-   * @param seed master seed for CMA-ES randomness, or null for non-deterministic
-   * @param progress the sink told which optimizable stage is being entered, and handed down to each
-   *     stage's search, or {@code null}
-   */
-  public MissionOptimizer(
-      Mission mission, int maxEvaluations, Long seed, MissionProgressListener progress) {
-    this(mission, maxEvaluations, seed, progress, null);
+  public MissionOptimizer(Mission mission) {
+    this(mission, null, null);
   }
 
   /**
@@ -122,20 +74,13 @@ public class MissionOptimizer {
    * flying half a replay and optimizing the other half would produce a trajectory nobody asked for.
    *
    * @param mission the mission whose stages will be flown
-   * @param maxEvaluations the per-stage search budget, unused for a stage that is replayed
-   * @param seed master seed for CMA-ES randomness, or null for non-deterministic
-   * @param progress the sink, or {@code null}
+   * @param progress the sink told which optimizable stage is being entered, and handed down to each
+   *     stage's search, or {@code null}
    * @param solutions the solved variables per stage key, or {@code null} to optimize
    */
   public MissionOptimizer(
-      Mission mission,
-      int maxEvaluations,
-      Long seed,
-      MissionProgressListener progress,
-      MissionSolutions solutions) {
+      Mission mission, MissionProgressListener progress, MissionSolutions solutions) {
     this.mission = mission;
-    this.maxEvaluations = maxEvaluations;
-    this.seed = seed;
     this.progress = progress;
     this.solutions = solutions;
   }
@@ -156,14 +101,6 @@ public class MissionOptimizer {
     // mass has dropped it is indistinguishable from burnt propellant, so it must be read here.
     Map<Integer, Double> jettisonedResiduals = new LinkedHashMap<>();
     AbsoluteDate launchDate = mission.getCurrentState().getDate();
-
-    long effectiveSeed = seed != null ? seed : System.nanoTime();
-    if (seed == null) {
-      logger.info("MissionOptimizer running with non-deterministic seed={}", effectiveSeed);
-    } else {
-      logger.info("MissionOptimizer running with explicit seed={}", effectiveSeed);
-    }
-    MersenneTwister seedRng = new MersenneTwister(effectiveSeed);
 
     int optimizableCount = countOptimizableStages();
     int optimizableIndex = 0;
@@ -193,7 +130,7 @@ public class MissionOptimizer {
 
         StageProblem problem = optimizable.buildProblem(mission);
         double[] provided = providedVectorFor(optimizable);
-        OptimizationResult result = solveStage(problem, provided, seedRng, entryState);
+        OptimizationResult result = solveStage(problem, provided, entryState);
         mission.setCurrentState(entryState);
 
         results.put(optimizable.optimizationKey(), result);
@@ -250,8 +187,7 @@ public class MissionOptimizer {
 
     // Generate the full ephemeris from the original launch date
     SpacecraftState initialState = mission.getInitialState(launchDate);
-    // Record the launch date on the flown mission: it is the telemetry MET base, and the caller may
-    // adopt this mission (the sizing sweep's winning one) in place of the pre-sweep composition.
+    // Record the launch date on the flown mission: it is the telemetry MET base.
     mission.setInitialDate(launchDate);
     // Resolve the restitution horizon here rather than in the generator: this is the one place that
     // holds both ends of what the policy needs — the launch date and the insertion state — and it
@@ -314,16 +250,12 @@ public class MissionOptimizer {
    * runtime restarts a stage from exactly the point the loop entered it.
    */
   private OptimizationResult solveStage(
-      StageProblem problem,
-      double[] provided,
-      MersenneTwister seedRng,
-      SpacecraftState entryState) {
+      StageProblem problem, double[] provided, SpacecraftState entryState) {
     if (provided != null) {
       SpacecraftState best = problem.propagate(provided);
       return new OptimizationResult(provided, problem.computeCost(best), best, 0, entryState);
     }
-    long stageSeed = seedRng.nextLong();
-    OptimizationResult found = problem.optimizer(maxEvaluations, stageSeed, progress).optimize();
+    OptimizationResult found = problem.optimizer(progress).optimize();
     return new OptimizationResult(
         found.bestVariables(),
         found.bestCost(),
@@ -333,10 +265,8 @@ public class MissionOptimizer {
   }
 
   /**
-   * The instrumentation that only makes sense facing a real optimization: bound saturation, the
-   * transfer Δv decomposition and its barriers, the gravity-turn exit state. Every one of them
-   * re-propagates to write a log line, which is why a replay skips the lot — it would pay the
-   * propagations of an optimization it did not run, to report on a search that did not happen.
+   * The instrumentation that only makes sense facing a real optimization: bound saturation and the
+   * gravity-turn exit state. A replay skips it: it would report on a search that did not happen.
    */
   private void logStageDiagnostics(
       MissionStage stage, StageProblem problem, OptimizationResult result) {
@@ -346,67 +276,6 @@ public class MissionOptimizer {
         OptimizerDiagnostics.evaluateBounds(
             result.bestVariables(), problem.getLowerBounds(), problem.getUpperBounds());
     OptimizerDiagnostics.logBoundReport(logger, stage.getName(), boundFlags, paramNames);
-
-    if (problem instanceof TransferTwoManeuverProblem transferProblem) {
-      // Re-propagate on the calling thread: TransferTwoManeuverProblem's lastResult is
-      // ThreadLocal so post-optimization callers running on a different thread (the parallel
-      // evaluation workers) wouldn't see the worker-thread state.
-      transferProblem.propagate(result.bestVariables());
-      TransferResult transferResult = transferProblem.getLastTransferResult();
-      logger.info(
-          "Post burn1 orbit: {}", transferResult != null ? transferResult.orbitPostBurn1() : null);
-      TransfertTwoManeuver.ResolvedCircularizationBurn burn =
-          transferResult != null ? transferResult.circularizationBurn() : null;
-      logger.info("Circularization burn: {}", burn);
-
-      // ── Phase 0.1: Δv decomposition + active barriers ──
-      TransferTwoManeuverProblem.DvBreakdown dv =
-          transferProblem.computeDvBreakdown(result.bestVariables());
-      logger.info(
-          "Transfert Δv breakdown: total1={} m/s, useful1={} m/s, wasted1={} m/s, dv2={} m/s",
-          dv.dvBurn1Total(),
-          dv.dvBurn1Useful(),
-          dv.dvBurn1Wasted(),
-          dv.dvBurn2());
-      TransferProblem.CostBreakdown terms = transferProblem.diagnoseCost(result.bestVariables());
-      logger.info(
-          "Transfert cost breakdown: objective={} (apoRel={}, periRel={}, apoAbs={}, periAbs={},"
-              + " ecc={}, vRad={}, incl={}), barrier={}, altMax={}, propellant={}, depletion={}",
-          terms.objective(),
-          terms.apogeeRelative(),
-          terms.perigeeRelative(),
-          terms.apogeeAbsolute(),
-          terms.perigeeAbsolute(),
-          terms.eccentricity(),
-          terms.radialVelocity(),
-          terms.inclination(),
-          terms.barrier(),
-          terms.altMax(),
-          terms.propellant(),
-          terms.depletion());
-      TransferTwoManeuverProblem.BarrierReport barriers =
-          transferProblem.diagnoseBarriers(result.bestVariables());
-      logger.info(
-          "Transfert barriers: peri={}({}), altMin={}({}), altMax={}({})",
-          barriers.periapsisFloor(),
-          barriers.periapsisContribution(),
-          barriers.altMin(),
-          barriers.altMinContribution(),
-          barriers.altMax(),
-          barriers.altMaxContribution());
-
-      // ── I7 §5.1: propellant-awareness contribution of the retained solution ──
-      TransferProblem.PropellantReport prop =
-          transferProblem.diagnosePropellant(result.bestVariables());
-      logger.info(
-          "Transfert propellant term: consumedΔv={} m/s, HohmannΔv={} m/s, excessΔv={} m/s, "
-              + "availableΔv={} m/s, costContribution={}",
-          prop.consumedDv(),
-          prop.hohmannDv(),
-          prop.excessDv(),
-          prop.availableDv(),
-          prop.costContribution());
-    }
 
     if (problem instanceof GravityTurnProblem) {
       // ── Phase 0.1: GT exit state vs. ideal Hohmann handoff ──
@@ -443,10 +312,8 @@ public class MissionOptimizer {
    * state — its {@code propagateStandalone} is the default — but it declares the arc it is about to
    * fly, which is the arc {@code mission.getCurrentState()} sits on. The two coincide.
    *
-   * <p>The empty branch is unreachable today and is there because the caller must never throw:
-   * {@code MissionLoadEvaluator} turns any {@code RuntimeException} escaping {@code optimize()}
-   * into "lambda infeasible", so an exception here would move the propellant load retained by the
-   * sizing sweep.
+   * <p>The empty branch is unreachable today. It is there so that reporting an orbit never fails a
+   * computation that has otherwise succeeded.
    */
   private double reportingRadius() {
     List<MissionStage> stages = mission.getStages();
@@ -590,9 +457,6 @@ public class MissionOptimizer {
   private static String[] paramNamesFor(StageProblem problem) {
     if (problem instanceof GravityTurnProblem) {
       return new String[] {"transitionTime", "exponent"};
-    }
-    if (problem instanceof TransferProblem) {
-      return new String[] {"t1", "dt1", "α1", "β1"};
     }
     int n = problem.getLowerBounds().length;
     String[] names = new String[n];

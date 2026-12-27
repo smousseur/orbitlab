@@ -137,7 +137,6 @@ class SimplexOptimizerTest {
 
     assertEquals(
         List.of(
-            new MissionProgressEvent.AttemptStarted(1, 1),
             new MissionProgressEvent.StepStarted(OptimizationStep.EXPLORATION),
             new MissionProgressEvent.StepStarted(OptimizationStep.REFINEMENT)),
         events);
@@ -245,8 +244,7 @@ class SimplexOptimizerTest {
     }
 
     @Override
-    public TrajectoryOptimizer optimizer(
-        int maxEvaluations, long seed, MissionProgressListener progress) {
+    public TrajectoryOptimizer optimizer(MissionProgressListener progress) {
       throw new UnsupportedOperationException();
     }
   }

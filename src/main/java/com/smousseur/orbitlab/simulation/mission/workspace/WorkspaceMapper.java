@@ -5,7 +5,6 @@ import com.smousseur.orbitlab.app.converters.TimeConverter;
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceMission;
 import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceSite;
@@ -43,11 +42,7 @@ public final class WorkspaceMapper {
   /**
    * Builds the DTO for one mission.
    *
-   * <p>The mode written is the one the solutions were found in, whatever has been chosen since:
-   * they only fit the stages of that mode. A mission without solutions is written in the chosen
-   * mode.
-   *
-   * @param entry the mission entry, for the four values the wizard does not own — mode, colour,
+   * @param entry the mission entry, for the three values the wizard does not own — colour,
    *     visibility, and the atmosphere, which lives on the spec because no form field faces it yet
    * @param values the wizard values, as {@code WizardPrefill.fromEntry} produced them
    * @param solution what the optimization found, or {@code null} for a mission that never flew
@@ -74,8 +69,6 @@ public final class WorkspaceMapper {
     Double horizonDays = doubleOrNull(values, "MISSION_HORIZON_DAYS");
     String atmosphere =
         entry.spec().map(spec -> spec.atmosphere().name()).orElse(AtmosphereModel.NONE.name());
-    OptimizationType mode =
-        solution == null ? entry.getChosenOptimizationType() : entry.getOptimizationType();
     String color = toHex(entry.getColor());
     boolean visible = entry.isVisible();
 
@@ -89,7 +82,6 @@ public final class WorkspaceMapper {
               vehicle,
               horizonDays,
               atmosphere,
-              mode.name(),
               color,
               visible,
               solution,
@@ -107,7 +99,6 @@ public final class WorkspaceMapper {
               vehicle,
               horizonDays,
               atmosphere,
-              mode.name(),
               color,
               visible,
               solution,
@@ -123,7 +114,6 @@ public final class WorkspaceMapper {
               vehicle,
               horizonDays,
               atmosphere,
-              mode.name(),
               color,
               visible,
               solution,
@@ -139,7 +129,6 @@ public final class WorkspaceMapper {
               vehicle,
               horizonDays,
               atmosphere,
-              mode.name(),
               color,
               visible,
               solution,

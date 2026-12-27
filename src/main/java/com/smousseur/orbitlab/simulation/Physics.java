@@ -24,21 +24,6 @@ public final class Physics {
   private Physics() {}
 
   /**
-   * Computes the radial velocity component of a spacecraft state.
-   *
-   * <p>Radial velocity is the projection of the velocity vector onto the position direction,
-   * calculated as the dot product of position and velocity divided by the position magnitude.
-   *
-   * @param state the spacecraft state containing position and velocity
-   * @return the radial velocity in m/s (positive = moving away from center)
-   */
-  public static double computeRadialVelocity(SpacecraftState state) {
-    Vector3D position = state.getPVCoordinates().getPosition();
-    Vector3D velocity = state.getPVCoordinates().getVelocity();
-    return Vector3D.dotProduct(position, velocity) / position.getNorm();
-  }
-
-  /**
    * The dynamic pressure {@code q = ½ ρ v_rel²} the vehicle feels — the aerodynamic load an
    * atmosphere puts on an ascending or re-entering body, and the {@code Q(t)} profile PHY-9 will
    * plot from the mission ephemeris.

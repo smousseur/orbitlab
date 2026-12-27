@@ -1,6 +1,5 @@
 package com.smousseur.orbitlab.simulation.mission.context;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -44,15 +43,14 @@ class MissionEntrySuccessTest {
 
   @Test
   void aMissionIsReadyOnceEverythingComputedIsThere() {
-    MissionEntry entry = new MissionEntry(leoSpec());
-    Mission flown = flownFor(entry);
+    MissionEntry[] listed = new MissionEntry[1];
+    Mission flown = recording(listed);
+    MissionEntry entry = new MissionEntry(flown);
+    listed[0] = entry;
 
     entry.computationSucceeded(resultOf(flown));
 
-    assertEquals(
-        "READY, listed, with result trajectory debris orbit statistics",
-        seen.getLast(),
-        () -> "" + seen);
+    assertEquals(List.of("READY with result trajectory debris orbit statistics"), seen);
     assertSame(flown, entry.mission());
     assertEquals(MissionStatus.READY, entry.mission().getStatus());
     assertEquals(60.0, entry.getFlightStatistics().orElseThrow().flightSeconds(), 1e-9);
@@ -77,35 +75,8 @@ class MissionEntrySuccessTest {
     assertTrue(entry.getFlightStatistics().isEmpty());
   }
 
-  /**
-   * A propellant sizing flies missions of its own, which have never been asked for: listed as it
-   * is, the one retained would show a draft, which reads as a computation the user stopped.
-   */
-  @Test
-  void theMissionASizingFlewIsUnderWayBeforeItIsListed() {
-    MissionEntry entry = new MissionEntry(leoSpec());
-    entry.mission().setStatus(MissionStatus.COMPUTING);
-
-    entry.computationSucceeded(resultOf(flownFor(entry)));
-
-    assertEquals("COMPUTING, not listed, with", seen.getFirst(), () -> "" + seen);
-  }
-
-  @Test
-  void theMissionOfTheListIsKeptWhenItIsTheOneFlown() {
-    MissionEntry entry = new MissionEntry(leoSpec());
-    Mission listed = entry.mission();
-    listed.setStatus(MissionStatus.COMPUTING);
-    entry.setFlownLauncherLoads(new double[] {1, 2});
-
-    entry.computationSucceeded(resultOf(listed));
-
-    assertSame(listed, entry.mission());
-    assertEquals(MissionStatus.READY, listed.getStatus());
-    assertArrayEquals(new double[] {1, 2}, entry.getFlownLauncherLoads());
-  }
-
-  private Mission flownFor(MissionEntry entry) {
+  /** A mission that writes down what its entry holds at each change of its status. */
+  private Mission recording(MissionEntry[] listed) {
     return new Mission("Flown", new VehicleStack(List.of(Spacecraft.LEGACY)), List.of(), null) {
       @Override
       public SpacecraftState getInitialState(AbsoluteDate initialDate) {
@@ -115,9 +86,10 @@ class MissionEntrySuccessTest {
       @Override
       public void setStatus(MissionStatus status) {
         super.setStatus(status);
+        MissionEntry entry = listed[0];
         seen.add(
             status
-                + (entry.mission() == this ? ", listed, with" : ", not listed, with")
+                + " with"
                 + (entry.getOptimizerResult().isPresent() ? " result" : "")
                 + (entry.getEphemeris().isPresent() ? " trajectory" : "")
                 + (entry.getDebris().isEmpty() ? "" : " debris")

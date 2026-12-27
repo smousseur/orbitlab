@@ -1,6 +1,5 @@
 package com.smousseur.orbitlab.states.mission;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -17,7 +16,6 @@ import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionHorizon;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.OptimizableMissionStage;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.disposal.DeorbitTail;
 import com.smousseur.orbitlab.simulation.mission.disposal.DisposalFixtures;
@@ -77,21 +75,19 @@ class MissionOrchestratorAppStateTest {
 
   /** The state is stopped first, so that the computation is asked for and none is started. */
   @Test
-  void aLaunchInAnotherModeComputesTheMissionComposedForIt() {
+  void aLaunchErasesTheResultAndSaysTheMissionIsUnderWay() {
     MissionEntry mission = computed();
-    Mission composedInFast = mission.mission();
-    mission.chooseOptimizationType(OptimizationType.BALANCED);
+    Mission listed = mission.mission();
     state.cleanup();
 
     assertThrows(RejectedExecutionException.class, () -> launch(mission));
 
-    assertNotSame(composedInFast, mission.mission());
-    assertEquals(OptimizationType.BALANCED, mission.getOptimizationType());
+    assertSame(listed, mission.mission());
     assertEquals(MissionStatus.COMPUTING, mission.mission().getStatus());
     assertTrue(mission.getEphemeris().isEmpty());
   }
 
-  /** The solutions carry one load, for a launcher of several stages: they are refused at once. */
+  /** The solutions carry one variable where the ascent has two: they are refused at once. */
   @Test
   void aFailedLaunchLeavesNothingOfTheLastResultNorOfItsSolutions() throws InterruptedException {
     MissionEntry mission = computed();
@@ -100,7 +96,7 @@ class MissionOrchestratorAppStateTest {
         .filter(OptimizableMissionStage.class::isInstance)
         .map(stage -> ((OptimizableMissionStage<?>) stage).optimizationKey())
         .forEach(key -> vectors.put(key, new double[] {1}));
-    mission.setPendingSolutions(new MissionSolutions(vectors, new double[] {1}));
+    mission.setPendingSolutions(new MissionSolutions(vectors));
 
     launch(mission);
     for (int i = 0; i < 200 && mission.getLastError().isEmpty(); i++) {
@@ -279,24 +275,6 @@ class MissionOrchestratorAppStateTest {
   private void launch(MissionEntry mission) {
     context.eventBus().publishMissionAction(mission.id(), EventBus.MissionAction.OPTIMIZE);
     state.update(0.016f);
-  }
-
-  @Test
-  void theLoadsOfAFlightThatWasReplayedAreThoseItWasReplayedWith() {
-    MissionEntry mission = mission();
-    double[] loads = {400_000, 800_000, 90_000};
-    mission.setPendingSolutions(new MissionSolutions(Map.of(), loads));
-
-    assertArrayEquals(loads, MissionOrchestratorAppState.flownLoads(mission, null));
-  }
-
-  @Test
-  void budgetedLoadsAreNotKept() {
-    MissionEntry mission = mission();
-    assertEquals(0, MissionOrchestratorAppState.flownLoads(mission, null).length);
-
-    mission.setPendingSolutions(new MissionSolutions(Map.of(), null));
-    assertEquals(0, MissionOrchestratorAppState.flownLoads(mission, null).length);
   }
 
   /**

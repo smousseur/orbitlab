@@ -44,9 +44,7 @@ import org.orekit.utils.PVCoordinates;
  * number is recorded in the log, not asserted — it is an input of {@code L2}+, not a property of
  * {@code L1}.
  *
- * <p>Flies the <b>analytic</b> Falcon Heavy LEO profile (the {@code testFalconHeavy}
- * configuration), not the optimized transfer: that path is broken independently of drag, so
- * exercising it here would measure that regression instead of the ascent.
+ * <p>Flies the Falcon Heavy LEO profile of the {@code testFalconHeavy} configuration.
  */
 @EnabledIfSystemProperty(named = "orbitlab.slowTests", matches = "true")
 class AscentDragTerminationTest extends AbstractTrajectoryOptimizerTest {
@@ -85,7 +83,7 @@ class AscentDragTerminationTest extends AbstractTrajectoryOptimizerTest {
     MissionComputeResult result =
         assertTimeoutPreemptively(
             TERMINATION_BUDGET,
-            () -> new MissionOptimizer(mission, 40_000, TEST_SEED).optimize(),
+            () -> new MissionOptimizer(mission).optimize(),
             "the drag-on ascent optimization did not terminate within the budget");
     double seconds = (System.nanoTime() - start) / 1e9;
 
@@ -119,7 +117,7 @@ class AscentDragTerminationTest extends AbstractTrajectoryOptimizerTest {
     AbsoluteDate epoch = new AbsoluteDate(2026, 1, 1, 12, 0, 0.0, TimeScalesFactory.getUTC());
     mission.setCurrentState(mission.getInitialState(epoch));
 
-    MissionComputeResult result = new MissionOptimizer(mission, 40_000, TEST_SEED).optimize();
+    MissionComputeResult result = new MissionOptimizer(mission).optimize();
     assertNotNull(result, "the drag-on optimization must return a result");
 
     MissionEphemerisPoint last = result.ephemeris().lastPoint();

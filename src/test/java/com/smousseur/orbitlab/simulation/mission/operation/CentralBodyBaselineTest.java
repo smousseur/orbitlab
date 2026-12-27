@@ -6,7 +6,6 @@ import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.flight.FlightContext;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.maneuver.GravityTurnManeuver;
 import com.smousseur.orbitlab.simulation.mission.optimizer.OptimizationResult;
 import com.smousseur.orbitlab.simulation.mission.runtime.StageChainRunner;
@@ -68,7 +67,7 @@ import org.orekit.time.TimeScalesFactory;
  *       which is where six of the twelve analytic construction sites live. {@code
  *       AnalyticParkingInsertionStage} is the clearest case — it has exactly one site, and it is in
  *       {@code propagateStandalone}, so the replay pass alone would let L1 rewrite it unguarded.
- *       This is the optimization pass, minus CMA-ES.
+ *       This is the optimization pass, minus the search.
  * </ul>
  *
  * <p><b>The two passes do not agree, and must not be conflated</b> — which is precisely why spec
@@ -80,7 +79,7 @@ import org.orekit.time.TimeScalesFactory;
  * injection lands 2 770 s earlier and half an orbit away. That is a property of the passes, it
  * predates PHY-4, and this gate exists to keep it from moving — not to fix it.
  *
- * <p><b>Fixed variables, never an optimizer output.</b> No CMA-ES runs here. Only the gravity turn
+ * <p><b>Fixed variables, never an optimizer output.</b> No search runs here. Only the gravity turn
  * takes variables; the analytic stages plan themselves, deterministically within one pass. {@code
  * AnalyticHohmannTransferStage} and {@code AnalyticParkingInsertionStage} are named as optimizable
  * in their own javadoc but implement no optimizable interface — in the chains flown here the
@@ -1290,11 +1289,11 @@ class CentralBodyBaselineTest {
   }
 
   private static Mission meoMission() {
-    return MissionComposer.compose(meoSpec(), OptimizationType.FAST);
+    return MissionComposer.compose(meoSpec());
   }
 
   private static Mission polarMission(LaunchPlane plane) {
-    return MissionComposer.compose(polarSpec(plane), OptimizationType.FAST);
+    return MissionComposer.compose(polarSpec(plane));
   }
 
   // ════════════════════════════════════════════════════════════════════════
@@ -1380,7 +1379,7 @@ class CentralBodyBaselineTest {
    * <p>This mirrors {@code MissionOptimizer.optimize()}: inject the result into the one optimizable
    * stage of these chains — the gravity-turn first burn, which declares {@code advancesByReplay()}
    * — then advance stage by stage from {@code mission.getCurrentState()}, setting it back after
-   * each. No CMA-ES runs; the variables are the fixed literals, so what remains is exactly the
+   * each. No search runs; the variables are the fixed literals, so what remains is exactly the
    * loop's non-optimizable branch.
    *
    * <p>Nothing here catches: a stage that throws fails the test where it stands, which is what a

@@ -7,7 +7,6 @@ import com.smousseur.orbitlab.app.converters.TimeConverter;
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
@@ -75,7 +74,6 @@ class WorkspaceMapperTest {
   private static MissionEntry entryFor(Map<String, Object> values, MissionType type) {
     MissionEntry entry = new MissionEntry(MissionFactory.specFromWizardValues(values, type));
     entry.setScheduledDate(TimeConverter.parseUtcDate(LAUNCH_DATE).orElseThrow());
-    entry.setOptimizationType(OptimizationType.BALANCED);
     entry.setColor(COLOR);
     entry.setVisible(true);
     return entry;
@@ -170,14 +168,13 @@ class WorkspaceMapperTest {
     assertFalse(roundTrip(entry).containsKey("MISSION_HORIZON_DAYS"));
   }
 
-  /** The four values the wizard does not own, and without which a reopened workspace is not it. */
+  /** The values the wizard does not own, and without which a reopened workspace is not it. */
   @Test
   void entryOwnedValues_travelWithTheMission() {
     MissionEntry entry = entryFor(leoValues(), MissionType.LEO);
 
     WorkspaceMission dto = WorkspaceMapper.toWorkspaceMission(entry, prefilled(entry), null);
 
-    assertEquals("BALANCED", dto.optimizationMode());
     // Since PHY-2 / L5 a wizard-built mission defaults to drag-on, and that choice travels to the
     // file (the entry here is built through MissionFactory, the single production origin).
     assertEquals("NRLMSISE", dto.atmosphere());

@@ -3,7 +3,6 @@ package com.smousseur.orbitlab.simulation.mission.operation;
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropellantBudget;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import java.util.Locale;
@@ -12,30 +11,14 @@ import java.util.Optional;
 import org.hipparchus.util.FastMath;
 
 /**
- * Builds a concrete {@link Mission} from a {@link MissionSpec} and an {@link OptimizationType},
- * resolving the stage decomposition that the spec left open.
+ * Builds a concrete {@link Mission} from a {@link MissionSpec}, resolving the stage decomposition
+ * that the spec left open.
  *
  * <p>This is the seam that decouples <em>what</em> the mission is (the spec, frozen by the wizard)
- * from <em>how</em> it is flown (the stages, a function of the mode). The optimization toggle can
- * therefore recompose the mission after the wizard closes — swapping analytic stages for their
- * CMA-ES counterparts — instead of committing to one composition at creation time.
- *
- * <p>Two independent axes drive the modes; this composer owns only the first:
- *
- * <ul>
- *   <li><b>Stage composition</b> (here): {@code FAST} yields the closed-form analytic profile;
- *       {@code BALANCED}/{@code PRECISE} yield the CMA-ES optimized transfer where one exists.
- *   <li><b>Load handling</b> (in {@code MissionPlanOptimizer}): fixed vs. minimized propellant
- *       loads, selecting the concrete {@code MissionPlanner}. Orthogonal to the stage choice.
- * </ul>
+ * from <em>how</em> it is flown (the stages): the target decides whether the ascent aims at it or
+ * at a parking orbit, and the payload whether it finishes the mission by itself.
  */
 public final class MissionComposer {
-
-  /**
-   * LEO targets whose perigee and apogee differ by less than this (meters) are treated as circular
-   * and flown with the two-burn circular transfer rather than the single-burn elliptic one.
-   */
-  private static final double CIRCULAR_TOLERANCE_M = 1_000.0;
 
   /**
    * Highest target apogee (meters) the direct chain is composed for — the conventional ceiling of
@@ -77,18 +60,6 @@ public final class MissionComposer {
   }
 
   /**
-   * Whether a mission has an optimized transfer at all, and not only the analytic one. Where it has
-   * none, {@code BALANCED} composes the very mission {@code FAST} does.
-   *
-   * @param spec the mission description
-   * @return {@code true} when the mode changes the stages of the mission
-   */
-  public static boolean hasOptimizedTransfer(MissionSpec spec) {
-    return spec instanceof MissionSpec.EarthOrbit orbit
-        && !needsParkingOrbit(orbit.apogeeAltitude());
-  }
-
-  /**
    * The altitude the high-orbit chain injects from: the target's own perigee when it is a usable
    * parking orbit, the default otherwise.
    *
@@ -100,28 +71,25 @@ public final class MissionComposer {
   }
 
   /**
-   * Composes the mission for the given spec and optimization mode.
+   * Composes the mission for the given spec.
    *
    * @param spec the mission description (targets, vehicle, site)
-   * @param mode the optimization mode driving the stage composition
-   * @return the built mission, ready to hand to a {@code MissionPlanner}
+   * @return the built mission, ready to be computed
    */
-  public static Mission compose(MissionSpec spec, OptimizationType mode) {
+  public static Mission compose(MissionSpec spec) {
     Objects.requireNonNull(spec, "spec");
-    Objects.requireNonNull(mode, "mode");
     requireDisposalPropulsion(spec);
     requireFlyableDisposal(spec);
     Mission mission =
         switch (spec) {
-          case MissionSpec.EarthOrbit earthOrbit -> composeEarthOrbit(earthOrbit, mode);
+          case MissionSpec.EarthOrbit earthOrbit -> composeEarthOrbit(earthOrbit);
           case MissionSpec.Geo geo -> composeGeo(geo);
           case MissionSpec.Lunar lunar -> composeLunar(lunar);
           case MissionSpec.LunarOrbit lunarOrbit -> composeLunarOrbit(lunarOrbit);
         };
     // This composer is the ONLY writer of a mission's restitution horizon. Carrying it on the spec
-    // and applying it here,
-    // rather than threading it through the constructor chains, is what makes it survive a mode
-    // toggle or a wizard edit: both replace the Mission, neither replaces the spec.
+    // and applying it here, rather than threading it through the constructor chains, is what makes
+    // it survive a stopped computation: that replaces the Mission, not the spec.
     mission.setHorizon(spec.horizon());
     // Same rule, same single writer, for the atmosphere choice.
     mission.setAtmosphere(spec.atmosphere());
@@ -250,55 +218,20 @@ public final class MissionComposer {
    * <p>This is what makes "P2 is parameter entry" true: the wizard does not have to know which
    * chain a target needs, and cannot offer one the vehicle cannot fly.
    */
-  private static Mission composeEarthOrbit(MissionSpec.EarthOrbit spec, OptimizationType mode) {
+  private static Mission composeEarthOrbit(MissionSpec.EarthOrbit spec) {
     LaunchPlane plane = spec.launchPlane();
     if (spec.apogeeAltitude() > DIRECT_CHAIN_APOGEE_CEILING_M) {
       return composeHighOrbit(spec, plane);
     }
-    if (mode == OptimizationType.FAST) {
-      // Analytic Hohmann transfer — the historical default. Kept byte-for-byte identical to the
-      // pre-toggle path (non-regression baseline).
-      return new EarthOrbitMission(
-          spec.name(),
-          spec.configuration(),
-          spec.perigeeAltitude(),
-          spec.apogeeAltitude(),
-          plane,
-          spec.latitude(),
-          spec.longitude(),
-          spec.altitude());
-    }
-    // CMA-ES optimized transfer, and the two shapes take DIFFERENT stages — read the direction
-    // carefully, this comment used to state it backwards:
-    //
-    //  - circular  -> TransfertTwoManeuverStage, TWO burns (burn 1 optimized on 4 variables, the
-    //    circularization at the next apoapsis resolved deterministically). It only supports
-    //    circular targets, which is exactly why the tolerance above exists;
-    //  - elliptic  -> TransfertManeuverStage, a SINGLE burn shaping the whole ellipse, graded on
-    //    apogee, perigee and eccentricity in one aggregate cost.
-    //
-    // See OptimizationType for what each path measurably buys — and for the open question on the
-    // elliptic one, which misses the apogee by 16 km where the analytic profile hits it to 562 m.
-    boolean circular =
-        Math.abs(spec.apogeeAltitude() - spec.perigeeAltitude()) < CIRCULAR_TOLERANCE_M;
-    return circular
-        ? EarthOrbitMission.circularWithOptimizedTransfer(
-            spec.name(),
-            spec.configuration(),
-            spec.perigeeAltitude(),
-            plane,
-            spec.latitude(),
-            spec.longitude(),
-            spec.altitude())
-        : EarthOrbitMission.ellipticWithOptimizedTransfer(
-            spec.name(),
-            spec.configuration(),
-            spec.perigeeAltitude(),
-            spec.apogeeAltitude(),
-            plane,
-            spec.latitude(),
-            spec.longitude(),
-            spec.altitude());
+    return new EarthOrbitMission(
+        spec.name(),
+        spec.configuration(),
+        spec.perigeeAltitude(),
+        spec.apogeeAltitude(),
+        plane,
+        spec.latitude(),
+        spec.longitude(),
+        spec.altitude());
   }
 
   /**
@@ -307,11 +240,6 @@ public final class MissionComposer {
    *
    * <p>Refused here rather than propagated into a satellite that runs dry before its orbit; see
    * {@link #apogeeBurnRefusal}.
-   *
-   * <p>The optimization mode is not an argument, for the reason {@link #composeGeo} gives: both
-   * CMA-ES transfer stages are written for the direct chain and have no counterpart here, so every
-   * mode yields the analytic profile. The mode still differentiates these missions on the
-   * load-handling axis, in {@code MissionPlanOptimizer}.
    */
   private static Mission composeHighOrbit(MissionSpec.EarthOrbit spec, LaunchPlane plane) {
     double parkingAltitude = parkingAltitudeFor(spec.perigeeAltitude());
@@ -398,11 +326,7 @@ public final class MissionComposer {
    * The lunar chain: ascent, parking insertion, parking coast to the injection point, translunar
    * injection, translunar coast.
    *
-   * <p>The optimization mode is not an argument, for the same reason {@link #composeGeo} gives: no
-   * stage of the lunar half of the chain has a CMA-ES counterpart, so every mode yields the same
-   * composition. What the mission optimizes is its <em>ascent</em>, exactly like any Earth mission,
-   * and that is unaffected by the mode. The mode still differentiates the mission on the
-   * load-handling axis in {@code MissionPlanOptimizer}.
+   * <p>What the mission optimizes is its <em>ascent</em>, exactly like any Earth mission.
    */
   private static Mission composeLunar(MissionSpec.Lunar spec) {
     return new LunarFlybyMission(
@@ -420,10 +344,6 @@ public final class MissionComposer {
    * The lunar orbit chain: the lunar chain above, plus an upper-stage jettison, a translunar coast
    * that <em>ends</em> at the sphere of influence, a selenocentric approach, the insertion burn,
    * and a terminal coast flown around the Moon.
-   *
-   * <p>The optimization mode is not an argument, for the reason {@link #composeLunar} gives: no
-   * stage of the lunar half of the chain has a CMA-ES counterpart. What this mission optimizes is
-   * its ascent, like any Earth mission.
    */
   private static Mission composeLunarOrbit(MissionSpec.LunarOrbit spec) {
     return new LunarOrbitMission(
@@ -437,12 +357,6 @@ public final class MissionComposer {
         spec.launchPlane());
   }
 
-  /**
-   * GEO has a single (analytic) composition, which is why this one takes no {@code mode}: both
-   * CMA-ES transfer stages are LEO-only, with no GEO equivalent yet. Every mode therefore yields
-   * the analytic profile; the mode still differentiates GEO on the load-handling axis in
-   * MissionPlanOptimizer.
-   */
   private static Mission composeGeo(MissionSpec.Geo spec) {
     return new GEOMission(
         spec.name(),

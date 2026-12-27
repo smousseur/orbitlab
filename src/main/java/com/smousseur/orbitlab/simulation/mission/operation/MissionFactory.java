@@ -5,7 +5,6 @@ import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionHorizon;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.disposal.DeorbitTail;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropellantBudget;
@@ -46,9 +45,8 @@ public final class MissionFactory {
   private MissionFactory() {}
 
   /**
-   * Builds a mission from the wizard values in the default {@link OptimizationType#FAST} mode
-   * (analytic profile). Equivalent to {@code MissionComposer.compose(specFromWizardValues(values,
-   * type), OptimizationType.FAST)}.
+   * Builds a mission from the wizard values: the spec (targets, vehicle, site) is resolved from
+   * them, then {@link MissionComposer} picks its stages.
    *
    * @param values the raw wizard values
    * @param type the selected mission type
@@ -56,23 +54,7 @@ public final class MissionFactory {
    * @throws IllegalArgumentException if a catalog id is unknown or a required value is missing
    */
   public static Mission fromWizardValues(Map<String, Object> values, MissionType type) {
-    return fromWizardValues(values, type, OptimizationType.FAST);
-  }
-
-  /**
-   * Builds a mission from the wizard values in the given optimization mode. The spec (targets,
-   * vehicle, site) is resolved once from the wizard values, then {@link MissionComposer} picks the
-   * stage composition matching the mode.
-   *
-   * @param values the raw wizard values
-   * @param type the selected mission type
-   * @param mode the optimization mode driving the stage composition
-   * @return the mission to schedule
-   * @throws IllegalArgumentException if a catalog id is unknown or a required value is missing
-   */
-  public static Mission fromWizardValues(
-      Map<String, Object> values, MissionType type, OptimizationType mode) {
-    return MissionComposer.compose(specFromWizardValues(values, type), mode);
+    return MissionComposer.compose(specFromWizardValues(values, type));
   }
 
   /**

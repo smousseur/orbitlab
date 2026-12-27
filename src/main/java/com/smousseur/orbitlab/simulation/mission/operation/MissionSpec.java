@@ -4,7 +4,6 @@ import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
 import com.smousseur.orbitlab.simulation.mission.MissionHorizon;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
 import java.util.Locale;
 import java.util.Objects;
@@ -12,12 +11,12 @@ import java.util.Objects;
 /**
  * Immutable description of the mission the user configured in the wizard, independent of how it
  * will be flown. It captures the <em>what</em> — targets, vehicle configuration, launch site — and
- * deliberately omits the <em>how</em>: the stage decomposition, which is a function of the chosen
- * {@link OptimizationType optimization mode} and is resolved later by {@link MissionComposer}.
+ * deliberately omits the <em>how</em>: the stage decomposition, resolved later by {@link
+ * MissionComposer}.
  *
  * <p>Splitting the spec from the built {@link com.smousseur.orbitlab.simulation.mission.Mission}
- * lets the optimization toggle recompose the stages (analytic ↔ CMA-ES) after the wizard closes,
- * instead of freezing one composition at creation time.
+ * lets the stages be composed again after the wizard closes, when a computation is stopped with its
+ * stages half solved.
  */
 public sealed interface MissionSpec
     permits MissionSpec.EarthOrbit, MissionSpec.Geo, MissionSpec.Lunar, MissionSpec.LunarOrbit {
@@ -78,8 +77,8 @@ public sealed interface MissionSpec
    * MissionHorizon#defaultFor(MissionType)}.
    *
    * <p>It lives on the spec rather than on the built mission because it is <em>user intent</em>: it
-   * must survive the recompositions that {@code MissionEntry} performs on a mode toggle or a wizard
-   * edit, both of which replace the {@link com.smousseur.orbitlab.simulation.mission.Mission}.
+   * must survive the recomposition that {@code MissionEntry} performs when a computation is
+   * stopped, which replaces the {@link com.smousseur.orbitlab.simulation.mission.Mission}.
    *
    * @return the mission horizon
    */
@@ -90,29 +89,16 @@ public sealed interface MissionSpec
    * one falls back to {@link AtmosphereModel#NONE}, which mounts no drag force at all.
    *
    * <p>It lives on the spec for the same reason {@link #horizon()} does: it is <em>user
-   * intent</em>, and it must survive the recompositions {@code MissionEntry} performs on a mode
-   * toggle or a wizard edit, both of which replace the {@link
-   * com.smousseur.orbitlab.simulation.mission.Mission} and neither of which replaces the spec.
+   * intent</em>, and it must survive a recomposition.
    *
    * @return the atmosphere model
    */
   AtmosphereModel atmosphere();
 
   /**
-   * Returns a copy of this spec with the launcher's per-stage propellant loads replaced, keeping
-   * the launcher model and the payload (its own propellant load included) unchanged. Used by the
-   * propellant-sizing planner to rebuild the mission at each candidate load array.
-   *
-   * @param launcherLoads the per-stage launcher loads (kg), same order as the launcher stages
-   * @return a spec identical to this one but flying the given launcher loads
-   */
-  MissionSpec withLauncherLoads(double[] launcherLoads);
-
-  /**
    * Returns a copy of this spec flown against the given atmosphere, everything else unchanged.
    *
-   * <p>Symmetric with {@link #withLauncherLoads(double[])}, and the seam REL-22 restores through:
-   * the atmosphere is not a wizard field, so a spec rebuilt from a workspace file ({@code
+   * <p>The atmosphere is not a wizard field, so a spec rebuilt from a workspace file ({@code
    * MissionFactory.specFromWizardValues}) carries the production default until this method
    * re-applies the value the file saved. {@code null} normalises to {@link AtmosphereModel#NONE},
    * as the constructors do.
@@ -371,28 +357,6 @@ public sealed interface MissionSpec
     }
 
     @Override
-    public MissionSpec withLauncherLoads(double[] launcherLoads) {
-      return new EarthOrbit(
-          name,
-          new LaunchConfiguration(
-              configuration.launcher(),
-              launcherLoads,
-              configuration.payload(),
-              configuration.payloadId()),
-          perigeeAltitude,
-          apogeeAltitude,
-          targetInclination,
-          nodeBranch,
-          targetRaan,
-          siteName,
-          latitude,
-          longitude,
-          altitude,
-          horizon,
-          atmosphere);
-    }
-
-    @Override
     public MissionSpec withAtmosphere(AtmosphereModel atmosphere) {
       return new EarthOrbit(
           name,
@@ -494,26 +458,6 @@ public sealed interface MissionSpec
     @Override
     public MissionType type() {
       return MissionType.GEO;
-    }
-
-    @Override
-    public MissionSpec withLauncherLoads(double[] launcherLoads) {
-      return new Geo(
-          name,
-          new LaunchConfiguration(
-              configuration.launcher(),
-              launcherLoads,
-              configuration.payload(),
-              configuration.payloadId()),
-          parkingAltitude,
-          targetAltitude,
-          finalInclination,
-          siteName,
-          latitude,
-          longitude,
-          altitude,
-          horizon,
-          atmosphere);
     }
 
     @Override
@@ -655,26 +599,6 @@ public sealed interface MissionSpec
      */
     public LaunchPlane launchPlane() {
       return plane != null ? plane : LaunchPlane.dueEast(latitude);
-    }
-
-    @Override
-    public MissionSpec withLauncherLoads(double[] launcherLoads) {
-      return new Lunar(
-          name,
-          new LaunchConfiguration(
-              configuration.launcher(),
-              launcherLoads,
-              configuration.payload(),
-              configuration.payloadId()),
-          parkingAltitude,
-          periluneAltitude,
-          siteName,
-          latitude,
-          longitude,
-          altitude,
-          horizon,
-          atmosphere,
-          plane);
     }
 
     @Override
@@ -821,26 +745,6 @@ public sealed interface MissionSpec
      */
     public LaunchPlane launchPlane() {
       return plane != null ? plane : LaunchPlane.dueEast(latitude);
-    }
-
-    @Override
-    public MissionSpec withLauncherLoads(double[] launcherLoads) {
-      return new LunarOrbit(
-          name,
-          new LaunchConfiguration(
-              configuration.launcher(),
-              launcherLoads,
-              configuration.payload(),
-              configuration.payloadId()),
-          parkingAltitude,
-          orbitAltitude,
-          siteName,
-          latitude,
-          longitude,
-          altitude,
-          horizon,
-          atmosphere,
-          plane);
     }
 
     @Override

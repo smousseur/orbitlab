@@ -40,8 +40,8 @@ import org.orekit.time.TimeScalesFactory;
  *
  * <p>With the commanded-plane attitude of §4.1, the horizontal target becomes the prograde
  * direction <em>in the target plane</em>, so the thrust leaves the current plane for as long as the
- * two differ. The fixtures below assert what that buys, at <b>fixed variables</b> — no CMA-ES, no
- * seed, the commanded plane being the only difference between two runs.
+ * two differ. The fixtures below assert what that buys, at <b>fixed variables</b> — no search, the
+ * commanded plane being the only difference between two runs.
  *
  * <p><b>The node sign is asserted, not just the inclination</b>. An inclination is blind to a
  * mirrored plane: fly azimuth {@code −A} instead of {@code A} and the inclination is exactly right

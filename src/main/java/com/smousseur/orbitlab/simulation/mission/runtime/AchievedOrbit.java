@@ -43,12 +43,9 @@ public record AchievedOrbit(OrbitElements osculating, OrbitElements mean) {
    * Reads both conventions off {@code state}, propagating and mutating nothing.
    *
    * <p><b>Never throws.</b> This is not decorative caution: {@code MissionOptimizer} calls this
-   * method in the middle of {@code optimize()}, and {@code MissionLoadEvaluator} turns any {@code
-   * RuntimeException} escaping {@code optimize()} into "lambda infeasible". An exception thrown
-   * from here would therefore move the lambda retained by the propellant-sizing sweep — a mission
-   * number shifted by a reporting line, with no error surfaced anywhere. That is exactly what the
-   * spec's invariant (orbit-reporting/01 section 3.4) forbids, and it must be guaranteed
-   * <b>here</b>, at the boundary, rather than resting on the fact that nothing throws today.
+   * method in the middle of {@code optimize()}. An exception thrown from here would fail a mission
+   * that flew, because of a reporting line. That must be guaranteed <b>here</b>, at the boundary,
+   * rather than resting on the fact that nothing throws today.
    *
    * @param state the state to report
    * @param referenceRadius the equatorial radius the apsides are counted from (m), read off the

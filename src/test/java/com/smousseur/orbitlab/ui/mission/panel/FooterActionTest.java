@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.SyntheticFlight;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
@@ -36,14 +35,6 @@ class FooterActionTest {
   @Test
   void aComputationUnderWayCannotBeStartedAgain() {
     assertEquals(FooterAction.COMPUTE_GREYED, FooterAction.of(in(MissionStatus.COMPUTING)));
-  }
-
-  @Test
-  void aResultOfAnotherModeIsComputedAgain() {
-    MissionEntry mission = computed();
-    mission.chooseOptimizationType(OptimizationType.PRECISE);
-
-    assertEquals(FooterAction.COMPUTE, FooterAction.of(mission));
   }
 
   @Test

@@ -88,7 +88,6 @@ public final class SimplexOptimizer implements TrajectoryOptimizer {
 
   @Override
   public OptimizationResult optimize() {
-    report(new MissionProgressEvent.AttemptStarted(1, 1));
     report(new MissionProgressEvent.StepStarted(OptimizationStep.EXPLORATION));
     Candidate start = flyAll(starts).stream().min(BY_COST).orElseThrow();
     logger.info("Best of {} starts: cost={} at {}", starts.size(), start.cost(), start.flown());
