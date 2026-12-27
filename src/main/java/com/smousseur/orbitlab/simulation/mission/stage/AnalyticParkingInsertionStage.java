@@ -16,6 +16,7 @@ import org.apache.logging.log4j.Logger;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.hipparchus.ode.events.Action;
 import org.hipparchus.util.FastMath;
+import org.hipparchus.util.MathUtils;
 import org.orekit.attitudes.LofOffset;
 import org.orekit.forces.maneuvers.ConstantThrustManeuver;
 import org.orekit.frames.LOFType;
@@ -113,6 +114,11 @@ public class AnalyticParkingInsertionStage extends MissionStage {
    */
   private static final double BURN_CAPACITY_TOLERANCE = 1.0e-3;
 
+  /**
+   * Passes that settle a leveling burn and the fall it cancels, to under a millimetre per second.
+   */
+  private static final int LEVELING_ITERATIONS = 10;
+
   private final double targetAltitude;
 
   /**
@@ -200,7 +206,9 @@ public class AnalyticParkingInsertionStage extends MissionStage {
    * <p><b>{@code dtLead} is zero on the raising plan and only there.</b> A raising insertion burns
    * at the entry point, which it takes for the periapsis; the other one has to reach the apoapsis
    * first, and that wait is what this holds. <b>{@code dv1} and {@code dv2} keep their sign</b>:
-   * the magnitude sizes the burn, the sign points it.
+   * the magnitude sizes the burn, the sign points it. {@code angle1} is the in-plane angle of the
+   * first thrust from the velocity (rad), which only a burn away from an apsis takes off the
+   * velocity's own line.
    */
   private record BurnPlan(
       double dtLead,
@@ -209,6 +217,7 @@ public class AnalyticParkingInsertionStage extends MissionStage {
       double dt2,
       double dv1,
       double dv2,
+      double angle1,
       double totalDuration) {}
 
   private BurnPlan computeBurnPlan(SpacecraftState state, Vehicle vehicle, FlightContext context) {
@@ -297,7 +306,7 @@ public class AnalyticParkingInsertionStage extends MissionStage {
         dv2,
         dt2);
 
-    return new BurnPlan(0.0, dt1, dtCoast, dt2, dv1, dv2, totalDuration);
+    return new BurnPlan(0.0, dt1, dtCoast, dt2, dv1, dv2, 0.0, totalDuration);
   }
 
   /** The periapsis altitude (m) an impulsive prograde burn at the entry would leave. */
@@ -333,6 +342,11 @@ public class AnalyticParkingInsertionStage extends MissionStage {
    * PHY-8 / L4}, and it exists for the same reason: a launcher whose core outlives its boosters
    * hands over higher and faster than one whose block flames out in a single event.
    *
+   * <p><b>The apoapsis can also be too close to burn around, or already behind.</b> An upper stage
+   * of 0.4 g takes 40 to 100 s over the first burn, and a hand-over on top of an arc that falls
+   * back to the ground leaves no other apoapsis to wait for. Such an entry burns at once (see
+   * {@link #planBurningAtOnce}).
+   *
    * @param state the hand-over state
    * @param vehicle the stack, for the active stage and its propellant
    * @param context the flight context the apsis detection propagates in
@@ -341,6 +355,14 @@ public class AnalyticParkingInsertionStage extends MissionStage {
    */
   private BurnPlan computePlanFromApoapsis(
       SpacecraftState state, Vehicle vehicle, FlightContext context, double r1) {
+    KeplerianOrbit entryOrbit = new KeplerianOrbit(state.getOrbit());
+    if (periapsisAltitude(entryOrbit) < LOWEST_PERIAPSIS) {
+      ActiveStageInfo entryStage = vehicle.resolveActiveStage(state.getMass());
+      LevelingBurn burn = levelingBurn(state, entryStage.propulsion());
+      if (timeToApoapsis(entryOrbit) < burn.duration() / 2.0) {
+        return planBurningAtOnce(state, entryStage, burn);
+      }
+    }
     SpacecraftState atApogee = AnalyticTrimBurnStage.detectStateAtApogee(state, context);
     if (atApogee == null) {
       throw new OrbitlabException(
@@ -384,20 +406,10 @@ public class AnalyticParkingInsertionStage extends MissionStage {
     double g0Ve = propulsion.isp() * Constants.G0_STANDARD_GRAVITY;
     double massAfterBurn1 = atApogee.getMass() * FastMath.exp(-FastMath.abs(dv1) / g0Ve);
 
-    // Burn 2, at the other end of that transfer — which is the target radius: circularize.
-    double vTransferAtTarget = FastMath.sqrt(mu * (2.0 / rTarget - 1.0 / aTransfer));
-    double dv2 = FastMath.sqrt(mu / rTarget) - vTransferAtTarget;
-
-    double fuelAtBurn2 = stage.remainingFuel(massAfterBurn1);
-    double dt2 =
-        Physics.computeBurnDurationCapped(
-            FastMath.abs(dv2), massAfterBurn1, propulsion.isp(), propulsion.thrust(), fuelAtBurn2);
-    requireDeliverable(
-        "circularization", FastMath.abs(dv2), dt2, massAfterBurn1, propulsion, fuelAtBurn2);
-
-    double transferPeriod =
-        2.0 * FastMath.PI * FastMath.sqrt(aTransfer * aTransfer * aTransfer / mu);
-    double dtCoast = FastMath.max(0.0, transferPeriod / 2.0 - dt1 / 2.0 - dt2 / 2.0);
+    Circularization burn2 = circularizationAfter(mu, aTransfer, massAfterBurn1, stage);
+    double dv2 = burn2.dv();
+    double dt2 = burn2.duration();
+    double dtCoast = FastMath.max(0.0, burn2.halfTransfer() - dt1 / 2.0 - dt2 / 2.0);
     double dtToApogee = atApogee.getDate().durationFrom(state.getDate());
     double dtLead = FastMath.max(0.0, dtToApogee - dt1 / 2.0);
 
@@ -412,7 +424,126 @@ public class AnalyticParkingInsertionStage extends MissionStage {
         (float) dv2,
         (float) dt2);
 
-    return new BurnPlan(dtLead, dt1, dtCoast, dt2, dv1, dv2, dtLead + dt1 + dtCoast + dt2);
+    double angle1 = dv1 < 0 ? FastMath.PI : 0.0;
+    return new BurnPlan(dtLead, dt1, dtCoast, dt2, dv1, dv2, angle1, dtLead + dt1 + dtCoast + dt2);
+  }
+
+  /**
+   * The plan for a hand-over on top of an arc that falls back to the ground: the first burn starts
+   * at the entry and ends level, at the speed whose opposite apsis is the target; the second one
+   * circularizes there, as in the plan from the apoapsis.
+   */
+  private BurnPlan planBurningAtOnce(
+      SpacecraftState state, ActiveStageInfo stage, LevelingBurn burn) {
+    double mu = state.getOrbit().getMu();
+    double r1 = state.getPosition().getNorm();
+    double mass = state.getMass();
+    PropulsionSystem propulsion = stage.propulsion();
+    double fuelAtBurn1 = stage.remainingFuel(mass);
+    double dt1 =
+        Physics.computeBurnDurationCapped(
+            burn.dv(), mass, propulsion.isp(), propulsion.thrust(), fuelAtBurn1);
+    requireDeliverable("leveling burn", burn.dv(), dt1, mass, propulsion, fuelAtBurn1);
+
+    double g0Ve = propulsion.isp() * Constants.G0_STANDARD_GRAVITY;
+    double massAfterBurn1 = mass * FastMath.exp(-burn.dv() / g0Ve);
+    double aTransfer = 0.5 * (r1 + EARTH_RADIUS + targetAltitude);
+    Circularization burn2 = circularizationAfter(mu, aTransfer, massAfterBurn1, stage);
+    double dt2 = burn2.duration();
+    // The first burn ends level, so the transfer starts at its cutoff and not at its middle.
+    double dtCoast = FastMath.max(0.0, burn2.halfTransfer() - dt2 / 2.0);
+
+    logger.info(
+        "Analytic parking plan (burning at once): entry at {} km, dv1={} m/s over {}s at {} deg from"
+            + " the velocity, coast {}s, circularize dv2={} m/s over {}s",
+        (float) ((r1 - EARTH_RADIUS) / 1000.0),
+        (float) burn.dv(),
+        (float) dt1,
+        (float) FastMath.toDegrees(burn.angle()),
+        (float) dtCoast,
+        (float) burn2.dv(),
+        (float) dt2);
+
+    return new BurnPlan(
+        0.0, dt1, dtCoast, dt2, burn.dv(), burn2.dv(), burn.angle(), dt1 + dtCoast + dt2);
+  }
+
+  /**
+   * A burn that ends level.
+   *
+   * @param dv the ΔV (m/s)
+   * @param duration the time it takes with all the propellant it wants (s)
+   * @param angle the in-plane angle of its thrust from the velocity at the entry (rad)
+   */
+  private record LevelingBurn(double dv, double duration, double angle) {}
+
+  /**
+   * The burn that takes the entry to level flight at the speed whose opposite apsis is the target.
+   *
+   * <p>Below orbital speed the vehicle falls while it burns, by the part of its weight its speed
+   * does not carry yet, so the burn also has to cancel that fall: 75 m/s over the 104 s of the
+   * slowest Ariane 64 hand-over. The duration depends on the ΔV and the fall on the duration, hence
+   * the iteration.
+   */
+  private LevelingBurn levelingBurn(SpacecraftState state, PropulsionSystem propulsion) {
+    double mu = state.getOrbit().getMu();
+    Vector3D position = state.getPosition();
+    Vector3D velocity = state.getPVCoordinates().getVelocity();
+    double r = position.getNorm();
+    double vRad = velocity.dotProduct(position) / r;
+    double vTan = FastMath.sqrt(FastMath.max(0.0, velocity.getNormSq() - vRad * vRad));
+    double vApsis =
+        FastMath.sqrt(mu * (2.0 / r - 1.0 / (0.5 * (r + EARTH_RADIUS + targetAltitude))));
+    double meanSquaredSpeed = (vTan * vTan + vTan * vApsis + vApsis * vApsis) / 3.0;
+    double meanFallRate = mu / (r * r) - meanSquaredSpeed / r;
+
+    double dvTan = vApsis - vTan;
+    double dvRad = -vRad;
+    double duration = 0.0;
+    for (int i = 0; i < LEVELING_ITERATIONS; i++) {
+      duration =
+          Physics.computeBurnDuration(
+              FastMath.hypot(dvTan, dvRad), state.getMass(), propulsion.isp(), propulsion.thrust());
+      dvRad = -vRad + meanFallRate * duration;
+    }
+    double climb = FastMath.atan2(vRad, vTan);
+    // The normal axis of the TNW frame points down, so a thrust above the velocity has a negative
+    // angle.
+    double angle = climb - FastMath.atan2(dvRad, dvTan);
+    return new LevelingBurn(FastMath.hypot(dvTan, dvRad), duration, angle);
+  }
+
+  /** Seconds to the apoapsis on the osculating orbit, negative once the vehicle is past it. */
+  private static double timeToApoapsis(KeplerianOrbit orbit) {
+    double sincePeriapsis = MathUtils.normalizeAngle(orbit.getMeanAnomaly(), FastMath.PI);
+    return (FastMath.PI - sincePeriapsis) / orbit.getKeplerianMeanMotion();
+  }
+
+  /**
+   * The burn that ends the insertion, at the target end of a transfer.
+   *
+   * @param dv the signed ΔV (m/s)
+   * @param duration the burn duration (s)
+   * @param halfTransfer the time from one apsis of the transfer to the other (s)
+   */
+  private record Circularization(double dv, double duration, double halfTransfer) {}
+
+  private Circularization circularizationAfter(
+      double mu, double aTransfer, double mass, ActiveStageInfo stage) {
+    double rTarget = EARTH_RADIUS + targetAltitude;
+    PropulsionSystem propulsion = stage.propulsion();
+    double vTransferAtTarget = FastMath.sqrt(mu * (2.0 / rTarget - 1.0 / aTransfer));
+    double dv = FastMath.sqrt(mu / rTarget) - vTransferAtTarget;
+
+    double fuel = stage.remainingFuel(mass);
+    double duration =
+        Physics.computeBurnDurationCapped(
+            FastMath.abs(dv), mass, propulsion.isp(), propulsion.thrust(), fuel);
+    requireDeliverable("circularization", FastMath.abs(dv), duration, mass, propulsion, fuel);
+
+    double transferPeriod =
+        2.0 * FastMath.PI * FastMath.sqrt(aTransfer * aTransfer * aTransfer / mu);
+    return new Circularization(dv, duration, transferPeriod / 2.0);
   }
 
   /**
@@ -486,7 +617,7 @@ public class AnalyticParkingInsertionStage extends MissionStage {
             propulsion1.thrust(),
             propulsion1.isp(),
             attitude,
-            plan.dv1() < 0 ? retrogradeTNW : progradeTNW));
+            Physics.buildThrustDirectionTNW(plan.angle1(), 0.0)));
 
     // Burn 2 fires the same stage as burn 1 (no jettison in this phase, see
     // VehicleStack#resolveActiveStage), so it reuses propulsion1.

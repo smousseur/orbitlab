@@ -16,9 +16,9 @@ import org.hipparchus.util.FastMath;
  * back to kilometers, catalog models back to their ids, and the launch date back to the text format
  * the parameters step accepts.
  *
- * <p>Only what the wizard owns is reproduced. Everything the spec derived on its own — propellant
- * loads sized by {@code PropellantBudget}, the payload load, the composed stages — is deliberately
- * left out: validating the edit sizes it all again from the values on screen.
+ * <p>Only what the wizard owns is reproduced. Everything the spec derived on its own — the payload
+ * load sized by {@code PropellantBudget}, the composed stages — is deliberately left out:
+ * validating the edit derives it all again from the values on screen.
  */
 public final class WizardPrefill {
 
@@ -133,12 +133,11 @@ public final class WizardPrefill {
    *
    * <p>A mission left on its site's free plane must come back with <b>no</b> inclination key, so
    * that revalidating an untouched edit rebuilds {@code dueEast(latitude)} from the latitude rather
-   * than from the degrees printed in a field: publishing the derived value would move the azimuth,
-   * the launch assist and every propellant load.
+   * than from the degrees printed in a field: publishing the derived value would move the azimuth.
    *
    * <p>The free plane is recognised to the bit, and not with the margin of {@code
    * LaunchPlane.commands}: within it the ascent makes no difference between the two planes, but the
-   * mission still holds the inclination that was typed, and its loads are sized on it.
+   * mission still holds the inclination that was typed.
    */
   private static void putInclinationIfChosen(
       Map<String, Object> values, MissionSpec.EarthOrbit spec) {

@@ -36,15 +36,11 @@ import org.orekit.utils.PVCoordinates;
  * PHY-2 / L5 §3.3 — the measurement the bascule was assumed against, made runnable. Flipping the
  * default to drag-on makes every production computation pay the ascent's drag-on cost that {@code
  * L1} measured at ×7.5 on the gravity turn. This runs the <b>real production computation</b> — a
- * {@link MissionPlanOptimizer} on a Falcon Heavy LEO-400 built the way the wizard builds it, which
- * for an {@link MissionSpec.EarthOrbit} routes to the two-pass {@code MeasuredLoadPlanner} of
- * {@code L4} — drag-on against the same mission opted out, and logs the ratio.
+ * {@link MissionPlanOptimizer} on a Falcon Heavy LEO-400 built the way the wizard builds it —
+ * drag-on against the same mission opted out, and logs the ratio.
  *
  * <p><b>It goes through {@link MissionPlanOptimizer}, not a planner directly</b>, precisely so it
- * exercises the LEO production path: the sizing sees the flown Δv, drag included. Driving {@code
- * FixedLoadPlanner} at the analytic loads instead measured the wrong thing — those loads are
- * drag-agnostic, and a drag-on ascent flown at them under-delivers into a sub-orbital hand-off the
- * analytic transfer cannot recover.
+ * exercises the LEO production path, whichever planner that is.
  *
  * <p><b>Termination is the only assertion, and that is deliberate</b> — the same stance as its L1
  * sibling {@code AscentDragTerminationTest}. The number is logged, not asserted: it is the
@@ -67,9 +63,8 @@ class DefaultAtmosphereCostFlightTest extends AbstractTrajectoryOptimizerTest {
 
   /**
    * Per-run wall-clock bound. Not a performance target — it turns a non-terminating drag-on run
-   * back into a failure rather than a hang. The two-pass sizing runs a few optimizations, so a
-   * drag-on production computation is minutes; a preemptive timeout means the socle failed to bound
-   * a low-diving candidate.
+   * back into a failure rather than a hang: a preemptive timeout means the socle failed to bound a
+   * low-diving candidate.
    */
   private static final Duration TERMINATION_BUDGET = Duration.ofMinutes(20);
 
@@ -93,7 +88,7 @@ class DefaultAtmosphereCostFlightTest extends AbstractTrajectoryOptimizerTest {
     double dragOnSeconds = timeProductionComputation(dragOn);
 
     logger.info(
-        "[PHY-2 L5 ×cost] Falcon Heavy LEO-400 production computation (FAST, two-pass sizing): "
+        "[PHY-2 L5 ×cost] Falcon Heavy LEO-400 production computation (FAST): "
             + "drag-off {} s, drag-on {} s, ratio ×{}",
         fmt(dragOffSeconds),
         fmt(dragOnSeconds),
@@ -111,8 +106,7 @@ class DefaultAtmosphereCostFlightTest extends AbstractTrajectoryOptimizerTest {
 
   /**
    * Runs one full production computation the way the runtime does — {@link MissionPlanOptimizer} on
-   * a {@link MissionEntry}, which selects the two-pass sizing for an EarthOrbit mission — times it,
-   * logs the achieved orbit, and returns the seconds.
+   * a {@link MissionEntry} — times it, logs the achieved orbit, and returns the seconds.
    */
   private double timeProductionComputation(MissionSpec spec) {
     MissionEntry entry = new MissionEntry(spec);

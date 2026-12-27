@@ -51,9 +51,8 @@ import org.orekit.utils.PVCoordinates;
  * MissionOptimizer} and the ephemeris generator, exactly as the application's compute path runs
  * them.
  *
- * <p><b>One flight, on the budget-sized configuration, and that is a decision</b>. MIS-4 flies two
- * because L4 needed a fully loaded impulsive reference for L6; no lot needs one here, and since L3
- * the fully loaded orbiter is not a configuration the product offers — it would carry 800 kg where
+ * <p><b>One flight, on the configuration the wizard builds, and that is a decision</b>. An orbiter
+ * with its own tank full is not a configuration the product offers — it would carry 800 kg where
  * the budget sizes ~658, changing the mass at injection, the injection and therefore the arrival,
  * without exercising a single mechanism this flight does not. MIS-4's own non-regression stays with
  * {@code LunarFlybyFlightTest}, untouched.
@@ -101,9 +100,6 @@ class LunarOrbitFlightTest {
    */
   private static final int WINDOW_ATTEMPTS = 1;
 
-  /** Due east: this chain flies {@code i = φ}, where the two azimuth branches merge. */
-  private static final double DUE_EAST = FastMath.PI / 2;
-
   private static AbsoluteDate searchStart;
 
   @BeforeAll
@@ -118,7 +114,7 @@ class LunarOrbitFlightTest {
   @Test
   @DisplayName("A lunar orbit mission flies from the pad into a circular orbit around the Moon")
   void theMissionFliesFromTheGroundIntoLunarOrbit() {
-    LaunchConfiguration configuration = sizedConfiguration();
+    LaunchConfiguration configuration = wizardConfiguration();
 
     MissionComputeResult result = null;
     Mission mission = null;
@@ -295,29 +291,20 @@ class LunarOrbitFlightTest {
   }
 
   /**
-   * The chain as the wizard will build it: the catalogue orbiter loaded for its own insertion, and
-   * launcher loads sized top-down from it by {@code PropellantBudget.loadsForLunarOrbit}. This is
-   * the sizing whose 10 % margin L4 saw consumed at 3.7 % on a fabricated hyperbola; here it meets
-   * a real arrival.
+   * The chain as the wizard builds it: a full launcher, and the catalogue orbiter loaded for its
+   * own insertion. This is the load whose 10 % margin L4 saw consumed at 3.7 % on a fabricated
+   * hyperbola; here it meets a real arrival.
    */
-  private static LaunchConfiguration sizedConfiguration() {
-    PropellantBudget.LunarOrbitLoads loads =
-        PropellantBudget.loadsForLunarOrbit(
-            Launchers.FALCON_HEAVY,
-            Payloads.LUNAR_ORBITER,
-            ORBITER_DRY_MASS,
-            PARKING_ALTITUDE,
-            ORBIT_ALTITUDE,
-            CANAVERAL_LATITUDE,
-            DUE_EAST);
-    Spacecraft orbiter =
-        Payloads.LUNAR_ORBITER.toSpacecraft(ORBITER_DRY_MASS, loads.insertionLoad());
-    logger.info(
-        "Budget sizing: launcher loads {}, insertion load {} kg, mass at injection {} kg",
-        Arrays.toString(loads.launcherLoads()),
-        FastMath.round(loads.insertionLoad()),
-        FastMath.round(loads.massAtInjection()));
+  private static LaunchConfiguration wizardConfiguration() {
+    double insertionLoad =
+        PropellantBudget.lunarInsertionLoad(
+            Payloads.LUNAR_ORBITER, ORBITER_DRY_MASS, PARKING_ALTITUDE, ORBIT_ALTITUDE);
+    logger.info("Insertion load {} kg", FastMath.round(insertionLoad));
+    Spacecraft orbiter = Payloads.LUNAR_ORBITER.toSpacecraft(ORBITER_DRY_MASS, insertionLoad);
     return new LaunchConfiguration(
-        Launchers.FALCON_HEAVY, loads.launcherLoads(), orbiter, Payloads.LUNAR_ORBITER.id());
+        Launchers.FALCON_HEAVY,
+        Launchers.FALCON_HEAVY.fullLoads(),
+        orbiter,
+        Payloads.LUNAR_ORBITER.id());
   }
 }

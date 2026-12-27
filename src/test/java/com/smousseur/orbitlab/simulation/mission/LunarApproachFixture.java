@@ -81,7 +81,7 @@ public final class LunarApproachFixture {
   private static final double ORBITER_DRY_MASS = 2_000.0;
 
   /**
-   * Insertion propellant load (kg), as {@code PropellantBudget.loadsForLunarOrbit} sizes it for a
+   * Insertion propellant load (kg), as {@code PropellantBudget.lunarInsertionLoad} sizes it for a
    * 400 km parking orbit and a 100 km lunar orbit.
    */
   private static final double ORBITER_PROPELLANT_LOAD = 657.7;

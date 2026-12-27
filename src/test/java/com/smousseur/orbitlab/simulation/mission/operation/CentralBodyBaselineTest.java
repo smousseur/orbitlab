@@ -14,7 +14,6 @@ import com.smousseur.orbitlab.simulation.mission.stage.AnalyticPlaneTrimAtNodeSt
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.GravityTurnFirstBurnStage;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.GravityTurnSecondBurnStage;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
-import com.smousseur.orbitlab.simulation.mission.vehicle.PropellantBudget;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Payloads;
@@ -134,8 +133,6 @@ class CentralBodyBaselineTest {
 
   /** The constellation inclination the MEO fixture targets, in degrees. */
   private static final double MEO_INCLINATION_DEG = 55.0;
-
-  private static final double MEO_PARKING_ALTITUDE = 400_000.0;
 
   @BeforeAll
   static void setup() {
@@ -1147,17 +1144,10 @@ class CentralBodyBaselineTest {
    * {@code MeoMissionTest} retains for this very profile, which converges 500x below the acceptable
    * cost at 63 % of its box.
    *
-   * <p><b>RE-RECORDED again at PHY-8, closing the L3 fallout.</b> {@code PropellantBudget} now
-   * reserves 1 300 m/s of insertion ΔV on the top stage, and this is the one profile of the four
-   * that reads its loads from the budget — {@link #meoSpec()} calls {@code loadsForHighOrbit},
-   * where the LEO and polar fixtures fly hand-written loads and the GEO one the historical
-   * constructor. Those three are therefore untouched, and that is the witness: 204 lines moved
-   * here, none anywhere else in this file, and no boundary gained or lost.
-   *
-   * <p>The reserve exists because the Falcon Heavy's throttled core hands over with more energy
-   * than an upper stage sized on the ideal ΔV chain can correct — measured at 448 m/s aboard
-   * against the ~1 300 the transfer asked for. See {@code PropellantBudget.TOP_STAGE_INSERTION_-
-   * RESERVE_DV} for why it is added rather than floored.
+   * <p><b>RE-RECORDED again at PHY-8, closing the L3 fallout.</b> The top stage was then sized for
+   * the mission, and its sizing had just gained 1 300 m/s of insertion ΔV: 204 lines moved here,
+   * none anywhere else in this file, and no boundary gained or lost. A mission leaves with a full
+   * top stage today, so {@link #meoSpec()} holds those loads by itself.
    *
    * <p><b>RE-RECORDED a third time, from the circularization on.</b> The satellite used to give it
    * in one burn over 77° of its orbit, and ended the Trim with a dry tank, its perigee short of the
@@ -1538,28 +1528,20 @@ class CentralBodyBaselineTest {
     return LaunchConfiguration.fullyLoaded(Launchers.FALCON_HEAVY, Spacecraft.LEGACY);
   }
 
-  /** A copy of {@code MeoMissionTest}'s hand-built spec: Ariane 64 to 20 200 km at 55°. */
+  /**
+   * A Galileo satellite on an Ariane 64, to 20 200 km at 55°. The loads are those the recording was
+   * made with, an upper stage sized for the mission: a mission leaves with a full one, and would
+   * not fly the pinned variables.
+   */
   private static MissionSpec.EarthOrbit meoSpec() {
     PayloadModel model = Payloads.GEO_SAT;
-    double payloadDryMass = model.defaultDryMass();
     LaunchPlane plane = LaunchPlane.ofDegrees(MEO_INCLINATION_DEG, NodeBranch.ASCENDING);
-    double azimuth = plane.launchAzimuth(FastMath.toRadians(LAT));
-
-    PropellantBudget.SizedLoads loads =
-        PropellantBudget.loadsForHighOrbit(
-            Launchers.ARIANE_64,
-            model,
-            payloadDryMass,
-            MEO_PARKING_ALTITUDE,
-            MEO_ALTITUDE,
-            LAT,
-            0.0,
-            azimuth);
-    Spacecraft payload = model.toSpacecraft(payloadDryMass, loads.payloadLoad());
+    double[] launcherLoads = {564_000.0, 152_000.0, 20_762.40358358668};
+    Spacecraft payload = model.toSpacecraft(model.defaultDryMass(), 1_241.1358057504342);
 
     return new MissionSpec.EarthOrbit(
         "MEO Galileo",
-        new LaunchConfiguration(Launchers.ARIANE_64, loads.launcherLoads(), payload, model.id()),
+        new LaunchConfiguration(Launchers.ARIANE_64, launcherLoads, payload, model.id()),
         MEO_ALTITUDE,
         MEO_ALTITUDE,
         plane.targetInclination(),

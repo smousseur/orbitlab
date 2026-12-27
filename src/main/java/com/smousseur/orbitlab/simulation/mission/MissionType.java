@@ -3,7 +3,7 @@ package com.smousseur.orbitlab.simulation.mission;
 public enum MissionType {
   /**
    * Nothing is handed over to the payload here, so a propelled one keeps whatever its own ΔV budget
-   * loaded: since PHY-8 / L6 that tank is filled by {@code PropellantBudget.loadsForLeo} and rides
+   * loaded: since PHY-8 / L6 that tank is filled by {@code PropellantBudget.declaredLoad} and rides
    * to orbit unburnt, the direct chain never dropping the upper stage that flies the trim.
    *
    * <p>It hands the payload no in-flight burn, yet it delivers it to a <em>stable</em> orbit: the

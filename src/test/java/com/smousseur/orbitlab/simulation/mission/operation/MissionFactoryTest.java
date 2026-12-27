@@ -9,12 +9,14 @@ import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.disposal.DeorbitTail;
+import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropellantBudget;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.VehicleStack;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Payloads;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageModel;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -25,20 +27,10 @@ import org.hipparchus.util.FastMath;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class MissionFactoryTest {
-
-  private static final double S1_CAPACITY = 1_233_000;
-
-  /**
-   * Propellant loaded into the launcher's parallel block, whose two entries fly as one burn since
-   * {@code PHY-8 / L2}.
-   */
-  private static double blockLoad(List<Vehicle> vehicles) {
-    return vehicles.get(0).propellantLoad() + vehicles.get(1).propellantLoad();
-  }
-
-  private static final double S2_CAPACITY = 107_500;
 
   @BeforeAll
   static void setup() {
@@ -111,20 +103,65 @@ class MissionFactoryTest {
     assertEquals(AtmosphereModel.NRLMSISE, mission.getAtmosphere());
   }
 
-  /** The top stage is sized by the budget, not filled to capacity. */
+  /**
+   * <b>A launcher leaves the pad with full tanks, whatever it carries and wherever it goes.</b> A
+   * half-empty upper stage is what used to put a Falcon Heavy 100 t under its real lift-off mass
+   * and up to 14.6 g at the end of its ascent.
+   */
+  @ParameterizedTest(name = "{0} {1} {2} km at {3} deg")
+  @CsvSource({
+    "FALCON_HEAVY, LEO, 200, 5.23",
+    "FALCON_HEAVY, LEO, 400, 98.0",
+    "FALCON_HEAVY, LEO, 20200, 55.0",
+    "FALCON_HEAVY, GEO, 400, 5.23",
+    "FALCON_HEAVY, LUNAR_FLYBY, 100, 9.0",
+    "FALCON_HEAVY, LUNAR_ORBIT, 100, 9.0",
+    "ARIANE_64, LEO, 200, 5.23",
+    "ARIANE_64, LEO, 400, 98.0",
+    "ARIANE_64, LEO, 20200, 55.0",
+    "ARIANE_64, GEO, 400, 5.23",
+    "ARIANE_64, LUNAR_FLYBY, 100, 9.0",
+    "ARIANE_64, LUNAR_ORBIT, 100, 9.0"
+  })
+  void everyMissionLeavesWithItsLauncherFull(
+      String launcherId, MissionType type, double altitudeKm, double inclinationDeg) {
+    Map<String, Object> values = baseValues();
+    values.put("LAUNCHER_TYPE", launcherId);
+    values.put("PAYLOAD_MASS", 2_000.0);
+    values.put(
+        "PAYLOAD_TYPE",
+        switch (type) {
+          case LEO, GEO -> "GEO_SAT";
+          case LUNAR_FLYBY -> "LUNAR_PROBE";
+          case LUNAR_ORBIT -> "LUNAR_ORBITER";
+        });
+    values.put("LEO_PERIGEE_ALT", altitudeKm);
+    values.put("LEO_APOGEE_ALT", altitudeKm);
+    values.put("LUNAR_PERILUNE_ALT", altitudeKm);
+    values.put("LUNAR_ORBIT_ALT", altitudeKm);
+    values.put("TARGET_INCLINATION", inclinationDeg);
+    values.put("LUNAR_PLANE_INCLINATION", inclinationDeg);
+    values.put("LUNAR_PLANE_BRANCH", "DESCENDING");
+
+    LaunchConfiguration configuration =
+        MissionFactory.specFromWizardValues(values, type).configuration();
+
+    double[] capacities =
+        Launchers.byId(launcherId).stages().stream()
+            .mapToDouble(StageModel::propellantCapacity)
+            .toArray();
+    assertArrayEquals(capacities, configuration.propellantLoads(), 0.0);
+  }
+
   @Test
-  void lunarFromWizard_topStageIsSizedByTheBudget() {
+  void lunarFromWizard_carriesThePayloadAsEntered() {
     Map<String, Object> values = baseValues();
     values.put("PAYLOAD_TYPE", "LUNAR_PROBE");
     values.put("PAYLOAD_MASS", 2_000.0);
     values.put("LUNAR_PERILUNE_ALT", 100.0);
 
     Mission mission = MissionFactory.fromWizardValues(values, MissionType.LUNAR_FLYBY);
-    List<Vehicle> vehicles = stackOf(mission);
-    assertEquals(S1_CAPACITY, blockLoad(vehicles), 1e-6, "the whole block flies full in v1");
-    double s2Load = vehicles.get(2).propellantLoad();
-    assertTrue(s2Load > 0 && s2Load < S2_CAPACITY, () -> "sized S2 load, got " + s2Load);
-    assertEquals(2_000, vehicles.get(3).getMass(), 1e-6, "payload mass as entered, no AKM");
+    assertEquals(2_000, stackOf(mission).get(3).getMass(), 1e-6, "mass as entered, no kick motor");
   }
 
   /** The values of the lunar orbit L0 measured from Kourou, Falcon Heavy, 2 000 kg orbiter. */
@@ -140,13 +177,11 @@ class MissionFactoryTest {
   }
 
   /**
-   * A lunar orbit whose window chose a plane is sized and composed on that plane: the two derived
-   * keys reach the spec, the budget charges the ascent at the plane's azimuth rather than due east,
-   * and the composed chain carries the plane. Without the keys it is the due-east mission of
-   * before, loads included, to the bit.
+   * A lunar orbit whose window chose a plane is composed on that plane: the two derived keys reach
+   * the spec, and the chain carries the plane. Without the keys it is the due-east mission.
    */
   @Test
-  void lunarOrbitPlane_reachesTheSpecTheBudgetAndTheChain() {
+  void lunarOrbitPlane_reachesTheSpecAndTheChain() {
     Map<String, Object> values = kourouLunarValues("LUNAR_ORBITER");
     MissionSpec.LunarOrbit dueEast =
         assertInstanceOf(
@@ -163,13 +198,6 @@ class MissionFactoryTest {
     assertFalse(dueEast.hasPlane(), "no key, no plane");
     assertEquals(LaunchPlane.dueEast(5.236), dueEast.launchPlane());
     assertEquals(plane, planed.plane());
-    assertArrayEquals(
-        lunarOrbitLoads(FastMath.PI / 2), dueEast.configuration().propellantLoads(), 0.0);
-    double[] atPlane = lunarOrbitLoads(plane.launchAzimuth(FastMath.toRadians(5.236)));
-    assertArrayEquals(atPlane, planed.configuration().propellantLoads(), 0.0);
-    assertTrue(
-        atPlane[2] > dueEast.configuration().propellantLoads()[2],
-        "a plane south of east banks less of the entrainment, so the upper stage is loaded more");
     LunarOrbitMission mission =
         assertInstanceOf(
             LunarOrbitMission.class, MissionComposer.compose(planed, OptimizationType.FAST));
@@ -181,9 +209,9 @@ class MissionFactoryTest {
             .getLaunchPlane());
   }
 
-  /** The flyby's half of the same property: its own budget branch, its own chain. */
+  /** The flyby's half of the same property: its own spec, its own chain. */
   @Test
-  void lunarFlybyPlane_reachesTheBudgetAndTheChain() {
+  void lunarFlybyPlane_reachesTheSpecAndTheChain() {
     Map<String, Object> values = kourouLunarValues("LUNAR_PROBE");
     values.put("LUNAR_PLANE_INCLINATION", 9.0);
     values.put("LUNAR_PLANE_BRANCH", "DESCENDING");
@@ -194,84 +222,41 @@ class MissionFactoryTest {
 
     LaunchPlane plane = LaunchPlane.ofDegrees(9.0, NodeBranch.DESCENDING);
     assertEquals(plane, planed.plane());
-    double[] expected =
-        PropellantBudget.loadsForLunar(
-                Launchers.FALCON_HEAVY,
-                Payloads.byId("LUNAR_PROBE").toSpacecraft(2_000.0, 0.0),
-                LunarFlybyMission.DEFAULT_PARKING_ALTITUDE,
-                5.236,
-                plane.launchAzimuth(FastMath.toRadians(5.236)))
-            .launcherLoads();
-    assertArrayEquals(expected, planed.configuration().propellantLoads(), 0.0);
     LunarFlybyMission mission =
         assertInstanceOf(
             LunarFlybyMission.class, MissionComposer.compose(planed, OptimizationType.FAST));
     assertEquals(plane, mission.getLaunchPlane());
   }
 
-  private static double[] lunarOrbitLoads(double azimuth) {
-    return PropellantBudget.loadsForLunarOrbit(
-            Launchers.FALCON_HEAVY,
-            Payloads.byId("LUNAR_ORBITER"),
-            2_000.0,
-            LunarOrbitMission.DEFAULT_PARKING_ALTITUDE,
-            100_000.0,
-            5.236,
-            azimuth)
-        .launcherLoads();
-  }
-
-  /**
-   * Exit criteria of spec 06 I2 (vehicle mass reflects the entered payload) and I3 (loads sized per
-   * mission: S1 full, S2 well under capacity for LEO 400 km).
-   */
+  /** The vehicle's mass reflects the payload as entered, its own propellant included. */
   @Test
-  void leoFromWizard_payloadReflected_andS2SizedByBudget() {
+  void leoFromWizard_payloadReflected() {
     Mission mission = MissionFactory.fromWizardValues(baseValues(), MissionType.LEO);
     assertInstanceOf(EarthOrbitMission.class, mission);
-
-    List<Vehicle> vehicles = stackOf(mission);
-    assertEquals(S1_CAPACITY, blockLoad(vehicles), 1e-6, "the whole block flies full in v1");
-    double s2Load = vehicles.get(2).propellantLoad();
-    assertTrue(s2Load > 0 && s2Load < 0.5 * S2_CAPACITY, () -> "sized S2 load, got " + s2Load);
 
     // The payload leaves the pad with propellant in it since PHY-8 / L6: 10 t of satellite plus the
     // 76.7 kg its 15 m/s budget costs at Isp 220 with the standard 10 % margin. Nothing burns it
     // before PHY-6 -- a direct chain
     // keeps its upper stage, which is what flies the trim -- so what it does today is ride up.
-    Vehicle payload = vehicles.get(3);
+    Vehicle payload = stackOf(mission).get(3);
     assertEquals(10_000, payload.dryMass(), 1e-6, "dry mass as entered");
     assertEquals(76.745, payload.propellantLoad(), 1e-3, "its own ΔV budget, sized");
     assertEquals(10_076.745, payload.getMass(), 1e-3, "and the launcher lifts both");
   }
 
   @Test
-  void geoFromWizard_akmSized_andS2HeavierThanLeo() {
+  void geoFromWizard_akmSized() {
     Map<String, Object> values = baseValues();
     values.put("PAYLOAD_TYPE", "GEO_SAT");
     values.put("PAYLOAD_MASS", 2_000.0);
     Mission geoMission = MissionFactory.fromWizardValues(values, MissionType.GEO);
     assertInstanceOf(GEOMission.class, geoMission);
 
-    Mission leoMission = MissionFactory.fromWizardValues(baseValues(), MissionType.LEO);
-
-    List<Vehicle> geoVehicles = stackOf(geoMission);
-    Vehicle propelledPayload = geoVehicles.get(3);
+    Vehicle propelledPayload = stackOf(geoMission).get(3);
     assertEquals(2_000, propelledPayload.dryMass(), 1e-6);
     assertTrue(
         propelledPayload.propellantLoad() > 1_000 && propelledPayload.propellantLoad() <= 2_000,
         () -> "sized AKM load expected, got " + propelledPayload.propellantLoad());
-
-    double geoS2 = geoVehicles.get(2).propellantLoad();
-    double leoS2 = stackOf(leoMission).get(2).propellantLoad();
-    // 1.4x since the top stage carries an insertion reserve (PHY-8): a common addend compresses
-    // the ratio without touching the ordering, which is what this asserts. Measured 14 735 against
-    // 9 834.
-    assertTrue(
-        geoS2 > 1.4 * leoS2,
-        () ->
-            String.format(
-                "GEO S2 load (%.0f) must stay well above LEO S2 load (%.0f)", geoS2, leoS2));
   }
 
   /**
@@ -511,53 +496,14 @@ class MissionFactoryTest {
     assertInstanceOf(GEOMission.class, mission);
   }
 
-  /**
-   * The budget has to follow the plane, not the latitude: a polar launch loses the whole 463 m/s of
-   * eastward entrainment the due-east one banks, so it is sized heavier. This is what makes the
-   * single line of §14.1.3 enough — nothing downstream had to be told about the plane.
-   */
   @Test
-  void commandedPlane_reachesThePropellantBudget() {
-    Map<String, Object> polarValues = baseValues();
-    polarValues.put("TARGET_INCLINATION", 90.0);
-
-    double dueEastLoad = earthOrbitSpec(baseValues()).configuration().propellantLoads()[2];
-    double polarLoad = earthOrbitSpec(polarValues).configuration().propellantLoads()[2];
-
-    assertTrue(
-        polarLoad > dueEastLoad,
-        () -> "polar S2 load " + polarLoad + " kg should exceed due-east " + dueEastLoad + " kg");
-  }
-
-  /** The azimuth {@code MissionFactory} derives for an uncommanded (due-east) LEO target. */
-  private static double dueEastAzimuth(double latitudeDeg) {
-    return LaunchPlane.dueEast(latitudeDeg).launchAzimuth(FastMath.toRadians(latitudeDeg));
-  }
-
-  /**
-   * Independent of the {@code PayloadModel}-taking {@code loadsForLeo} overloads: the launcher
-   * loads the factory produces with no key must match what the {@code Spacecraft}-taking form
-   * computes for the same payload mass, by {@code sizeTopStage} on {@code getMass()} alone.
-   */
-  @Test
-  void absentDeorbit_leavesThePayloadAndLoadsBitForBitUnchanged() {
+  void absentDeorbit_leavesThePayloadWithoutAReserve() {
     MissionSpec.EarthOrbit spec = earthOrbitSpec(baseValues());
     assertFalse(spec.deorbits());
 
     Spacecraft payload = spec.configuration().payload();
     assertEquals(
         Payloads.EARTH_OBSERVATION_SAT.toSpacecraft(10_000.0, payload.propellantLoad()), payload);
-
-    double azimuth = dueEastAzimuth(5.23);
-    double[] expected =
-        PropellantBudget.loadsForLeo(
-            Launchers.FALCON_HEAVY,
-            Payloads.EARTH_OBSERVATION_SAT.toSpacecraft(10_000.0, payload.propellantLoad()),
-            400_000.0,
-            5.23,
-            azimuth);
-
-    assertArrayEquals(expected, spec.configuration().propellantLoads(), 0.0);
   }
 
   @Test
@@ -574,18 +520,6 @@ class MissionFactoryTest {
             DeorbitTail.REENTRY_PERIGEE_ALTITUDE_M);
     assertEquals(expectedReserve, spec.configuration().payload().disposalReserve(), 1e-9);
     assertTrue(spec.deorbits());
-
-    double azimuth = dueEastAzimuth(5.23);
-    PropellantBudget.SizedLoads expectedLoads =
-        PropellantBudget.loadsForLeo(
-            Launchers.FALCON_HEAVY,
-            Payloads.EARTH_OBSERVATION_SAT,
-            10_000.0,
-            400_000.0,
-            5.23,
-            azimuth,
-            expectedReserve);
-    assertArrayEquals(expectedLoads.launcherLoads(), spec.configuration().propellantLoads(), 0.0);
 
     assertTrue(MissionComposer.compose(spec, OptimizationType.FAST).hasDisposalTail());
   }

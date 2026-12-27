@@ -65,8 +65,8 @@ public final class MissionComposer {
    * Whether a target apogee is beyond the ascent's reach and must therefore be flown through a
    * parking orbit.
    *
-   * <p>Exposed so {@code MissionFactory} sizes the propellant for the chain that will actually be
-   * composed. Those two decisions have to agree: a mission budgeted for one direct ascent and then
+   * <p>Exposed so {@code MissionFactory} loads the payload for the chain that will actually be
+   * composed. Those two decisions have to agree: a payload loaded for a direct ascent and then
    * flown as parking + injection + circularization would be short of an entire apogee burn.
    *
    * @param apogeeAltitude the target apogee altitude in meters

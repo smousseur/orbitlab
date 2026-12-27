@@ -74,7 +74,7 @@ public class MissionWizardWidget implements AutoCloseable {
    * Opens the wizard, prefilled on the values of an existing mission when {@code initialValues} is
    * non-null — the edit mode. Editing differs from creating on three points: the header says so,
    * the last step confirms with "Update" rather than "Create", and the mission type is locked,
-   * since a mission's stages, propellant budget and eligible payloads all derive from it.
+   * since a mission's stages and eligible payloads derive from it.
    *
    * <p>The type on display is the one {@code context.missionContext()} currently selects, so a
    * caller opening the wizard on a mission must select that mission's type first: every step reads

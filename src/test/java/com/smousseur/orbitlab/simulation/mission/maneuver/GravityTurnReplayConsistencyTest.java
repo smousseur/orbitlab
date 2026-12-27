@@ -16,7 +16,6 @@ import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentPlan;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentSequence;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.GravityTurnFirstBurnStage;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
-import com.smousseur.orbitlab.simulation.mission.vehicle.PropellantBudget;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Payloads;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
@@ -109,8 +108,8 @@ class GravityTurnReplayConsistencyTest {
   // is
   // legitimate and is documented here; widening a tolerance to make a test pass is the failure spec
   // §9 forbids, and the two must not be confused.
-  // RE-RECORDED at PHY-8, closing the L3 fallout: PropellantBudget now reserves 1 300 m/s of
-  // insertion ΔV on the top stage, so this fixture's Falcon Heavy leaves the pad with a fuller S2.
+  // RE-RECORDED at PHY-8, closing the L3 fallout: the sizing of the top stage had just gained 1 300
+  // m/s of insertion ΔV, so this fixture's Falcon Heavy leaves the pad with a fuller S2.
   // The displacement was measured before being accepted:
   //
   //   MECO mass  17 360.267 -> 21 476.105 kg   (+4 115.838)
@@ -174,18 +173,19 @@ class GravityTurnReplayConsistencyTest {
             profile.maxDynamicPressure()));
   }
 
-  /** Real Falcon Heavy GEO mission, fully assembled from the catalogs. */
+  /**
+   * A Falcon Heavy GEO mission, with the loads the reference below was recorded with: an upper
+   * stage sized for the mission. A mission leaves with a full one, and would not reproduce the
+   * recording.
+   */
   private static GEOMission geoMission() {
-    double payloadDryMass = Payloads.GEO_SAT.defaultDryMass();
-    PropellantBudget.SizedLoads geoLoads =
-        PropellantBudget.loadsForGeo(
-            FULL_THRUST, Payloads.GEO_SAT, payloadDryMass, PARKING_ALT, LAT);
+    double[] launcherLoads = {822_000.0, 411_000.0, 14_372.684501646187};
     return new GEOMission(
         "GT replay test",
         new LaunchConfiguration(
             FULL_THRUST,
-            geoLoads.launcherLoads(),
-            Payloads.GEO_SAT.toSpacecraft(payloadDryMass, geoLoads.payloadLoad())),
+            launcherLoads,
+            Payloads.GEO_SAT.toSpacecraft(Payloads.GEO_SAT.defaultDryMass(), 1_315.1887833798764)),
         PARKING_ALT,
         GEO_ALT,
         LAT,

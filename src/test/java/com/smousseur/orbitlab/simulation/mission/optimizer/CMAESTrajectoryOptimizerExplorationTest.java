@@ -119,14 +119,15 @@ class CMAESTrajectoryOptimizerExplorationTest {
   }
 
   /**
-   * Three wells side by side, each with its own floor, and one search started in each: the warm
-   * start in the first, the analytical seed in the second, the initial guess in the third. The
+   * Three wells side by side, each with its own floor, and one search started in each: the
+   * analytical seed in the first, the initial guess in the second, and in the third the start the
+   * optimizer draws between the guess and the whole range, which these tests' seed puts there. The
    * steps are small enough for a search to stay in its well, so that the wells visited tell which
    * searches were run.
    */
   private static final class WellsProblem extends PlaneProblem {
 
-    private static final double[] CENTERS = {-0.6, 0.0, 0.6};
+    private static final double[] CENTERS = {-0.6, 0.6, 0.0};
     private static final double START_OFFSET = 0.1;
 
     private final double[] floors;
@@ -137,9 +138,7 @@ class CMAESTrajectoryOptimizerExplorationTest {
     }
 
     OptimizationResult optimize() {
-      return new CMAESTrajectoryOptimizer(this, MAX_EVALUATIONS, SEED)
-          .withExternalSeed(startIn(0))
-          .optimize();
+      return new CMAESTrajectoryOptimizer(this, MAX_EVALUATIONS, SEED).optimize();
     }
 
     Set<Integer> searchedWells() {
@@ -152,12 +151,12 @@ class CMAESTrajectoryOptimizerExplorationTest {
 
     @Override
     public double[] buildAnalyticalSeed() {
-      return startIn(1);
+      return startIn(0);
     }
 
     @Override
     public double[] buildInitialGuess() {
-      return startIn(2);
+      return startIn(1);
     }
 
     @Override
@@ -167,7 +166,7 @@ class CMAESTrajectoryOptimizerExplorationTest {
 
     @Override
     double cost(double[] variables) {
-      int well = variables[0] < -0.3 ? 0 : variables[0] < 0.3 ? 1 : 2;
+      int well = variables[0] < -0.3 ? 0 : variables[0] < 0.3 ? 2 : 1;
       searched.add(well);
       double dx = variables[0] - CENTERS[well];
       return floors[well] + dx * dx + variables[1] * variables[1];

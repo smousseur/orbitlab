@@ -34,7 +34,7 @@ public final class ReplayPlanner implements MissionPlanner {
   private final MissionProgressListener progress;
 
   /**
-   * @param mission the mission as composed at its budgeted loads
+   * @param mission the mission as composed, its launcher full
    * @param spec the spec it was composed from, required only when the solutions carry flown loads
    * @param mode the optimization mode the composition matches
    * @param solutions the vectors to fly, and the loads to fly them at

@@ -133,12 +133,12 @@ public final class Launchers {
           // centre core MECO T+3:04, so 31 s alone — which does not pin the fraction closer than
           // [0.78, 0.83].
           //
-          // Hand-off at up to 10 degrees in air: clearing the atmosphere takes this vehicle a
-          // lofted ascent on a shortened core burn, and under the pressure limit its best ones cost
-          // up to what ending at 7.4 degrees does. Asked for a level one, the search spends its
-          // whole budget, some 5 900 evaluations instead of 360, on the same ascent.
+          // Hand-off at up to 11.5 degrees in air: clearing the atmosphere takes this vehicle a
+          // lofted ascent on a shortened core burn, and under a full upper stage its best ones cost
+          // up to what ending at 10.8 degrees does. Asked for one ending at 10 degrees, the search
+          // spends its whole budget, some 5 800 evaluations instead of 490, on the same ascent.
           new AscentProfile(
-              7.0, 3.0, 2.0, 0.81, 10.0, FALCON_HEAVY_MAX_PRESSURE, FALCON_HEAVY_THROTTLE),
+              7.0, 3.0, 2.0, 0.81, 11.5, FALCON_HEAVY_MAX_PRESSURE, FALCON_HEAVY_THROTTLE),
           70.0);
 
   /**

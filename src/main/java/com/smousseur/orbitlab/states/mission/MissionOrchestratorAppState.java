@@ -220,7 +220,7 @@ public final class MissionOrchestratorAppState extends BaseAppState {
             entry.setScheduledDate(launchDate);
 
             // The planner is selected from the entry's optimization mode; FAST reproduces the
-            // legacy fixed-load path (analytic composition, single CMA-ES pass at budgeted loads).
+            // legacy fixed-load path (analytic composition, single CMA-ES pass).
             StopSignal signal = computation.signal;
             MissionProgressListener listener = MissionProgressListener.stoppedBy(signal, progress);
             MissionPlan plan =
@@ -310,17 +310,16 @@ public final class MissionOrchestratorAppState extends BaseAppState {
   }
 
   /**
-   * The launcher loads a plan actually flew, or an empty array when they were the budgeted ones.
+   * The launcher loads a plan actually flew, or an empty array when its tanks were full.
    *
-   * <p>A plan without a sizing flew the budgeted loads, or those of the solutions it replayed: a
+   * <p>A plan without a sizing flew full tanks, or the loads of the solutions it replayed: a
    * workspace saved after the replay has to carry them as the first one did.
    *
-   * <p>A sizing is attached by the two planners that resolve loads rather than take them: {@code
-   * MinimizedLoadPlanner} ({@code PRECISE}, searched by sweep) and {@code MeasuredLoadPlanner} (an
-   * Earth-orbit mission in any other mode, measured in flight — PHY-2 / L4). Both cases follow the
-   * same rule the workspace format applies: loads that were merely derived from the budget are
-   * recomputed on load, loads that were resolved against a flight are remembered. The product is
-   * taken here, while the λ and the base it scales are both unambiguously in hand.
+   * <p>A sizing is attached by the planner that resolves loads rather than takes them: {@code
+   * MinimizedLoadPlanner} ({@code PRECISE}, searched by sweep). The rule is the one the workspace
+   * format applies: loads that follow from the catalog are read from it again, loads that were
+   * resolved against a flight are remembered. The product is taken here, while the λ and the base
+   * it scales are both unambiguously in hand.
    */
   static double[] flownLoads(MissionEntry entry, PropellantSizing sizing) {
     if (sizing == null) {

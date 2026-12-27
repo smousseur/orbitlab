@@ -87,9 +87,8 @@ public final class MissionEntry {
 
   /**
    * The per-stage launcher loads the last computation actually flew (kg), or {@code null} when they
-   * were the budgeted ones. Only a {@code PRECISE} sizing sweep <em>searches</em> for loads; in
-   * every other mode {@code PropellantBudget} derives them and recomputing costs nothing, so there
-   * is nothing worth remembering.
+   * were full tanks. Only a {@code PRECISE} sizing sweep <em>searches</em> for loads, so there is
+   * nothing worth remembering in any other mode.
    */
   private volatile double[] flownLauncherLoads;
 
@@ -544,7 +543,7 @@ public final class MissionEntry {
    * loads; a propellant sizing flies missions of its own at other loads, and adopting the one it
    * retained keeps the mission-level data (vehicle loads, solved stages) consistent with the
    * trajectory. The spec is unchanged, so a later launch in another mode still recomposes from the
-   * original budgeted loads.
+   * full tanks.
    *
    * <p>The statistics are read here, on the thread of the computation: they take up to a quarter of
    * a second, which the render thread cannot give. They describe the trajectory recorded beside

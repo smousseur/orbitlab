@@ -16,7 +16,6 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.model.LauncherModel;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.PayloadModel;
 import java.util.Map;
 import java.util.Optional;
-import org.hipparchus.util.FastMath;
 
 /**
  * Builds missions from the wizard's raw form values. Extracted from the wizard AppState so the
@@ -78,9 +77,9 @@ public final class MissionFactory {
 
   /**
    * Resolves the immutable {@link MissionSpec} from the wizard values: launcher and payload
-   * resolved from the catalogs, the payload instantiated with the mass entered by the user, and
-   * propellant loads sized analytically. Carries no stage decomposition — that is {@link
-   * MissionComposer}'s job.
+   * resolved from the catalogs, the payload instantiated with the mass entered by the user and the
+   * propellant its own burns need. <b>The launcher always leaves full.</b> Carries no stage
+   * decomposition — that is {@link MissionComposer}'s job.
    *
    * @param values the raw wizard values
    * @param type the selected mission type
@@ -116,7 +115,6 @@ public final class MissionFactory {
             double perigeeAlt = Math.min(perigeeKm, apogeeKm) * 1000.0;
             double apogeeAlt = Math.max(perigeeKm, apogeeKm) * 1000.0;
             LaunchPlane plane = launchPlane(values, latitude);
-            double azimuth = plane.launchAzimuth(FastMath.toRadians(latitude));
             // Perigee sizing over-estimates the ideal impulsive apogee burn by 2-7% (74.0 vs 72.6
             // m/s at 300x800 km, 45.0 vs 42.0 at 200x1900); apogee sizing would over-size it 3-11x
             // (208 vs 72.6, 451 vs 42.0).
@@ -128,33 +126,20 @@ public final class MissionFactory {
                         perigeeAlt,
                         DeorbitTail.REENTRY_PERIGEE_ALTITUDE_M)
                     : 0.0;
-            // The budget has to agree with the chain MissionComposer will pick: a
-            // target
-            // beyond the ascent's reach is flown through a parking orbit and circularized at
-            // apogee, so
-            // it is sized for an injection plus an apogee burn — not for one direct ascent.
-            LaunchConfiguration configuration =
+            // The payload's load has to agree with the chain MissionComposer will pick: a target
+            // beyond the ascent's reach is flown through a parking orbit, and the payload
+            // circularizes at apogee.
+            double payloadLoad =
                 MissionComposer.needsParkingOrbit(apogeeAlt)
-                    ? highOrbitConfiguration(
-                        launcher,
-                        payloadModel,
-                        payloadMass,
-                        perigeeAlt,
-                        apogeeAlt,
-                        latitude,
-                        azimuth,
-                        disposalReserve)
-                    : directConfiguration(
-                        launcher,
-                        payloadModel,
-                        payloadMass,
-                        apogeeAlt,
-                        latitude,
-                        azimuth,
-                        disposalReserve);
+                    ? highOrbitLoad(payloadModel, payloadMass, perigeeAlt, apogeeAlt)
+                    : PropellantBudget.declaredLoad(payloadModel, payloadMass);
+            // The reserve stays on the payload even when that chain is a parking one, which
+            // MissionComposer refuses: dropping it here would lose the wizard's intent silently.
+            Spacecraft payload =
+                payloadModel.toSpacecraft(payloadMass, payloadLoad, disposalReserve);
             yield new MissionSpec.EarthOrbit(
                 name,
-                configuration,
+                fullLauncher(launcher, payload, payloadModel),
                 perigeeAlt,
                 apogeeAlt,
                 plane.targetInclination(),
@@ -168,22 +153,19 @@ public final class MissionFactory {
           }
           case GEO -> {
             double parkingAlt = doubleValue(values, "GTO_PARKING_ALT") * 1000.0;
-            PropellantBudget.SizedLoads geoLoads =
-                PropellantBudget.loadsForGeo(
-                    launcher, payloadModel, payloadMass, parkingAlt, latitude);
-            Spacecraft payload = payloadModel.toSpacecraft(payloadMass, geoLoads.payloadLoad());
+            double apogeeLoad =
+                PropellantBudget.apogeeBurnLoad(
+                    payloadModel, payloadMass, parkingAlt, GEOMission.GEO_ALTITUDE, latitude);
+            Spacecraft payload = payloadModel.toSpacecraft(payloadMass, apogeeLoad);
             Optional<String> refusal =
                 MissionComposer.apogeeBurnRefusal(
                     payloadModel.id(), payload, parkingAlt, GEOMission.GEO_ALTITUDE, latitude);
             if (refusal.isPresent()) {
               throw new IllegalArgumentException(refusal.get());
             }
-            LaunchConfiguration configuration =
-                new LaunchConfiguration(
-                    launcher, geoLoads.launcherLoads(), payload, payloadModel.id());
             yield new MissionSpec.Geo(
                 name,
-                configuration,
+                fullLauncher(launcher, payload, payloadModel),
                 parkingAlt,
                 GEOMission.GEO_ALTITUDE,
                 0.0,
@@ -202,14 +184,9 @@ public final class MissionFactory {
             // Inert by construction: LUNAR_FLYBY does not require payload propulsion, and the
             // translunar injection is the launcher's last burn — nothing is handed over afterwards.
             Spacecraft payload = payloadModel.toSpacecraft(payloadMass, 0.0);
-            LaunchPlane plane = lunarPlaneOrNull(values, latitude);
-            PropellantBudget.LunarLoads loads =
-                PropellantBudget.loadsForLunar(
-                    launcher, payload, parkingAlt, latitude, lunarAzimuth(plane, latitude));
             yield new MissionSpec.Lunar(
                 name,
-                new LaunchConfiguration(
-                    launcher, loads.launcherLoads(), payload, payloadModel.id()),
+                fullLauncher(launcher, payload, payloadModel),
                 parkingAlt,
                 periluneAlt,
                 siteName,
@@ -218,35 +195,21 @@ public final class MissionFactory {
                 altitude,
                 horizon,
                 null,
-                plane);
+                lunarPlaneOrNull(values, latitude));
           }
           // MIS-5 / L7 §4. The parking altitude is the mission's own constant, as the flyby's is.
           case LUNAR_ORBIT -> {
             double orbitAlt = doubleValue(values, "LUNAR_ORBIT_ALT") * 1000.0;
             double parkingAlt = LunarOrbitMission.DEFAULT_PARKING_ALTITUDE;
-            // The order is forced, and it is the flyby's reversed: there, the payload is built
-            // inert
-            // and handed to the budget; here the budget is given the model and the dry mass and
-            // *returns* the insertion load the payload is then built with. No propulsion check
-            // beside
-            // it — loadsForLunarOrbit performs its own, and words the refusal with the kilos, the
-            // delta-V
-            // and the tank capacity, which is what the wizard's dry composition shows the user.
-            LaunchPlane plane = lunarPlaneOrNull(values, latitude);
-            PropellantBudget.LunarOrbitLoads loads =
-                PropellantBudget.loadsForLunarOrbit(
-                    launcher,
-                    payloadModel,
-                    payloadMass,
-                    parkingAlt,
-                    orbitAlt,
-                    latitude,
-                    lunarAzimuth(plane, latitude));
-            Spacecraft payload = payloadModel.toSpacecraft(payloadMass, loads.insertionLoad());
+            // No propulsion check here: the budget performs its own, and words the refusal with the
+            // kilos, the delta-V and the tank capacity, which is what the wizard shows the user.
+            double insertionLoad =
+                PropellantBudget.lunarInsertionLoad(
+                    payloadModel, payloadMass, parkingAlt, orbitAlt);
+            Spacecraft payload = payloadModel.toSpacecraft(payloadMass, insertionLoad);
             yield new MissionSpec.LunarOrbit(
                 name,
-                new LaunchConfiguration(
-                    launcher, loads.launcherLoads(), payload, payloadModel.id()),
+                fullLauncher(launcher, payload, payloadModel),
                 parkingAlt,
                 orbitAlt,
                 siteName,
@@ -255,7 +218,7 @@ public final class MissionFactory {
                 altitude,
                 horizon,
                 null,
-                plane);
+                lunarPlaneOrNull(values, latitude));
           }
         };
     // The atmosphere is not a wizard field, so the default is applied here — the single production
@@ -264,75 +227,22 @@ public final class MissionFactory {
   }
 
   /**
-   * One ascent straight to the target, loads sized on the apogee — conservative for an ellipse.
+   * The propellant of a payload that circularizes at the apogee of its transfer.
    *
-   * <p><b>The payload now flies with propellant in it</b>. It used to be handed a hard-coded empty
-   * tank, on the argument that a direct chain has no burn for it; true then, and the catalog is
-   * where a satellite says how much ΔV it must carry. Since PHY-5 / L4 the payload does spend it: a
-   * direct chain whose payload carries a usable load drops its upper stage after the transfer and
-   * lets the payload fly its own final trim on its own engine, while a payload loaded to zero keeps
-   * flying the upper stage to the end as before.
-   *
-   * @param disposalReserve the end-of-life disposal reserve to add to the payload and size the top
-   *     stage for (kg); 0 when the wizard asked for no deorbit
+   * <p>The plane change charged there is <b>zero</b>, unlike a GEO mission's: the ascent is steered
+   * into the target plane, so what reaches apogee is already in it, give or take the residual the
+   * plane trim cleans up. Charging the launch latitude would size the kick motor for a burn the
+   * mission does not make.
    */
-  private static LaunchConfiguration directConfiguration(
-      LauncherModel launcher,
-      PayloadModel payloadModel,
-      double payloadMass,
-      double apogeeAlt,
-      double latitude,
-      double azimuth,
-      double disposalReserve) {
-    PropellantBudget.SizedLoads loads =
-        PropellantBudget.loadsForLeo(
-            launcher, payloadModel, payloadMass, apogeeAlt, latitude, azimuth, disposalReserve);
-    Spacecraft payload =
-        payloadModel.toSpacecraft(payloadMass, loads.payloadLoad(), disposalReserve);
-    return new LaunchConfiguration(launcher, loads.launcherLoads(), payload, payloadModel.id());
+  private static double highOrbitLoad(
+      PayloadModel payloadModel, double payloadMass, double perigeeAlt, double apogeeAlt) {
+    return PropellantBudget.apogeeBurnLoad(
+        payloadModel, payloadMass, MissionComposer.parkingAltitudeFor(perigeeAlt), apogeeAlt, 0.0);
   }
 
-  /**
-   * Sizing for a target the ascent cannot reach directly: parking orbit, injection burn, coast to
-   * apogee, circularization there. The payload's tank is filled when it has one: it flies that last
-   * burn itself.
-   *
-   * <p>The plane change charged at apogee is <b>zero</b>, unlike a GEO mission's. Since MIS-7 the
-   * ascent is steered into the target plane, so what reaches apogee is already in it, give or take
-   * the residual the plane trim cleans up. Charging the launch latitude here would size the kick
-   * motor for a burn the mission does not make.
-   *
-   * <p><b>The disposal reserve is carried on the payload, not on the sizing.</b> This chain routes
-   * through a parking orbit, and {@code MissionComposer} refuses any disposal reserve that reaches
-   * it outright — no chain here ever flies the tail the reserve is sized for. Adding it to the
-   * payload rather than dropping it silently is what lets that refusal fire, naming the parking
-   * chain, instead of the wizard's intent quietly disappearing.
-   *
-   * @param disposalReserve the end-of-life disposal reserve to add to the payload (kg); 0 when the
-   *     wizard asked for no deorbit
-   */
-  private static LaunchConfiguration highOrbitConfiguration(
-      LauncherModel launcher,
-      PayloadModel payloadModel,
-      double payloadMass,
-      double perigeeAlt,
-      double apogeeAlt,
-      double latitude,
-      double azimuth,
-      double disposalReserve) {
-    PropellantBudget.SizedLoads loads =
-        PropellantBudget.loadsForHighOrbit(
-            launcher,
-            payloadModel,
-            payloadMass,
-            MissionComposer.parkingAltitudeFor(perigeeAlt),
-            apogeeAlt,
-            latitude,
-            0.0,
-            azimuth);
-    Spacecraft payload =
-        payloadModel.toSpacecraft(payloadMass, loads.payloadLoad(), disposalReserve);
-    return new LaunchConfiguration(launcher, loads.launcherLoads(), payload, payloadModel.id());
+  private static LaunchConfiguration fullLauncher(
+      LauncherModel launcher, Spacecraft payload, PayloadModel payloadModel) {
+    return new LaunchConfiguration(launcher, launcher.fullLoads(), payload, payloadModel.id());
   }
 
   /**
@@ -342,9 +252,9 @@ public final class MissionFactory {
    * {@code TARGET_INCLINATION} while the inclination is still the one the site gives for free, and
    * this method then derives the plane from the latitude in double — not from the rounded degrees a
    * form field would have carried. Those two differ by thousandths of a degree, which is far too
-   * little to change the plane, and quite enough to move the azimuth, the signed launch assist and
-   * therefore every propellant load. Every caller assembling values by hand, and every test written
-   * before P2, lands in this branch and keeps its trajectory bit-for-bit.
+   * little to change the plane, and quite enough to move the azimuth. Every caller assembling
+   * values by hand, and every test written before P2, lands in this branch and keeps its trajectory
+   * bit-for-bit.
    *
    * <p><b>An unusable value is refused, never clamped</b>: a mission that quietly flies a plane
    * other than the one asked for is the defect MIS-7 exists to remove.
@@ -404,14 +314,6 @@ public final class MissionFactory {
       throw new OrbitlabException("Lunar plane branch is not a node branch: " + rawBranch, e);
     }
     return LaunchPlane.ofDegrees(inclinationDeg, branch).requireReachableFrom(latitude);
-  }
-
-  /**
-   * The azimuth a lunar budget is sized at. Due east is written as the literal it has always been,
-   * so a lunar mission without a plane keeps its loads to the bit.
-   */
-  private static double lunarAzimuth(LaunchPlane plane, double latitude) {
-    return plane == null ? FastMath.PI / 2 : plane.launchAzimuth(FastMath.toRadians(latitude));
   }
 
   /**

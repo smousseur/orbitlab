@@ -37,16 +37,9 @@ import org.orekit.time.AbsoluteDate;
  * its mode); this class owns the orthogonal <em>load-handling</em> axis:
  *
  * <ul>
- *   <li>{@link OptimizationType#FAST} / {@link OptimizationType#BALANCED} on an {@link
- *       MissionSpec.EarthOrbit} — {@link MeasuredLoadPlanner}: size the top stage by measuring it
- *       in flight, then fly the requested mode at the resolved loads. Requires a {@link
- *       MissionSpec}, to rebuild the mission at each candidate load array.
- *   <li>{@link OptimizationType#FAST} / {@link OptimizationType#BALANCED} otherwise — {@link
- *       FixedLoadPlanner}: fly the mission at its budgeted loads, a single CMA-ES pass. FAST flies
- *       the analytic composition, BALANCED the CMA-ES transfer; the planner is the same. This is
- *       where GEO and the lunar profiles stay: their top stage carries an injection of closed form,
- *       so the number the budget gives it is improvable without a flight, and that is a separate
- *       piece of work rather than this one's.
+ *   <li>{@link OptimizationType#FAST} / {@link OptimizationType#BALANCED} — {@link
+ *       FixedLoadPlanner}: fly the mission once, its launcher full. FAST flies the analytic
+ *       composition, BALANCED the CMA-ES transfer; the planner is the same.
  *   <li>{@link OptimizationType#PRECISE} — {@link MinimizedLoadPlanner}: size the propellant first,
  *       wrapping many mission optimizations in the coordinate-wise load sweep. Requires a {@link
  *       MissionSpec} (to rebuild the mission per candidate load array); a legacy entry with no spec
@@ -210,7 +203,13 @@ public class MissionPlanOptimizer {
     return fall;
   }
 
-  private MissionPlanner planner() {
+  /**
+   * The planner this computation runs.
+   *
+   * @return the replay of the entry's solutions when it carries usable ones, else the planner of
+   *     its mode
+   */
+  MissionPlanner planner() {
     MissionPlanner replay = entry.getPendingSolutions().map(this::replayPlanner).orElse(null);
     if (replay != null) {
       return replay;
@@ -218,14 +217,7 @@ public class MissionPlanOptimizer {
     if (entry.getOptimizationType() == OptimizationType.PRECISE) {
       return entry.spec().map(this::minimizedLoadPlanner).orElseGet(this::fixedLoadPlanner);
     }
-    // PHY-2 / L4: an Earth-orbit mission sizes its top stage against a flight rather than against
-    // the universal reserve. Every other spec kind, and any entry without a spec to rebuild from,
-    // keeps the fixed-load path unchanged.
-    return entry
-        .spec()
-        .filter(MissionSpec.EarthOrbit.class::isInstance)
-        .map(this::measuredLoadPlanner)
-        .orElseGet(this::fixedLoadPlanner);
+    return fixedLoadPlanner();
   }
 
   /**
@@ -264,11 +256,6 @@ public class MissionPlanOptimizer {
         progress);
   }
 
-  private MissionPlanner measuredLoadPlanner(MissionSpec spec) {
-    return new MeasuredLoadPlanner(
-        spec, entry.getOptimizationType(), launchEpoch, MAX_EVALUATIONS, SEED, progress);
-  }
-
   private MissionPlanner fixedLoadPlanner() {
     Mission mission = entry.mission();
     // MissionOptimizer reads mission.getCurrentState() as the launch epoch, so seed the launch
@@ -280,7 +267,7 @@ public class MissionPlanOptimizer {
   private MissionPlanner minimizedLoadPlanner(MissionSpec spec) {
     OptimizationType mode = entry.getOptimizationType();
     LauncherModel launcher = spec.configuration().launcher();
-    double[] heuristicLoads = spec.configuration().propellantLoads();
+    double[] fullLoads = spec.configuration().propellantLoads();
     boolean[] lambdaScaled = PropellantLoadOptimizer.lambdaScaledMask(launcher);
     // Each evaluation rebuilds the mission (same composition as the entry's mode) at the candidate
     // launcher loads; the payload — its own propellant load included — travels unchanged.
@@ -297,7 +284,7 @@ public class MissionPlanOptimizer {
               FastMath.toRadians(geo.finalInclination()));
       return new MinimizedLoadPlanner(
           missionBuilder,
-          heuristicLoads,
+          fullLoads,
           lambdaScaled,
           launchEpoch,
           MissionLoadEvaluator.DEFAULT_SIZING_MAX_EVALUATIONS,
@@ -311,7 +298,7 @@ public class MissionPlanOptimizer {
     // default tolerance apply.
     return new MinimizedLoadPlanner(
         missionBuilder,
-        heuristicLoads,
+        fullLoads,
         lambdaScaled,
         launchEpoch,
         MissionLoadEvaluator.DEFAULT_SIZING_MAX_EVALUATIONS,

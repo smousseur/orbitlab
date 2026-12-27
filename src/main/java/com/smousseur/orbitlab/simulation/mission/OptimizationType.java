@@ -2,53 +2,43 @@ package com.smousseur.orbitlab.simulation.mission;
 
 /**
  * How much effort a mission's trajectory computation invests. The mode drives two independent axes:
- * the stage composition (analytic vs. CMA-ES, resolved by {@code MissionComposer}) and the
- * propellant-load handling (fixed vs. minimized, resolved by {@code MissionPlanOptimizer}).
+ * the stage composition (analytic vs. CMA-ES, resolved by {@code MissionComposer}) and the load of
+ * the launcher (full vs. minimized, resolved by {@code MissionPlanOptimizer}). The ascent is
+ * searched the same way in every mode.
  *
- * <p><b>What the effort actually buys is propellant, not orbit accuracy.</b> Measured 2026-08-06 on
- * one and the same launcher, payload and 400 km circular target (Falcon Heavy budget loads), the
- * only difference between the runs being the transfer stage:
+ * <p><b>The effort buys no orbit accuracy, and next to no propellant.</b> Measured 2026-12-27 from
+ * Kourou, on a 10 t satellite to a circular 550 km, three computations at a time:
  *
  * <table border="1">
- *   <caption>FAST vs BALANCED, identical ascent to the kilogram</caption>
- *   <tr><th></th><th>analytic (FAST)</th><th>CMA-ES (BALANCED)</th></tr>
- *   <tr><td>transfer</td><td>1 828 kg / 415 m/s</td><td>1 088 kg / 241 m/s</td></tr>
- *   <tr><td>final mass</td><td>14 112 kg</td><td>14 855 kg (+743 kg, +5.3 %)</td></tr>
- *   <tr><td>upper-stage residual</td><td>112 kg (5.7 %)</td><td>855 kg (43.6 %)</td></tr>
+ *   <caption>The three modes on the same mission</caption>
+ *   <tr><th></th><th>FAST</th><th>BALANCED</th><th>PRECISE</th></tr>
+ *   <tr><td>Falcon Heavy, upper stage at lift-off</td><td>107.5 t</td><td>107.5 t</td><td>32.3 t</td></tr>
+ *   <tr><td>Falcon Heavy, left at the end</td><td>40.0 t</td><td>39.7 t</td><td>22.4 t</td></tr>
+ *   <tr><td>Falcon Heavy, computed in</td><td>25 s</td><td>162 s</td><td>262 s</td></tr>
+ *   <tr><td>Ariane 64, upper stage at lift-off</td><td>31.0 t</td><td>31.0 t</td><td>9.3 t</td></tr>
+ *   <tr><td>Ariane 64, left at the end</td><td>13.0 t</td><td>13.3 t</td><td>6.0 t</td></tr>
+ *   <tr><td>Ariane 64, computed in</td><td>25 s</td><td>302 s</td><td>343 s</td></tr>
  * </table>
  *
- * <p><b>On orbit accuracy the ordering is reversed</b>, which is why none of these names should be
- * read as a precision gradient. On a 600 km circular target the analytic profile flies a worst-case
- * deviation of 767 m against the CMA-ES profile's 1 053 m — negligible either way. On an elliptic
- * 600/800 target it is not negligible: the analytic profile reaches 800 562 m of apogee against the
- * CMA-ES profile's 783 725 m, a 16 km miss, because an elliptic target is flown by the single-burn
- * {@code TransfertManeuverStage}, which grades apogee, perigee and eccentricity in one aggregate
- * cost and therefore trades between them. <b>Whether that single-burn path buys any propellant back
- * has never been measured</b>; the +743 kg above validates the two-burn circular path only.
- *
- * <p>The propellant gain also compounds with the load minimization {@code PRECISE} adds: the
- * analytic profile leaves 5.7 % of residual on the upper stage, the CMA-ES one 43.6 %, and that
- * residual is exactly the margin the λ campaign then reclaims.
- *
- * <p>Cost of the effort: 3 to 9× the wall clock of the analytic profile per mission, and the factor
- * multiplies inside the propellant loop, where every λ evaluation is a full mission optimization.
+ * <p>All six stay between 549.3 and 550.6 km, which is why none of these names should be read as a
+ * precision gradient. On an elliptic target the ordering was even reversed when it was measured, on
+ * a 600/800 km orbit: the single-burn {@code TransfertManeuverStage} grades apogee, perigee and
+ * eccentricity in one aggregate cost and trades between them, and missed the apogee by 16 km.
  *
  * <p>Kept at the mission root (rather than nested in {@code MissionEntry}) so both the {@code
  * context} and {@code operation} packages can depend on it without a package cycle.
  */
 public enum OptimizationType {
   /**
-   * Closed-form analytic profile, fixed loads. Fastest, deterministic (no CMA-ES seed, hence the
-   * reference the other two are compared against), historical default — and, on a circular target,
-   * the one that leaves ~5 % of the payload mass on the table.
+   * Closed-form analytic transfer, launcher full. Fastest, and the reference the other two are
+   * compared against.
    */
   FAST,
-  /** CMA-ES optimized transfer at fixed loads. Buys the propellant, keeps the loads as given. */
+  /** CMA-ES optimized transfer, launcher full. */
   BALANCED,
   /**
-   * CMA-ES optimized transfer with propellant-load minimization. Slowest, and the most
-   * <em>efficient</em> — not the most accurate: see the class javadoc for why the two are not the
-   * same axis here.
+   * CMA-ES optimized transfer on the lightest upper stage that still flies the mission. The only
+   * mode whose launcher does not leave full, and the slowest.
    */
   PRECISE
 }

@@ -155,11 +155,7 @@ class WorkspaceRoundTripTest {
     assertEquals(original.targetAltitude(), restored.targetAltitude(), 1e-6, "GEO altitude");
   }
 
-  /**
-   * MIS-4 / L5 §6.2 — the lunar branch of the format, and the loads are the assertion that matters
-   * here too: they are sized by {@code PropellantBudget.loadsForLunar} from the perilune and the
-   * pad, so a value the file lost on the way shows up as a resized upper stage.
-   */
+  /** The lunar branch of the format: the perilune, the pad and the probe come back. */
   @Test
   void lunarMission_comesBackIdentical() {
     MissionSpec.Lunar original =
@@ -181,9 +177,8 @@ class WorkspaceRoundTripTest {
   /**
    * MIS-5 / L7 §4 — the fourth branch of the format, and the one with a second load to lose.
    *
-   * <p>A lunar orbit sizes its launcher <em>and</em> the payload's own insertion tank, so a value
-   * the file dropped on the way would show up twice: as a resized upper stage, and as a spacecraft
-   * carrying the wrong propellant into the burn it exists for.
+   * <p>A lunar orbit sizes the payload's own insertion tank, so a value the file dropped on the way
+   * would show up as a spacecraft carrying the wrong propellant into the burn it exists for.
    */
   @Test
   void lunarOrbitMission_comesBackIdentical() {
@@ -219,11 +214,11 @@ class WorkspaceRoundTripTest {
   }
 
   /**
-   * The plane a lunar window chose survives the file, and so does the budget sized on it: a plane
-   * lost on the way would reopen the mission due east, resized, on a date chosen for another plane.
+   * The plane a lunar window chose survives the file: lost on the way, it would reopen the mission
+   * due east, on a date chosen for another plane.
    */
   @Test
-  void lunarOrbitPlane_comesBackWithItsBudget() {
+  void lunarOrbitPlane_comesBack() {
     MissionSpec.LunarOrbit original =
         (MissionSpec.LunarOrbit)
             MissionFactory.specFromWizardValues(
@@ -239,7 +234,7 @@ class WorkspaceRoundTripTest {
 
   /** The flyby's half: its own record in the file, the same two fields. */
   @Test
-  void lunarFlybyPlane_comesBackWithItsBudget() {
+  void lunarFlybyPlane_comesBack() {
     MissionSpec.Lunar original =
         (MissionSpec.Lunar)
             MissionFactory.specFromWizardValues(

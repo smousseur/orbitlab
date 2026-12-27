@@ -117,13 +117,21 @@ public record LauncherModel(
   }
 
   /**
-   * Instantiates the vehicle stack with every stage loaded at full capacity (historical behaviour).
+   * The propellant every stage holds with its tanks full: what each mission leaves the pad with.
+   *
+   * @return the capacity of each stage (kg), same order as {@link #stages()}
+   */
+  public double[] fullLoads() {
+    return stages.stream().mapToDouble(StageModel::propellantCapacity).toArray();
+  }
+
+  /**
+   * Instantiates the vehicle stack with every stage loaded at full capacity.
    *
    * @param payload the payload placed on top of the stack
    * @return the assembled vehicle stack, bottom stage first, payload last
    */
   public VehicleStack instantiateFullyLoaded(Spacecraft payload) {
-    double[] loads = stages.stream().mapToDouble(StageModel::propellantCapacity).toArray();
-    return instantiate(loads, payload);
+    return instantiate(fullLoads(), payload);
   }
 }

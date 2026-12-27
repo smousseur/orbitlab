@@ -82,9 +82,10 @@ class MeoMissionTest extends AbstractTrajectoryOptimizerTest {
 
     logger.info("[MEO] Stages: {}", mission.getStages().stream().map(s -> s.getName()).toList());
     logger.info(
-        "[MEO] Budget loads: S1 {} kg, S2 {} kg, payload propellant {} kg",
+        "[MEO] Loads: boosters {} kg, core {} kg, ULPM {} kg, payload propellant {} kg",
         fmt(spec.configuration().propellantLoads()[0]),
         fmt(spec.configuration().propellantLoads()[1]),
+        fmt(spec.configuration().propellantLoads()[2]),
         fmt(spec.configuration().payload().propellantLoad()));
 
     AbsoluteDate epoch = new AbsoluteDate(2026, 1, 1, 12, 0, 0.0, TimeScalesFactory.getUTC());
@@ -151,25 +152,17 @@ class MeoMissionTest extends AbstractTrajectoryOptimizerTest {
     PayloadModel model = Payloads.GEO_SAT;
     double payloadDryMass = model.defaultDryMass();
     LaunchPlane plane = LaunchPlane.ofDegrees(MEO_INCLINATION_DEG, NodeBranch.ASCENDING);
-    double azimuth = plane.launchAzimuth(FastMath.toRadians(LAT_DEG));
 
-    // The plane change charged at apogee is zero: the ascent already flew into the target plane
-    // , so only the residual is left, and the plane trim takes that.
-    PropellantBudget.SizedLoads loads =
-        PropellantBudget.loadsForHighOrbit(
-            Launchers.ARIANE_64,
-            model,
-            payloadDryMass,
-            PARKING_ALTITUDE,
-            MEO_ALTITUDE,
-            LAT_DEG,
-            0.0,
-            azimuth);
-    Spacecraft payload = model.toSpacecraft(payloadDryMass, loads.payloadLoad());
+    // The plane change charged at apogee is zero: the ascent already flew into the target plane,
+    // so only the residual is left, and the plane trim takes that.
+    double payloadLoad =
+        PropellantBudget.apogeeBurnLoad(model, payloadDryMass, PARKING_ALTITUDE, MEO_ALTITUDE, 0.0);
+    Spacecraft payload = model.toSpacecraft(payloadDryMass, payloadLoad);
 
     return new MissionSpec.EarthOrbit(
         "MEO Galileo",
-        new LaunchConfiguration(Launchers.ARIANE_64, loads.launcherLoads(), payload, model.id()),
+        new LaunchConfiguration(
+            Launchers.ARIANE_64, Launchers.ARIANE_64.fullLoads(), payload, model.id()),
         MEO_ALTITUDE,
         MEO_ALTITUDE,
         plane.targetInclination(),

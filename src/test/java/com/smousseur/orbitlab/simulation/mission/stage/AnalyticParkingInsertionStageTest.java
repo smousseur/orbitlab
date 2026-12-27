@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.OrekitService;
+import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.operation.LaunchPlane;
@@ -15,6 +16,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.VehicleStack;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.AerodynamicProperties;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -302,6 +304,49 @@ class AnalyticParkingInsertionStageTest {
     double revolutions =
         parked.getDate().durationFrom(handOver.getDate()) / parked.getOrbit().getKeplerianPeriod();
     assertEquals(0.5, revolutions, 0.02, "a burn at the entry, then half a revolution");
+  }
+
+  /**
+   * <b>A hand-over on top of an arc that falls back to the ground.</b> The states the Ariane 64
+   * hands its insertion on the medium Earth orbit mission from its five sites, once its upper stage
+   * leaves full: 1 700 to 2 100 m/s short of an orbit, level or already falling. The apoapsis is
+   * where the vehicle stands or just behind it, so waiting for the next one flies the re-entry; the
+   * insertion has to burn at once. From Vandenberg that search did not even return: the atmosphere
+   * model throws on the way down.
+   *
+   * <p>The last two rows move the first state to either side of the second under which the search
+   * takes an apoapsis for the one the vehicle has just left.
+   */
+  @ParameterizedTest(name = "{0}")
+  @CsvSource({
+    "Kourou, 462032, 0.033, 6981.3, 31493",
+    "Canaveral, 455600, -9.3, 7067.7, 30881",
+    "Tanegashima, 448576, -17.4, 7149.6, 30457",
+    "Vandenberg, 436379, -27.4, 7267.5, 29882",
+    "Baikonur, 419105, -35.5, 7418.8, 29124",
+    "just under a second to climb, 462032, 1.2, 6981.3, 31493",
+    "just over a second to climb, 462032, 1.8, 6981.3, 31493"
+  })
+  void aHandOverOnTopOfAFallingArcBurnsAtOnce(
+      String handOverName, double altitude, double vRad, double vTan, double mass) {
+    AerodynamicProperties ariane = new AerodynamicProperties(22.9, 2.2);
+    VehicleStack stack =
+        new VehicleStack(
+            List.of(
+                new LaunchVehicle(
+                    6_000, 31_000, 31_000, new PropulsionSystem(457, 180_000), ariane),
+                new Spacecraft(2_000, 2_000, 1_241, new PropulsionSystem(320, 400), ariane)));
+    Mission mission = missionWith(stack);
+    mission.setAtmosphere(AtmosphereModel.NRLMSISE);
+    SpacecraftState handOver = stateAt(altitude, vRad, vTan, mass);
+    AnalyticParkingInsertionStage stage =
+        new AnalyticParkingInsertionStage("Parking", TARGET_ALTITUDE);
+
+    SpacecraftState parked = stage.propagateStandalone(handOver, mission);
+
+    double bar = 0.07 * TARGET_ALTITUDE / 1000.0;
+    assertEquals(TARGET_ALTITUDE / 1000.0, periapsisKm(parked), bar, "periapsis on the target");
+    assertEquals(TARGET_ALTITUDE / 1000.0, apoapsisKm(parked), bar, "apoapsis on the target");
   }
 
   /**

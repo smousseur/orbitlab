@@ -546,10 +546,9 @@ public sealed interface MissionSpec
    * <p><b>The plane is not the user's to choose, and it is still a component.</b> A lunar mission
    * flies due east, {@code i = φ}, whenever the launch window finds a date there; where due east
    * has none — Kourou, most of a lunation — the window picks the plane that contains the Moon at
-   * arrival instead, and that plane has to travel with the mission: the budget sizes the ascent on
-   * its azimuth, the chain flies it, and a saved workspace must reopen on it. {@code null} means
-   * due east, which is what every spec built before the free azimuth existed carries; {@link
-   * #launchPlane()} resolves it.
+   * arrival instead, and that plane has to travel with the mission: the chain flies it, and a saved
+   * workspace must reopen on it. {@code null} means due east, which is what every spec built before
+   * the free azimuth existed carries; {@link #launchPlane()} resolves it.
    *
    * <p><b>No tolerance component either</b>. The ± band on the flown perilune is not a caller's
    * choice but a property of the measurement, so it lives on {@link LunarFlybyMission} as {@code
@@ -722,7 +721,7 @@ public sealed interface MissionSpec
    * saved workspace all fly the same one.
    *
    * <p><b>Nothing else is validated</b> beyond the null checks and the two normalisations, exactly
-   * as on {@link Lunar}. The refusal that matters is {@code PropellantBudget.loadsForLunarOrbit}'s,
+   * as on {@link Lunar}. The refusal that matters is {@code PropellantBudget.lunarInsertionLoad}'s,
    * when the orbiter's tank cannot hold its insertion; an altitude band here would be a second
    * truth about the range the wizard profile will carry.
    *

@@ -113,7 +113,7 @@ src/
 │   │       ├── optimizer/            # CMA-ES trajectory optimization
 │   │       │   └── problems/         # Concrete trajectory problems (gravity-turn, transfer-2)
 │   │       ├── planner/              # Production computation: MissionPlanOptimizer.compute() picks the
-│   │       │                         #   planner (MeasuredLoad, FixedLoad, MinimizedLoad, Replay)
+│   │       │                         #   planner (FixedLoad, MinimizedLoad, Replay)
 │   │       ├── progress/             # Optimization progress events and listeners
 │   │       ├── runtime/              # MissionOptimizer + compute/optimizer/performance results
 │   │       ├── statistics/           # Figures of a flown trajectory (FlightStatistics: phases, burns,
@@ -233,14 +233,14 @@ Mission (abstract; operation/EarthOrbitMission, GEOMission, LunarFlybyMission, L
             AnalyticHohmannTransferStage, AnalyticParkingInsertionStage, AnalyticTrimBurnStage,
             AnalyticPlaneTrimAtNodeStage (node-targeted plane trim)
 ```
-- `MissionFactory` (`operation/`): Builds a `Mission` from the wizard's raw form values — resolves launcher/payload from the catalogs and sizes propellant via `PropellantBudget`.
+- `MissionFactory` (`operation/`): Builds a `Mission` from the wizard's raw form values — resolves launcher/payload from the catalogs, fills every stage of the launcher and sizes the propellant of the payload via `PropellantBudget`.
 - `MissionContext` / `MissionEntry` (`context/`): Tracks active missions and their lifecycle status (`MissionStatus`).
 - `MissionOptimizer` (`runtime/`): Finds optimal parameters using CMA-ES (with backup multi-try / plateau detection to escape local minima); returns a `MissionOptimizerResult`/`MissionComputeResult`/`MissionPerformanceReport`.
 - `OptimizableMissionStage<T>`: Stores optimization results for replay.
 - `optimizer/problems/`: Concrete `TrajectoryProblem` implementations (gravity-turn, I6-optimized two-maneuver transfer with depletion-aware bounds) plus their constraints.
 - `detector/`: Orekit event detectors (mass depletion, minimum altitude tracking) used during propagation, plus `DepletionGuard`/`DepletionStopTrigger` — fail-fast propellant monitoring armed on propagators across stages, maneuvers and vehicle modeling.
 - `ephemeris/`: Mission-trajectory sampling (`MissionEphemeris`, `MissionEphemerisGenerator`) used by renderers.
-- `vehicle/`: `LaunchConfiguration` assembles a `LauncherModel` (from the `Launchers` catalog) with per-stage propellant loads and a `Spacecraft` payload (from the `Payloads` catalog) into a `VehicleStack`; `PropellantBudget` sizes loads analytically (inverse Tsiolkovsky, top-down from the payload) instead of always flying fully loaded. `vehicle/model/` and `vehicle/model/stage/` hold the underlying catalog data model.
+- `vehicle/`: `LaunchConfiguration` assembles a `LauncherModel` (from the `Launchers` catalog) with per-stage propellant loads and a `Spacecraft` payload (from the `Payloads` catalog) into a `VehicleStack`; a launcher always leaves with every stage full (`LauncherModel.fullLoads`), `PropellantBudget` sizes only what the payload carries for its own burns (inverse Tsiolkovsky), and a load is reduced by the `PRECISE` mode alone. `vehicle/model/` and `vehicle/model/stage/` hold the underlying catalog data model.
 
 **Coasts on the optimize pass:** `MissionOptimizer` walks non-optimizable stages through `propagateStandalone`, whose default in `MissionStage` only calls `enter` — no time passes. The bare `CoastingStage` and `StageSeparationStage` keep that default on purpose, so on the optimize pass a coast lasts 0 s while the replayed flight flies it. A coast is therefore either an **explicit stage that propagates itself** (a `CoastingStage` subclass overriding `propagateStandalone`, like `ParkingCoastStage`, `TranslunarCoastStage`, `LunarApproachCoastStage`) or **owned by the stage that follows it**, which propagates it internally (the interstage coast inside `GravityTurnManeuver`, the lead-in coast of `AnalyticApogeeCircularizationStage`, the coast to the node of `AnalyticGtoInjectionStage`). **Never** place a bare `CoastingStage` or `StageSeparationStage` ahead of a stage whose outcome depends on its entry state and is decided on the optimize pass; the trailing coast is the accepted exception, since nothing follows it. Do not change the base classes to propagate instead: that moves the GEO/LEO optimize pass, and the propellant sizing that reads its residuals, for a gain that has never been measured.
 
@@ -394,8 +394,8 @@ conversation first (see *Design Documents*), then recorded. **In Jira (project `
 actually exists:**
 1. The **measurement / verification run against the production path** — the real production
    computation (`MissionPlanOptimizer.compute()`, which selects the planner the mission actually
-   uses — `MeasuredLoadPlanner` only for an Earth orbit in FAST/BALANCED) and the production propagator, not a fixture stand-in — with the
-   measured before/after numbers. The zero-tolerance gates run via `gateTest`
+   uses) and the production propagator, not a fixture stand-in — with the measured before/after
+   numbers. The zero-tolerance gates run via `gateTest`
    (`forkEvery=1`); confirm they are untouched, or that a re-baseline was a deliberate,
    stated decision.
 2. **Closure documentation** (French): scope, measured before/after, known limitations. For a
