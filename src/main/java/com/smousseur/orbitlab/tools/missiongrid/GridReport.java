@@ -148,7 +148,10 @@ final class GridReport {
     return moves;
   }
 
-  /** One table per launcher, sites by mission types; only the base grid fills it. */
+  /**
+   * One table per launcher, sites by mission types, for the missions of the base grid; the others
+   * have no place in it and are listed below.
+   */
   private void outcomes() {
     section("Issues");
     line("Le nombre est celui des métriques hors de leur plage.");
@@ -166,12 +169,16 @@ final class GridReport {
       line("");
       line("### %s", launcher.name());
       line("");
-      boolean base = verdicts.keySet().stream().allMatch(GridReport::isBase);
-      if (base) {
+      if (verdicts.keySet().stream().anyMatch(GridReport::isBase)) {
         outcomeMatrix(launcher, verdicts);
-      } else {
-        verdicts.forEach((id, verdict) -> line("- %s : %s", id, verdict));
+        line("");
       }
+      verdicts.forEach(
+          (id, verdict) -> {
+            if (!isBase(id)) {
+              line("- %s : %s", id, verdict);
+            }
+          });
     }
   }
 
@@ -289,11 +296,11 @@ final class GridReport {
         judged.isEmpty() ? "–" : metric.rangeFor(judged.getFirst()).source());
   }
 
-  /** The range of a metric, or that it depends on the site when the missions do not share one. */
+  /** The range of a metric, or that it depends on the mission when they do not share one. */
   private static String rangeText(Metric metric, List<GridCell> judged) {
     List<Range> ranges = judged.stream().map(metric::rangeFor).distinct().toList();
     if (ranges.size() > 1) {
-      return "selon le site";
+      return "selon la mission";
     }
     Range range = ranges.getFirst();
     return number(metric, range.low()) + " à " + number(metric, range.high());

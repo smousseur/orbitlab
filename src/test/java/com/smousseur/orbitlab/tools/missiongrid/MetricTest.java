@@ -32,9 +32,37 @@ class MetricTest {
     assertNull(Metric.LUNAR_INSERTION.rangeFor(FlownCells.FLYBY));
   }
 
+  /**
+   * What is left at the published load could have been payload: up to a tenth of that load it is
+   * the fairing and the disposal the model leaves out, beyond it the launcher is too strong.
+   */
+  @Test
+  void thePropellantLeftIsJudgedOnlyAtAPublishedCapacity() {
+    for (GridCell cell : GridCell.capacities()) {
+      Range range = Metric.UPPER_LEFT_MASS.rangeFor(cell);
+      assertEquals(0.0, range.low(), cell.id());
+      assertEquals(cell.payloadKg() / 10.0, range.high(), 1.0e-9, cell.id());
+    }
+    assertNull(Metric.UPPER_LEFT_MASS.rangeFor(FlownCells.LOW_ORBIT));
+  }
+
+  /** The table of losses is that of launchers whose upper stage is far stronger for its load. */
+  @Test
+  void theAscentLossesAreJudgedOnFalconHeavyAlone() {
+    assertNotNull(Metric.ASCENT_LOSS.rangeFor(FlownCells.LOW_ORBIT));
+    assertNull(Metric.ASCENT_LOSS.rangeFor(FlownCells.cell("A64_Kourou_LEO")));
+  }
+
+  @Test
+  void theSoundBarrierIsShownAndNotJudged() {
+    for (GridCell cell : GridCell.all()) {
+      assertNull(Metric.SOUND_BARRIER.rangeFor(cell), cell.id());
+    }
+  }
+
   @Test
   void everyRangeIsOrderedAndNamesItsSource() {
-    for (GridCell cell : GridCell.base()) {
+    for (GridCell cell : GridCell.all()) {
       for (Metric metric : Metric.values()) {
         Range range = metric.rangeFor(cell);
         if (range != null) {

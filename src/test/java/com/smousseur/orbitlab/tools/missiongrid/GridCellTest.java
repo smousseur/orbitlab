@@ -1,14 +1,16 @@
 package com.smousseur.orbitlab.tools.missiongrid;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.window.problem.MissionScheduler;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -20,20 +22,50 @@ class GridCellTest {
   }
 
   @Test
-  void theGridHoldsSeventyMissionsAndFourteenVariantsUnderDistinctNames() {
+  void everyMissionOfTheGridHasANameOfItsOwn() {
     Set<String> ids = new HashSet<>();
-    everyCell().forEach(cell -> ids.add(cell.id()));
+    GridCell.all().forEach(cell -> ids.add(cell.id()));
 
     assertEquals(70, GridCell.base().size());
+    assertEquals(5, GridCell.capacities().size());
     assertEquals(14, GridCell.variants().size());
-    assertEquals(84, ids.size());
+    assertEquals(89, ids.size());
+  }
+
+  /** A launcher that no longer lifts what it is sold for has to show in every grid. */
+  @Test
+  void thePublishedCapacitiesFlyWithTheBaseGrid() {
+    List<GridCell> flown = GridCell.full();
+
+    assertEquals(75, flown.size());
+    assertTrue(flown.containsAll(GridCell.base()));
+    assertTrue(flown.containsAll(GridCell.capacities()));
+  }
+
+  /** The heaviest load says nothing of a launcher that is sent to an easier orbit than its own. */
+  @Test
+  void aPublishedCapacityIsFlownToTheOrbitItIsPublishedFor() {
+    Map<String, Object> station = wizardValues("A64_Kourou_LEO_250km_51.6deg_20t");
+    assertEquals(20_000.0, station.get("PAYLOAD_MASS"));
+    assertEquals(250.0, station.get("LEO_PERIGEE_ALT"));
+    assertEquals(250.0, station.get("LEO_APOGEE_ALT"));
+    assertEquals(51.6, station.get("TARGET_INCLINATION"));
+
+    Map<String, Object> sunSynchronous = wizardValues("A64_Kourou_SSO_500km_15.5t");
+    assertEquals(15_500.0, sunSynchronous.get("PAYLOAD_MASS"));
+    assertEquals(500.0, sunSynchronous.get("LEO_PERIGEE_ALT"));
+    assertEquals(97.4, (double) sunSynchronous.get("TARGET_INCLINATION"), 0.05);
+
+    Map<String, Object> dueEast = wizardValues("FH_Canaveral_LEO_200km_63.8t");
+    assertEquals(63_800.0, dueEast.get("PAYLOAD_MASS"));
+    assertFalse(dueEast.containsKey("TARGET_INCLINATION"));
   }
 
   /** A key the factory does not find is a mission that would be shown as refused by mistake. */
   @Test
   void theWizardValuesOfEveryMissionAreComplete() {
     List<String> incomplete = new ArrayList<>();
-    everyCell()
+    GridCell.all()
         .forEach(
             cell -> {
               try {
@@ -48,7 +80,11 @@ class GridCellTest {
     assertEquals(List.of(), incomplete);
   }
 
-  private static Stream<GridCell> everyCell() {
-    return Stream.concat(GridCell.base().stream(), GridCell.variants().stream());
+  private static Map<String, Object> wizardValues(String id) {
+    return GridCell.capacities().stream()
+        .filter(cell -> cell.id().equals(id))
+        .findFirst()
+        .orElseThrow()
+        .wizardValues();
   }
 }

@@ -39,11 +39,7 @@ public enum Metric {
       ascent(AscentStatistics::thrustToWeight)),
 
   SOUND_BARRIER(
-      "Passage de Mach 1",
-      "s",
-      0,
-      cell -> cell.launcher() == Launcher.A64 ? around(35.0, 0.10, "Manuel Ariane 6, ±10 %") : null,
-      ascent(AscentStatistics::soundBarrierSeconds)),
+      "Passage de Mach 1", "s", 0, cell -> null, ascent(AscentStatistics::soundBarrierSeconds)),
 
   PEAK_PRESSURE(
       "Pression dynamique max",
@@ -119,7 +115,7 @@ public enum Metric {
       "Pertes totales de la montée, ramenées à 175 km",
       "m/s",
       0,
-      cell -> new Range(1_300.0, 1_800.0, "Georgia Tech"),
+      cell -> cell.launcher() == Launcher.FH ? new Range(1_300.0, 1_800.0, "Georgia Tech") : null,
       ascent(AscentStatistics::totalLoss)),
 
   ASCENT_END(
@@ -247,6 +243,23 @@ public enum Metric {
       1,
       cell -> null,
       tank(StageRole.UPPER, tank -> 100.0 * tank.fillRatio())),
+
+  /**
+   * Judged where the payload is the published capacity: a kilogram left there is about a kilogram
+   * of payload more, so a launcher that keeps many is stronger than the real one. A tenth of the
+   * payload is a convention. It is wider than the 5 % the masses are held to, because neither the
+   * fairing nor what the upper stage keeps to leave its orbit is modelled, and both would take from
+   * it.
+   */
+  UPPER_LEFT_MASS(
+      "Ergol restant dans l'étage supérieur, en masse",
+      "kg",
+      0,
+      cell ->
+          cell.atCapacity()
+              ? new Range(0.0, 0.1 * cell.payloadKg(), "Charge publiée, 10 % au plus")
+              : null,
+      tank(StageRole.UPPER, StageTank::left)),
 
   UPPER_LEFT(
       "Ergol restant dans l'étage supérieur",

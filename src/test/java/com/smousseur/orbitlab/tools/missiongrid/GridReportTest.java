@@ -15,6 +15,11 @@ class GridReportTest {
 
   private static final GridCell LEO = FlownCells.LOW_ORBIT;
   private static final GridCell GEO = FlownCells.GEOSTATIONARY;
+  private static final GridCell CAPACITY =
+      GridCell.capacities().stream()
+          .filter(cell -> cell.id().startsWith("FH_"))
+          .findFirst()
+          .orElseThrow();
 
   @Test
   void aFigureOutOfItsRangeIsCountedAndShownInBold() {
@@ -37,6 +42,18 @@ class GridReportTest {
     assertTrue(report.contains("| Kourou | 1 |"), report);
     assertTrue(report.contains("| 1349 à 1491 | 0 / 1 | absente | absente |"), report);
     assertTrue(report.contains("| FH_Kourou_LEO | **absente** |"), report);
+  }
+
+  /**
+   * The base missions keep their table, which a mission without a place in it would have undone.
+   */
+  @Test
+  void aPublishedCapacityIsListedUnderTheTableOfItsLauncher() {
+    String report =
+        render(Map.of(), flown(LEO, "5.0", Map.of()), flown(CAPACITY, "13.280", Map.of()));
+
+    assertTrue(report.contains("| Kourou | 0 |"), report);
+    assertTrue(report.contains("- FH_Canaveral_LEO_200km_63.8t : 1"), report);
   }
 
   @Test
@@ -94,7 +111,7 @@ class GridReportTest {
       byId.put(row.id(), row);
     }
     List<GridCell> cells =
-        GridCell.base().stream().filter(cell -> byId.containsKey(cell.id())).toList();
+        GridCell.all().stream().filter(cell -> byId.containsKey(cell.id())).toList();
     return new GridReport(cells, byId, earlier, 1, 0.5).render();
   }
 }

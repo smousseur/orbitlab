@@ -152,7 +152,7 @@ src/
 │   └── tools/                        # Standalone utilities
 │       ├── ephemerisgen/             # Ephemeris dataset generator
 │       ├── meshprobe/                # Planet mesh probe
-│       ├── missiongrid/              # Flies 70 missions and judges their statistics (missionGrid task)
+│       ├── missiongrid/              # Flies 75 missions and judges their statistics (missionGrid task)
 │       ├── optbench/                 # Optimizer benchmark (runs MissionPlanOptimizer)
 │       └── orbitgen/                 # Orbit dataset generator
 └── test/java/com/smousseur/orbitlab/

@@ -23,7 +23,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.stream.Stream;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LoggerContext;
 import org.apache.logging.log4j.core.config.LoggerConfig;
@@ -38,9 +37,10 @@ import org.apache.logging.log4j.core.config.LoggerConfig;
  *   # outputDir defaults to ./missiongrid-out
  * </pre>
  *
- * <p>Without a filter it flies the 70 missions of {@link GridCell#base()}. A filter is a
- * case-insensitive substring of a mission id, and a mission flies when it matches any of them.
- * {@code --variants} flies the 14 variants of {@link GridCell#variants()} instead.
+ * <p>Without a filter it flies the 75 missions of {@link GridCell#full()}: the 70 of the base grid
+ * and the 5 published capacities. A filter is a case-insensitive substring of a mission id, and a
+ * mission flies when it matches any of them. {@code --variants} flies the 14 variants of {@link
+ * GridCell#variants()} instead.
  *
  * <p>It writes {@code grid.csv}, one line per mission, and {@code grid.md}, the tables to read.
  * {@code --against} names the CSV of an earlier grid: the Markdown then opens on what changed. The
@@ -100,7 +100,7 @@ public final class MissionGridMain {
     }
 
     List<GridCell> cells() {
-      return (variants ? GridCell.variants() : GridCell.base())
+      return (variants ? GridCell.variants() : GridCell.full())
           .stream().filter(this::keeps).toList();
     }
 
@@ -245,7 +245,7 @@ public final class MissionGridMain {
     keepOutOfTheApplicationLog();
     OrekitService.get().initialize();
     GridCell cell =
-        Stream.concat(GridCell.base().stream(), GridCell.variants().stream())
+        GridCell.all().stream()
             .filter(known -> known.id().equals(id))
             .findFirst()
             .orElseThrow(() -> new IllegalArgumentException("Unknown mission " + id));

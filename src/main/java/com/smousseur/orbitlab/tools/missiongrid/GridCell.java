@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 /**
  * One mission of the grid, stated the way the wizard states it.
@@ -21,6 +22,9 @@ import java.util.Objects;
  *     geostationary mission, or the height above the Moon
  * @param payloadKg the dry mass of the payload (kg)
  * @param deorbit whether the payload is deorbited at the end of the mission
+ * @param inclinationDeg the inclination asked for (degrees), or {@code NaN} for the one the profile
+ *     gives by itself
+ * @param atCapacity whether the payload is the heaviest the launcher is published to carry there
  */
 public record GridCell(
     String id,
@@ -29,7 +33,9 @@ public record GridCell(
     MissionProfile profile,
     double altitudeKm,
     double payloadKg,
-    boolean deorbit) {
+    boolean deorbit,
+    double inclinationDeg,
+    boolean atCapacity) {
 
   /** The payload of the low orbits (kg), the one the reference measurements were flown with. */
   private static final double LOW_ORBIT_PAYLOAD_KG = 10_000.0;
@@ -135,6 +141,50 @@ public record GridCell(
     return List.copyOf(cells);
   }
 
+  /**
+   * The published capacities: the heaviest payload a launcher is said to carry, on the orbit it is
+   * said for. Such a flight judges the whole launcher at once, its thrusts, its masses and its
+   * losses: it has to reach the orbit, and with little propellant left.
+   *
+   * <p>Only those whose orbit is published are here. The 21.6 t of an Ariane 64 in low orbit are
+   * not: neither their altitude nor their inclination is, and both would decide of the outcome. The
+   * 63.8 t of a Falcon Heavy are published for 28.5° without an altitude, and fly to the lowest one
+   * the wizard offers. The four others come from the Ariane 6 user's manual, section 2.4.
+   *
+   * @return the 5 missions
+   */
+  public static List<GridCell> capacities() {
+    return List.of(
+        standard(Launcher.FH, Site.CANAVERAL, MissionProfile.LEO)
+            .atCapacity("200km_63.8t", 200.0, 63_800.0, Double.NaN),
+        standard(Launcher.A64, Site.KOUROU, MissionProfile.LEO)
+            .atCapacity("250km_51.6deg_20t", 250.0, 20_000.0, 51.6),
+        standard(Launcher.A64, Site.KOUROU, MissionProfile.POLAR)
+            .atCapacity("900km_15.4t", 900.0, 15_400.0, Double.NaN),
+        standard(Launcher.A64, Site.KOUROU, MissionProfile.SSO)
+            .atCapacity("500km_15.5t", 500.0, 15_500.0, Double.NaN),
+        standard(Launcher.A64, Site.KOUROU, MissionProfile.LUNAR)
+            .atCapacity("100km_8.6t", 100.0, 8_600.0, Double.NaN));
+  }
+
+  /**
+   * What a grid flies unless it is told otherwise: the base missions and the published capacities.
+   *
+   * @return the 75 missions
+   */
+  public static List<GridCell> full() {
+    return Stream.concat(base().stream(), capacities().stream()).toList();
+  }
+
+  /**
+   * Every mission the tool knows.
+   *
+   * @return the 89 missions
+   */
+  public static List<GridCell> all() {
+    return Stream.concat(full().stream(), variants().stream()).toList();
+  }
+
   private static GridCell standard(Launcher launcher, Site site, MissionProfile profile) {
     boolean low =
         switch (profile) {
@@ -148,17 +198,40 @@ public record GridCell(
         profile,
         profile.altitudes().defaultKm(),
         low ? LOW_ORBIT_PAYLOAD_KG : HIGH_ORBIT_PAYLOAD_KG,
+        false,
+        Double.NaN,
         false);
   }
 
   private GridCell variant(String suffix, double altitude, boolean withDeorbit) {
     return new GridCell(
-        id + "_" + suffix, launcher, site, profile, altitude, payloadKg, withDeorbit);
+        id + "_" + suffix,
+        launcher,
+        site,
+        profile,
+        altitude,
+        payloadKg,
+        withDeorbit,
+        inclinationDeg,
+        atCapacity);
   }
 
   private GridCell loaded(int tonnes) {
     return new GridCell(
-        id + "_" + tonnes + "t", launcher, site, profile, altitudeKm, tonnes * 1_000.0, deorbit);
+        id + "_" + tonnes + "t",
+        launcher,
+        site,
+        profile,
+        altitudeKm,
+        tonnes * 1_000.0,
+        deorbit,
+        inclinationDeg,
+        atCapacity);
+  }
+
+  private GridCell atCapacity(String suffix, double altitude, double payload, double inclination) {
+    return new GridCell(
+        id + "_" + suffix, launcher, site, profile, altitude, payload, deorbit, inclination, true);
   }
 
   /**
@@ -203,7 +276,9 @@ public record GridCell(
         values.put("LEO_PERIGEE_ALT", altitudeKm);
         values.put("LEO_APOGEE_ALT", altitudeKm);
         values.put("DEORBIT", deorbit);
-        if (profile.inclinationMode() != MissionProfile.InclinationMode.AUTO) {
+        if (!Double.isNaN(inclinationDeg)) {
+          values.put("TARGET_INCLINATION", inclinationDeg);
+        } else if (profile.inclinationMode() != MissionProfile.InclinationMode.AUTO) {
           values.put(
               "TARGET_INCLINATION",
               profile.initialInclinationDeg(site.latitudeDeg(), altitudeKm * 1_000.0));
