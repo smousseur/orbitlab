@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
 import com.simsilica.lemur.GuiGlobals;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.TextField;
@@ -19,22 +20,31 @@ import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
+import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
 import com.smousseur.orbitlab.ui.SimulatedPointer;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Where the Next and the confirmation button lead when a value of the form cannot be used, and when
@@ -164,6 +174,100 @@ class MissionWizardWidgetTest {
         labels().stream()
             .anyMatch(label -> label.getText().startsWith("The payload carries a disposal")));
     assertEquals(List.of(), submitted);
+  }
+
+  @ParameterizedTest
+  @MethodSource("everyCardAndLauncher")
+  void createAcceptsEveryCardOnTheChoicesItOpensOn(MissionProfile card, String launcherId) {
+    pick(card);
+    wizard.goToStep(MissionWizardStep.LAUNCHER);
+    frame();
+    clickOn(Launchers.byId(launcherId).displayName().toUpperCase(Locale.ROOT));
+
+    next();
+
+    assertEquals(1, submitted.size(), "the mission is refused");
+    assertEquals(launcherId, submitted.getFirst().get(FormField.LAUNCHER_TYPE.key()));
+  }
+
+  static Stream<Arguments> everyCardAndLauncher() {
+    return Arrays.stream(MissionProfile.values())
+        .flatMap(
+            card -> Launchers.all().stream().map(launcher -> Arguments.of(card, launcher.id())));
+  }
+
+  /** The farther the site is from the equator, the more the satellite has to turn its orbit. */
+  @ParameterizedTest
+  @ValueSource(strings = {"Cape Canaveral - USA", "Tanegashima - Japan", "Vandenberg - USA"})
+  void createAcceptsTheGeoItOpensOnFromTheOtherSites(String site) {
+    pick(MissionProfile.GEO);
+    pickSite(site);
+    wizard.goToStep(MissionWizardStep.LAUNCHER);
+
+    next();
+
+    assertEquals(1, submitted.size(), "the mission is refused");
+  }
+
+  /** The one site too far from the equator for the satellite the wizard proposes. */
+  @Test
+  void createSaysTheMassThatFliesAGeoFromBaikonur() {
+    pick(MissionProfile.GEO);
+    pickSite("Baikonur - Kazakhstan");
+    wizard.goToStep(MissionWizardStep.LAUNCHER);
+
+    next();
+
+    assertEquals(List.of(), submitted);
+    type("2000", massAdvised());
+
+    next();
+
+    assertEquals(1, submitted.size(), "the mass the refusal advises is refused");
+  }
+
+  /** The deorbit is what a satellite made for a high orbit cannot fly from a low one. */
+  @Test
+  void createAcceptsEveryCardGoneThroughWithTheDeorbitOn() {
+    wizard.goToStep(MissionWizardStep.LAUNCHER);
+    SimulatedPointer.click(label("Deorbit at end of mission").getParent());
+
+    for (MissionProfile card :
+        List.of(MissionProfile.MEO, MissionProfile.GEO, MissionProfile.LEO)) {
+      submitted.clear();
+      pick(card);
+      wizard.goToStep(MissionWizardStep.LAUNCHER);
+
+      next();
+
+      assertEquals(1, submitted.size(), () -> card + " is refused");
+    }
+    assertEquals(Boolean.TRUE, submitted.getFirst().get(FormField.DEORBIT.key()));
+  }
+
+  @Test
+  void aReopenedMissionPutBackOnItsCardIsUnchanged() {
+    open(
+        WizardPrefill.fromEntry(
+            mission(MissionProfile.LEO, Map.of(FormField.PAYLOAD_MASS.key(), 1_500.5))));
+
+    pick(MissionProfile.MEO);
+    assertTrue(wizard.isModified());
+
+    pick(MissionProfile.LEO);
+    assertFalse(wizard.isModified());
+  }
+
+  /** The wizard does not offer this satellite for a new MEO, but at 90 kg it flies one. */
+  @Test
+  void aReopenedMissionKeepsAPayloadItsCardDoesNotOffer() {
+    MissionEntry entry =
+        mission(
+            MissionProfile.MEO,
+            Map.of(
+                FormField.PAYLOAD_TYPE.key(), "EARTH_OBS_SAT", FormField.PAYLOAD_MASS.key(), 90.0));
+
+    assertSameMission(entry.spec().orElseThrow(), renamed(entry));
   }
 
   @ParameterizedTest
@@ -421,6 +525,7 @@ class MissionWizardWidgetTest {
     assertEquals(created.longitude(), updated.longitude());
     assertEquals(created.altitude(), updated.altitude());
     assertEquals(created.horizon(), updated.horizon());
+    assertEquals(created.configuration().payloadId(), updated.configuration().payloadId());
     assertEquals(
         created.configuration().payload().dryMass(), updated.configuration().payload().dryMass());
     if (created instanceof MissionSpec.EarthOrbit orbit) {
@@ -493,6 +598,46 @@ class MissionWizardWidgetTest {
     frame();
     wizard.goNext();
     frame();
+  }
+
+  private void pick(MissionProfile card) {
+    wizard.goToStep(MissionWizardStep.MISSION);
+    frame();
+    if (card.domain() == MissionDomain.LUNAR) {
+      clickOn("MOON");
+      frame();
+    }
+    clickOn(card.title());
+    frame();
+  }
+
+  private void pickSite(String site) {
+    wizard.goToStep(MissionWizardStep.SITE);
+    frame();
+    clickOn("Kourou - French Guiana");
+    frame();
+    clickOn(site);
+    assertEquals(site, wizard.getAllValues().get(FormField.LAUNCH_SITE_NAME.key()));
+  }
+
+  /** The mass the refusal on screen asks for. */
+  private String massAdvised() {
+    Pattern advice = Pattern.compile("Lower its mass to (\\d+) kg or less");
+    return labels().stream()
+        .map(label -> advice.matcher(label.getText().replace('\n', ' ')))
+        .filter(Matcher::find)
+        .map(match -> match.group(1))
+        .findFirst()
+        .orElseThrow(() -> new AssertionError("no mass is advised on screen"));
+  }
+
+  /** Clicks the element that answers the pointer around a text. */
+  private void clickOn(String text) {
+    Spatial element = label(text);
+    while (element.getControl(MouseEventControl.class) == null) {
+      element = element.getParent();
+    }
+    SimulatedPointer.click(element);
   }
 
   private void frame() {

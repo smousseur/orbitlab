@@ -7,7 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.Panel;
 import com.simsilica.lemur.TextField;
-import com.smousseur.orbitlab.simulation.mission.context.MissionContext;
+import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Payloads;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.PayloadModel;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
 import com.smousseur.orbitlab.ui.SimulatedPointer;
 import com.smousseur.orbitlab.ui.form.FormStyles;
@@ -51,8 +52,7 @@ class StepLauncherTest {
 
   @BeforeEach
   void openTheStep() {
-    step = new StepLauncher(new MissionContext());
-    step.setProfile(MissionProfile.LEO);
+    step = new StepLauncher(MissionProfile.LEO);
     mass = step.getNode().descendantMatches(TextField.class).getFirst();
   }
 
@@ -105,6 +105,66 @@ class StepLauncherTest {
     assertEquals(List.of(), step.validate());
   }
 
+  @ParameterizedTest
+  @CsvSource({
+    "LEO, EARTH_OBS_SAT GEO_SAT",
+    "POLAR, EARTH_OBS_SAT GEO_SAT",
+    "SSO, EARTH_OBS_SAT GEO_SAT",
+    "MEO, GEO_SAT",
+    "GEO, GEO_SAT",
+    "LUNAR, LUNAR_PROBE LUNAR_ORBITER",
+    "LUNAR_ORBIT, LUNAR_ORBITER"
+  })
+  void offersThePayloadsThatFlyTheCard(MissionProfile card, String payloads) {
+    step.setProfile(card);
+
+    assertEquals(List.of(payloads.split(" ")), offered());
+  }
+
+  @Test
+  void replacesAPayloadTheCardCannotFlyAndPutsItBackWithItsMass() {
+    mass.setText("9000");
+
+    step.setProfile(MissionProfile.MEO);
+    assertEquals("GEO_SAT", payload());
+    assertEquals("2000", mass.getText());
+
+    step.setProfile(MissionProfile.LEO);
+    assertEquals("EARTH_OBS_SAT", payload());
+    assertEquals("9000", mass.getText());
+  }
+
+  @Test
+  void keepsThePayloadPickedByHandOnEveryCardItFlies() {
+    pickPayload("GEO communications satellite");
+    mass.setText("1500");
+
+    step.setProfile(MissionProfile.GEO);
+    step.setProfile(MissionProfile.LEO);
+
+    assertEquals("GEO_SAT", payload());
+    assertEquals("1500", mass.getText());
+  }
+
+  /** At 90 kg the station-keeping tank of the observation satellite is enough for a high orbit. */
+  @Test
+  void offersThePayloadOfAReopenedMissionOnItsOwnCardOnly() {
+    step.setProfile(MissionProfile.MEO);
+
+    step.applyValues(
+        Map.of(FormField.PAYLOAD_TYPE.key(), "EARTH_OBS_SAT", FormField.PAYLOAD_MASS.key(), 90.0));
+    assertEquals("EARTH_OBS_SAT", payload());
+    assertEquals(List.of("EARTH_OBS_SAT", "GEO_SAT"), offered());
+
+    step.setProfile(MissionProfile.GEO);
+    assertEquals("GEO_SAT", payload());
+    assertEquals(List.of("GEO_SAT"), offered());
+
+    step.setProfile(MissionProfile.MEO);
+    assertEquals("EARTH_OBS_SAT", payload());
+    assertEquals("90", mass.getText());
+  }
+
   @Test
   void publishesTheDeorbitOnlyWhileItsSwitchIsOn() {
     assertFalse(publishesDeorbit());
@@ -151,6 +211,10 @@ class StepLauncherTest {
     step.showRefusal("no coast");
     SimulatedPointer.click(SimulatedPointer.targets(step.getNode()).get(1));
     assertFalse(shows("no coast"));
+
+    step.showRefusal("no coast");
+    step.setProfile(MissionProfile.LUNAR);
+    assertFalse(shows("no coast"));
   }
 
   @Test
@@ -185,10 +249,30 @@ class StepLauncherTest {
     return (Panel) label(DEORBIT).getParent();
   }
 
+  private Object payload() {
+    return step.getValues().get(FormField.PAYLOAD_TYPE.key());
+  }
+
   private void pickPayload(String name) {
+    togglePayloadList();
+    SimulatedPointer.click(label(name).getParent());
+  }
+
+  /** The ids of the payloads in the list, in the order of the catalog. */
+  private List<String> offered() {
+    togglePayloadList();
+    List<String> ids =
+        Payloads.all().stream()
+            .filter(payload -> shows(payload.displayName()))
+            .map(PayloadModel::id)
+            .toList();
+    togglePayloadList();
+    return ids;
+  }
+
+  private void togglePayloadList() {
     // The two launcher cards come first.
     SimulatedPointer.click(SimulatedPointer.targets(step.getNode()).get(2));
-    SimulatedPointer.click(label(name).getParent());
   }
 
   private boolean shows(String text) {

@@ -1,10 +1,12 @@
 package com.smousseur.orbitlab.ui.mission.wizard;
 
 import com.smousseur.orbitlab.simulation.mission.MissionType;
+import com.smousseur.orbitlab.simulation.mission.operation.GEOMission;
 import com.smousseur.orbitlab.simulation.mission.operation.LaunchPlane;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionComposer;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropellantBudget;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.PayloadModel;
 import java.util.Arrays;
 import java.util.List;
 import org.hipparchus.util.FastMath;
@@ -348,6 +350,29 @@ public enum MissionProfile {
    */
   public Availability availability() {
     return availability;
+  }
+
+  /**
+   * Whether a payload made for this profile's {@link #missionType()} is also strong enough for the
+   * orbit the card opens on.
+   *
+   * <p>The type cannot answer: a {@link #MEO} is flown as {@link MissionType#LEO}, and only the
+   * altitude tells that its payload has an apogee burn to fly. The launch site is left out, so that
+   * the payloads of a card are the same from everywhere.
+   *
+   * @param payload a payload the mission type accepts, at the default mass of its model
+   * @return {@code true} when the payload carries whatever burn the orbit leaves it
+   */
+  public boolean isFlownBy(PayloadModel payload) {
+    double altitude = altitudes.defaultKm() * 1_000.0;
+    return switch (missionType) {
+      case LEO ->
+          !MissionComposer.needsParkingOrbit(altitude)
+              || MissionComposer.carriesApogeeBurn(
+                  payload, MissionComposer.parkingAltitudeFor(altitude), altitude);
+      case GEO -> MissionComposer.carriesApogeeBurn(payload, altitude, GEOMission.GEO_ALTITUDE);
+      case LUNAR_FLYBY, LUNAR_ORBIT -> true;
+    };
   }
 
   /**

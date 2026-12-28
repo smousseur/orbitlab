@@ -5,6 +5,7 @@ import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropellantBudget;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.PayloadModel;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -320,6 +321,29 @@ public final class MissionComposer {
             payloadLabel,
             FastMath.floor(carried),
             wayOut));
+  }
+
+  /**
+   * Whether a payload of the default mass of its model carries the apogee burn of the parking
+   * chain: the question of {@link #apogeeBurnRefusal}, asked before there is a mission to refuse.
+   *
+   * <p>No plane change is counted, which is the least the burn can take from any launch site. A
+   * payload that fails here is the wrong one; one that passes may still be too heavy for a mission
+   * whose site is far from its plane.
+   *
+   * @param payload the payload model
+   * @param parkingAltitude the parking orbit altitude (m)
+   * @param targetAltitude the final circular orbit altitude (m)
+   * @return {@code true} when the payload flies the burn itself
+   */
+  public static boolean carriesApogeeBurn(
+      PayloadModel payload, double parkingAltitude, double targetAltitude) {
+    double dryMass = payload.defaultDryMass();
+    double load =
+        PropellantBudget.apogeeBurnLoad(payload, dryMass, parkingAltitude, targetAltitude, 0.0);
+    return apogeeBurnRefusal(
+            payload.id(), payload.toSpacecraft(dryMass, load), parkingAltitude, targetAltitude, 0.0)
+        .isEmpty();
   }
 
   /**

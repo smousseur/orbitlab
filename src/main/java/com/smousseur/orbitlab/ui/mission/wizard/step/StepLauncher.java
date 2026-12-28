@@ -8,8 +8,6 @@ import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.event.DefaultMouseListener;
 import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.core.OrbitlabException;
-import com.smousseur.orbitlab.simulation.mission.MissionType;
-import com.smousseur.orbitlab.simulation.mission.context.MissionContext;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Payloads;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.LauncherModel;
@@ -31,15 +29,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Launcher & payload wizard step. Launcher cards and the payload list are driven by the {@link
  * Launchers} and {@link Payloads} catalogs; {@code PAYLOAD_TYPE} carries the catalog id (not the
  * display name) so the mission factory can resolve it.
  *
- * <p>The payload list is narrowed to the models the selected mission type can actually fly — a GEO
- * mission delegates its apogee circularization to the payload's kick motor, so offering an inert
- * payload there would only fail later, during propagation.
+ * <p>The payload list is narrowed to the models that fly the card selected on the first step — a
+ * GEO or a MEO leaves its apogee circularization to the payload, so a satellite that only carries
+ * the propellant to keep its own orbit would be refused on the confirmation button.
  *
  * <p>This is also where the deorbit toggle lives, under the payload row: the toggle is only ever
  * offered on {@link MissionProfile#offersDeorbit()}, and the one payload-dependent refusal it can
@@ -73,7 +72,6 @@ public class StepLauncher implements StepValues {
   private static final int REFUSAL_WRAP_COLUMNS = 96;
 
   private final Container root;
-  private final MissionContext missionContext;
   private final List<SelectableCard> launcherCards = new ArrayList<>();
   private final Label subtitle;
   private Label refusalLabel;
@@ -94,14 +92,34 @@ public class StepLauncher implements StepValues {
   private final ToggleSwitch deorbit;
 
   private String selectedLauncher;
-  private MissionType shownMissionType;
   private MissionProfile profile;
+
+  /** The payload on screen, which the mass beside it belongs to. */
+  private PayloadModel payload;
+
+  /** The payload the user or a reopened mission asked for, {@code null} while the card decides. */
+  private PayloadModel pickedPayload;
+
+  /**
+   * What a reopened mission flies and the card it was reopened on, {@code null} for a new one. It
+   * is offered there even when a new mission would not be offered it: a satellite much lighter than
+   * its model may fly an orbit that the model cannot.
+   */
+  private PayloadModel reopenedPayload;
+
+  private MissionProfile reopenedProfile;
+
+  /** The mass each payload was left with when a card took it off the screen, by catalog id. */
+  private final Map<String, String> massesLeft = new HashMap<>();
 
   /** Whether {@link #deorbitGroup} is currently a child of {@link #deorbitHolder}. */
   private boolean deorbitShown;
 
-  public StepLauncher(MissionContext missionContext) {
-    this.missionContext = missionContext;
+  /**
+   * @param profile the card selected on the first step when the wizard opens
+   */
+  public StepLauncher(MissionProfile profile) {
+    this.profile = Objects.requireNonNull(profile, "profile");
     root = new Container(new BoxLayout(Axis.Y, FillMode.None));
     root.setBackground(null);
     root.setPreferredSize(new Vector3f(FormStyles.CONTENT_WIDTH, FormStyles.CONTENT_HEIGHT, 0));
@@ -175,26 +193,17 @@ public class StepLauncher implements StepValues {
 
     root.addChild(UiKit.fieldLabelRow("PAYLOAD", "lbl-box"));
     root.addChild(UiKit.vSpacer(ROW_GAP));
-    List<PayloadModel> payloads = eligiblePayloads(missionContext.getSelectedMissionType());
-    payloadType =
-        new PopupList(
-            PAYLOAD_POPUP_W,
-            payloads.stream().map(PayloadModel::displayName).toList(),
-            payloads.getFirst().displayName());
+    List<PayloadModel> payloads = offeredPayloads();
+    payload = payloads.getFirst();
+    payloadType = new PopupList(PAYLOAD_POPUP_W, namesOf(payloads), payload.displayName());
 
     payloadRow.addChild(payloadType.getNode());
 
     payloadRow.addChild(UiKit.hSpacer(COL_GAP));
     massField = new ValueField(MASS_FIELD_W, "kg", "");
-    massField.setText(defaultMassText(payloads.getFirst()));
+    massField.setText(defaultMassText(payload));
     payloadRow.addChild(massField.getNode());
-    payloadType.setOnSelect(
-        selectedName -> {
-          findByDisplayName(selectedName)
-              .ifPresent(payload -> massField.setText(defaultMassText(payload)));
-          // Same reasoning as the launcher cards: a kick motor is a way out.
-          clearRefusal();
-        });
+    payloadType.setOnSelect(this::pickPayload);
 
     root.addChild(payloadRow);
 
@@ -220,7 +229,7 @@ public class StepLauncher implements StepValues {
     refusalLabel.setFont(UiKit.ibmPlexMono(11));
     refusalLabel.setColor(FormStyles.DANGER);
 
-    applyMissionType(missionContext.getSelectedMissionType());
+    setProfile(profile);
   }
 
   /**
@@ -239,7 +248,7 @@ public class StepLauncher implements StepValues {
   }
 
   /** Clears any refusal on display; harmless when there is none. */
-  public void clearRefusal() {
+  public final void clearRefusal() {
     if (!refusalLabel.getText().isEmpty()) {
       refusalLabel.setText("");
     }
@@ -270,27 +279,27 @@ public class StepLauncher implements StepValues {
     return root;
   }
 
-  /** Keeps the payload list in step with the mission type picked on the first wizard step. */
-  public void update() {
-    applyMissionType(missionContext.getSelectedMissionType());
+  /**
+   * Follows the card selected on the first step: offers the payloads that fly it, and the deorbit
+   * toggle where {@link MissionProfile#offersDeorbit()} allows it.
+   *
+   * <p>What the user did on this step is kept for the cards it still suits. The {@link #deorbit}
+   * flag is untouched, so a LEO mission left checked and switched to MEO and back is still checked
+   * — only {@link #getValues()} decides whether that state is published. A payload picked by hand
+   * comes back in the same way, with its mass; one the card had proposed gives way to the proposal
+   * of the next.
+   *
+   * @param profile the profile selected on the first step
+   */
+  public final void setProfile(MissionProfile profile) {
+    this.profile = Objects.requireNonNull(profile, "profile");
+    showPayloads();
+    showDeorbit();
   }
 
-  /**
-   * Sets the mission profile the first wizard step currently has selected, called once when the
-   * wizard is built, then again on every profile change. Attaches or detaches the deorbit toggle
-   * group — built once, in the constructor — to {@link #deorbitHolder}: shown only when {@link
-   * MissionProfile#offersDeorbit()} allows it for this profile, hidden otherwise. The group itself,
-   * and everything the user has clicked in it, is never rebuilt.
-   *
-   * <p>The {@link #deorbit} flag itself is untouched by a profile switch, so a LEO mission left
-   * checked and switched to MEO and back is still checked — only {@link #getValues()} decides
-   * whether that state is published, from the current profile.
-   *
-   * @param profile the profile selected on the first step, or {@code null} before one is known
-   */
-  public void setProfile(MissionProfile profile) {
-    this.profile = profile;
-    boolean shown = profile != null && profile.offersDeorbit();
+  /** Attaches or detaches {@link #deorbitGroup}, which is built once and never rebuilt. */
+  private void showDeorbit() {
+    boolean shown = profile.offersDeorbit();
     if (shown == deorbitShown) {
       return;
     }
@@ -302,39 +311,51 @@ public class StepLauncher implements StepValues {
   }
 
   /**
-   * Narrows the payload list to the models the given mission type can fly, keeping the current
-   * selection when it survives the filter so a round trip through the stepper does not silently
-   * discard the user's payload and the mass they typed.
+   * Offers the payloads of the card, and changes the one on screen when it is not the right one.
    */
-  private void applyMissionType(MissionType type) {
-    if (type == shownMissionType) {
-      return;
+  private void showPayloads() {
+    List<PayloadModel> offered = offeredPayloads();
+    boolean keepsPicked = pickedPayload != null && offered.contains(pickedPayload);
+    PayloadModel next = keepsPicked ? pickedPayload : offered.getFirst();
+    if (!next.equals(payload)) {
+      massesLeft.put(payload.id(), massField.getText());
+      massField.setText(massesLeft.getOrDefault(next.id(), defaultMassText(next)));
+      payload = next;
+      // It was about the payload that has just gone.
+      clearRefusal();
     }
-    List<PayloadModel> eligible = eligiblePayloads(type);
-    String current = payloadType.getSelectedValue();
-    PayloadModel selection =
-        eligible.stream()
-            .filter(payload -> payload.displayName().equals(current))
-            .findFirst()
-            .orElse(null);
-    if (selection == null) {
-      // The selected payload cannot fly this mission type. The mass on screen belonged to it, so it
-      // goes back to the default of the payload taking its place.
-      selection = eligible.getFirst();
-      massField.setText(defaultMassText(selection));
-    }
-    payloadType.setOptions(
-        eligible.stream().map(PayloadModel::displayName).toList(), selection.displayName());
-    subtitle.setText(type.requiresPayloadPropulsion() ? SUBTITLE_PROPELLED : SUBTITLE);
-    shownMissionType = type;
+    payloadType.setOptions(namesOf(offered), payload.displayName());
+    subtitle.setText(
+        profile.missionType().requiresPayloadPropulsion() ? SUBTITLE_PROPELLED : SUBTITLE);
   }
 
-  private static List<PayloadModel> eligiblePayloads(MissionType type) {
-    List<PayloadModel> eligible = Payloads.forMissionType(type);
-    if (eligible.isEmpty()) {
-      throw new OrbitlabException("No payload in the catalog can fly a " + type + " mission");
+  private List<PayloadModel> offeredPayloads() {
+    List<PayloadModel> offered =
+        Payloads.forMissionType(profile.missionType()).stream()
+            .filter(model -> profile.isFlownBy(model) || isReopened(model))
+            .toList();
+    if (offered.isEmpty()) {
+      throw new OrbitlabException("No payload in the catalog can fly a " + profile + " mission");
     }
-    return eligible;
+    return offered;
+  }
+
+  private boolean isReopened(PayloadModel model) {
+    return profile == reopenedProfile && model.equals(reopenedPayload);
+  }
+
+  private void pickPayload(String displayName) {
+    offeredPayloads().stream()
+        .filter(model -> model.displayName().equals(displayName))
+        .findFirst()
+        .ifPresent(
+            model -> {
+              payload = model;
+              pickedPayload = model;
+              massField.setText(defaultMassText(model));
+            });
+    // Same reasoning as the launcher cards: a kick motor is a way out.
+    clearRefusal();
   }
 
   @Override
@@ -349,14 +370,9 @@ public class StepLauncher implements StepValues {
 
   @Override
   public Map<String, Object> getValues() {
-    MissionType type = missionContext.getSelectedMissionType();
-    String payloadId =
-        findByDisplayName(payloadType.getSelectedValue())
-            .map(PayloadModel::id)
-            .orElseGet(() -> eligiblePayloads(type).getFirst().id());
     Map<String, Object> values = new HashMap<>();
     values.put(FormField.LAUNCHER_TYPE.key(), selectedLauncher);
-    values.put(FormField.PAYLOAD_TYPE.key(), payloadId);
+    values.put(FormField.PAYLOAD_TYPE.key(), payload.id());
     values.put(FormField.PAYLOAD_MASS.key(), NumberRule.number(massField.getText()).orElse(0d));
     if (publishesDeorbit(profile, deorbit.isOn())) {
       values.put(FormField.DEORBIT.key(), Boolean.TRUE);
@@ -390,12 +406,18 @@ public class StepLauncher implements StepValues {
     }
     String payloadId = FormValues.string(values, FormField.PAYLOAD_TYPE);
     if (payloadId != null) {
-      // Looked up in the narrowed list, not the whole catalog: a payload absent from it is one this
-      // mission type cannot fly, and the eligible default already on screen is the better offer.
-      eligiblePayloads(missionContext.getSelectedMissionType()).stream()
-          .filter(payload -> payload.id().equals(payloadId))
+      // Looked up among those of the mission type, not in the whole catalog: a payload made for
+      // another one cannot fly it, and what the card proposes is the better offer.
+      Payloads.forMissionType(profile.missionType()).stream()
+          .filter(model -> model.id().equals(payloadId))
           .findFirst()
-          .ifPresent(payload -> payloadType.setSelectedValue(payload.displayName()));
+          .ifPresent(
+              model -> {
+                reopenedPayload = model;
+                reopenedProfile = profile;
+                pickedPayload = model;
+                showPayloads();
+              });
     }
     double payloadMass = FormValues.number(values, FormField.PAYLOAD_MASS, 0d);
     if (payloadMass > 0) {
@@ -419,10 +441,8 @@ public class StepLauncher implements StepValues {
     }
   }
 
-  private static java.util.Optional<PayloadModel> findByDisplayName(String displayName) {
-    return Payloads.all().stream()
-        .filter(payload -> payload.displayName().equals(displayName))
-        .findFirst();
+  private static List<String> namesOf(List<PayloadModel> payloads) {
+    return payloads.stream().map(PayloadModel::displayName).toList();
   }
 
   private static String defaultMassText(PayloadModel payload) {
