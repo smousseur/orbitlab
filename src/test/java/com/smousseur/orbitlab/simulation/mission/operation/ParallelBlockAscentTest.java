@@ -41,8 +41,8 @@ import org.orekit.utils.Constants;
  * must move nothing — <b>to the bit</b>, not to a tolerance. {@code L1} proved it with the split as
  * a fixture against the catalog; {@code L2} moved the split <em>into</em> the catalog, so the
  * reference swapped sides. {@code L3} throttled the catalog's core, so they swapped once more:
- * {@link #AGGREGATED} is the frozen pre-L2 entry and the subject is {@link #FULL_THRUST}, the
- * catalog's own stages with the throttle taken back off. Neither side is a pinned literal.
+ * {@link #AGGREGATED} is the frozen pre-L2 entry and the subject is {@link #SPLIT}, the catalog's
+ * own stages with the throttle taken back off, on the engine of the entry.
  *
  * <p><b>Why the proof is kept rather than retired with L2.</b> The block's arithmetic — thrust
  * aggregation, {@code ΣF/Σ(F/Isp)}, depletion floor, consumption pro rata — outlives this lot and
@@ -52,8 +52,9 @@ import org.orekit.utils.Constants;
  *
  * <p><b>Why bit equality is reachable.</b> Every figure of the split is an exact integer and the
  * boosters are twice the core, so the aggregate thrust is 22 800 000 N exactly, {@code ΣF/Σ(F/Isp)}
- * lands on 298 s exactly (296 before PHY-2/L3), and the block's dry mass, depletion floor, burn
- * duration and jettison mass all reproduce the former S1's.
+ * lands on 298 s exactly, and the block's dry mass, depletion floor, burn duration and jettison
+ * mass all reproduce the former S1's. The engine of the catalog does not allow it: its 311 s come
+ * out of that quotient one rounding short, which moves the ascent by 3 nm.
  *
  * <p>The profile flown is the one the two zero-tolerance gates use — hand-written loads {@code {600
  * 000, 100 000}} on {@code Spacecraft.LEGACY} — which split at the exact 2/3–1/3 pro rata.
@@ -90,7 +91,7 @@ class ParallelBlockAscentTest {
   @Test
   void theCatalogBlockReproducesTheFormerFirstStageBitForBit() {
     var aggregated = AGGREGATED.instantiate(SEQUENTIAL_LOADS, Spacecraft.LEGACY);
-    var split = FULL_THRUST.instantiate(SPLIT_LOADS, Spacecraft.LEGACY);
+    var split = SPLIT.instantiate(SPLIT_LOADS, Spacecraft.LEGACY);
 
     var reference = aggregated.resolveActiveStage(aggregated.getMass());
     var block = split.resolveActiveStage(split.getMass());
@@ -130,7 +131,7 @@ class ParallelBlockAscentTest {
   @Test
   void theSplitFalconHeavyFliesTheVerySameAscent() {
     SpacecraftState sequential = flyAscent(missionOf(AGGREGATED, SEQUENTIAL_LOADS));
-    SpacecraftState split = flyAscent(missionOf(FULL_THRUST, SPLIT_LOADS));
+    SpacecraftState split = flyAscent(missionOf(SPLIT, SPLIT_LOADS));
 
     double deltaPosition = Vector3D.distance(sequential.getPosition(), split.getPosition());
     double deltaVelocity =
@@ -182,9 +183,9 @@ class ParallelBlockAscentTest {
     SpacecraftState entry = mission.getInitialState(epoch());
     AscentPlan plan = maneuverOf(mission, entry).plan(entry, new double[] {600.0, 0.32});
 
-    // Boosters run dry at 822 000 / 5 201.2 kg/s; the core then burns its 78 t at full thrust.
-    double boosterFlow = 15_200_000 / (298 * G0);
-    double coreFlow = 7_600_000 / (298 * G0);
+    // Boosters run dry at 822 000 / 5 395.0 kg/s; the core then burns its 78 t at full thrust.
+    double boosterFlow = 16_454_000 / (311 * G0);
+    double coreFlow = 8_227_000 / (311 * G0);
 
     assertEquals(822_000 / boosterFlow, plan.burn1Duration(), 1e-6);
     assertEquals(78_090 / coreFlow, plan.coreBurnDuration(), 0.05);
@@ -194,10 +195,10 @@ class ParallelBlockAscentTest {
         String.format(Locale.ROOT, "%.1f", plan.coreBurnDuration()),
         String.format(Locale.ROOT, "%.1f", plan.burn1Duration() + plan.coreBurnDuration()));
     assertEquals(
-        188.1,
+        181.3,
         plan.burn1Duration() + plan.coreBurnDuration(),
         0.5,
-        "the core flies the 188.1 s that f = 0.81 produces (186.8 before the L3 ISP raise)");
+        "the core flies the 181.3 s that f = 0.81 produces");
   }
 
   /**
@@ -310,7 +311,6 @@ class ParallelBlockAscentTest {
                   "S1 (3 cores aggregated)",
                   66_000,
                   1_233_000,
-                  // 298 s since PHY-2/L3 raised the split cores' ISP; the aggregate mirrors them.
                   new PropulsionSystem(298, 22_800_000),
                   new StageCapabilities(
                       IgnitionMode.GROUND,
@@ -322,6 +322,28 @@ class ParallelBlockAscentTest {
                   new AerodynamicProperties(31.6, 0.4)),
               Launchers.FALCON_HEAVY.stages().getLast()),
           FULL_THRUST.ascentProfile());
+
+  /** The three cores of the catalog at full thrust, each on a third of the engine above. */
+  private static final LauncherModel SPLIT =
+      new LauncherModel(
+          "FALCON_HEAVY_SPLIT",
+          "Falcon Heavy (split first stage)",
+          FULL_THRUST.stages().stream().map(ParallelBlockAscentTest::onTheFormerEngine).toList(),
+          FULL_THRUST.ascentProfile());
+
+  private static StageModel onTheFormerEngine(StageModel stage) {
+    if (stage.capabilities().ignition() != IgnitionMode.GROUND) {
+      return stage;
+    }
+    return new StageModel(
+        stage.name(),
+        stage.unitDryMass(),
+        stage.unitPropellantCapacity(),
+        new PropulsionSystem(298, 7_600_000),
+        stage.capabilities(),
+        stage.unitAerodynamics(),
+        stage.multiplicity());
+  }
 
   private static double[] fullLoads() {
     return new double[] {822_000, 411_000, 107_500};

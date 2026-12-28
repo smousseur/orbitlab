@@ -39,13 +39,22 @@ public final class Launchers {
    * Cape Canaveral the pressure reached the limit at 41 s, as the engines ended throttling down,
    * and the best ascent had to be lofted to a hand-off at 10.4 degrees instead of 7.
    *
-   * <p>It must not hold back too much either. At 70 % the vehicle was still low and slow when the
-   * thrust came back, and the pressure climbed to a second peak, higher than the first, 85 to 92 s
-   * after lift-off. At this level the highest peak comes 63 to 70 s after lift-off on the 34
-   * missions flown, for the same propellant left in orbit.
+   * <p>It must not hold back too much either. At 71 % the vehicle is still low and slow when the
+   * thrust comes back, and the pressure climbs to a second peak, higher than the first, 84 to 89 s
+   * after lift-off. At this level the highest peak comes 63 to 69 s after lift-off on the 34
+   * missions flown, and 28 of them meet it when the real vehicle does; that is 12 at 78 %, too
+   * early, and 22 at 74 %, too late.
    */
   private static final ThrottleProgram FALCON_HEAVY_THROTTLE =
-      new ThrottleProgram(0.78, 30.0, 82.0, 6.0);
+      new ThrottleProgram(0.76, 30.0, 82.0, 6.0);
+
+  /**
+   * The nine Merlin engines of one Falcon core, on the figures published for them in vacuum: 311 s
+   * and 8 227 kN. The exit area is the one that gives back the 7 607 kN published at the ground;
+   * nine nozzles of 0.92 m, the published diameter of the engine, make 5.98 m².
+   */
+  private static final PropulsionSystem FALCON_CORE_ENGINES =
+      new PropulsionSystem(311, 8_227_000, 6.12);
 
   /**
    * Falcon Heavy (expendable): two strap-on cores burning in parallel with a third, identical
@@ -61,8 +70,8 @@ public final class Launchers {
    * throttled and starts outliving them.
    *
    * <p>Figures are <b>per exemplar</b> — one core is a third of the block: 22 t dry, 411 t of
-   * kerolox, 7.6 MN, 10.5 m². The aggregate reads 66 t / 1 233 t / 22.8 MN, which is what the
-   * catalog declared before the split.
+   * kerolox, 8.2 MN in vacuum, 10.5 m². The aggregate reads 66 t / 1 233 t / 24.7 MN, the 22.8 MN
+   * of a Falcon Heavy once the air at the ground has taken its part.
    *
    * <p><b>70 m is checked against the mesh, not just asserted.</b> The fairing spans 0.1878 of the
    * normalized stack, which at this height is 13.1 m — the fairing's quoted length to the decimetre
@@ -78,11 +87,7 @@ public final class Launchers {
                   "Boosters (2 side cores)",
                   22_000,
                   411_000,
-                  // Sea level 282 s / vacuum 311 s. Was 296 s, a mean-trajectory proxy standing
-                  // in for ascent drag while no atmosphere was modeled; PHY-2/L3 raised it to 298 s
-                  // so the ISP carries only the sea-level-to-vacuum lapse, the ~51 m/s of measured
-                  // ascent drag becoming explicit once drag is on by default.
-                  new PropulsionSystem(298, 7_600_000),
+                  FALCON_CORE_ENGINES,
                   new StageCapabilities(
                       IgnitionMode.GROUND,
                       0,
@@ -104,8 +109,7 @@ public final class Launchers {
                   "Core",
                   22_000,
                   411_000,
-                  // Same engine and same PHY-2/L3 recalibration as the boosters, 296 → 298 s.
-                  new PropulsionSystem(298, 7_600_000),
+                  FALCON_CORE_ENGINES,
                   new StageCapabilities(
                       IgnitionMode.GROUND,
                       0,
@@ -135,7 +139,7 @@ public final class Launchers {
                   new AerodynamicProperties(10.5, 2.2))),
           // Core throttle 0.81 during the shared phase. The three cores being identical, thrust
           // and propellant are in the same ratio and both blocks would flame out at the same
-          // instant; throttling the centre one is what gives it the 29.8 s solo phase the real
+          // instant; throttling the centre one is what gives it the 29 s solo phase the real
           // vehicle flies. Anchored on the maiden flight's timeline — booster separation T+2:33,
           // centre core MECO T+3:04, so 31 s alone — which does not pin the fraction closer than
           // [0.78, 0.83].

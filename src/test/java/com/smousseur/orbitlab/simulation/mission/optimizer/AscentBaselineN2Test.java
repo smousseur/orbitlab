@@ -216,37 +216,49 @@ class AscentBaselineN2Test extends AbstractTrajectoryOptimizerTest {
   //
   // The mass is again that of an earlier hand-off. The orbits hold: 332 m of perigee on LEO and
   // 0.6 m on GEO, inside ORBIT_RELATIVE_TOLERANCE.
+  // ── RE-RECORDED on the published engine of the Falcon Heavy (2026-12-28) ─
+  // 311 s and 8 227 kN a core in vacuum, the air pushing back on the nozzles, in place of a mean
+  // engine of 298 s and 7 600 kN; and 76 % of that thrust in the dense air. Both ascents changed on
+  // purpose. The tolerances below are UNTOUCHED.
+  //
+  //          transitionTime            MECO mass          final perigee
+  //   LEO    101.4918 → 173.8373   -21 231.5 kg      400 121.4 → 399 807.3 m
+  //   GEO    283.1009 → 240.0865   +11 101.6 kg   35 786 249.2 → 35 786 248.1 m
+  //
+  // The mass is that of a hand-off at another moment. The search is judged on what the upper stage
+  // keeps, and it keeps more on both: 490 kg on LEO, 2 269 kg on GEO. The perigees hold, 314 m on
+  // LEO and 1 m on GEO; the apogee of LEO moves by 643 m.
   private static final Baseline LEO_400_BASELINE =
       new Baseline(
-          101.491815,
+          173.837341,
           new MecoState(
-              108.491815,
-              104103.097,
-              new Vector3D(-4202996.481471, -4912397.173749, 598511.848273),
-              new Vector3D(1648.158084, -3516.614106, 132.395911)),
+              180.837341,
+              82871.548,
+              new Vector3D(-4081929.133001, -5230014.956694, 612246.778878),
+              new Vector3D(2201.417735, -4071.657350, 134.615026)),
           new MecoState(
-              108.491815,
-              104103.097,
-              new Vector3D(-4202996.481471, -4912397.173749, 598511.848273),
-              new Vector3D(1648.158084, -3516.614106, 132.395911)),
-          new OrbitShape(400121.4, 418681.7, 5.306228),
-          4.1);
+              180.837341,
+              82871.548,
+              new Vector3D(-4081929.133001, -5230014.956694, 612246.778878),
+              new Vector3D(2201.417735, -4071.657350, 134.615026)),
+          new OrbitShape(399807.3, 419324.9, 5.310939),
+          10.8);
 
   private static final Baseline GEO_BASELINE =
       new Baseline(
-          283.100939,
+          240.086467,
           new MecoState(
-              290.100939,
-              90501.607,
-              new Vector3D(-3505670.788596, -5427524.260275, 588775.082083),
-              new Vector3D(5425.934034, -3994.169071, -76.854683)),
+              247.086467,
+              101603.230,
+              new Vector3D(-3705891.098402, -5292405.763547, 592444.295158),
+              new Vector3D(5053.021389, -4235.713758, -36.628486)),
           new MecoState(
-              290.100939,
-              90501.607,
-              new Vector3D(-3505670.788596, -5427524.260275, 588775.082083),
-              new Vector3D(5425.934034, -3994.169071, -76.854683)),
-          new OrbitShape(35786249.2, 35791196.4, 0.000034),
-          5.3);
+              247.086467,
+              101603.230,
+              new Vector3D(-3705891.098402, -5292405.763547, 592444.295158),
+              new Vector3D(5053.021389, -4235.713758, -36.628486)),
+          new OrbitShape(35786248.1, 35791195.6, 0.000034),
+          5.2);
 
   @BeforeAll
   static void init() {

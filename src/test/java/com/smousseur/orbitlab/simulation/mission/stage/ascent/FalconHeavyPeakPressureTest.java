@@ -32,7 +32,7 @@ import org.orekit.time.AbsoluteDate;
 class FalconHeavyPeakPressureTest {
 
   /** The turn the search retains for a low orbit from Kourou: its end (s) and its exponent. */
-  private static final double[] LOW_ORBIT_TURN = {212.2, 0.618};
+  private static final double[] LOW_ORBIT_TURN = {200.7, 0.648};
 
   private static final AscentProfile PROFILE = Launchers.FALCON_HEAVY.ascentProfile();
 

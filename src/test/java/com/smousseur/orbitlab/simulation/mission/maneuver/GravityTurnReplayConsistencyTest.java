@@ -124,14 +124,18 @@ class GravityTurnReplayConsistencyTest {
   // RE-RECORDED at PHY-2/L3 (2026-09-11): the Falcon Heavy first stage flies 298 s instead of 296,
   // so this fixed-variable ascent burns a longer first stage (149.98 → 151.04 s) and hands over a
   // different state. The tolerances below are UNTOUCHED; only the reference moves.
-  private static final double REF_BURN1_DURATION_S = 151.040326;
-  private static final double REF_STAGING_COMPLETE_S = 153.040326;
-  private static final double REF_EXIT_DT_S = 155.040326;
+  // RE-RECORDED on the published engine of the Falcon Heavy (2026-12-28): 311 s and 8 227 kN a core
+  // in vacuum, where an average of 298 s and 7 600 kN stood in for it. The first stage gives the
+  // same propellant faster (151.04 → 145.36 s) and hands over 10.7 km and 344 m/s further, at the
+  // same mass. The tolerances below are UNTOUCHED.
+  private static final double REF_BURN1_DURATION_S = 145.364657;
+  private static final double REF_STAGING_COMPLETE_S = 147.364657;
+  private static final double REF_EXIT_DT_S = 149.364657;
   private static final double REF_EXIT_MASS_KG = 21113.827;
   private static final Vector3D REF_EXIT_POSITION =
-      new Vector3D(-3946811.750258, -5015678.338678, 589188.059682);
+      new Vector3D(-3953883.341660, -5023615.384316, 590180.285397);
   private static final Vector3D REF_EXIT_VELOCITY =
-      new Vector3D(6167.860484, -5095.914663, -48.657234);
+      new Vector3D(6326.929357, -5400.929721, -38.031512);
 
   @BeforeAll
   static void setup() {

@@ -66,8 +66,8 @@ public record LauncherModel(
    * The thrust this launcher leaves the pad with: the sum over every ground-lit stage.
    *
    * <p>Reading the bottom stage alone was the same number until {@code PHY-8 / L2} split the Falcon
-   * Heavy's three cores into two entries; it would now report the two strap-ons, 15.2 MN instead of
-   * 22.8. Summing the ground-lit stages is the grandeur a reader actually compares between
+   * Heavy's three cores into two entries; it would now report the two strap-ons alone, two thirds
+   * of the thrust. Summing the ground-lit stages is the grandeur a reader actually compares between
    * launchers, and it stays right whatever the catalog does to its staging afterwards.
    *
    * <p><b>A throttled core leaves the pad throttled.</b> The sum is taken at the thrust each stage
