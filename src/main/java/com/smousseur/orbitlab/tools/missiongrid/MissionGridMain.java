@@ -37,10 +37,10 @@ import org.apache.logging.log4j.core.config.LoggerConfig;
  *   # outputDir defaults to ./missiongrid-out
  * </pre>
  *
- * <p>Without a filter it flies the 75 missions of {@link GridCell#full()}: the 70 of the base grid
- * and the 5 published capacities. A filter is a case-insensitive substring of a mission id, and a
- * mission flies when it matches any of them. {@code --variants} flies the 14 variants of {@link
- * GridCell#variants()} instead.
+ * <p>Without a filter it flies the 77 missions of {@link GridCell#full()}: the 70 of the base grid,
+ * the 5 published capacities and the 2 real flights. A filter is a case-insensitive substring of a
+ * mission id, and a mission flies when it matches any of them. {@code --variants} flies the 14
+ * variants of {@link GridCell#variants()} instead.
  *
  * <p>It writes {@code grid.csv}, one line per mission, and {@code grid.md}, the tables to read.
  * {@code --against} names the CSV of an earlier grid: the Markdown then opens on what changed. The

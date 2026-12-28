@@ -322,13 +322,26 @@ public enum Metric {
   }
 
   /**
-   * The range the metric is expected in for a mission.
+   * The range the metric is expected in for a mission. What was published of a real flight comes
+   * before the range the other missions share.
    *
    * @param cell the mission
    * @return the range, or {@code null} when the metric is not judged on it
    */
   Range rangeFor(GridCell cell) {
-    return range.apply(cell);
+    Range published = publishedRange(cell);
+    return published == null ? range.apply(cell) : published;
+  }
+
+  /**
+   * The range the metric has on a real flight alone.
+   *
+   * @param cell the mission
+   * @return the range, or {@code null} when the mission redoes no real flight or when nothing was
+   *     published of the metric
+   */
+  Range publishedRange(GridCell cell) {
+    return cell.isRealFlight() ? cell.realFlight().rangeOf(this) : null;
   }
 
   String label() {
@@ -343,7 +356,7 @@ public enum Metric {
     return decimals;
   }
 
-  private static Range around(double value, double ratio, String source) {
+  static Range around(double value, double ratio, String source) {
     return new Range(value * (1.0 - ratio), value * (1.0 + ratio), source);
   }
 

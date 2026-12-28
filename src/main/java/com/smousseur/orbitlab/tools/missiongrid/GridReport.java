@@ -97,6 +97,7 @@ final class GridReport {
     outcomes();
     grounded();
     rules();
+    realFlights();
     metrics();
     missions();
     return String.join("\n", lines) + '\n';
@@ -255,6 +256,34 @@ final class GridReport {
         .toList();
   }
 
+  private void realFlights() {
+    List<GridCell> flown =
+        cells.stream()
+            .filter(GridCell::isRealFlight)
+            .filter(cell -> rows.get(cell.id()).outcome() == Outcome.FLOWN)
+            .toList();
+    if (flown.isEmpty()) {
+      return;
+    }
+    section("Vols réels");
+    line("| Mission | Chiffre | Publié | Plage | Volé | Source |");
+    line("|---|---|---:|---|---:|---|");
+    for (GridCell cell : flown) {
+      for (RealFlight.Published published : cell.realFlight().figures()) {
+        Metric metric = published.metric();
+        Range range = metric.rangeFor(cell);
+        line(
+            "| %s | %s | %s | %s | %s | %s |",
+            cell.id(),
+            title(metric),
+            number(metric, published.value()),
+            rangeText(metric, range),
+            figure(metric, cell, rows.get(cell.id())),
+            range.source());
+      }
+    }
+  }
+
   private void metrics() {
     section("Métriques");
     line("| Métrique | Lanceur | Plage | Dans la plage | Plus bas | Plus haut | Source |");
@@ -266,10 +295,15 @@ final class GridReport {
     }
   }
 
+  /**
+   * One metric over the missions of a launcher. A real flight judged on a figure of its own is left
+   * out of it: the others do not share its range.
+   */
   private void metricLine(Metric metric, Launcher launcher) {
     List<GridCell> flown =
         cells.stream()
             .filter(cell -> cell.launcher() == launcher)
+            .filter(cell -> metric.publishedRange(cell) == null)
             .filter(cell -> rows.get(cell.id()).outcome() == Outcome.FLOWN)
             .toList();
     List<GridCell> judged = flown.stream().filter(cell -> metric.rangeFor(cell) != null).toList();
@@ -287,7 +321,7 @@ final class GridReport {
     long inside = judged.stream().filter(cell -> !isOutside(metric, cell)).count();
     line(
         "| %s | %s | %s | %s | %s | %s | %s |",
-        metric.label() + (metric.unit().isEmpty() ? "" : " (" + metric.unit() + ")"),
+        title(metric),
         launcher.name(),
         judged.isEmpty() ? "–" : rangeText(metric, judged),
         judged.isEmpty() ? "–" : inside + " / " + judged.size(),
@@ -302,8 +336,15 @@ final class GridReport {
     if (ranges.size() > 1) {
       return "selon la mission";
     }
-    Range range = ranges.getFirst();
+    return rangeText(metric, ranges.getFirst());
+  }
+
+  private static String rangeText(Metric metric, Range range) {
     return number(metric, range.low()) + " à " + number(metric, range.high());
+  }
+
+  private static String title(Metric metric) {
+    return metric.label() + (metric.unit().isEmpty() ? "" : " (" + metric.unit() + ")");
   }
 
   private String extreme(Metric metric, GridCell cell) {

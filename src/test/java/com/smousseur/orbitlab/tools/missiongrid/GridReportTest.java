@@ -15,6 +15,12 @@ class GridReportTest {
 
   private static final GridCell LEO = FlownCells.LOW_ORBIT;
   private static final GridCell GEO = FlownCells.GEOSTATIONARY;
+  private static final GridCell A64 = FlownCells.cell("A64_Kourou_LEO");
+  private static final GridCell VA267 =
+      GridCell.realFlights().stream()
+          .filter(cell -> cell.realFlight() == RealFlight.VA267)
+          .findFirst()
+          .orElseThrow();
   private static final GridCell CAPACITY =
       GridCell.capacities().stream()
           .filter(cell -> cell.id().startsWith("FH_"))
@@ -54,6 +60,40 @@ class GridReportTest {
 
     assertTrue(report.contains("| Kourou | 0 |"), report);
     assertTrue(report.contains("- FH_Canaveral_LEO_200km_63.8t : 1"), report);
+  }
+
+  @Test
+  void aRealFlightIsSetAgainstWhatWasPublishedOfIt() {
+    GridRow within = flown(VA267, "4.0", Map.of());
+    Map<Metric, String> metrics = new EnumMap<>(within.metrics());
+    metrics.put(Metric.CORE_ALTITUDE, "359.800");
+
+    String report = render(Map.of(), row(VA267, metrics, Map.of()));
+
+    assertTrue(report.contains("- A64_Kourou_LEO_VA267 : 1"), report);
+    assertTrue(
+        report.contains(
+            "| A64_Kourou_LEO_VA267 | Altitude au largage du cœur (km) | 265 | 239 à 292"
+                + " | **360** |"),
+        report);
+    assertTrue(
+        report.contains("| A64_Kourou_LEO_VA267 | Fin des boosters (s) | 145 | 138 à 152 | 145 |"),
+        report);
+  }
+
+  /** The launcher keeps the range all its missions share, and they stay counted against it. */
+  @Test
+  void theFiguresOfARealFlightStayOutOfThoseOfItsLauncher() {
+    String report = render(Map.of(), flown(A64, "4.0", Map.of()), flown(VA267, "4.0", Map.of()));
+
+    assertTrue(report.contains("| Fin du cœur (s) | A64 | 445 à 491 | 1 / 1 |"), report);
+    assertTrue(report.contains("| Accélération max (g) | A64 | 1,0 à 4,6 | 2 / 2 |"), report);
+    assertFalse(report.contains("| Altitude au largage du cœur (km) | A64 | 239"), report);
+  }
+
+  @Test
+  void aGridWithoutARealFlightDoesNotSpeakOfThem() {
+    assertFalse(render(Map.of(), flown(LEO, "5.0", Map.of())).contains("Vols réels"));
   }
 
   @Test

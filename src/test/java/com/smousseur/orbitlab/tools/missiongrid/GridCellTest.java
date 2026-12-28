@@ -28,18 +28,23 @@ class GridCellTest {
 
     assertEquals(70, GridCell.base().size());
     assertEquals(5, GridCell.capacities().size());
+    assertEquals(2, GridCell.realFlights().size());
     assertEquals(14, GridCell.variants().size());
-    assertEquals(89, ids.size());
+    assertEquals(91, ids.size());
   }
 
-  /** A launcher that no longer lifts what it is sold for has to show in every grid. */
+  /**
+   * A launcher that no longer lifts what it is sold for, or that strays from the flights it really
+   * made, has to show in every grid.
+   */
   @Test
-  void thePublishedCapacitiesFlyWithTheBaseGrid() {
+  void thePublishedCapacitiesAndTheRealFlightsFlyWithTheBaseGrid() {
     List<GridCell> flown = GridCell.full();
 
-    assertEquals(75, flown.size());
+    assertEquals(77, flown.size());
     assertTrue(flown.containsAll(GridCell.base()));
     assertTrue(flown.containsAll(GridCell.capacities()));
+    assertTrue(flown.containsAll(GridCell.realFlights()));
   }
 
   /** The heaviest load says nothing of a launcher that is sent to an easier orbit than its own. */
@@ -59,6 +64,21 @@ class GridCellTest {
     Map<String, Object> dueEast = wizardValues("FH_Canaveral_LEO_200km_63.8t");
     assertEquals(63_800.0, dueEast.get("PAYLOAD_MASS"));
     assertFalse(dueEast.containsKey("TARGET_INCLINATION"));
+  }
+
+  /** How high a launcher climbs depends on where it goes and on what it carries. */
+  @Test
+  void aRealFlightIsFlownWithItsOwnLoadToItsOwnOrbit() {
+    Map<String, Object> ariane = wizardValues("A64_Kourou_LEO_VA267");
+    assertEquals(20_000.0, ariane.get("PAYLOAD_MASS"));
+    assertEquals(465.0, ariane.get("LEO_PERIGEE_ALT"));
+    assertEquals(465.0, ariane.get("LEO_APOGEE_ALT"));
+    assertEquals(51.9, ariane.get("TARGET_INCLINATION"));
+
+    Map<String, Object> falcon = wizardValues("FH_Canaveral_LEO_Europa_Clipper");
+    assertEquals(5_800.0, falcon.get("PAYLOAD_MASS"));
+    assertEquals(200.0, falcon.get("LEO_PERIGEE_ALT"));
+    assertFalse(falcon.containsKey("TARGET_INCLINATION"));
   }
 
   /** A key the factory does not find is a mission that would be shown as refused by mistake. */
@@ -81,7 +101,7 @@ class GridCellTest {
   }
 
   private static Map<String, Object> wizardValues(String id) {
-    return GridCell.capacities().stream()
+    return GridCell.full().stream()
         .filter(cell -> cell.id().equals(id))
         .findFirst()
         .orElseThrow()

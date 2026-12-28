@@ -25,6 +25,8 @@ import java.util.stream.Stream;
  * @param inclinationDeg the inclination asked for (degrees), or {@code NaN} for the one the profile
  *     gives by itself
  * @param atCapacity whether the payload is the heaviest the launcher is published to carry there
+ * @param realFlight the real flight the mission redoes, or {@code null} for none; {@link
+ *     #isRealFlight()} tells
  */
 public record GridCell(
     String id,
@@ -35,7 +37,8 @@ public record GridCell(
     double payloadKg,
     boolean deorbit,
     double inclinationDeg,
-    boolean atCapacity) {
+    boolean atCapacity,
+    RealFlight realFlight) {
 
   /** The payload of the low orbits (kg), the one the reference measurements were flown with. */
   private static final double LOW_ORBIT_PAYLOAD_KG = 10_000.0;
@@ -168,18 +171,35 @@ public record GridCell(
   }
 
   /**
-   * What a grid flies unless it is told otherwise: the base missions and the published capacities.
+   * The real flights redone here, each with the load and the orbit it had.
    *
-   * @return the 75 missions
+   * <p>Europa Clipper left for Jupiter from a parking orbit whose altitude was not published. It
+   * flies to the lowest one the wizard offers, and only its climb is compared.
+   *
+   * @return the 2 missions
+   */
+  public static List<GridCell> realFlights() {
+    return List.of(
+        standard(Launcher.A64, Site.KOUROU, MissionProfile.LEO)
+            .flownAs(RealFlight.VA267, "VA267", 465.0, 20_000.0, 51.9),
+        standard(Launcher.FH, Site.CANAVERAL, MissionProfile.LEO)
+            .flownAs(RealFlight.EUROPA_CLIPPER, "Europa_Clipper", 200.0, 5_800.0, Double.NaN));
+  }
+
+  /**
+   * What a grid flies unless it is told otherwise: the base missions, the published capacities and
+   * the real flights.
+   *
+   * @return the 77 missions
    */
   public static List<GridCell> full() {
-    return Stream.concat(base().stream(), capacities().stream()).toList();
+    return Stream.of(base(), capacities(), realFlights()).flatMap(List::stream).toList();
   }
 
   /**
    * Every mission the tool knows.
    *
-   * @return the 89 missions
+   * @return the 91 missions
    */
   public static List<GridCell> all() {
     return Stream.concat(full().stream(), variants().stream()).toList();
@@ -200,7 +220,8 @@ public record GridCell(
         low ? LOW_ORBIT_PAYLOAD_KG : HIGH_ORBIT_PAYLOAD_KG,
         false,
         Double.NaN,
-        false);
+        false,
+        null);
   }
 
   private GridCell variant(String suffix, double altitude, boolean withDeorbit) {
@@ -213,7 +234,8 @@ public record GridCell(
         payloadKg,
         withDeorbit,
         inclinationDeg,
-        atCapacity);
+        atCapacity,
+        realFlight);
   }
 
   private GridCell loaded(int tonnes) {
@@ -226,12 +248,46 @@ public record GridCell(
         tonnes * 1_000.0,
         deorbit,
         inclinationDeg,
-        atCapacity);
+        atCapacity,
+        realFlight);
   }
 
   private GridCell atCapacity(String suffix, double altitude, double payload, double inclination) {
     return new GridCell(
-        id + "_" + suffix, launcher, site, profile, altitude, payload, deorbit, inclination, true);
+        id + "_" + suffix,
+        launcher,
+        site,
+        profile,
+        altitude,
+        payload,
+        deorbit,
+        inclination,
+        true,
+        realFlight);
+  }
+
+  private GridCell flownAs(
+      RealFlight flight, String name, double altitude, double payload, double inclination) {
+    return new GridCell(
+        id + "_" + name,
+        launcher,
+        site,
+        profile,
+        altitude,
+        payload,
+        deorbit,
+        inclination,
+        atCapacity,
+        flight);
+  }
+
+  /**
+   * Whether the mission redoes a flight that was really made.
+   *
+   * @return {@code false} when {@link #realFlight()} is {@code null}
+   */
+  public boolean isRealFlight() {
+    return realFlight != null;
   }
 
   /**
