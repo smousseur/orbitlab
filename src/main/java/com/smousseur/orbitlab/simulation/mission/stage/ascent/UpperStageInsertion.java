@@ -38,7 +38,7 @@ public final class UpperStageInsertion {
 
   /**
    * How far (m) an apsis may be from its target at no charge. The trim that follows corrects that
-   * much, and does so on the payload's propellant when it can.
+   * much.
    */
   private static final double FREE_MISS = 40_000.0;
 

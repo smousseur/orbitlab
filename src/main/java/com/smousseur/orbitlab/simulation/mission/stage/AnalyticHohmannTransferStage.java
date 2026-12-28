@@ -87,7 +87,7 @@ public class AnalyticHohmannTransferStage extends MissionStage {
 
   /**
    * How far from its target (m) an apsis may be left to the final trim. An Ariane 64 bound for 400
-   * km hands it a perigee 21 km low, and the payload raises it on 53 kg of its own propellant.
+   * km hands it a perigee 21 km low, which takes about 50 kg of propellant to raise.
    */
   private static final double TRIM_REACH_M = 20_000.0;
 

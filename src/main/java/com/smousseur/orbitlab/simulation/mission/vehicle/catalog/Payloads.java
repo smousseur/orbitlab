@@ -40,11 +40,9 @@ public final class Payloads {
    * The satellite that keeps its own orbit, and the four numbers that say so.
    *
    * <ul>
-   *   <li><b>15 m/s</b> is two and a half times the worst LEO trim PHY-8 / L0 measured — 6.1 m/s,
-   *       stable to 0.4 m/s across two launchers and three payload masses. A ΔV does not depend on
-   *       the mass carrying it, so that figure survived PHY-5 / L4 handing the trim to the
-   *       satellite alone. PHY-2 is where it gets raised, once drag makes orbit maintenance a real
-   *       expense rather than a residual.
+   *   <li><b>15 m/s</b> is two and a half times a small orbit correction, measured at 6.1 m/s. The
+   *       satellite keeps all of it for the upkeep of its orbit: the upper stage has already flown
+   *       the final trim of the launch.
    *   <li><b>100 kg</b> of tank covers those 15 m/s up to 13 032 kg of dry mass, i.e. 30 % above
    *       the default the wizard pre-fills — the same kind of writing margin {@link #GEO_SAT}
    *       leaves, at +21.6 %.
@@ -52,14 +50,13 @@ public final class Payloads {
    *       shortest way to say this is not a kick motor, and {@code MissionComposer} now checks the
    *       ΔV rather than the presence of a tank, so the distinction is enforced and not just
    *       stated.
-   *   <li><b>400 N</b> keeps the measured trim at 152 s, <b>2.75 % of a revolution</b> at 400 km —
+   *   <li><b>400 N</b> keeps that correction at 152 s, <b>2.75 % of a revolution</b> at 400 km —
    *       inside the 5 % {@link #LUNAR_ORBITER} sets as the limit of a near-impulsive burn — and it
    *       is a thrust the catalog already carries.
    * </ul>
    *
-   * <p><b>It rides, and since PHY-5 / L4 it burns.</b> A LEO whose payload carries a usable load
-   * drops its upper stage after the transfer, and the satellite flies this trim on its own engine;
-   * the load also rides along as mass the launcher must lift.
+   * <p><b>It rides, and does not burn.</b> No stage of a low-orbit mission spends this load, but
+   * the launcher has to lift it, and its presence is what has the upper stage released.
    */
   public static final PayloadModel EARTH_OBSERVATION_SAT =
       // Boxy bus. B = 509 kg/m² at the 10 077 kg departure mass (10 t dry + 77 kg of propellant).

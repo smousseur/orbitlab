@@ -217,8 +217,7 @@ public class EarthOrbitMission extends EarthMission {
   }
 
   /**
-   * Whether the ascent drops the upper stage — after the transfer and, when one is commanded, the
-   * plane trim — and lets the payload fly its own final trim, rather than carrying the upper stage
+   * Whether the upper stage is dropped once the payload is on its final orbit, rather than carried
    * to the end of the mission.
    *
    * @param payload the payload as flown
@@ -234,20 +233,20 @@ public class EarthOrbitMission extends EarthMission {
    * (S1) → S1 separation → Gravity turn (S2)}) — then the transfer, the trim, and the closing
    * coast.
    *
-   * <p><b>Payload delivery.</b> When the payload carries usable propellant, the upper stage is
-   * dropped after the transfer — and after the plane trim, which stays on it — and the payload
-   * flies the final trim on its own engine: the mission actually delivers its satellite. An inert
-   * payload keeps the upper stage to the end, so the chain is byte-identical to before and the
-   * zero-tolerance gates are untouched.
+   * <p><b>Payload delivery.</b> When the payload carries usable propellant, the upper stage trims
+   * the plane, then the orbit, and is dropped last: the payload is released on its final orbit with
+   * its own propellant untouched. The trim is not the payload's because it takes up to 19 m/s
+   * whatever the payload weighs, when the 100 kg a satellite carries give 11 m/s at 20 t and 3 m/s
+   * at 63.8 t. An inert payload keeps the upper stage to the end.
    *
    * @param vehicle the stack that will fly it, read for its staging plan
    * @param profile the launcher's flight profile
    * @param insertion what the search of the ascent is graded on
    * @param launchPlane the target orbital plane
    * @param latitude the launch site latitude in degrees
-   * @param payload the payload atop the stack, asked whether it can fly its own trim
+   * @param payload the payload atop the stack, asked whether the upper stage is dropped
    * @param transfer the transfer/circularization phase, flown by the upper stage
-   * @param trim the final trim, flown by the payload when it can, else by the upper stage
+   * @param trim the final trim, flown by the upper stage
    * @return the full stage list
    */
   private static List<MissionStage> ascentThen(
@@ -275,18 +274,15 @@ public class EarthOrbitMission extends EarthMission {
             : null;
 
     if (dropsUpperStage(payload)) {
-      // The upper stage delivered the payload to orbit (the transfer above) and cleans the plane;
-      // it is then dropped, and the payload flies its own final trim on its own engine. The plane
-      // trim stays on the upper stage: a LEO plane residual outruns the
-      // payload's small trim budget. The separation's role guard refuses to fire if a lower
-      // stage still holds propellant, exactly as GEO's does.
+      // The plane first: turning it away from an apsis changes the shape of the orbit, which the
+      // trim then sets right.
       if (planeTrim != null) {
         stages.add(planeTrim);
       }
+      stages.add(trim);
       stages.add(
           new StageSeparationStage(
               StageNames.UPPER_SEPARATION, profile.interstageCoastDuration(), StageRole.UPPER));
-      stages.add(trim);
     } else {
       stages.add(trim);
       if (planeTrim != null) {
