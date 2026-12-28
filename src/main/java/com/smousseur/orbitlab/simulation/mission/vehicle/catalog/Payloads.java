@@ -168,8 +168,10 @@ public final class Payloads {
   }
 
   /**
-   * Returns the payload models a mission of the given type can actually fly, on the two axes the
-   * question has: what the payload must be able to <b>do</b> — {@link
+   * Returns the payload models made for a mission of the given type. Whether the engine of one is
+   * strong enough is not looked at: that depends on the orbit, which a type does not hold.
+   *
+   * <p>The question has two axes: what the payload must be able to <b>do</b> — {@link
    * MissionType#deliversToStableOrbit()}, which keeps only the propelled models for an orbital
    * mission — and where it is meant to <b>fly</b>. A third axis joined them at PHY-8 / L6: what a
    * payload is <b>for</b>, which takes the cargo module out of every list until MIS-6 gives it the

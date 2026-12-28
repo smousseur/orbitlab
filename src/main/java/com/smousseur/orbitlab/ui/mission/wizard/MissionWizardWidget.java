@@ -144,7 +144,7 @@ public class MissionWizardWidget implements AutoCloseable {
         new StepMissionType(
             missionContext, initialProfile(missionContext, initialValues), editMode);
     stepPanels.put(MissionWizardStep.MISSION, stepMissionType.getNode());
-    stepLauncher = new StepLauncher(missionContext);
+    stepLauncher = new StepLauncher(stepMissionType.selectedProfile());
     stepPanels.put(MissionWizardStep.LAUNCHER, stepLauncher.getNode());
     stepValues =
         Map.of(
@@ -153,7 +153,6 @@ public class MissionWizardWidget implements AutoCloseable {
             MissionWizardStep.PARAMETERS, stepParameters,
             MissionWizardStep.LAUNCHER, stepLauncher);
     stepParameters.setProfile(stepMissionType.selectedProfile());
-    stepLauncher.setProfile(stepMissionType.selectedProfile());
     stepMissionType.setOnProfileSelected(
         profile -> {
           stepParameters.setProfile(profile);
@@ -214,10 +213,9 @@ public class MissionWizardWidget implements AutoCloseable {
     backdrop.update(cam);
     placement.update(cam.getWidth(), cam.getHeight());
     stepParameters.update(tpf);
-    stepLauncher.update();
     if (openedWith == null) {
       // Not at construction: the parameters of the mission's card are only put up, and the values
-      // derived from them written, by the two updates above.
+      // derived from them written, by the update above.
       openedWith = shown();
     }
   }
