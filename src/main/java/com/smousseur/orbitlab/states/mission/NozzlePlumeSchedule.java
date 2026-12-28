@@ -2,6 +2,7 @@ package com.smousseur.orbitlab.states.mission;
 
 import com.smousseur.orbitlab.engine.NozzlePlumeConfig;
 import com.smousseur.orbitlab.engine.scene.spacecraft.PlumeDrive;
+import com.smousseur.orbitlab.simulation.mission.statistics.BurnTimeline;
 import org.orekit.time.AbsoluteDate;
 
 /**

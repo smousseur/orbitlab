@@ -10,13 +10,12 @@ import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.detector.DepletionGuard;
 import com.smousseur.orbitlab.simulation.mission.operation.GEOMission;
 import com.smousseur.orbitlab.simulation.mission.optimizer.OptimizationResult;
-import com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnConstraints;
 import com.smousseur.orbitlab.simulation.mission.runtime.StageChainRunner;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentPlan;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentSequence;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.GravityTurnFirstBurnStage;
+import com.smousseur.orbitlab.simulation.mission.stage.ascent.UpperStageInsertion;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
-import com.smousseur.orbitlab.simulation.mission.vehicle.PropellantBudget;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Payloads;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
@@ -109,8 +108,8 @@ class GravityTurnReplayConsistencyTest {
   // is
   // legitimate and is documented here; widening a tolerance to make a test pass is the failure spec
   // §9 forbids, and the two must not be confused.
-  // RE-RECORDED at PHY-8, closing the L3 fallout: PropellantBudget now reserves 1 300 m/s of
-  // insertion ΔV on the top stage, so this fixture's Falcon Heavy leaves the pad with a fuller S2.
+  // RE-RECORDED at PHY-8, closing the L3 fallout: the sizing of the top stage had just gained 1 300
+  // m/s of insertion ΔV, so this fixture's Falcon Heavy leaves the pad with a fuller S2.
   // The displacement was measured before being accepted:
   //
   //   MECO mass  17 360.267 -> 21 476.105 kg   (+4 115.838)
@@ -168,21 +167,24 @@ class GravityTurnReplayConsistencyTest {
         new AscentProfile(
             profile.verticalAscentDuration(),
             profile.pitchKickAngleDeg(),
-            profile.interstageCoastDuration()));
+            profile.interstageCoastDuration(),
+            1.0,
+            profile.maxDynamicPressure()));
   }
 
-  /** Real Falcon Heavy GEO mission, fully assembled from the catalogs. */
+  /**
+   * A Falcon Heavy GEO mission, with the loads the reference below was recorded with: an upper
+   * stage sized for the mission. A mission leaves with a full one, and would not reproduce the
+   * recording.
+   */
   private static GEOMission geoMission() {
-    double payloadDryMass = Payloads.GEO_SAT.defaultDryMass();
-    PropellantBudget.SizedLoads geoLoads =
-        PropellantBudget.loadsForGeo(
-            FULL_THRUST, Payloads.GEO_SAT, payloadDryMass, PARKING_ALT, LAT);
+    double[] launcherLoads = {822_000.0, 411_000.0, 14_372.684501646187};
     return new GEOMission(
         "GT replay test",
         new LaunchConfiguration(
             FULL_THRUST,
-            geoLoads.launcherLoads(),
-            Payloads.GEO_SAT.toSpacecraft(payloadDryMass, geoLoads.payloadLoad())),
+            launcherLoads,
+            Payloads.GEO_SAT.toSpacecraft(Payloads.GEO_SAT.defaultDryMass(), 1_315.1887833798764)),
         PARKING_ALT,
         GEO_ALT,
         LAT,
@@ -392,7 +394,7 @@ class GravityTurnReplayConsistencyTest {
   /**
    * Étape 0 of the explicit-staging migration: the numeric reference of the gravity turn at
    * <b>fixed variables</b>, so the split into {@code Gravity turn (S1) → S1 separation → Gravity
-   * turn (S2)} can be checked without running CMA-ES.
+   * turn (S2)} can be checked without running a search.
    *
    * <p>Three quantities are pinned, and they are exactly the ones the split must reproduce:
    *
@@ -460,7 +462,7 @@ class GravityTurnReplayConsistencyTest {
         AscentSequence.gravityTurn(
             mission.getVehicle(),
             FULL_THRUST.ascentProfile(),
-            GravityTurnConstraints.forTarget(PARKING_ALT),
+            UpperStageInsertion.parking(PARKING_ALT),
             LAT);
     ((GravityTurnFirstBurnStage) ascent.getFirst())
         .applyOptimization(new OptimizationResult(variables, 0.0, entry, 1, entry));
@@ -508,8 +510,8 @@ class GravityTurnReplayConsistencyTest {
   }
 
   /**
-   * The optimize-vs-replay contract of the split: the chain the CMA-ES problem flies and the chain
-   * the ephemeris pass replays are the <b>same</b> traversal of the same three phases, so they must
+   * The optimize-vs-replay contract of the split: the chain the search flies and the chain the
+   * ephemeris pass replays are the <b>same</b> traversal of the same three phases, so they must
    * land on the same MECO — not merely within the N2 budget.
    *
    * <p>This is what closes the door the divergence of bilan 11 §3.9 came through. Two
@@ -528,7 +530,7 @@ class GravityTurnReplayConsistencyTest {
             AscentSequence.gravityTurn(
                     optimizeMission.getVehicle(),
                     FULL_THRUST.ascentProfile(),
-                    GravityTurnConstraints.forTarget(PARKING_ALT),
+                    UpperStageInsertion.parking(PARKING_ALT),
                     LAT)
                 .getFirst();
     SpacecraftState optimize = firstBurn.buildProblem(optimizeMission).propagate(variables);
@@ -566,7 +568,7 @@ class GravityTurnReplayConsistencyTest {
             AscentSequence.gravityTurn(
                     geoMission().getVehicle(),
                     FULL_THRUST.ascentProfile(),
-                    GravityTurnConstraints.forTarget(PARKING_ALT),
+                    UpperStageInsertion.parking(PARKING_ALT),
                     LAT)
                 .getFirst();
     double[] variables = {gt.maneuver().getStagingCompleteTime() + 2.0, 0.32};

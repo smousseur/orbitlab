@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.OrekitService;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
@@ -26,7 +25,6 @@ class OrbitalPropulsionInvariantTest {
 
   private static final double LAT = 5.23;
   private static final double LON = -52.77;
-  private static final OptimizationType FAST = OptimizationType.FAST;
 
   @BeforeAll
   static void setup() {
@@ -52,7 +50,7 @@ class OrbitalPropulsionInvariantTest {
             "LEO", falconHeavy(inert()), 400_000.0, 400_000.0, "Kourou", LAT, LON, 0.0, null);
 
     OrbitlabException failure =
-        assertThrows(OrbitlabException.class, () -> MissionComposer.compose(leo, FAST));
+        assertThrows(OrbitlabException.class, () -> MissionComposer.compose(leo));
     assertTrue(
         failure.getMessage().toLowerCase(Locale.ROOT).contains("propulsion"),
         () -> "the message must name the missing propulsion: " + failure.getMessage());
@@ -73,7 +71,7 @@ class OrbitalPropulsionInvariantTest {
             0.0,
             null);
 
-    assertThrows(OrbitlabException.class, () -> MissionComposer.compose(geo, FAST));
+    assertThrows(OrbitlabException.class, () -> MissionComposer.compose(geo));
   }
 
   @Test
@@ -91,7 +89,7 @@ class OrbitalPropulsionInvariantTest {
             null,
             null);
 
-    assertThrows(OrbitlabException.class, () -> MissionComposer.compose(lunarOrbit, FAST));
+    assertThrows(OrbitlabException.class, () -> MissionComposer.compose(lunarOrbit));
   }
 
   @Test
@@ -110,7 +108,7 @@ class OrbitalPropulsionInvariantTest {
             null,
             null);
 
-    assertDoesNotThrow(() -> MissionComposer.compose(flyby, FAST));
+    assertDoesNotThrow(() -> MissionComposer.compose(flyby));
   }
 
   @Test
@@ -127,6 +125,6 @@ class OrbitalPropulsionInvariantTest {
             0.0,
             null);
 
-    assertDoesNotThrow(() -> MissionComposer.compose(leo, FAST));
+    assertDoesNotThrow(() -> MissionComposer.compose(leo));
   }
 }

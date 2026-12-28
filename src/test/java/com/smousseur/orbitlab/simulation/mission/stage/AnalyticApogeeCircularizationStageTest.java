@@ -10,7 +10,6 @@ import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropellantBudget;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.VehicleStack;
-import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Payloads;
 import java.util.List;
 import org.hipparchus.util.FastMath;
@@ -169,17 +168,10 @@ class AnalyticApogeeCircularizationStageTest {
 
   private static Spacecraft budgetedSatellite(
       double dryMass, double altitude, double planeChangeDeg) {
-    PropellantBudget.SizedLoads loads =
-        PropellantBudget.loadsForHighOrbit(
-            Launchers.ARIANE_64,
-            Payloads.GEO_SAT,
-            dryMass,
-            PARKING_ALTITUDE,
-            altitude,
-            KOUROU_LATITUDE_DEG,
-            planeChangeDeg,
-            FastMath.PI / 2.0);
-    return Payloads.GEO_SAT.toSpacecraft(dryMass, loads.payloadLoad());
+    double load =
+        PropellantBudget.apogeeBurnLoad(
+            Payloads.GEO_SAT, dryMass, PARKING_ALTITUDE, altitude, planeChangeDeg);
+    return Payloads.GEO_SAT.toSpacecraft(dryMass, load);
   }
 
   /** The orbit the upper stage leaves the satellite on: its apogee is at the ascending node. */

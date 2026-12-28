@@ -32,9 +32,9 @@ import org.orekit.utils.Constants;
  *
  * <p><b>Outside the stage chain, by construction.</b> A mission carries its tail beside {@link
  * Mission#getStages()}, never in it: the optimize pass walks the stages, so it never sees the tail,
- * and neither the CMA-ES loop nor the zero-tolerance gates can be moved by it. The tail is planned
- * and flown once, after the mission itself has been computed, from the state the mission reached at
- * its horizon.
+ * and neither the search of the ascent nor the zero-tolerance gates can be moved by it. The tail is
+ * planned and flown once, after the mission itself has been computed, from the state the mission
+ * reached at its horizon.
  *
  * <p><b>Planned by flying, then materialized.</b> The sequence is not solved in closed form: each
  * segment — the coast to the next apogee, then the burn — is flown, as the very stage that will be

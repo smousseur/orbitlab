@@ -18,8 +18,8 @@ import java.util.concurrent.atomic.AtomicLong;
  * teaching fifteen call sites a value that behaves identically to {@code COMPUTING} at every one of
  * them. Advancement is volatile, high-churn state; the mission's lifecycle status is not.
  *
- * <p><b>Threading.</b> {@link #onEvaluation()} is called from the threads that evaluate the CMA-ES
- * candidates and is a single atomic increment. {@link #onProgress} is called only from the
+ * <p><b>Threading.</b> {@link #onEvaluation()} is called from the threads the candidates of a
+ * search are flown on and is a single atomic increment. {@link #onProgress} is called only from the
  * mission's own optimization thread — the optimizers run their control flow there and only fan out
  * inside their objective function — so the composition below needs no lock, and the volatile
  * publication is what carries it to the render thread.
@@ -40,10 +40,6 @@ public final class MissionProgress implements MissionProgressListener {
 
   private int stage = 1;
   private int stageCount = 1;
-  private int attempt = 1;
-  // Read before the first AttemptStarted announces the real ceiling, which the optimizer does
-  // microseconds after entering a stage — well below the display's refresh period.
-  private int attemptCount = 1;
   private OptimizationStep step = OptimizationStep.EXPLORATION;
 
   /** Marks the computation as started and arms the elapsed-time clock. */
@@ -87,22 +83,13 @@ public final class MissionProgress implements MissionProgressListener {
       case MissionProgressEvent.StageEntered e -> {
         stage = e.index();
         stageCount = e.count();
-        attempt = 1;
         step = OptimizationStep.EXPLORATION;
-        publishTrajectory();
-      }
-      case MissionProgressEvent.AttemptStarted e -> {
-        attempt = e.attempt();
-        attemptCount = e.count();
-        step = OptimizationStep.EXPLORATION;
-        publishTrajectory();
+        publish();
       }
       case MissionProgressEvent.StepStarted e -> {
         step = e.step();
-        publishTrajectory();
+        publish();
       }
-      case MissionProgressEvent.SizingAdvanced e ->
-          phase = new ProgressPhase.Sizing(e.pass(), e.passCount(), e.load(), e.loadBudget());
     }
   }
 
@@ -111,7 +98,7 @@ public final class MissionProgress implements MissionProgressListener {
     evaluations.incrementAndGet();
   }
 
-  private void publishTrajectory() {
-    phase = new ProgressPhase.Trajectory(stage, stageCount, attempt, attemptCount, step);
+  private void publish() {
+    phase = new ProgressPhase(stage, stageCount, step);
   }
 }

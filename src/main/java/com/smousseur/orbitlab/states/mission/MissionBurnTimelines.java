@@ -1,6 +1,7 @@
 package com.smousseur.orbitlab.states.mission;
 
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
+import com.smousseur.orbitlab.simulation.mission.statistics.BurnTimeline;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
 import java.util.Objects;
 import java.util.Optional;

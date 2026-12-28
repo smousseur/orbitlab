@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.OrekitService;
+import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.operation.LaunchPlane;
@@ -15,6 +16,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.VehicleStack;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.AerodynamicProperties;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +24,8 @@ import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.orekit.orbits.CartesianOrbit;
 import org.orekit.orbits.KeplerianOrbit;
 import org.orekit.propagation.SpacecraftState;
@@ -88,6 +92,16 @@ class AnalyticParkingInsertionStageTest {
         .withMass(mass);
   }
 
+  private static double periapsisKm(SpacecraftState state) {
+    KeplerianOrbit orbit = new KeplerianOrbit(state.getOrbit());
+    return (orbit.getA() * (1 - orbit.getE()) - Constants.WGS84_EARTH_EQUATORIAL_RADIUS) / 1000.0;
+  }
+
+  private static double apoapsisKm(SpacecraftState state) {
+    KeplerianOrbit orbit = new KeplerianOrbit(state.getOrbit());
+    return (orbit.getA() * (1 + orbit.getE()) - Constants.WGS84_EARTH_EQUATORIAL_RADIUS) / 1000.0;
+  }
+
   private static VehicleStack stack() {
     LaunchVehicle upperStage =
         new LaunchVehicle(4_000, 107_500, 12_000, new PropulsionSystem(348, 981_000));
@@ -131,17 +145,17 @@ class AnalyticParkingInsertionStageTest {
   /**
    * <b>How far the descending plan widened this stage, stated because it is wider than the lunar
    * cells needed.</b> A target well below the entry is flown too — a 600 km circle brought down to
-   * 100 km — because the plan asks only that an apoapsis exist above the target, and a descent
-   * satisfies that as readily as a sub-orbital hand-over does. The stage is shared by the GEO and
-   * both lunar chains, so this is a deliberate scope note rather than a discovered capability.
+   * 150 km — because the plan asks only that an apoapsis exist, and a descent satisfies that as
+   * readily as a sub-orbital hand-over does. The stage is shared by the GEO and both lunar chains,
+   * so this is a deliberate scope note rather than a discovered capability.
    *
-   * <p>The refusal it replaced is therefore gone, and the one that remains reachable is the
-   * capability guard below: a plan the propellant cannot fly.
+   * <p>The refusal it replaced is therefore gone, and the two that remain reachable are below: a
+   * plan the propellant cannot fly, and a parking orbit too low to hold.
    */
   @Test
   void aTargetFarBelowTheEntryIsFlownAsADescentToo() {
     VehicleStack stack = stack();
-    AnalyticParkingInsertionStage stage = new AnalyticParkingInsertionStage("Parking", 100_000.0);
+    AnalyticParkingInsertionStage stage = new AnalyticParkingInsertionStage("Parking", 150_000.0);
     SpacecraftState wayAbove = circularStateAt(600_000, stack.getMass());
 
     SpacecraftState arrived = stage.propagateStandalone(wayAbove, missionWith(stack));
@@ -234,6 +248,125 @@ class AnalyticParkingInsertionStageTest {
                 + " km");
     assertTrue(
         parked.getMass() < stack.getMass(), "the insertion burns must have spent propellant");
+  }
+
+  /**
+   * <b>A hand-over still climbing at 6 or 7 degrees, whichever side of the target it peaks on.</b>
+   * The three states the Falcon Heavy hands its insertion from Kourou when it is asked for a
+   * parking orbit at 550, 600 and 1 000 km. The ascent aims its apoapsis at the target, so on which
+   * side it lands is a matter of kilometres, and each side used to go wrong its own way:
+   *
+   * <ul>
+   *   <li>550 km: the osculating apoapsis is 555 km and the flown one 549.6 km, so the plan was
+   *       chosen on the first and refused on the second;
+   *   <li>600 km: the apoapsis is 2 km short, so the insertion burned at once, as if at a
+   *       periapsis, and left −157 × 1 342 km;
+   *   <li>1 000 km: the same burn left 247 × 1 728 km, which the rest of the mission flew from
+   *       without a word.
+   * </ul>
+   */
+  @ParameterizedTest(name = "{0} km")
+  @CsvSource({
+    "550, 99446, 889.4, 7576.5",
+    "600, 99345, 889.0, 7621.3",
+    "1000, 99550, 896.8, 7818.0"
+  })
+  void aHandOverStillClimbingParksOnItsTarget(
+      double targetKm, double altitude, double vRad, double vTan) {
+    VehicleStack stack = stack();
+    SpacecraftState handOver = stateAt(altitude, vRad, vTan, stack.getMass());
+    AnalyticParkingInsertionStage stage =
+        new AnalyticParkingInsertionStage("Parking", targetKm * 1000.0);
+
+    SpacecraftState parked = stage.propagateStandalone(handOver, missionWith(stack));
+
+    double bar = 0.07 * targetKm;
+    assertEquals(targetKm, periapsisKm(parked), bar, "periapsis on the target");
+    assertEquals(targetKm, apoapsisKm(parked), bar, "apoapsis on the target");
+  }
+
+  /**
+   * <b>A hand-over close enough to its periapsis keeps burning at once.</b> The state the Ariane 64
+   * hands its insertion on the medium Earth orbit mission from Canaveral: 1.3 degrees of climb, and
+   * a first burn that leaves a periapsis of 178 km. Waiting for the apoapsis would fly it too, but
+   * would move every Ariane mission that parks; what tells the two plans apart is that this one
+   * takes half a revolution, and the other waits for the apoapsis first.
+   */
+  @Test
+  void aHandOverNearItsPeriapsisStillBurnsAtOnce() {
+    VehicleStack stack = stack();
+    SpacecraftState handOver = stateAt(289_547, 179.2, 7648.5, stack.getMass());
+    AnalyticParkingInsertionStage stage =
+        new AnalyticParkingInsertionStage("Parking", TARGET_ALTITUDE);
+
+    SpacecraftState parked = stage.propagateStandalone(handOver, missionWith(stack));
+
+    double revolutions =
+        parked.getDate().durationFrom(handOver.getDate()) / parked.getOrbit().getKeplerianPeriod();
+    assertEquals(0.5, revolutions, 0.02, "a burn at the entry, then half a revolution");
+  }
+
+  /**
+   * <b>A hand-over on top of an arc that falls back to the ground.</b> The states the Ariane 64
+   * hands its insertion on the medium Earth orbit mission from its five sites, once its upper stage
+   * leaves full: 1 700 to 2 100 m/s short of an orbit, level or already falling. The apoapsis is
+   * where the vehicle stands or just behind it, so waiting for the next one flies the re-entry; the
+   * insertion has to burn at once. From Vandenberg that search did not even return: the atmosphere
+   * model throws on the way down.
+   *
+   * <p>The last two rows move the first state to either side of the second under which the search
+   * takes an apoapsis for the one the vehicle has just left.
+   */
+  @ParameterizedTest(name = "{0}")
+  @CsvSource({
+    "Kourou, 462032, 0.033, 6981.3, 31493",
+    "Canaveral, 455600, -9.3, 7067.7, 30881",
+    "Tanegashima, 448576, -17.4, 7149.6, 30457",
+    "Vandenberg, 436379, -27.4, 7267.5, 29882",
+    "Baikonur, 419105, -35.5, 7418.8, 29124",
+    "just under a second to climb, 462032, 1.2, 6981.3, 31493",
+    "just over a second to climb, 462032, 1.8, 6981.3, 31493"
+  })
+  void aHandOverOnTopOfAFallingArcBurnsAtOnce(
+      String handOverName, double altitude, double vRad, double vTan, double mass) {
+    AerodynamicProperties ariane = new AerodynamicProperties(22.9, 2.2);
+    VehicleStack stack =
+        new VehicleStack(
+            List.of(
+                new LaunchVehicle(
+                    6_000, 31_000, 31_000, new PropulsionSystem(457, 180_000), ariane),
+                new Spacecraft(2_000, 2_000, 1_241, new PropulsionSystem(320, 400), ariane)));
+    Mission mission = missionWith(stack);
+    mission.setAtmosphere(AtmosphereModel.NRLMSISE);
+    SpacecraftState handOver = stateAt(altitude, vRad, vTan, mass);
+    AnalyticParkingInsertionStage stage =
+        new AnalyticParkingInsertionStage("Parking", TARGET_ALTITUDE);
+
+    SpacecraftState parked = stage.propagateStandalone(handOver, mission);
+
+    double bar = 0.07 * TARGET_ALTITUDE / 1000.0;
+    assertEquals(TARGET_ALTITUDE / 1000.0, periapsisKm(parked), bar, "periapsis on the target");
+    assertEquals(TARGET_ALTITUDE / 1000.0, apoapsisKm(parked), bar, "apoapsis on the target");
+  }
+
+  /**
+   * A parking orbit that dips into the atmosphere is refused here, by name. The stage used to hand
+   * it over, and the mission failed one or two stages later on the integrator's minimum step, which
+   * says nothing of the insertion.
+   */
+  @Test
+  void aParkingOrbitTooLowToHoldIsRefused() {
+    VehicleStack stack = stack();
+    AnalyticParkingInsertionStage stage = new AnalyticParkingInsertionStage("Parking", 90_000.0);
+    SpacecraftState wayAbove = circularStateAt(600_000, stack.getMass());
+
+    OrbitlabException thrown =
+        assertThrows(
+            OrbitlabException.class, () -> stage.propagateStandalone(wayAbove, missionWith(stack)));
+
+    assertTrue(
+        thrown.getMessage().contains("Parking") && thrown.getMessage().contains("periapsis"),
+        () -> "message must name the stage and the cause, got: " + thrown.getMessage());
   }
 
   /**

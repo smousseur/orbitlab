@@ -7,10 +7,10 @@ package com.smousseur.orbitlab.simulation.mission.stage;
  * and nothing reads it back, so it can be spelled at its construction site. The ones below cannot,
  * or are kept here for the reason each gives.
  *
- * <p><b>{@link #TERMINAL_COAST} is the load-bearing one.</b> {@code MissionLoadEvaluator} selects
- * the samples the insertion objective is scored on by comparing against it, and four missions build
- * that coast — two of them with a coast class of their own. A typo would not fail: it would score
- * the mission on an empty sample set.
+ * <p><b>{@link #TERMINAL_COAST} is the load-bearing one.</b> The samples an insertion is judged on
+ * are selected by comparing against it, and four missions build that coast — two of them with a
+ * coast class of their own. A typo would not fail: it would judge the mission on an empty sample
+ * set.
  *
  * <p><b>{@link #UPPER_SEPARATION} is matched by nothing today.</b> It is here because two missions
  * spell the same jettison and nothing keeps them in step, not because a mismatch would break
@@ -18,15 +18,15 @@ package com.smousseur.orbitlab.simulation.mission.stage;
  */
 public final class StageNames {
 
-  /** Name of the terminal coast, the stage the insertion objective is scored on. */
+  /** Name of the terminal coast, the stage an insertion is judged on. */
   public static final String TERMINAL_COAST = "Coasting";
 
   /** Name of the jettison that drops the launcher's upper stage. */
   public static final String UPPER_SEPARATION = "S2 separation";
 
   /**
-   * Name of each burn of the disposal tail. Matched by nothing yet: it is here so that whatever
-   * later tells the tail apart from the mission's own stages reads one spelling.
+   * Name of each burn of the disposal tail. The stage table of a mission matches it, with {@link
+   * #DEORBIT_COAST}, to show the whole tail on one line.
    */
   public static final String DEORBIT_BURN = "Deorbit burn";
 

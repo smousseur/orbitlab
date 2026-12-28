@@ -6,9 +6,7 @@ import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.simulation.mission.operation.LaunchPlane;
 import com.smousseur.orbitlab.simulation.mission.operation.ParkingAscentMission;
-import com.smousseur.orbitlab.simulation.mission.planner.MissionPlanOptimizer;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionComputeResult;
-import com.smousseur.orbitlab.simulation.mission.runtime.MissionLoadEvaluator;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionOptimizer;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentSequence;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
@@ -35,13 +33,15 @@ import org.orekit.utils.TimeStampedPVCoordinates;
  * from the parking state. Posed at the pad at the instant of lift-off, that state made the window
  * inject on a passage the vehicle cannot reach: the chain is in parking about an hour after
  * lift-off, and takes the first passage after that. The ascent alone ({@link ParkingAscentMission})
- * flown by the optimizer, budget and seed of the production compute lands, at the same date and
- * loads, on the insertion that compute flies — to the kilogram, in some fifty seconds.
+ * flown by the optimizer of the production compute lands, at the same date and loads, on the
+ * insertion that compute flies, to the kilogram, in a few seconds.
  *
  * <p><b>Carried through the Earth-fixed frame.</b> The ascent turns with the pad and changes little
  * from one lift-off to the next, so its insertion expressed in ITRF, brought back to GCRF at
  * another lift-off plus the same delay, is the insertion an ascent flown there reaches: measured
- * from Canaveral over five days, to 0.002° of plane and 0.4 s of injection.
+ * from Canaveral over five days, to 0.002° of plane and 1.2 s of injection. That second comes from
+ * the ascent search, which settles on one of several nearly equal climbs depending on the hour: two
+ * lift-offs flown on the same climb inject within 0.01 s of each other.
  *
  * @param earthFixed the insertion position and velocity, in ITRF
  * @param mecoDelay the time from lift-off to the end of the gravity turn (s)
@@ -108,12 +108,7 @@ public record ParkingInsertion(
     long started = System.nanoTime();
     MissionComputeResult result;
     try {
-      result =
-          new MissionOptimizer(
-                  mission,
-                  MissionLoadEvaluator.DEFAULT_OPTIMIZER_MAX_EVALUATIONS,
-                  MissionPlanOptimizer.SEED)
-              .optimize();
+      result = new MissionOptimizer(mission).optimize();
     } catch (OrbitlabException refused) {
       throw refused;
     } catch (RuntimeException failure) {
@@ -216,7 +211,7 @@ public record ParkingInsertion(
    *
    * <p>Coarser than {@link #carriedTo}: measured from Canaveral due east, the same scalars posed on
    * the theoretical plane put the injection within 6 s and the misalignment within 0.04° to 0.06°
-   * of the chain, where the carried insertion is within 0.4 s and 0.002°.
+   * of the chain, where the carried insertion is within 1.2 s and 0.002°.
    *
    * @param liftOff the lift-off date
    * @param pad the pad's inertial position at lift-off, in GCRF

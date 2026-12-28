@@ -28,8 +28,7 @@ import org.orekit.time.TimeScalesFactory;
  * not at all.
  *
  * <p><b>Behind {@code orbitlab.slowTests}</b>: each creation flies the ascent the window measures
- * the parking orbit on, some fifty seconds for a 2 000 kg orbiter and a hundred for a thirty-tonne
- * probe, then confirms its candidates by flying the aim.
+ * the parking orbit on, then confirms its candidates by flying the aim.
  */
 @EnabledIfSystemProperty(named = "orbitlab.slowTests", matches = "true")
 class MissionSchedulerTest {
@@ -54,8 +53,9 @@ class MissionSchedulerTest {
    * earlier date, as an edit would: it must be chosen again, not kept.
    *
    * <p>The confirmation flies the mass the ascent measured due east, less what the azimuth's
-   * surcharge burns: a few tens of kilograms, read here on the free-azimuth problem the planner
-   * builds from the same ascent.
+   * surcharge burns, read here on the free-azimuth problem the planner builds from the same ascent.
+   * It is judged as a share of the mass in parking: the 4.3 m/s of this surcharge burn 0.13 % of
+   * it, whatever the propellant left aboard.
    */
   @Test
   void kourouIsScheduledOnTheRequestedDateAtAFreeAzimuth() {
@@ -126,7 +126,7 @@ class MissionSchedulerTest {
         insertion.mass(),
         confirmedMass);
     assertTrue(
-        surchargePropellant > 0.0 && surchargePropellant < 50.0,
+        surchargePropellant > 0.0 && surchargePropellant < 0.0025 * insertion.mass(),
         () -> "the surcharge burns " + surchargePropellant + " kg of the measured mass");
   }
 

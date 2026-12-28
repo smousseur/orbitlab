@@ -5,21 +5,18 @@ import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.disposal.DeorbitTail;
 import com.smousseur.orbitlab.simulation.mission.objective.MissionObjective;
 import com.smousseur.orbitlab.simulation.mission.objective.OrbitInsertionObjective;
-import com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnConstraints;
 import com.smousseur.orbitlab.simulation.mission.stage.AnalyticHohmannTransferStage;
 import com.smousseur.orbitlab.simulation.mission.stage.AnalyticPlaneTrimAtNodeStage;
 import com.smousseur.orbitlab.simulation.mission.stage.AnalyticTrimBurnStage;
 import com.smousseur.orbitlab.simulation.mission.stage.CoastingStage;
 import com.smousseur.orbitlab.simulation.mission.stage.StageNames;
 import com.smousseur.orbitlab.simulation.mission.stage.StageSeparationStage;
-import com.smousseur.orbitlab.simulation.mission.stage.TransfertManeuverStage;
-import com.smousseur.orbitlab.simulation.mission.stage.TransfertTwoManeuverStage;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentSequence;
+import com.smousseur.orbitlab.simulation.mission.stage.ascent.UpperStageInsertion;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.VerticalAscentStage;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
-import com.smousseur.orbitlab.simulation.mission.vehicle.VehicleStack;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
@@ -37,11 +34,6 @@ import org.hipparchus.util.FastMath;
  * one word apart. {@code EarthMission} is the launch-pad geometry: it turns a geodetic site into
  * the initial state, and knows nothing of orbits. {@code EarthOrbitMission} is one concrete flight
  * profile built on top of it, alongside {@link GEOMission}.
- *
- * <p>This class was {@code LEOMission} before MIS-7. The rename is a rename: the three factories
- * and their stage chains are unchanged, they now carry the target plane instead of recomputing
- * {@code toRadians(latitude)} at each call site. {@link LaunchPlane#dueEast} reproduces the
- * historical behaviour exactly.
  */
 public class EarthOrbitMission extends EarthMission {
   private final double latitude;
@@ -161,138 +153,6 @@ public class EarthOrbitMission extends EarthMission {
     }
   }
 
-  public static EarthOrbitMission circularWithOptimizedTransfer(
-      String name, LaunchConfiguration configuration, double targetAltitude) {
-    return circularWithOptimizedTransfer(
-        name, configuration, targetAltitude, DEFAULT_LATITUDE, DEFAULT_LONGITUDE, DEFAULT_ALTITUDE);
-  }
-
-  public static EarthOrbitMission circularWithOptimizedTransfer(
-      String name,
-      LaunchConfiguration configuration,
-      double targetAltitude,
-      double latitude,
-      double longitude,
-      double altitude) {
-    return circularWithOptimizedTransfer(
-        name,
-        configuration,
-        targetAltitude,
-        LaunchPlane.dueEast(latitude),
-        latitude,
-        longitude,
-        altitude);
-  }
-
-  public static EarthOrbitMission circularWithOptimizedTransfer(
-      String name,
-      LaunchConfiguration configuration,
-      double targetAltitude,
-      LaunchPlane launchPlane,
-      double latitude,
-      double longitude,
-      double altitude) {
-    AscentProfile profile = configuration.ascentProfile();
-    VehicleStack stack = configuration.toVehicleStack();
-    List<MissionStage> stages =
-        ascentThen(
-            stack,
-            profile,
-            GravityTurnConstraints.forTarget(targetAltitude),
-            launchPlane,
-            latitude,
-            configuration.payload(),
-            new TransfertTwoManeuverStage(
-                "Transfert", targetAltitude, launchPlane.targetInclination()),
-            new AnalyticTrimBurnStage(
-                "Trim", targetAltitude, targetAltitude, launchPlane.targetInclination()));
-    return new EarthOrbitMission(
-        name,
-        stack,
-        stages,
-        configuration.payload(),
-        targetAltitude,
-        targetAltitude,
-        launchPlane,
-        latitude,
-        longitude,
-        altitude);
-  }
-
-  public static EarthOrbitMission ellipticWithOptimizedTransfer(
-      String name,
-      LaunchConfiguration configuration,
-      double perigeeAltitude,
-      double apogeeAltitude) {
-    return ellipticWithOptimizedTransfer(
-        name,
-        configuration,
-        perigeeAltitude,
-        apogeeAltitude,
-        DEFAULT_LATITUDE,
-        DEFAULT_LONGITUDE,
-        DEFAULT_ALTITUDE);
-  }
-
-  public static EarthOrbitMission ellipticWithOptimizedTransfer(
-      String name,
-      LaunchConfiguration configuration,
-      double perigeeAltitude,
-      double apogeeAltitude,
-      double latitude,
-      double longitude,
-      double altitude) {
-    return ellipticWithOptimizedTransfer(
-        name,
-        configuration,
-        perigeeAltitude,
-        apogeeAltitude,
-        LaunchPlane.dueEast(latitude),
-        latitude,
-        longitude,
-        altitude);
-  }
-
-  public static EarthOrbitMission ellipticWithOptimizedTransfer(
-      String name,
-      LaunchConfiguration configuration,
-      double perigeeAltitude,
-      double apogeeAltitude,
-      LaunchPlane launchPlane,
-      double latitude,
-      double longitude,
-      double altitude) {
-    AscentProfile profile = configuration.ascentProfile();
-    VehicleStack stack = configuration.toVehicleStack();
-    List<MissionStage> stages =
-        ascentThen(
-            stack,
-            profile,
-            GravityTurnConstraints.forTarget(perigeeAltitude),
-            launchPlane,
-            latitude,
-            configuration.payload(),
-            new TransfertManeuverStage(
-                "Transfert", perigeeAltitude, apogeeAltitude, launchPlane.targetInclination()),
-            // The trim burn at the next apogee raises the perigee to the target perigee, shaping
-            // the ellipse (target perigee, achieved apogee) — its altitude arguments are perigee
-            // and
-            // apogee, which differ here, so the trim stays on its single-burn path.
-            new AnalyticTrimBurnStage(
-                "Trim", perigeeAltitude, apogeeAltitude, launchPlane.targetInclination()));
-    return new EarthOrbitMission(
-        name,
-        stack,
-        stages,
-        configuration.payload(),
-        perigeeAltitude,
-        apogeeAltitude,
-        launchPlane,
-        latitude,
-        longitude,
-        altitude);
-  }
-
   public EarthOrbitMission(String name, double targetAltitude) {
     this(name, targetAltitude, targetAltitude);
   }
@@ -346,7 +206,7 @@ public class EarthOrbitMission extends EarthMission {
     return ascentThen(
         vehicle,
         profile,
-        GravityTurnConstraints.forTarget(perigeeAltitude),
+        UpperStageInsertion.direct(perigeeAltitude, apogeeAltitude, launchPlane, latitude),
         launchPlane,
         latitude,
         payload,
@@ -372,8 +232,7 @@ public class EarthOrbitMission extends EarthMission {
   /**
    * The ascent — vertical climb then the three explicit gravity-turn phases ({@code Gravity turn
    * (S1) → S1 separation → Gravity turn (S2)}) — then the transfer, the trim, and the closing
-   * coast. Shared by the three variants so none of them can drift on how the launcher stages, nor
-   * on when the plane residual is cleaned up.
+   * coast.
    *
    * <p><b>Payload delivery.</b> When the payload carries usable propellant, the upper stage is
    * dropped after the transfer — and after the plane trim, which stays on it — and the payload
@@ -383,7 +242,7 @@ public class EarthOrbitMission extends EarthMission {
    *
    * @param vehicle the stack that will fly it, read for its staging plan
    * @param profile the launcher's flight profile
-   * @param constraints the gravity turn's hand-off targets
+   * @param insertion what the search of the ascent is graded on
    * @param launchPlane the target orbital plane
    * @param latitude the launch site latitude in degrees
    * @param payload the payload atop the stack, asked whether it can fly its own trim
@@ -394,7 +253,7 @@ public class EarthOrbitMission extends EarthMission {
   private static List<MissionStage> ascentThen(
       Vehicle vehicle,
       AscentProfile profile,
-      GravityTurnConstraints constraints,
+      UpperStageInsertion insertion,
       LaunchPlane launchPlane,
       double latitude,
       Spacecraft payload,
@@ -402,7 +261,7 @@ public class EarthOrbitMission extends EarthMission {
       MissionStage trim) {
     List<MissionStage> stages = new ArrayList<>();
     stages.add(new VerticalAscentStage("Vertical Ascent", profile.verticalAscentDuration()));
-    stages.addAll(AscentSequence.gravityTurn(vehicle, profile, constraints, launchPlane, latitude));
+    stages.addAll(AscentSequence.gravityTurn(vehicle, profile, insertion, launchPlane, latitude));
     stages.add(transfer);
 
     // Steering the plane during the climb does not land it to the tenth of a degree: the initial

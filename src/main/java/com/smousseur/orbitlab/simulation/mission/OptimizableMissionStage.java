@@ -1,7 +1,7 @@
 package com.smousseur.orbitlab.simulation.mission;
 
 import com.smousseur.orbitlab.simulation.mission.optimizer.OptimizationResult;
-import com.smousseur.orbitlab.simulation.mission.optimizer.TrajectoryProblem;
+import com.smousseur.orbitlab.simulation.mission.optimizer.StageProblem;
 import org.orekit.propagation.SpacecraftState;
 
 /**
@@ -9,7 +9,7 @@ import org.orekit.propagation.SpacecraftState;
  *
  * @param <P> the type of trajectory problem this stage produces
  */
-public interface OptimizableMissionStage<P extends TrajectoryProblem> {
+public interface OptimizableMissionStage<P extends StageProblem> {
   /** Builds the optimization problem for this stage, given the current mission context. */
   P buildProblem(Mission mission);
 

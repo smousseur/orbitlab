@@ -1,84 +1,44 @@
 package com.smousseur.orbitlab.simulation.mission.planner;
 
-import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.simulation.mission.Mission;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.disposal.DeorbitSequence;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisGenerator;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.ReentryFall;
-import com.smousseur.orbitlab.simulation.mission.objective.OrbitInsertionObjective;
-import com.smousseur.orbitlab.simulation.mission.operation.MissionComposer;
-import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgressListener;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionComputeResult;
-import com.smousseur.orbitlab.simulation.mission.runtime.MissionLoadEvaluator;
+import com.smousseur.orbitlab.simulation.mission.runtime.MissionOptimizer;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionSolutions;
-import com.smousseur.orbitlab.simulation.mission.runtime.PropellantLoadOptimizer;
 import com.smousseur.orbitlab.simulation.mission.stage.StageNames;
-import com.smousseur.orbitlab.simulation.mission.vehicle.model.LauncherModel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.function.Function;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.hipparchus.util.FastMath;
 import org.orekit.propagation.SpacecraftState;
 import org.orekit.time.AbsoluteDate;
 
 /**
- * Turns a {@link MissionEntry} into a computed {@link MissionPlan}, choosing the {@link
- * MissionPlanner} that matches the entry's {@link OptimizationType}. The stage composition is
- * already resolved upstream by {@link MissionComposer} (the entry holds the mission composed for
- * its mode); this class owns the orthogonal <em>load-handling</em> axis:
+ * Computes the mission of a {@link MissionEntry}: the search of its stages by {@link
+ * MissionOptimizer}, or the replay of the solutions the entry came with, then the deorbiting of its
+ * payload when it carries one.
  *
- * <ul>
- *   <li>{@link OptimizationType#FAST} / {@link OptimizationType#BALANCED} on an {@link
- *       MissionSpec.EarthOrbit} — {@link MeasuredLoadPlanner}: size the top stage by measuring it
- *       in flight, then fly the requested mode at the resolved loads. Requires a {@link
- *       MissionSpec}, to rebuild the mission at each candidate load array.
- *   <li>{@link OptimizationType#FAST} / {@link OptimizationType#BALANCED} otherwise — {@link
- *       FixedLoadPlanner}: fly the mission at its budgeted loads, a single CMA-ES pass. FAST flies
- *       the analytic composition, BALANCED the CMA-ES transfer; the planner is the same. This is
- *       where GEO and the lunar profiles stay: their top stage carries an injection of closed form,
- *       so the number the budget gives it is improvable without a flight, and that is a separate
- *       piece of work rather than this one's.
- *   <li>{@link OptimizationType#PRECISE} — {@link MinimizedLoadPlanner}: size the propellant first,
- *       wrapping many mission optimizations in the coordinate-wise load sweep. Requires a {@link
- *       MissionSpec} (to rebuild the mission per candidate load array); a legacy entry with no spec
- *       falls back to the fixed-load path.
- * </ul>
+ * <p>The stages are already composed when it gets the entry, and the launcher leaves full.
  */
 public class MissionPlanOptimizer {
   private static final Logger logger = LogManager.getLogger(MissionPlanOptimizer.class);
 
-  private static final int MAX_EVALUATIONS = MissionLoadEvaluator.DEFAULT_OPTIMIZER_MAX_EVALUATIONS;
-
-  /**
-   * Deterministic CMA-ES master seed, matching the legacy inline optimizer path. Public for a
-   * flight that must reproduce this computation's own, as the lunar window's measured ascent does.
-   */
-  public static final long SEED = 42L;
-
-  /**
-   * Feasibility half-band on the GEO radius (±50 km) the {@code MinimizedLoadPlanner} measures the
-   * flown orbit against — the bar {@code GEOMissionOptimizationTest} asserts. The LEO ±7 % default
-   * would accept an orbit thousands of km off GEO.
-   */
-  private static final double GEO_FEASIBILITY_TOLERANCE_M = 50_000.0;
-
   private final MissionEntry entry;
   private final AbsoluteDate launchEpoch;
 
-  /** Progress sink carried down to whichever planner the mode selects, or {@code null}. */
+  /** Progress sink carried down to the search, or {@code null}. */
   private final MissionProgressListener progress;
 
   /**
-   * @param entry the mission entry to compute (its mission is already composed for its mode)
+   * @param entry the mission entry to compute
    * @param launchEpoch the launch date the mission's initial state is built at
    */
   public MissionPlanOptimizer(MissionEntry entry, AbsoluteDate launchEpoch) {
@@ -86,9 +46,9 @@ public class MissionPlanOptimizer {
   }
 
   /**
-   * @param entry the mission entry to compute (its mission is already composed for its mode)
+   * @param entry the mission entry to compute
    * @param launchEpoch the launch date the mission's initial state is built at
-   * @param progress the sink the selected planner reports its advancement to, or {@code null}
+   * @param progress the sink the computation reports its advancement to, or {@code null}
    */
   public MissionPlanOptimizer(
       MissionEntry entry, AbsoluteDate launchEpoch, MissionProgressListener progress) {
@@ -98,23 +58,26 @@ public class MissionPlanOptimizer {
   }
 
   /**
-   * Runs the planner selected by the entry's optimization mode, then flies the retained mission's
-   * disposal tail past its horizon, if it carries one.
+   * Computes the mission, then flies its disposal tail past its horizon, if it carries one.
    *
-   * @return the computed plan (always carrying a {@link MissionComputeResult})
+   * @return the computation
    */
-  public MissionPlan compute() {
-    return withDisposalTail(planner().plan());
+  public MissionComputeResult compute() {
+    Mission mission = entry.mission();
+    // MissionOptimizer reads the current state of the mission as its lift-off, and its date as the
+    // launch date.
+    mission.setCurrentState(mission.getInitialState(launchEpoch));
+    return withDisposalTail(
+        new MissionOptimizer(mission, progress, solutionsToReplay()).optimize());
   }
 
   /**
-   * Flies the disposal tail of the plan's mission from the state its restitution pass left it on —
+   * Flies the disposal tail of a computed mission from the state its restitution pass left it on —
    * then, when the tail leaves the payload falling, its fall to the ground — and appends both to
    * the ephemeris.
    *
-   * <p><b>After the planner, and once.</b> Every planner is done with the mission by now — the
-   * loads are sized, the stages solved, the plan retained — so neither the tail nor the fall can
-   * move a CMA-ES search or make the mission infeasible: a truncated one only marks the ephemeris
+   * <p><b>After the search, and once.</b> The stages are solved by now, so neither the tail nor the
+   * fall can move the search or fail the mission: a truncated one only marks the ephemeris
    * incomplete. Everything else in the result is kept as is; in particular the performance report,
    * built by the optimize pass, does not account for the propellant the tail burns.
    *
@@ -128,22 +91,21 @@ public class MissionPlanOptimizer {
    * <p>The mission's current state is put back on the horizon afterwards: planning and flying the
    * tail move it, and the tail is meant to leave no trace on the mission beyond its trajectory.
    *
-   * @param plan the plan a planner returned
-   * @return {@code plan} itself when there is nothing to fly, else the plan with the tail and the
-   *     fall appended
+   * @param computation the computation of the mission up to its horizon
+   * @return {@code computation} itself when there is nothing to fly, else a copy with the tail and
+   *     the fall appended
    */
-  static MissionPlan withDisposalTail(MissionPlan plan) {
-    MissionComputeResult computation = plan.computation();
+  static MissionComputeResult withDisposalTail(MissionComputeResult computation) {
     Mission mission = computation.mission();
     if (!mission.hasDisposalTail()) {
-      return plan;
+      return computation;
     }
     SpacecraftState horizon = mission.getCurrentState();
     DeorbitSequence sequence = mission.getDisposalTail().plan(horizon, mission);
     boolean falls = sequence.end().leadsToReentry();
     if (sequence.stages().isEmpty() && !falls) {
       mission.setCurrentState(horizon);
-      return plan;
+      return computation;
     }
 
     MissionEphemeris flown = computation.ephemeris();
@@ -174,15 +136,13 @@ public class MissionPlanOptimizer {
         sequence.end(),
         points.size() - flown.size(),
         fallPoints);
-    return new MissionPlan(
-        new MissionComputeResult(
-            computation.optimizerResult(),
-            new MissionEphemeris(points, complete),
-            computation.performanceReport(),
-            mission,
-            computation.achievedOrbit(),
-            computation.debris()),
-        plan.sizing());
+    return new MissionComputeResult(
+        computation.optimizerResult(),
+        new MissionEphemeris(points, complete),
+        computation.performanceReport(),
+        mission,
+        computation.achievedOrbit(),
+        computation.debris());
   }
 
   /**
@@ -210,115 +170,23 @@ public class MissionPlanOptimizer {
     return fall;
   }
 
-  private MissionPlanner planner() {
-    MissionPlanner replay = entry.getPendingSolutions().map(this::replayPlanner).orElse(null);
-    if (replay != null) {
-      return replay;
-    }
-    if (entry.getOptimizationType() == OptimizationType.PRECISE) {
-      return entry.spec().map(this::minimizedLoadPlanner).orElseGet(this::fixedLoadPlanner);
-    }
-    // PHY-2 / L4: an Earth-orbit mission sizes its top stage against a flight rather than against
-    // the universal reserve. Every other spec kind, and any entry without a spec to rebuild from,
-    // keeps the fixed-load path unchanged.
-    return entry
-        .spec()
-        .filter(MissionSpec.EarthOrbit.class::isInstance)
-        .map(this::measuredLoadPlanner)
-        .orElseGet(this::fixedLoadPlanner);
-  }
-
   /**
-   * Selects the replay path, or {@code null} to fall back on a real optimization.
+   * The solutions to fly the stages at, or {@code null} to search for them.
    *
-   * <p>The replay is all or nothing: solutions that do not describe exactly this composition — a
-   * mode changed since the save, a stage renamed, a composition a later lot moved — are dropped
-   * whole rather than applied to the stages that still match. Falling back is not a silent
-   * degradation: it is the same computation the user asked for, merely paid for in full.
+   * <p>The replay is all or nothing: solutions that do not describe exactly this composition are
+   * dropped whole rather than applied to the stages that still match. Falling back is not a silent
+   * degradation: it is the same computation, merely paid for in full.
    */
-  private MissionPlanner replayPlanner(MissionSolutions solutions) {
+  MissionSolutions solutionsToReplay() {
     Mission mission = entry.mission();
-    if (!solutions.covers(mission)) {
+    MissionSolutions solutions = entry.getPendingSolutions().orElse(null);
+    if (solutions != null && !solutions.covers(mission)) {
       logger.warn(
           "Mission '{}' carries solutions that do not match its composition; optimizing instead of"
               + " replaying",
           mission.getName());
       return null;
     }
-    MissionSpec spec = entry.spec().orElse(null);
-    if (solutions.hasLauncherLoads() && spec == null) {
-      logger.warn(
-          "Mission '{}' carries flown loads but no spec to apply them to; optimizing instead of"
-              + " replaying",
-          mission.getName());
-      return null;
-    }
-    return new ReplayPlanner(
-        mission,
-        spec,
-        entry.getOptimizationType(),
-        solutions,
-        launchEpoch,
-        MAX_EVALUATIONS,
-        SEED,
-        progress);
-  }
-
-  private MissionPlanner measuredLoadPlanner(MissionSpec spec) {
-    return new MeasuredLoadPlanner(
-        spec, entry.getOptimizationType(), launchEpoch, MAX_EVALUATIONS, SEED, progress);
-  }
-
-  private MissionPlanner fixedLoadPlanner() {
-    Mission mission = entry.mission();
-    // MissionOptimizer reads mission.getCurrentState() as the launch epoch, so seed the launch
-    // state before the planner runs (the optimizer re-records the launch date on the mission).
-    mission.setCurrentState(mission.getInitialState(launchEpoch));
-    return new FixedLoadPlanner(mission, MAX_EVALUATIONS, SEED, progress);
-  }
-
-  private MissionPlanner minimizedLoadPlanner(MissionSpec spec) {
-    OptimizationType mode = entry.getOptimizationType();
-    LauncherModel launcher = spec.configuration().launcher();
-    double[] heuristicLoads = spec.configuration().propellantLoads();
-    boolean[] lambdaScaled = PropellantLoadOptimizer.lambdaScaledMask(launcher);
-    // Each evaluation rebuilds the mission (same composition as the entry's mode) at the candidate
-    // launcher loads; the payload — its own propellant load included — travels unchanged.
-    Function<double[], Mission> missionBuilder =
-        loads -> MissionComposer.compose(spec.withLauncherLoads(loads), mode);
-
-    if (spec instanceof MissionSpec.Geo geo) {
-      // GEO's recorded objective is (parking, GEO); feasibility must be measured against the flown
-      // circular GEO orbit, at the ±50 km bar rather than the LEO default.
-      OrbitInsertionObjective feasibility =
-          OrbitInsertionObjective.circular(
-              SolarSystemBody.EARTH,
-              geo.targetAltitude(),
-              FastMath.toRadians(geo.finalInclination()));
-      return new MinimizedLoadPlanner(
-          missionBuilder,
-          heuristicLoads,
-          lambdaScaled,
-          launchEpoch,
-          MissionLoadEvaluator.DEFAULT_SIZING_MAX_EVALUATIONS,
-          SEED,
-          GEO_FEASIBILITY_TOLERANCE_M / geo.targetAltitude(),
-          MissionLoadEvaluator.DEFAULT_RESIDUAL_FLOOR_RATIO,
-          feasibility,
-          progress);
-    }
-    // LEO records the flown final orbit as its objective, so the mission's own objective and the
-    // default tolerance apply.
-    return new MinimizedLoadPlanner(
-        missionBuilder,
-        heuristicLoads,
-        lambdaScaled,
-        launchEpoch,
-        MissionLoadEvaluator.DEFAULT_SIZING_MAX_EVALUATIONS,
-        SEED,
-        MissionLoadEvaluator.DEFAULT_OBJECTIVE_TOLERANCE_RATIO,
-        MissionLoadEvaluator.DEFAULT_RESIDUAL_FLOOR_RATIO,
-        null,
-        progress);
+    return solutions;
   }
 }

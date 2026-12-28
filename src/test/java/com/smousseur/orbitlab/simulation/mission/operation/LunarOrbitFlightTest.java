@@ -11,11 +11,9 @@ import com.smousseur.orbitlab.simulation.gravity.GravitationalContext;
 import com.smousseur.orbitlab.simulation.gravity.SoiCrossingDetector;
 import com.smousseur.orbitlab.simulation.gravity.SphereOfInfluence;
 import com.smousseur.orbitlab.simulation.mission.Mission;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionComputeResult;
-import com.smousseur.orbitlab.simulation.mission.runtime.MissionLoadEvaluator;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionOptimizer;
 import com.smousseur.orbitlab.simulation.mission.runtime.ObjectiveEvaluator;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
@@ -51,9 +49,8 @@ import org.orekit.utils.PVCoordinates;
  * MissionOptimizer} and the ephemeris generator, exactly as the application's compute path runs
  * them.
  *
- * <p><b>One flight, on the budget-sized configuration, and that is a decision</b>. MIS-4 flies two
- * because L4 needed a fully loaded impulsive reference for L6; no lot needs one here, and since L3
- * the fully loaded orbiter is not a configuration the product offers — it would carry 800 kg where
+ * <p><b>One flight, on the configuration the wizard builds, and that is a decision</b>. An orbiter
+ * with its own tank full is not a configuration the product offers — it would carry 800 kg where
  * the budget sizes ~658, changing the mass at injection, the injection and therefore the arrival,
  * without exercising a single mechanism this flight does not. MIS-4's own non-regression stays with
  * {@code LunarFlybyFlightTest}, untouched.
@@ -65,7 +62,7 @@ import org.orekit.utils.PVCoordinates;
  * was measured on a <em>real</em> arrival, every figure of that lot coming from a fabricated
  * hyperbola.
  *
- * <p><b>Contrainte de méthode</b>: a full CMA-ES ascent plus five days of propagation on both
+ * <p><b>Contrainte de méthode</b>: the search of the ascent plus five days of propagation on both
  * passes, and it is the user who runs it.
  */
 @EnabledIfSystemProperty(named = "orbitlab.slowTests", matches = "true")
@@ -85,11 +82,6 @@ class LunarOrbitFlightTest {
   /** Dry mass of the orbiter, as the wizard will pre-fill it. */
   private static final double ORBITER_DRY_MASS = 2_000.0;
 
-  /** The budget and the seed of every mission optimization test of the repository. */
-  private static final int MAX_EVALUATIONS = 40_000;
-
-  private static final long TEST_SEED = 42L;
-
   /**
    * How many window openings are tried before giving up: one.
    *
@@ -100,9 +92,6 @@ class LunarOrbitFlightTest {
    * half the windows of a lunation, a passage the chain could not reach.
    */
   private static final int WINDOW_ATTEMPTS = 1;
-
-  /** Due east: this chain flies {@code i = φ}, where the two azimuth branches merge. */
-  private static final double DUE_EAST = FastMath.PI / 2;
 
   private static AbsoluteDate searchStart;
 
@@ -118,7 +107,7 @@ class LunarOrbitFlightTest {
   @Test
   @DisplayName("A lunar orbit mission flies from the pad into a circular orbit around the Moon")
   void theMissionFliesFromTheGroundIntoLunarOrbit() {
-    LaunchConfiguration configuration = sizedConfiguration();
+    LaunchConfiguration configuration = wizardConfiguration();
 
     MissionComputeResult result = null;
     Mission mission = null;
@@ -139,12 +128,12 @@ class LunarOrbitFlightTest {
           attempt + 1,
           WINDOW_ATTEMPTS);
 
-      mission = MissionComposer.compose(spec, OptimizationType.FAST);
+      mission = MissionComposer.compose(spec);
       mission.setCurrentState(mission.getInitialState(launchDate));
 
       long startedAt = System.nanoTime();
       try {
-        result = new MissionOptimizer(mission, MAX_EVALUATIONS, TEST_SEED).optimize();
+        result = new MissionOptimizer(mission).optimize();
       } catch (OrbitlabException refused) {
         lastRefusal = refused;
         logger.info(
@@ -188,9 +177,7 @@ class LunarOrbitFlightTest {
     // ── the product's own verdict ────────────────────────────────────────────
     assertTrue(
         ObjectiveEvaluator.met(
-            ephemeris,
-            mission.getObjective(),
-            MissionLoadEvaluator.DEFAULT_OBJECTIVE_TOLERANCE_RATIO),
+            ephemeris, mission.getObjective(), ObjectiveEvaluator.DEFAULT_TOLERANCE_RATIO),
         "the flown orbit must satisfy the mission's own insertion objective");
 
     logAchievedOrbit(ephemeris);
@@ -199,7 +186,7 @@ class LunarOrbitFlightTest {
 
   /**
    * MEASURES 2 and 3 — the orbit the mission ended in, read on the terminal coast's lunar samples,
-   * which is exactly the set {@code MissionLoadEvaluator.objectiveMet} scores.
+   * which is exactly the set {@code ObjectiveEvaluator} scores.
    *
    * <p><b>The inclination is reported with its frame named</b>, and that is not decoration: L0
    * measure 1 found a near-constant 21° between the selenocentric ICRF-oriented reading — the one
@@ -295,29 +282,20 @@ class LunarOrbitFlightTest {
   }
 
   /**
-   * The chain as the wizard will build it: the catalogue orbiter loaded for its own insertion, and
-   * launcher loads sized top-down from it by {@code PropellantBudget.loadsForLunarOrbit}. This is
-   * the sizing whose 10 % margin L4 saw consumed at 3.7 % on a fabricated hyperbola; here it meets
-   * a real arrival.
+   * The chain as the wizard builds it: a full launcher, and the catalogue orbiter loaded for its
+   * own insertion. This is the load whose 10 % margin L4 saw consumed at 3.7 % on a fabricated
+   * hyperbola; here it meets a real arrival.
    */
-  private static LaunchConfiguration sizedConfiguration() {
-    PropellantBudget.LunarOrbitLoads loads =
-        PropellantBudget.loadsForLunarOrbit(
-            Launchers.FALCON_HEAVY,
-            Payloads.LUNAR_ORBITER,
-            ORBITER_DRY_MASS,
-            PARKING_ALTITUDE,
-            ORBIT_ALTITUDE,
-            CANAVERAL_LATITUDE,
-            DUE_EAST);
-    Spacecraft orbiter =
-        Payloads.LUNAR_ORBITER.toSpacecraft(ORBITER_DRY_MASS, loads.insertionLoad());
-    logger.info(
-        "Budget sizing: launcher loads {}, insertion load {} kg, mass at injection {} kg",
-        Arrays.toString(loads.launcherLoads()),
-        FastMath.round(loads.insertionLoad()),
-        FastMath.round(loads.massAtInjection()));
+  private static LaunchConfiguration wizardConfiguration() {
+    double insertionLoad =
+        PropellantBudget.lunarInsertionLoad(
+            Payloads.LUNAR_ORBITER, ORBITER_DRY_MASS, PARKING_ALTITUDE, ORBIT_ALTITUDE);
+    logger.info("Insertion load {} kg", FastMath.round(insertionLoad));
+    Spacecraft orbiter = Payloads.LUNAR_ORBITER.toSpacecraft(ORBITER_DRY_MASS, insertionLoad);
     return new LaunchConfiguration(
-        Launchers.FALCON_HEAVY, loads.launcherLoads(), orbiter, Payloads.LUNAR_ORBITER.id());
+        Launchers.FALCON_HEAVY,
+        Launchers.FALCON_HEAVY.fullLoads(),
+        orbiter,
+        Payloads.LUNAR_ORBITER.id());
   }
 }

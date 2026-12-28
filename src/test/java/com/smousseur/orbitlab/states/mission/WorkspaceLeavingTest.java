@@ -327,8 +327,7 @@ class WorkspaceLeavingTest extends WorkspaceScreen {
   @Test
   void aMissionFlownAgainFromItsWorkspaceDoesNotCount() {
     create("Alpha");
-    entry("Alpha")
-        .setPendingSolutions(new MissionSolutions(Map.of("ascent", new double[] {0.1}), null));
+    entry("Alpha").setPendingSolutions(new MissionSolutions(Map.of("ascent", new double[] {0.1})));
     saveAs("w1");
     entry("Alpha").setProgress(new MissionProgress());
 
@@ -341,8 +340,7 @@ class WorkspaceLeavingTest extends WorkspaceScreen {
   @Test
   void aMissionThatCouldNotBeFlownAgainIsNotToBeSaved() {
     create("Alpha");
-    entry("Alpha")
-        .setPendingSolutions(new MissionSolutions(Map.of("ascent", new double[] {0.1}), null));
+    entry("Alpha").setPendingSolutions(new MissionSolutions(Map.of("ascent", new double[] {0.1})));
     saveAs("w1");
     entry("Alpha").computationFailed(new IllegalStateException("the upper stage runs dry"));
     aSecondLater();

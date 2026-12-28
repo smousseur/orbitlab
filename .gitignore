@@ -11,6 +11,7 @@ gradlew
 gradlew.bat
 **/*.pyc
 optbench-out/
+missiongrid-out/
 probe-images/
 
 ### IntelliJ IDEA ###

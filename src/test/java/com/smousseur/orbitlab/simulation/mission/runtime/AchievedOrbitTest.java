@@ -186,10 +186,8 @@ class AchievedOrbitTest {
    * The degraded mode as the caller sees it: when a reading is unavailable the report says
    * "unavailable" and does not throw.
    *
-   * <p>This is not decorative caution. {@code MissionLoadEvaluator} translates any {@code
-   * RuntimeException} escaping {@code optimize()} into "lambda infeasible", so an exception leaking
-   * out of a reporting line would silently move the lambda retained by the propellant-sizing sweep
-   * — a mission number shifted by a log.
+   * <p>This is not decorative caution: an exception leaking out of a reporting line would fail a
+   * mission that flew.
    */
   @Test
   void formatting_saysUnavailableRatherThanThrowing() {

@@ -3,6 +3,7 @@ package com.smousseur.orbitlab.simulation.mission.vehicle;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AerodynamicProperties;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrustCurve;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.*;
 import org.junit.jupiter.api.Test;
 
@@ -124,8 +125,37 @@ class StageModelTest {
   }
 
   @Test
+  void multiplicity_theNozzlesAddUpAndTheCurveIsShared() {
+    PropulsionSystem four = solidBoosters(141_000).propulsion();
+
+    assertEquals(18.0, four.nozzleExitArea(), 1e-9);
+    assertEquals(4 * 141_000 * 278.5 * 9.80665 / 140.0, four.thrust(), 1e-3);
+    assertEquals(CURVE.level(20.0), four.profile().thrustLevel(20.0), 1e-12);
+  }
+
+  /** The thrust of a solid follows from its load: another load would burn out off its curve. */
+  @Test
+  void aSolidHoldingAnotherLoadThanItsCurveBurns_rejected() {
+    assertThrows(IllegalArgumentException.class, () -> solidBoosters(150_000));
+  }
+
+  @Test
   void multiplicity_belowOne_rejected() {
     assertThrows(IllegalArgumentException.class, () -> boosters(0));
+  }
+
+  private static final ThrustCurve CURVE =
+      new ThrustCurve(new double[][] {{0, 4_000}, {60, 3_000}, {100, 3_300}, {140, 0}});
+
+  private static StageModel solidBoosters(double capacity) {
+    return new StageModel(
+        "P120C",
+        7_000,
+        capacity,
+        PropulsionSystem.solid(278.5, 141_000, 4.5, CURVE),
+        SOLID,
+        new AerodynamicProperties(9.08, 0.4),
+        4);
   }
 
   private static StageModel boosters(int multiplicity) {

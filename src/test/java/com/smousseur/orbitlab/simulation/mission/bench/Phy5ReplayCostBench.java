@@ -9,7 +9,6 @@ import com.smousseur.orbitlab.simulation.mission.operation.GEOMission;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionComputeResult;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionOptimizer;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
-import com.smousseur.orbitlab.simulation.mission.vehicle.PropellantBudget;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Payloads;
@@ -34,14 +33,6 @@ import org.orekit.time.TimeScalesFactory;
 @EnabledIfSystemProperty(named = "orbitlab.slowTests", matches = "true")
 class Phy5ReplayCostBench {
 
-  /**
-   * Kourou, the flown latitude the LEO budget must be sized at (see LEOMissionOptimizationTest).
-   */
-  private static final double LAUNCH_LATITUDE_DEG = 5.23;
-
-  private static final long TEST_SEED = 42L;
-  private static final int BUDGET = 40_000;
-
   @BeforeAll
   static void init() {
     OrekitService.get().initialize();
@@ -63,12 +54,10 @@ class Phy5ReplayCostBench {
   @Test
   void ariane64Leo400() {
     Spacecraft payload = Payloads.EARTH_OBSERVATION_SAT.toSpacecraft(10_000, 0.0);
-    double[] loads =
-        PropellantBudget.loadsForLeo(Launchers.ARIANE_64, payload, 400_000, LAUNCH_LATITUDE_DEG);
     timeReplay(
         "Ariane 64 LEO-400",
         new EarthOrbitMission(
-            "A64 LEO", new LaunchConfiguration(Launchers.ARIANE_64, loads, payload), 400_000));
+            "A64 LEO", LaunchConfiguration.fullyLoaded(Launchers.ARIANE_64, payload), 400_000));
   }
 
   @Test
@@ -81,7 +70,7 @@ class Phy5ReplayCostBench {
     SpacecraftState initialState = mission.getInitialState(epoch);
     mission.setCurrentState(initialState);
 
-    MissionComputeResult result = new MissionOptimizer(mission, BUDGET, TEST_SEED).optimize();
+    MissionComputeResult result = new MissionOptimizer(mission).optimize();
     Mission flown = result.mission();
 
     MissionEphemerisGenerator generator = new MissionEphemerisGenerator();

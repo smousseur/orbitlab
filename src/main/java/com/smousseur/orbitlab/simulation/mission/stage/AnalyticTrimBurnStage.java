@@ -35,12 +35,11 @@ import org.orekit.utils.PVCoordinates;
 
 /**
  * Deterministic trim stage at the next apside(s), after a transfer, to land the orbit's shape and
- * inclination the analytic Hohmann or CMA-ES transfer left approximate — driven mainly by
- * un-modelled J3+ zonal harmonics and finite-burn losses.
+ * inclination the transfer left approximate — driven mainly by un-modelled J3+ zonal harmonics and
+ * finite-burn losses.
  *
  * <p><b>Two shapes, one seam.</b> This stage is the last orbit-shaping phase of every Earth-orbit
- * profile (analytic and optimized transfer alike), which is why the mean-element correction lives
- * here rather than in each transfer.
+ * profile, which is why the mean-element correction lives here rather than in the transfer.
  *
  * <ul>
  *   <li><b>Elliptic target</b> (and GEO, through the three-argument constructor): a single burn at

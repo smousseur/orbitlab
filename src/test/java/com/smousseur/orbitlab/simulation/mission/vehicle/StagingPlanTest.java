@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrustCurve;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.*;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -81,6 +83,31 @@ class StagingPlanTest {
         () -> plan(List.of(boosters(), upper()), new double[] {400_000, 50_000}));
   }
 
+  /** Nothing throttles a solid, and nothing says how the program and the curve would combine. */
+  @Test
+  void aThrottleProgramOverSolidBoosters_rejected() {
+    AscentProfile throttled =
+        new AscentProfile(7.0, 3.0, 2.0, 1.0, 55_000.0, new ThrottleProgram(0.7, 30.0, 75.0, 6.0));
+
+    assertThrows(
+        OrbitlabException.class,
+        () ->
+            plan(
+                List.of(solidBoosters(), core(200_000), upper()),
+                new double[] {400_000, 200_000, 50_000},
+                throttled));
+  }
+
+  /** The dates of the ascent only follow the curve of the boosters. */
+  @Test
+  void aThrustCurveAnywhereButOnTheBoosters_rejected() {
+    StageModel solidUpper = withPropulsion(upper(), solid(50_000));
+
+    assertThrows(
+        OrbitlabException.class,
+        () -> plan(List.of(core(200_000), solidUpper), new double[] {200_000, 50_000}));
+  }
+
   @Test
   void twoEntriesSharingARole_rejected() {
     assertThrows(
@@ -150,6 +177,26 @@ class StagingPlanTest {
         capabilities(PropellantType.SOLID, ShutdownMode.BURN_TO_DEPLETION, StageRole.BOOSTER),
         null,
         2);
+  }
+
+  private static StageModel solidBoosters() {
+    return withPropulsion(boosters(), solid(200_000));
+  }
+
+  private static PropulsionSystem solid(double propellant) {
+    return PropulsionSystem.solid(
+        300, propellant, 0.0, new ThrustCurve(new double[][] {{0, 2}, {600, 0}}));
+  }
+
+  private static StageModel withPropulsion(StageModel stage, PropulsionSystem propulsion) {
+    return new StageModel(
+        stage.name(),
+        stage.unitDryMass(),
+        stage.unitPropellantCapacity(),
+        propulsion,
+        stage.capabilities(),
+        stage.unitAerodynamics(),
+        stage.multiplicity());
   }
 
   private static StageModel core(double capacity) {

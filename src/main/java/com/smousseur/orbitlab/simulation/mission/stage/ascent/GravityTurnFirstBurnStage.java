@@ -1,34 +1,32 @@
 package com.smousseur.orbitlab.simulation.mission.stage.ascent;
 
 import com.smousseur.orbitlab.core.OrbitlabException;
+import com.smousseur.orbitlab.simulation.flight.FlightContext;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.OptimizableMissionStage;
 import com.smousseur.orbitlab.simulation.mission.detector.DepletionStopTrigger;
-import com.smousseur.orbitlab.simulation.mission.detector.MinAltitudeTracker;
 import com.smousseur.orbitlab.simulation.mission.maneuver.GravityTurnManeuver;
+import com.smousseur.orbitlab.simulation.mission.maneuver.ThrottledPropulsionModel;
 import com.smousseur.orbitlab.simulation.mission.operation.LaunchPlane;
 import com.smousseur.orbitlab.simulation.mission.optimizer.OptimizationResult;
-import com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnConstraints;
 import com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnProblem;
-import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.hipparchus.util.FastMath;
 import org.orekit.forces.maneuvers.Maneuver;
-import org.orekit.forces.maneuvers.propulsion.BasicConstantThrustPropulsionModel;
 import org.orekit.propagation.SpacecraftState;
 import org.orekit.propagation.numerical.NumericalPropagator;
 import org.orekit.time.AbsoluteDate;
 
 /**
  * First powered phase of the explicit ascent: the pitch kick, then the first stage burning to
- * flame-out, ending at the jettison date. It owns the CMA-ES problem of the whole gravity turn and
+ * flame-out, ending at the jettison date. It owns the search of the whole gravity turn and
  * publishes the {@link AscentPlan} the two phases after it read.
  *
  * <p><b>Why it owns the optimization.</b> The turn is optimized as a whole — {@code transitionTime}
@@ -60,11 +58,10 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
    */
   private static final double STAGING_INVARIANT_SLACK = 1.0e-6;
 
-  private final double pitchKickAngleDeg;
-  private final double interstageCoastDuration;
+  private final AscentProfile profile;
   private final LaunchPlane launchPlane;
   private final double launchLatitudeDeg;
-  private final GravityTurnConstraints constraints;
+  private final UpperStageInsertion insertion;
 
   private OptimizationResult optimizationResult;
 
@@ -73,29 +70,28 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
    *
    * @param name the human-readable phase name
    * @param planRef the reference the three ascent phases share
-   * @param pitchKickAngleDeg the pitch kick opening the turn (degrees)
-   * @param interstageCoastDuration the unpowered coast between jettison and second ignition (s)
+   * @param profile the launcher's flight profile: the pitch kick opening the turn, the unpowered
+   *     coast between jettison and second ignition, and what the search of the turn asks of it
    * @param launchPlane the target orbital plane, which derives the azimuth and decides whether the
    *     ascent flies the commanded-plane attitude
    * @param launchLatitudeDeg the launch site latitude (<b>degrees</b>)
-   * @param constraints the apogee, velocity and flight-path-angle targets of the turn
+   * @param insertion what the upper stage flies after the ascent, which the search prefers one
+   *     ascent to another for
    * @param instrumentation the guards this phase arms (replay or optimize)
    */
   public GravityTurnFirstBurnStage(
       String name,
       AscentPlanRef planRef,
-      double pitchKickAngleDeg,
-      double interstageCoastDuration,
+      AscentProfile profile,
       LaunchPlane launchPlane,
       double launchLatitudeDeg,
-      GravityTurnConstraints constraints,
+      UpperStageInsertion insertion,
       AscentInstrumentation instrumentation) {
     super(name, planRef, instrumentation);
-    this.pitchKickAngleDeg = pitchKickAngleDeg;
-    this.interstageCoastDuration = interstageCoastDuration;
+    this.profile = Objects.requireNonNull(profile, "profile");
     this.launchPlane = Objects.requireNonNull(launchPlane, "launchPlane");
     this.launchLatitudeDeg = launchLatitudeDeg;
-    this.constraints = constraints;
+    this.insertion = Objects.requireNonNull(insertion, "insertion");
   }
 
   @Override
@@ -118,7 +114,11 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
     SpacecraftState entryState = mission.getCurrentState();
     GravityTurnManeuver maneuver = createManeuver(mission, entryState);
     return new GravityTurnProblem(
-        maneuver, entryState, constraints, new AscentChainPropagation(this, maneuver, mission));
+        maneuver,
+        entryState,
+        new AscentChainPropagation(this, maneuver, mission),
+        handOff -> insertion.propellantLeft(handOff, mission),
+        profile.maxDynamicPressure());
   }
 
   @Override
@@ -163,17 +163,17 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
   }
 
   @Override
-  protected void configureBurn(NumericalPropagator propagator, AscentPlan plan) {
+  protected void configureBurn(
+      NumericalPropagator propagator, AscentPlan plan, FlightContext context) {
     // Flame-out semantics: the first stage thrusts until its own depletion floor
     // rather than for a fixed window, so a varying propellant load needs no window recomputation.
     // The analytic burn1Duration stays the schedule prediction the jettison date hangs off.
-    PropulsionSystem propulsion = plan.firstStage().propulsion();
     propagator.addForceModel(
         new Maneuver(
             null,
             new DepletionStopTrigger(plan.firstIgnitionDate(), plan.firstStage().depletionFloor()),
-            new BasicConstantThrustPropulsionModel(
-                propulsion.thrust(), propulsion.isp(), Vector3D.PLUS_I, "GT-burn1")));
+            new ThrottledPropulsionModel(
+                plan.firstStage(), plan.liftoffDate(), context, "GT-burn1")));
   }
 
   @Override
@@ -183,32 +183,30 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
   }
 
   /**
-   * Builds a chain equivalent to this one and its siblings, private to one CMA-ES evaluation: fresh
-   * stage instances, a fresh plan reference, and optimize-mode instrumentation sharing {@code
-   * tracker}. Parallel evaluations therefore never touch each other's schedule. It goes through the
-   * very factory the replay chain uses, so the two cannot disagree on the number of phases.
+   * Builds a chain equivalent to this one and its siblings, private to one candidate flight: fresh
+   * stage instances, a fresh plan reference, and the instrumentation of that evaluation. Parallel
+   * evaluations therefore never touch each other's schedule. It goes through the very factory the
+   * replay chain uses, so the two cannot disagree on the number of phases.
    *
    * @param vehicle the stack that will fly it, read for its staging plan
    * @param planRef the reference this evaluation's plan is published on
-   * @param tracker the altitude tracker every burn of this evaluation reports to
+   * @param instrumentation the guards and trackers every burn of this evaluation arms
    * @return the ascent phases, in order
    */
   List<MissionStage> optimizationChain(
-      Vehicle vehicle, AscentPlanRef planRef, MinAltitudeTracker tracker) {
-    AscentInstrumentation instrumentation = AscentInstrumentation.optimizing(tracker);
+      Vehicle vehicle, AscentPlanRef planRef, AscentInstrumentation instrumentation) {
     return AscentSequence.chain(
         vehicle,
         new GravityTurnFirstBurnStage(
             getName(),
             planRef,
-            pitchKickAngleDeg,
-            interstageCoastDuration,
+            profile,
             launchPlane,
             launchLatitudeDeg,
-            constraints,
+            insertion,
             instrumentation),
         planRef,
-        interstageCoastDuration,
+        profile.interstageCoastDuration(),
         instrumentation,
         false);
   }
@@ -219,9 +217,10 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
     return new GravityTurnManeuver(
         vehicle,
         entryState.getMass(),
-        Math.toRadians(pitchKickAngleDeg),
+        profile.verticalAscentDuration(),
+        Math.toRadians(profile.pitchKickAngleDeg()),
         launchPlane.launchAzimuth(launchLatitude),
-        interstageCoastDuration,
+        profile.interstageCoastDuration(),
         launchPlane.commands(launchLatitude),
         flightContext(entryState, mission));
   }
@@ -234,16 +233,13 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
    * attached for the rest of the mission. That cannot happen now: the jettison is a phase, so it
    * takes place whatever the MECO.
    *
-   * <p><b>What it guards instead.</b> An assertion that should never fire. The optimizer's staging
-   * penalty keeps retained solutions above this floor, so reaching here means a schedule arrived
-   * from somewhere else — a hand-injected result, a replay of a stale optimization, a future caller
-   * bypassing the problem. Such a schedule is degenerate rather than dangerous (zero-length second
-   * burn, ascent ending at the jettison coast), but flying it silently would hide where it came
-   * from. Removing it together with the penalty was tried and reverted; see {@code
-   * GravityTurnProblem} and 02-baseline-n2.md §12.
+   * <p><b>What it guards instead.</b> An assertion that should never fire. The search flies nothing
+   * below this floor, so reaching here means a schedule arrived from somewhere else — a
+   * hand-injected result, a replay of a stale optimization, a future caller bypassing the problem.
+   * Such a schedule is degenerate rather than dangerous (zero-length second burn, ascent ending at
+   * the jettison coast), but flying it silently would hide where it came from.
    *
-   * <p><b>PHY-2/L3: the floor is no longer staging completion.</b> With a commandable core, a MECO
-   * between {@link
+   * <p><b>The floor is not staging completion.</b> With a commandable core, a MECO between {@link
    * com.smousseur.orbitlab.simulation.mission.maneuver.GravityTurnManeuver#getStagingFloor()} and
    * staging completion commands an early core cutoff, which is legitimate — and the capped core
    * makes {@link AscentPlan#stagingCompleteTime()} equal the transition time there, so this check

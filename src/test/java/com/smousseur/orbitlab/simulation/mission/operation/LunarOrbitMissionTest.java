@@ -12,7 +12,6 @@ import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionHorizon;
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.maneuver.TranslunarInjectionPlan;
 import com.smousseur.orbitlab.simulation.mission.objective.OrbitInsertionObjective;
 import com.smousseur.orbitlab.simulation.mission.stage.CoastingStage;
@@ -89,38 +88,36 @@ class LunarOrbitMissionTest {
   }
 
   @Test
-  @DisplayName("The composer closes the chain with its six lunar phases, in any optimization mode")
+  @DisplayName("The composer closes the chain with its six lunar phases")
   void compose_yieldsTheLunarOrbitChain() {
-    for (OptimizationType mode : OptimizationType.values()) {
-      Mission mission = MissionComposer.compose(spec(null, null), mode);
-      assertInstanceOf(LunarOrbitMission.class, mission, mode.name());
+    Mission mission = MissionComposer.compose(spec(null, null));
+    assertInstanceOf(LunarOrbitMission.class, mission);
 
-      // Fourteen since PHY-8 / L3 throttled the Falcon Heavy's core, which splits the ascent into
-      // five phases instead of three.
-      List<MissionStage> stages = mission.getStages();
-      assertEquals(14, stages.size(), mode.name());
+    // Fourteen since PHY-8 / L3 throttled the Falcon Heavy's core, which splits the ascent into
+    // five phases instead of three.
+    List<MissionStage> stages = mission.getStages();
+    assertEquals(14, stages.size());
 
-      // The five phases the lot adds, in order, closing the chain — counted from the end, because
-      // what precedes them is the ordinary ascent prefix, whose length is the launcher's business
-      // and is guarded by MissionAscentWiringTest.
-      int tli = stages.size() - 6;
-      assertInstanceOf(TLIBurnStage.class, stages.get(tli), "translunar injection");
-      assertInstanceOf(StageSeparationStage.class, stages.get(tli + 1), "S2 separation");
-      assertInstanceOf(TranslunarCoastStage.class, stages.get(tli + 2), "translunar coast");
-      assertInstanceOf(LunarApproachCoastStage.class, stages.get(tli + 3), "lunar approach");
-      assertInstanceOf(LunarInsertionStage.class, stages.get(tli + 4), "lunar orbit insertion");
-      assertInstanceOf(CoastingStage.class, stages.getLast(), "terminal coast");
-    }
+    // The five phases the lot adds, in order, closing the chain — counted from the end, because
+    // what precedes them is the ordinary ascent prefix, whose length is the launcher's business
+    // and is guarded by MissionAscentWiringTest.
+    int tli = stages.size() - 6;
+    assertInstanceOf(TLIBurnStage.class, stages.get(tli), "translunar injection");
+    assertInstanceOf(StageSeparationStage.class, stages.get(tli + 1), "S2 separation");
+    assertInstanceOf(TranslunarCoastStage.class, stages.get(tli + 2), "translunar coast");
+    assertInstanceOf(LunarApproachCoastStage.class, stages.get(tli + 3), "lunar approach");
+    assertInstanceOf(LunarInsertionStage.class, stages.get(tli + 4), "lunar orbit insertion");
+    assertInstanceOf(CoastingStage.class, stages.getLast(), "terminal coast");
   }
 
   @Test
   @DisplayName("The terminal coast is named Coasting and flies the lunar arc")
   void theTerminalCoastCarriesTheArcAndTheName() {
-    Mission mission = MissionComposer.compose(spec(null, null), OptimizationType.FAST);
+    Mission mission = MissionComposer.compose(spec(null, null));
     MissionStage terminal = mission.getStages().getLast();
 
-    // The one load-bearing string of the chain: MissionLoadEvaluator.FINAL_COAST_STAGE compares
-    // against it to decide which samples the insertion objective is scored on.
+    // The one load-bearing string of the chain: the achieved orbit is measured on it, and the
+    // disposal leaves from it.
     assertEquals("Coasting", terminal.getName());
 
     // Without this declaration StageLegRunner would convert the arrival back into GCRF, and the
@@ -133,7 +130,7 @@ class LunarOrbitMissionTest {
   @Test
   @DisplayName("The objective is a circular lunar insertion carrying no inclination")
   void theObjectiveTargetsTheMoonAndNoPlane() {
-    Mission mission = MissionComposer.compose(spec(null, null), OptimizationType.FAST);
+    Mission mission = MissionComposer.compose(spec(null, null));
     OrbitInsertionObjective objective =
         assertInstanceOf(OrbitInsertionObjective.class, mission.getObjective());
 
@@ -150,8 +147,7 @@ class LunarOrbitMissionTest {
   @DisplayName("The composer is the single writer of the horizon on this branch too")
   void compose_appliesTheSpecHorizon() {
     MissionHorizon asked = new MissionHorizon.Revolutions(3);
-    assertEquals(
-        asked, MissionComposer.compose(spec(asked, null), OptimizationType.FAST).getHorizon());
+    assertEquals(asked, MissionComposer.compose(spec(asked, null)).getHorizon());
   }
 
   /** §3.3 — the bound is derived from the transfer's own time of flight, not a fresh number. */

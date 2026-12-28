@@ -7,7 +7,7 @@ import java.util.Optional;
 
 /**
  * Aggregated mass and ΔV accounting of a computed mission. Instrument for calibrating the analytic
- * propellant budget (residual propellant, measured ascent losses) — spec 06 §4.7.
+ * propellant budget (residual propellant, measured ascent losses).
  *
  * <p>Residual propellant is reported twice, at two different granularities:
  *
@@ -16,8 +16,7 @@ import java.util.Optional;
  *       Dominated by whatever sits above the final active stage (a payload kick motor, say), so it
  *       is <em>not</em> a usable margin for any single stage.
  *   <li>{@link #stagePropellants()} — the true per-stage split. Use this to judge the margin of a
- *       specific stage, in particular the propellant-sized one, which is not necessarily the final
- *       active stage.
+ *       specific stage.
  * </ul>
  *
  * @param stages the per-mission-stage accounting, in execution order

@@ -5,8 +5,8 @@ import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.orekit.time.AbsoluteDate;
 
 /**
- * The fully dated schedule of one gravity-turn ascent: the decoded CMA-ES variables, the burn
- * durations derived from them, and every date the ascent hangs off.
+ * The fully dated schedule of one gravity-turn ascent: the decoded variables of the search, the
+ * burn durations derived from them, and every date the ascent hangs off.
  *
  * <p><b>Why it exists.</b> The ascent is one propagation today but becomes three phases: {@code
  * Gravity turn (S1) → S1 separation → Gravity turn (S2)}. Those phases only reproduce today's
@@ -23,9 +23,11 @@ import org.orekit.time.AbsoluteDate;
  * these chains would move the burn boundaries by femtoseconds and take the refactor off its
  * iso-trajectory guarantee for no gain.
  *
+ * @param liftoffDate the lift-off date, which the throttle program of the lower stages is dated
+ *     from
  * @param kickDate the pitch-kick date, anchor of the pitch law and origin of every date below
- * @param transitionTime total gravity turn duration up to MECO (s) — CMA-ES variable 0
- * @param exponent power-law exponent controlling the pitch-over profile — CMA-ES variable 1
+ * @param transitionTime total gravity turn duration up to MECO (s) — variable 0 of the search
+ * @param exponent power-law exponent controlling the pitch-over profile — variable 1 of the search
  * @param burn1Duration first-stage burn duration to propellant exhaustion (s) — of the parallel
  *     block, when the launcher flies one, and it ends at the <em>boosters'</em> flame-out
  * @param coreBurnDuration core-only burn duration after the boosters are dropped (s), {@code 0}
@@ -42,6 +44,7 @@ import org.orekit.time.AbsoluteDate;
  *     {@link #hasCommandedPlane()} rather than the value
  */
 public record AscentPlan(
+    AbsoluteDate liftoffDate,
     AbsoluteDate kickDate,
     double transitionTime,
     double exponent,
@@ -70,7 +73,10 @@ public record AscentPlan(
    */
   public static final double BOOSTER_SEPARATION_COAST = 1.0e-3;
 
-  /** An ascent that stages sequentially: one jettison, two burns, no core-only phase. */
+  /**
+   * An ascent that stages sequentially, its turn entered at lift-off: one jettison, two burns, no
+   * core-only phase.
+   */
   public AscentPlan(
       AbsoluteDate kickDate,
       double transitionTime,
@@ -83,6 +89,7 @@ public record AscentPlan(
       ActiveStageInfo secondStage,
       Vector3D commandedPlaneNormal) {
     this(
+        kickDate,
         kickDate,
         transitionTime,
         exponent,

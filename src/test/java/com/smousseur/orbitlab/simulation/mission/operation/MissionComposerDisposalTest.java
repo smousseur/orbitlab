@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.Mission;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
@@ -28,7 +27,6 @@ class MissionComposerDisposalTest {
   private static final double LAT = 5.23;
   private static final double LON = -52.77;
   private static final double ALT = 0.0;
-  private static final OptimizationType FAST = OptimizationType.FAST;
 
   @BeforeAll
   static void setup() {
@@ -50,7 +48,7 @@ class MissionComposerDisposalTest {
             "LEO", falconHeavy(payload), 400_000.0, 400_000.0, "Kourou", LAT, LON, ALT, null);
 
     assertTrue(spec.deorbits());
-    Mission mission = MissionComposer.compose(spec, FAST);
+    Mission mission = MissionComposer.compose(spec);
     assertTrue(mission.hasDisposalTail());
   }
 
@@ -62,7 +60,7 @@ class MissionComposerDisposalTest {
             "LEO", falconHeavy(payload), 400_000.0, 400_000.0, "Kourou", LAT, LON, ALT, null);
 
     assertFalse(spec.deorbits());
-    Mission mission = MissionComposer.compose(spec, FAST);
+    Mission mission = MissionComposer.compose(spec);
     assertFalse(mission.hasDisposalTail());
   }
 
@@ -74,7 +72,7 @@ class MissionComposerDisposalTest {
             "LEO", falconHeavy(payload), 400_000.0, 400_000.0, "Kourou", LAT, LON, ALT, null);
 
     OrbitlabException failure =
-        assertThrows(OrbitlabException.class, () -> MissionComposer.compose(spec, FAST));
+        assertThrows(OrbitlabException.class, () -> MissionComposer.compose(spec));
     assertTrue(
         failure.getMessage().toLowerCase(Locale.ROOT).contains("upper stage"),
         () -> "the message must name the upper stage staying attached: " + failure.getMessage());
@@ -92,7 +90,7 @@ class MissionComposerDisposalTest {
             "MEO", configuration, 20_200_000.0, 20_200_000.0, "Kourou", LAT, LON, ALT, null);
 
     OrbitlabException failure =
-        assertThrows(OrbitlabException.class, () -> MissionComposer.compose(spec, FAST));
+        assertThrows(OrbitlabException.class, () -> MissionComposer.compose(spec));
     String message = failure.getMessage().toLowerCase(Locale.ROOT);
     assertTrue(
         message.contains("disposal reserve"),
@@ -119,7 +117,7 @@ class MissionComposerDisposalTest {
             null);
 
     OrbitlabException failure =
-        assertThrows(OrbitlabException.class, () -> MissionComposer.compose(spec, FAST));
+        assertThrows(OrbitlabException.class, () -> MissionComposer.compose(spec));
     assertTrue(
         failure.getMessage().toLowerCase(Locale.ROOT).contains("only a leo mission"),
         () -> "the message must name the LEO-only rule: " + failure.getMessage());

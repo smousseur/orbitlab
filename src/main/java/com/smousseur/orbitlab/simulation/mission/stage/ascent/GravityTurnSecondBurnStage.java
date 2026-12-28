@@ -1,5 +1,6 @@
 package com.smousseur.orbitlab.simulation.mission.stage.ascent;
 
+import com.smousseur.orbitlab.simulation.flight.FlightContext;
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.orekit.forces.maneuvers.ConstantThrustManeuver;
@@ -30,7 +31,8 @@ public class GravityTurnSecondBurnStage extends GravityTurnBurnStage {
   }
 
   @Override
-  protected void configureBurn(NumericalPropagator propagator, AscentPlan plan) {
+  protected void configureBurn(
+      NumericalPropagator propagator, AscentPlan plan, FlightContext context) {
     if (!(plan.burn2Duration() > 0)) {
       // Degenerate schedule (MECO exactly at staging completion): no second burn to fly. Orekit
       // rejects a zero-duration maneuver, so the phase simply coasts its zero-length window.

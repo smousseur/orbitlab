@@ -12,12 +12,12 @@ import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.ValueField;
 import com.smousseur.orbitlab.ui.mission.wizard.FormField;
 import com.smousseur.orbitlab.ui.mission.wizard.FormValues;
+import com.smousseur.orbitlab.ui.mission.wizard.MissionProfile;
 import java.util.List;
 import java.util.Map;
 
 public class GEODynamicParameters extends DynamicParameters {
   public static final int GEO_ALTITUDE = 35_786;
-  private static final int DEFAULT_PARKING = 400;
   private static final float GEO_FIELD_W = 80f;
 
   private final double altitudeMin;
@@ -28,11 +28,16 @@ public class GEODynamicParameters extends DynamicParameters {
   private final VersionedReference<Double> parkingSliderRef;
   private boolean parkingFieldWasTyped;
 
-  public GEODynamicParameters(double altitudeMin, double altitudeMax) {
-    this.altitudeMin = altitudeMin;
-    this.altitudeMax = altitudeMax;
-    parkingField = altitudeField(DEFAULT_PARKING);
-    parkingSlider = buildSlider(altitudeMin, altitudeMax, DEFAULT_PARKING);
+  /**
+   * Builds the panel on the profile's own band.
+   *
+   * @param band the parking orbit band, in kilometres
+   */
+  public GEODynamicParameters(MissionProfile.AltitudeRange band) {
+    this.altitudeMin = band.minKm();
+    this.altitudeMax = band.maxKm();
+    parkingField = altitudeField(band.defaultKm());
+    parkingSlider = buildSlider(altitudeMin, altitudeMax, band.defaultKm());
     parkingSliderRef = parkingSlider.getModel().createReference();
     this.container = createContainer();
   }

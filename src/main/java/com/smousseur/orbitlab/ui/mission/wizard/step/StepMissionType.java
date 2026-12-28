@@ -101,11 +101,11 @@ public class StepMissionType implements StepValues {
    * Builds the mission-type step.
    *
    * <p>When {@code locked}, the wizard is editing an existing mission and the cards of the
-   * <em>other</em> mission type are inert: a mission's stages, propellant budget and payload
-   * eligibility derive from its type, and {@code MissionEntry.applySpec} refuses a spec that would
-   * change it. The cards sharing the edited mission's type stay live, because switching between
-   * them only changes the target — which is precisely what editing a mission means. A tab holding
-   * no live card at all is inert too, and says so rather than making the user click to find out.
+   * <em>other</em> mission type are inert: a mission's stages and payload eligibility derive from
+   * its type, and {@code MissionEntry.applySpec} refuses a spec that would change it. The cards
+   * sharing the edited mission's type stay live, because switching between them only changes the
+   * target — which is precisely what editing a mission means. A tab holding no live card at all is
+   * inert too, and says so rather than making the user click to find out.
    *
    * @param missionContext the context whose selected type drives the downstream steps
    * @param initialProfile the profile to show as selected, whose tab the step opens on

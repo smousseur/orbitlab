@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.smousseur.orbitlab.core.OrbitlabException;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
@@ -35,7 +34,6 @@ class EarthOrbitValidationTest {
 
   private static final double KOUROU_LAT = 5.23;
   private static final double KOUROU_LON = -52.77;
-  private static final OptimizationType FAST = OptimizationType.FAST;
 
   private static LaunchConfiguration falconHeavy() {
     return LaunchConfiguration.fullyLoaded(Launchers.FALCON_HEAVY, Spacecraft.LEGACY);
@@ -121,7 +119,7 @@ class EarthOrbitValidationTest {
       OrbitlabException failure =
           assertThrows(
               OrbitlabException.class,
-              () -> MissionComposer.compose(meoSpec(launcher), FAST),
+              () -> MissionComposer.compose(meoSpec(launcher)),
               launcher::displayName);
 
       assertTrue(
@@ -155,7 +153,7 @@ class EarthOrbitValidationTest {
             0.0,
             null);
 
-    assertDoesNotThrow(() -> MissionComposer.compose(meo, FAST));
+    assertDoesNotThrow(() -> MissionComposer.compose(meo));
   }
 
   /**
@@ -176,7 +174,7 @@ class EarthOrbitValidationTest {
             0.0,
             null);
 
-    assertThrows(OrbitlabException.class, () -> MissionComposer.compose(ellipse, FAST));
+    assertThrows(OrbitlabException.class, () -> MissionComposer.compose(ellipse));
   }
 
   /** A LEO target must never be routed through the parking chain. */
@@ -239,17 +237,6 @@ class EarthOrbitValidationTest {
   void aNonFiniteTargetNode_isRefused() {
     assertThrows(OrbitlabException.class, () -> specWithRaan(Double.NaN));
     assertThrows(OrbitlabException.class, () -> specWithRaan(Double.POSITIVE_INFINITY));
-  }
-
-  @Test
-  void resizingThePropellantLoads_keepsTheTargetNode() {
-    // The sizing planner rebuilds the spec at every candidate load array; a node lost there would
-    // silently turn a mission waiting for a plane into one launching whenever.
-    MissionSpec resized =
-        specWithRaan(120.0).withLauncherLoads(new double[] {1_000.0, 500.0, 250.0});
-
-    assertTrue(((MissionSpec.EarthOrbit) resized).hasTargetRaan());
-    assertEquals(120.0, ((MissionSpec.EarthOrbit) resized).targetRaan(), 0.0);
   }
 
   private static MissionSpec.EarthOrbit specWithRaan(Double raanDeg) {

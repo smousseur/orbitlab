@@ -41,13 +41,10 @@ class EarthOrbitMissionDisposalTailTest {
       List.of(
           payload ->
               new EarthOrbitMission(
-                  "hohmann", configuration(payload), PERIGEE, APOGEE, LAT, LON, ALT),
+                  "elliptic", configuration(payload), PERIGEE, APOGEE, LAT, LON, ALT),
           payload ->
-              EarthOrbitMission.circularWithOptimizedTransfer(
-                  "circular", configuration(payload), PERIGEE, LAT, LON, ALT),
-          payload ->
-              EarthOrbitMission.ellipticWithOptimizedTransfer(
-                  "elliptic", configuration(payload), PERIGEE, APOGEE, LAT, LON, ALT));
+              new EarthOrbitMission(
+                  "circular", configuration(payload), PERIGEE, PERIGEE, LAT, LON, ALT));
 
   @BeforeAll
   static void setup() {

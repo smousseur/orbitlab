@@ -2,7 +2,6 @@ package com.smousseur.orbitlab.simulation.mission.optimizer;
 
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.Mission;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.simulation.mission.operation.EarthOrbitMission;
@@ -68,11 +67,10 @@ import org.orekit.utils.Constants;
  * them twice per lot would buy a second copy of the same numbers, and the {@code gateTest} task
  * regenerates that snapshot on every run anyway.
  *
- * <p><b>Half of what L0 records needs no propagation.</b> {@code PropellantBudget} sizes only the
- * top stage — its own javadoc says "the ΔV left over by the fully-loaded lower stages" — so the
- * loads, the lift-off mass, the thrust-to-weight ratio and the first stage's burn duration all
- * follow from the catalog. They are reported first, and the flown section is what the propagation
- * adds.
+ * <p><b>Half of what L0 records needs no propagation.</b> Every stage of the launcher leaves full,
+ * so the loads, the lift-off mass, the thrust-to-weight ratio and the first stage's burn duration
+ * all follow from the catalog. They are reported first, and the flown section is what the
+ * propagation adds.
  */
 @EnabledIfSystemProperty(named = "orbitlab.slowTests", matches = "true")
 class BoosterSplitBaselineTest {
@@ -114,13 +112,10 @@ class BoosterSplitBaselineTest {
   }
 
   @Test
-  void falconHeavyLeo400OnBudgetLoads() {
+  void falconHeavyLeo400() {
     Spacecraft payload = Payloads.EARTH_OBSERVATION_SAT.toSpacecraft(10_000.0, 0.0);
     LaunchConfiguration configuration =
-        new LaunchConfiguration(
-            Launchers.FALCON_HEAVY,
-            PropellantBudget.loadsForLeo(Launchers.FALCON_HEAVY, payload, LEO_ALTITUDE, KOUROU_LAT),
-            payload);
+        LaunchConfiguration.fullyLoaded(Launchers.FALCON_HEAVY, payload);
     measure(
         "falcon-heavy-leo-400",
         "Earth observation satellite, 10 t dry",
@@ -130,13 +125,10 @@ class BoosterSplitBaselineTest {
   }
 
   @Test
-  void ariane64Leo400OnBudgetLoads() {
+  void ariane64Leo400() {
     Spacecraft payload = Payloads.EARTH_OBSERVATION_SAT.toSpacecraft(5_000.0, 0.0);
     LaunchConfiguration configuration =
-        new LaunchConfiguration(
-            Launchers.ARIANE_64,
-            PropellantBudget.loadsForLeo(Launchers.ARIANE_64, payload, LEO_ALTITUDE, KOUROU_LAT),
-            payload);
+        LaunchConfiguration.fullyLoaded(Launchers.ARIANE_64, payload);
     measure(
         "ariane-64-leo-400",
         "Earth observation satellite, 5 t dry",
@@ -153,21 +145,14 @@ class BoosterSplitBaselineTest {
   void ariane64MediumEarthOrbit() {
     PayloadModel model = Payloads.GEO_SAT;
     LaunchPlane plane = LaunchPlane.ofDegrees(MEO_INCLINATION_DEG, NodeBranch.ASCENDING);
-    PropellantBudget.SizedLoads loads =
-        PropellantBudget.loadsForHighOrbit(
-            Launchers.ARIANE_64,
-            model,
-            model.defaultDryMass(),
-            PARKING_ALTITUDE,
-            MEO_ALTITUDE,
-            KOUROU_LAT,
-            0.0,
-            plane.launchAzimuth(FastMath.toRadians(KOUROU_LAT)));
+    double payloadLoad =
+        PropellantBudget.apogeeBurnLoad(
+            model, model.defaultDryMass(), PARKING_ALTITUDE, MEO_ALTITUDE, 0.0);
     LaunchConfiguration configuration =
         new LaunchConfiguration(
             Launchers.ARIANE_64,
-            loads.launcherLoads(),
-            model.toSpacecraft(model.defaultDryMass(), loads.payloadLoad()),
+            Launchers.ARIANE_64.fullLoads(),
+            model.toSpacecraft(model.defaultDryMass(), payloadLoad),
             model.id());
     MissionSpec.EarthOrbit spec =
         new MissionSpec.EarthOrbit(
@@ -186,7 +171,7 @@ class BoosterSplitBaselineTest {
         "ariane-64-meo",
         "GEO communications satellite, 2 t dry",
         configuration,
-        MissionComposer.compose(spec, OptimizationType.FAST),
+        MissionComposer.compose(spec),
         earthEpoch());
   }
 
@@ -198,14 +183,14 @@ class BoosterSplitBaselineTest {
   @Test
   void ariane64Geostationary() {
     PayloadModel model = Payloads.GEO_SAT;
-    PropellantBudget.SizedLoads loads =
-        PropellantBudget.loadsForGeo(
-            Launchers.ARIANE_64, model, model.defaultDryMass(), PARKING_ALTITUDE, KOUROU_LAT);
+    double payloadLoad =
+        PropellantBudget.apogeeBurnLoad(
+            model, model.defaultDryMass(), PARKING_ALTITUDE, GEO_ALTITUDE, KOUROU_LAT);
     LaunchConfiguration configuration =
         new LaunchConfiguration(
             Launchers.ARIANE_64,
-            loads.launcherLoads(),
-            model.toSpacecraft(model.defaultDryMass(), loads.payloadLoad()),
+            Launchers.ARIANE_64.fullLoads(),
+            model.toSpacecraft(model.defaultDryMass(), payloadLoad),
             model.id());
     measure(
         "ariane-64-geo",
@@ -226,12 +211,12 @@ class BoosterSplitBaselineTest {
   @Test
   void falconHeavyLunarFlyby() {
     Spacecraft probe = Payloads.LUNAR_PROBE.toSpacecraft(2_000.0, 0.0);
-    PropellantBudget.LunarLoads loads =
-        PropellantBudget.loadsForLunar(
-            Launchers.FALCON_HEAVY, probe, PARKING_ALTITUDE, CANAVERAL_LAT, FastMath.PI / 2);
     LaunchConfiguration configuration =
         new LaunchConfiguration(
-            Launchers.FALCON_HEAVY, loads.launcherLoads(), probe, Payloads.LUNAR_PROBE.id());
+            Launchers.FALCON_HEAVY,
+            Launchers.FALCON_HEAVY.fullLoads(),
+            probe,
+            Payloads.LUNAR_PROBE.id());
     MissionSpec.Lunar spec =
         new MissionSpec.Lunar(
             "Falcon Heavy lunar flyby",
@@ -248,26 +233,20 @@ class BoosterSplitBaselineTest {
         "falcon-heavy-lunar-flyby",
         "Lunar probe, 2 t dry, inert",
         configuration,
-        MissionComposer.compose(spec, OptimizationType.FAST),
+        MissionComposer.compose(spec),
         lunarEpoch());
   }
 
   @Test
   void falconHeavyLunarOrbit() {
-    PropellantBudget.LunarOrbitLoads loads =
-        PropellantBudget.loadsForLunarOrbit(
-            Launchers.FALCON_HEAVY,
-            Payloads.LUNAR_ORBITER,
-            2_000.0,
-            PARKING_ALTITUDE,
-            LUNAR_ALTITUDE,
-            CANAVERAL_LAT,
-            FastMath.PI / 2);
+    double insertionLoad =
+        PropellantBudget.lunarInsertionLoad(
+            Payloads.LUNAR_ORBITER, 2_000.0, PARKING_ALTITUDE, LUNAR_ALTITUDE);
     LaunchConfiguration configuration =
         new LaunchConfiguration(
             Launchers.FALCON_HEAVY,
-            loads.launcherLoads(),
-            Payloads.LUNAR_ORBITER.toSpacecraft(2_000.0, loads.insertionLoad()),
+            Launchers.FALCON_HEAVY.fullLoads(),
+            Payloads.LUNAR_ORBITER.toSpacecraft(2_000.0, insertionLoad),
             Payloads.LUNAR_ORBITER.id());
     MissionSpec.LunarOrbit spec =
         new MissionSpec.LunarOrbit(
@@ -285,7 +264,7 @@ class BoosterSplitBaselineTest {
         "falcon-heavy-lunar-orbit",
         "Lunar orbiter, 2 t dry, propelled",
         configuration,
-        MissionComposer.compose(spec, OptimizationType.FAST),
+        MissionComposer.compose(spec),
         lunarEpoch());
   }
 
@@ -299,7 +278,7 @@ class BoosterSplitBaselineTest {
     mission.setCurrentState(mission.getInitialState(launchDate));
 
     long startedAt = System.nanoTime();
-    MissionComputeResult result = new MissionOptimizer(mission, MAX_EVALUATIONS, SEED).optimize();
+    MissionComputeResult result = new MissionOptimizer(mission).optimize();
     double wallSeconds = (System.nanoTime() - startedAt) / 1.0e9;
 
     String report = format(cell, payloadLabel, configuration, launchDate, result, wallSeconds);

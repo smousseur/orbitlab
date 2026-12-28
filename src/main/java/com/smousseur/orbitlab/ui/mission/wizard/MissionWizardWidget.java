@@ -11,7 +11,6 @@ import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
 import com.simsilica.lemur.core.GuiComponent;
 import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.ScreenRect;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionContext;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionComposer;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
@@ -74,7 +73,7 @@ public class MissionWizardWidget implements AutoCloseable {
    * Opens the wizard, prefilled on the values of an existing mission when {@code initialValues} is
    * non-null — the edit mode. Editing differs from creating on three points: the header says so,
    * the last step confirms with "Update" rather than "Create", and the mission type is locked,
-   * since a mission's stages, propellant budget and eligible payloads all derive from it.
+   * since a mission's stages and eligible payloads derive from it.
    *
    * <p>The type on display is the one {@code context.missionContext()} currently selects, so a
    * caller opening the wizard on a mission must select that mission's type first: every step reads
@@ -307,8 +306,7 @@ public class MissionWizardWidget implements AutoCloseable {
     try {
       MissionComposer.compose(
           MissionFactory.specFromWizardValues(
-              values, stepMissionType.selectedProfile().missionType()),
-          OptimizationType.FAST);
+              values, stepMissionType.selectedProfile().missionType()));
       return Optional.empty();
     } catch (RuntimeException e) {
       String reason = e.getMessage() == null ? e.toString() : e.getMessage();

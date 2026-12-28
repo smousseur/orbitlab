@@ -34,10 +34,10 @@ import org.orekit.utils.PVCoordinates;
  * <b>recorded</b> rather than flown.
  *
  * <p><b>Recorded, unlike the problem's closed tests next door</b>, because what is tested here is
- * what the window does with a measured insertion, and measuring one is a fifty-second CMA-ES ascent
- * that belongs to {@code ParkingInsertionTest}. The figures are that test's own: the ascent flown
- * due east from Canaveral at 2026-10-06T00:00Z — Falcon Heavy, a 2 000 kg orbiter, a 400 km parking
- * orbit, the production budget and seed.
+ * what the window does with a measured insertion, and measuring one takes the search of an ascent,
+ * which belongs to {@code ParkingInsertionTest}. The figures are those of one ascent of a Falcon
+ * Heavy with a 2 000 kg orbiter, flown due east from Canaveral at 2026-10-06T00:00Z to a 400 km
+ * parking orbit. They need not follow the ascent flown today: any insertion serves the question.
  *
  * <p><b>Nothing here confirms</b>: a confirmation flies the aim, seven to ten seconds a candidate,
  * and the dates of a window are decided by the criterion it refines, not by the confirmation.

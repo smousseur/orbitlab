@@ -2,6 +2,7 @@ package com.smousseur.orbitlab.simulation.mission.vehicle;
 
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageModel;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import java.util.ArrayList;
@@ -12,7 +13,8 @@ import org.orekit.utils.Constants;
 
 /**
  * What a {@link VehicleStack} knows about its own staging beyond the masses: the role of each
- * entry, and whether the two bottom entries burn in parallel.
+ * entry, whether the two bottom entries burn in parallel, and how the lower ones hold their thrust
+ * back.
  *
  * <p><b>Why it exists at all.</b> {@code StageModel.toVehicle} drops {@code capabilities}, so a
  * flying stack cannot say that what is active is the core; and the throttle lives on {@link
@@ -24,8 +26,11 @@ import org.orekit.utils.Constants;
  *     null} on a stack assembled by hand, which declares none
  * @param parallelBlock the two bottom entries burning together, or {@code null} when the launcher
  *     stages sequentially; callers test {@link #hasParallelBlock()} rather than the value
+ * @param throttle how the boosters and the core reduce their thrust while they climb; callers read
+ *     it through {@link #throttleOf(StageRole)}, which knows it is not the upper stage's
  */
-public record StagingPlan(List<StageRole> roles, ParallelBlock parallelBlock) {
+public record StagingPlan(
+    List<StageRole> roles, ParallelBlock parallelBlock, ThrottleProgram throttle) {
 
   /**
    * The settling offset the model imposes on every transition, and therefore the shortest phase it
@@ -36,7 +41,13 @@ public record StagingPlan(List<StageRole> roles, ParallelBlock parallelBlock) {
 
   public StagingPlan {
     Objects.requireNonNull(roles, "roles");
+    Objects.requireNonNull(throttle, "throttle");
     roles = Collections.unmodifiableList(new ArrayList<>(roles));
+  }
+
+  /** The plan of a stack whose stages all burn at full thrust. */
+  public StagingPlan(List<StageRole> roles, ParallelBlock parallelBlock) {
+    this(roles, parallelBlock, ThrottleProgram.FULL_THRUST);
   }
 
   /**
@@ -88,7 +99,7 @@ public record StagingPlan(List<StageRole> roles, ParallelBlock parallelBlock) {
    *
    * @param stages the launcher stages, bottom to top
    * @param propellantLoads the propellant load of each stage (kg), same order
-   * @param profile the launcher's flight profile, holding the throttle
+   * @param profile the launcher's flight profile, holding the throttles
    * @return the staging plan of the stack these stages will assemble
    * @throws OrbitlabException if the stack cannot be flown as described
    */
@@ -96,9 +107,9 @@ public record StagingPlan(List<StageRole> roles, ParallelBlock parallelBlock) {
       List<StageModel> stages, double[] propellantLoads, AscentProfile profile) {
     List<StageRole> roles = checkStructure(stages, profile);
     int boosterIndex = roles.indexOf(StageRole.BOOSTER);
-    return boosterIndex < 0
-        ? new StagingPlan(roles, null)
-        : new StagingPlan(roles, block(stages, propellantLoads, profile, boosterIndex));
+    ParallelBlock block =
+        boosterIndex < 0 ? null : block(stages, propellantLoads, profile, boosterIndex);
+    return new StagingPlan(roles, block, profile.throttle());
   }
 
   /**
@@ -139,64 +150,28 @@ public record StagingPlan(List<StageRole> roles, ParallelBlock parallelBlock) {
       throw new OrbitlabException(
           "the booster stage at index " + boosterIndex + " has no core stage directly above it");
     }
+    checkThrustCurves(stages, profile);
     return roles;
   }
 
   /**
-   * The serial-equivalent view of a launcher's stages: the {@code BOOSTER} + {@code CORE} pair, if
-   * there is one, replaced by a single stage carrying their sums and the effective specific impulse
-   * {@code ΣF / Σ(F/Isp)}.
-   *
-   * <p><b>Why anything needs this.</b> {@code PropellantBudget} sizes the top stage against the ΔV
-   * the lower ones give, and it evaluates that ΔV as a chain of Tsiolkovsky terms — one stage
-   * dropping its dry mass before the next ignites. A parallel block is <em>one</em> burn: handing
-   * it over as two entries makes the budget believe in a staging that never happens and credit ΔV
-   * that does not exist. Measured on the Falcon Heavy split, the invented credit is 2 111 m/s and
-   * the sized upper-stage load collapses from 1 963 kg to zero.
-   *
-   * <p><b>The fold is exact exactly when the jettison is grouped.</b> The serial formula assumes a
-   * stage's dry mass leaves in one go, which is what happens at full thrust — boosters and core run
-   * dry together and are dropped together. It stops being exact as soon as the core outlasts the
-   * boosters and their dry masses leave at different times; the fold then <em>under</em>-estimates
-   * the lower stages' ΔV. That is a known limitation, to be measured rather than assumed.
-   *
-   * @param stages the launcher stages, bottom to top
-   * @param profile the launcher's flight profile, holding the throttle the core applies
-   * @return the same list when the launcher stages sequentially, or one with the block folded
+   * Refuses the thrust curves the ascent would not follow: it dates its jettisons on the boosters'
+   * alone, and has no rule to combine one with a throttle program.
    */
-  public static List<StageModel> foldParallelBlock(List<StageModel> stages, AscentProfile profile) {
-    int boosterIndex = -1;
-    for (int i = 0; i < stages.size(); i++) {
-      if (stages.get(i).capabilities().role() == StageRole.BOOSTER) {
-        boosterIndex = i;
-        break;
+  private static void checkThrustCurves(List<StageModel> stages, AscentProfile profile) {
+    for (StageModel stage : stages) {
+      if (stage.unitPropulsion().profile().isSteady()) {
+        continue;
+      }
+      if (stage.capabilities().role() != StageRole.BOOSTER) {
+        throw new OrbitlabException(
+            "the stage '" + stage.name() + "' follows a thrust curve and is not a booster");
+      }
+      if (!profile.throttle().isFullThrust()) {
+        throw new OrbitlabException(
+            "the boosters '" + stage.name() + "' follow a thrust curve: nothing throttles them");
       }
     }
-    if (boosterIndex < 0) {
-      return stages;
-    }
-    StageModel boosters = stages.get(boosterIndex);
-    StageModel core = stages.get(boosterIndex + 1);
-    List<StageModel> folded = new ArrayList<>(stages.size() - 1);
-    folded.addAll(stages.subList(0, boosterIndex));
-    folded.add(equivalentStage(boosters, core, profile.coreThrottle()));
-    folded.addAll(stages.subList(boosterIndex + 2, stages.size()));
-    return List.copyOf(folded);
-  }
-
-  private static StageModel equivalentStage(StageModel boosters, StageModel core, double throttle) {
-    double thrust = boosters.propulsion().thrust() + throttle * core.propulsion().thrust();
-    double flow = massFlow(boosters.propulsion(), 1.0) + massFlow(core.propulsion(), throttle);
-    return new StageModel(
-        boosters.name() + " + " + core.name(),
-        boosters.dryMass() + core.dryMass(),
-        boosters.propellantCapacity() + core.propellantCapacity(),
-        new PropulsionSystem(thrust / (flow * Constants.G0_STANDARD_GRAVITY), thrust),
-        core.capabilities());
-  }
-
-  private static double massFlow(PropulsionSystem propulsion, double throttle) {
-    return throttle * propulsion.thrust() / (propulsion.isp() * Constants.G0_STANDARD_GRAVITY);
   }
 
   private static ParallelBlock block(
@@ -250,6 +225,20 @@ public record StagingPlan(List<StageRole> roles, ParallelBlock parallelBlock) {
    */
   public StageRole roleAt(int stackIndex) {
     return stackIndex >= 0 && stackIndex < roles.size() ? roles.get(stackIndex) : null;
+  }
+
+  /**
+   * How the stage playing a role reduces its thrust. The program belongs to the climb, so only the
+   * stages that lift the stack off follow it: an upper stage burns at full thrust, and so does a
+   * payload.
+   *
+   * @param role the role, or {@code null} on a stack that declares none
+   * @return the program that stage follows
+   */
+  public ThrottleProgram throttleOf(StageRole role) {
+    return role == StageRole.BOOSTER || role == StageRole.CORE
+        ? throttle
+        : ThrottleProgram.FULL_THRUST;
   }
 
   /**

@@ -1,7 +1,9 @@
 package com.smousseur.orbitlab.simulation.mission.vehicle;
 
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AerodynamicProperties;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
+import org.orekit.utils.Constants;
 
 /**
  * Snapshot of the active vehicle resolved from the current spacecraft mass. Provides all the
@@ -14,18 +16,80 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
  * @param role the role this stage plays in the flight profile, or {@code null} on a stack that
  *     declares none; a parallel block reports the role of its bottom entry, {@link
  *     StageRole#BOOSTER}
+ * @param throttle how this stage reduces its thrust while the launcher climbs
  */
 public record ActiveStageInfo(
-    int stageIndex, Vehicle vehicle, double massAbove, double dryMassAbove, StageRole role) {
+    int stageIndex,
+    Vehicle vehicle,
+    double massAbove,
+    double dryMassAbove,
+    StageRole role,
+    ThrottleProgram throttle) {
 
-  /** Snapshot of a stack entry whose role is unknown, as a hand-assembled stack resolves one. */
+  /** Snapshot of a vehicle whose role is unknown, and which burns at full thrust. */
   public ActiveStageInfo(int stageIndex, Vehicle vehicle, double massAbove, double dryMassAbove) {
-    this(stageIndex, vehicle, massAbove, dryMassAbove, null);
+    this(stageIndex, vehicle, massAbove, dryMassAbove, null, ThrottleProgram.FULL_THRUST);
   }
 
   /** Returns the propulsion system of the active vehicle. */
   public PropulsionSystem propulsion() {
     return vehicle.propulsion();
+  }
+
+  /**
+   * Returns the fraction of its mean thrust the active vehicle applies at an instant, the air left
+   * aside.
+   *
+   * @param secondsSinceLiftoff the time since lift-off (s)
+   * @param mass the spacecraft mass at that instant (kg)
+   * @return the fraction, within (0, 1] unless the engine follows a thrust curve
+   */
+  public double thrustFraction(double secondsSinceLiftoff, double mass) {
+    return throttle.fraction(secondsSinceLiftoff, mass, propulsion().thrust())
+        * propulsion().profile().thrustLevel(secondsSinceLiftoff);
+  }
+
+  /**
+   * Returns the fraction of its mean flow the active vehicle burns at an instant. It is the
+   * fraction of its thrust, but for solids burning beside a core at another specific impulse.
+   *
+   * @param secondsSinceLiftoff the time since lift-off (s)
+   * @param mass the spacecraft mass at that instant (kg)
+   * @return the fraction, within (0, 1] unless the engine follows a thrust curve
+   */
+  public double flowFraction(double secondsSinceLiftoff, double mass) {
+    return throttle.fraction(secondsSinceLiftoff, mass, propulsion().thrust())
+        * propulsion().profile().flowLevel(secondsSinceLiftoff);
+  }
+
+  /**
+   * Returns the speed the active vehicle throws its propellant at, at an instant.
+   *
+   * @param secondsSinceLiftoff the time since lift-off (s)
+   * @return the exhaust velocity in vacuum (m/s)
+   */
+  public double exhaustVelocity(double secondsSinceLiftoff) {
+    PropulsionSystem propulsion = propulsion();
+    return propulsion.isp()
+        * Constants.G0_STANDARD_GRAVITY
+        * propulsion.profile().thrustLevel(secondsSinceLiftoff)
+        / propulsion.profile().flowLevel(secondsSinceLiftoff);
+  }
+
+  /**
+   * Returns how long the active vehicle takes to burn a given propellant, at the thrust its
+   * launcher holds it at and along its thrust curve.
+   *
+   * @param secondsSinceLiftoff the time of ignition since lift-off (s)
+   * @param mass the spacecraft mass at ignition (kg)
+   * @param propellant the propellant to burn (kg)
+   * @return the duration (s)
+   */
+  public double burnDuration(double secondsSinceLiftoff, double mass, double propellant) {
+    PropulsionSystem propulsion = propulsion();
+    return propulsion.profile().isSteady()
+        ? throttle.burnDuration(secondsSinceLiftoff, mass, propellant, propulsion)
+        : propulsion.profile().burnDuration(secondsSinceLiftoff, propellant, propulsion.massFlow());
   }
 
   /**

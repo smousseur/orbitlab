@@ -28,6 +28,7 @@ import org.orekit.forces.gravity.potential.NormalizedSphericalHarmonicsProvider;
 import org.orekit.frames.FieldTransform;
 import org.orekit.frames.Frame;
 import org.orekit.frames.FramesFactory;
+import org.orekit.frames.ShiftingTransformProvider;
 import org.orekit.frames.Transform;
 import org.orekit.frames.TransformProvider;
 import org.orekit.models.earth.atmosphere.Atmosphere;
@@ -50,6 +51,9 @@ import org.orekit.utils.IERSConventions;
  * Access the singleton instance via {@link #get()}.
  */
 public final class OrekitService {
+  /** Hours of the Earth's orientation held at once: over a year of flight, for a few megabytes. */
+  private static final int MAX_HELD_ORIENTATIONS = 10_000;
+
   private final AtomicBoolean initialized = new AtomicBoolean(false);
 
   /** Gravity providers, cached per central body — created once, reused for every propagator. */
@@ -124,9 +128,7 @@ public final class OrekitService {
    * every path warmed works without it, merely slowly, once.
    *
    * <p><b>Synchronous, and deliberately not spawned.</b> This method does not start a thread and is
-   * not called from {@link #initialize()}: tests initialize Orekit in {@code @BeforeAll} and share
-   * a JVM, where a background thread touching these caches would deepen {@code BUG-7} (cross-test
-   * contamination) rather than help. The caller chooses the thread.
+   * not called from {@link #initialize()}. The caller chooses the thread.
    */
   public void warmUpFrames() {
     itrf();
@@ -145,10 +147,43 @@ public final class OrekitService {
   /**
    * Returns the International Terrestrial Reference Frame (ITRF) using IERS 2010 conventions.
    *
-   * @return the ITRF frame
+   * <p>It is Orekit's, but for the dates its precession and nutation are interpolated between:
+   * those are fixed, so that a mission flies on the same Earth, to the bit, whatever the process
+   * computed before it. See {@link FixedGridTransformProvider}. Take the frame from here and never
+   * from {@link FramesFactory}, whose own depends on the first date it was asked for.
+   *
+   * @return the ITRF frame, always the same instance
    */
   public Frame itrf() {
+    return ItrfHolder.INSTANCE;
+  }
+
+  /** Orekit's own terrestrial frame, which {@link #buildItrf()} takes its models from. */
+  static Frame orekitItrf() {
     return FramesFactory.getITRF(IERSConventions.IERS_2010, true);
+  }
+
+  /**
+   * Builds the terrestrial frame on Orekit's models. The rotation of the Earth and the motion of
+   * its pole are read at each date; only the frame they hang on, slow and costly, is interpolated.
+   *
+   * @return a new frame, whose dates of interpolation are not filled yet
+   */
+  static Frame buildItrf() {
+    Frame itrf = orekitItrf();
+    Frame tirf = itrf.getParent();
+    Frame cirf = tirf.getParent();
+    ShiftingTransformProvider interpolated =
+        (ShiftingTransformProvider) cirf.getTransformProvider();
+    TransformProvider steady =
+        new FixedGridTransformProvider(
+            interpolated.getRawProvider(),
+            interpolated.getStep(),
+            interpolated.getGridPoints(),
+            MAX_HELD_ORIENTATIONS);
+    Frame steadyCirf = new Frame(cirf.getParent(), steady, cirf.getName(), true);
+    Frame steadyTirf = new Frame(steadyCirf, tirf.getTransformProvider(), tirf.getName());
+    return new Frame(steadyTirf, itrf.getTransformProvider(), itrf.getName());
   }
 
   /**
@@ -274,11 +309,10 @@ public final class OrekitService {
    * 1e-10} held position to ~0.7 mm for a cost graded in kilometres — some seven orders below the
    * REL-18 comparison noise, and paid for by many small integrator steps (each an NRLMSISE call).
    * The bench sweep measured the step as tolerance-bound and this value as the sweet spot: −58 %
-   * FAST / −66 % BALANCED / −63 % PRECISE wall, verdict bit-identical on PRECISE and within tens of
-   * metres elsewhere (~0.7 m local error, still ~27 000× under REL-18). Loosening further
-   * (1e-4/1e-6) bought only 3-11 % more for ten times the truncation error and a visible drift, not
-   * worth it when this is the only propagator the verdict is read from. The bench overrides it
-   * through {@link #OPT_ABS_TOL_PROPERTY} / {@link #OPT_REL_TOL_PROPERTY}.
+   * wall, verdict within tens of metres (~0.7 m local error, still ~27 000× under REL-18).
+   * Loosening further (1e-4/1e-6) bought only 3-11 % more for ten times the truncation error and a
+   * visible drift, not worth it when this is the only propagator the verdict is read from. The
+   * bench overrides it through {@link #OPT_ABS_TOL_PROPERTY} / {@link #OPT_REL_TOL_PROPERTY}.
    */
   public static final double DEFAULT_OPT_ABS_TOL = 1e-5;
 
@@ -588,7 +622,7 @@ public final class OrekitService {
    * #nonCentralField(SolarSystemBody)}, deliberately.
    *
    * <p><b>The shared instance is an invariant, not an optimisation</b>, for the same reason the
-   * gravity models are: CMA-ES evaluates candidates in parallel, and {@code computeIfAbsent}
+   * gravity models are: a search flies its candidates in parallel, and {@code computeIfAbsent}
    * guarantees one instance per key rather than merely a coherent value. It matters more here —
    * {@link NRLMSISE00} is driven by a space-weather file that would otherwise be parsed once per
    * propagator.
@@ -668,7 +702,7 @@ public final class OrekitService {
   /**
    * The third-body attraction of the given body, resolved once and shared by every propagator.
    *
-   * <p>Cached not for speed: CMA-ES evaluates candidates in parallel, and {@code computeIfAbsent}
+   * <p>Cached not for speed: a search flies its candidates in parallel, and {@code computeIfAbsent}
    * guarantees a single instance per body rather than merely a coherent value.
    *
    * <p><b>A constraint this hands to L4:</b> {@link ThirdBodyAttraction} expresses the perturbing
@@ -714,6 +748,10 @@ public final class OrekitService {
   public OneAxisEllipsoid getEarthEllipsoid() {
     return new OneAxisEllipsoid(
         Constants.WGS84_EARTH_EQUATORIAL_RADIUS, Constants.WGS84_EARTH_FLATTENING, itrf());
+  }
+
+  private static final class ItrfHolder {
+    private static final Frame INSTANCE = buildItrf();
   }
 
   private static class Holder {

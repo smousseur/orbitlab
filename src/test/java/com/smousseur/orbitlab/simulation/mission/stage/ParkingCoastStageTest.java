@@ -7,7 +7,6 @@ import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.maneuver.TranslunarInjectionPlan;
 import com.smousseur.orbitlab.simulation.mission.maneuver.TranslunarInjectionPlan.Departure;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionComposer;
@@ -173,7 +172,7 @@ class ParkingCoastStageTest {
     values.put("PAYLOAD_MASS", 2_000.0);
     values.put("LUNAR_ORBIT_ALT", 100.0);
     MissionSpec spec = MissionFactory.specFromWizardValues(values, MissionType.LUNAR_ORBIT);
-    Mission mission = MissionComposer.compose(spec, OptimizationType.FAST);
+    Mission mission = MissionComposer.compose(spec);
     mission.setAtmosphere(spec.atmosphere());
     AbsoluteDate liftOff = new AbsoluteDate("2026-10-07T01:24:53.000Z", TimeScalesFactory.getUTC());
 

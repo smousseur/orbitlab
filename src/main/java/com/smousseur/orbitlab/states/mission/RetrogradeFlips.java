@@ -2,6 +2,7 @@ package com.smousseur.orbitlab.states.mission;
 
 import com.smousseur.orbitlab.engine.Easing;
 import com.smousseur.orbitlab.engine.RetrogradeFlipConfig;
+import com.smousseur.orbitlab.simulation.mission.statistics.BurnTimeline;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;

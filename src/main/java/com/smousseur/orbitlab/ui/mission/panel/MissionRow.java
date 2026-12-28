@@ -16,7 +16,6 @@ import com.simsilica.lemur.component.TbtQuadBackgroundComponent;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
-import com.smousseur.orbitlab.simulation.mission.operation.MissionComposer;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.Hover;
@@ -212,14 +211,6 @@ class MissionRow {
                 editable,
                 () -> listener.onEdit(missionId)),
             HEIGHT));
-    actions.addChild(UiKit.hSpacer(RowActionIcons.ICON_GAP));
-    ModePicker mode =
-        new ModePicker(
-            entry.getChosenOptimizationType(),
-            editableStatus,
-            entry.spec().map(MissionComposer::hasOptimizedTransfer).orElse(false),
-            type -> listener.onSetMode(missionId, type));
-    actions.addChild(RowActionIcons.vCenter(mode.getNode(), HEIGHT));
     actions.addChild(UiKit.hSpacer(RowActionIcons.ICON_GAP));
     actions.addChild(
         RowActionIcons.vCenter(

@@ -1,29 +1,16 @@
 package com.smousseur.orbitlab.simulation.mission.stage.ascent;
 
-import com.smousseur.orbitlab.simulation.mission.detector.MinAltitudeTracker;
 import java.util.List;
 import org.orekit.propagation.SpacecraftState;
 
 /**
- * How the gravity-turn optimization problem flies a candidate:
+ * How the search of the gravity turn flies a candidate, and what it can read of the flight once it
+ * is over. Every mission uses {@link AscentChainPropagation}, which flies the very phases the
+ * ephemeris pass replays.
  *
- * <ul>
- *   <li>{@link AscentChainPropagation} — the three explicit phases flown through {@code
- *       StageChainRunner}, i.e. the very chain the ephemeris pass replays. <b>This is what every
- *       mission uses.</b>
- *   <li>{@link
- *       com.smousseur.orbitlab.simulation.mission.maneuver.GravityTurnManeuver#asPropagation} — the
- *       pre-split single propagator carrying burn 1, the jettison detector and burn 2. Kept as the
- *       numeric reference the migration's non-regression fixtures compare against.
- * </ul>
- *
- * <p>Injecting the strategy is what let the split land in two commits rather than one: the phases
- * and their optimize path were built and measured while the missions still flew the old stage, so
- * no single step changed both the structure and the trajectory.
- *
- * <p><b>Concurrency.</b> CMA-ES explores in parallel, so implementations must tolerate concurrent
- * {@link #propagate} calls and must report {@link #lastAltitudeTracker()} and {@link
- * #lastJettisons()} per thread.
+ * <p><b>Concurrency.</b> The search flies candidates side by side, so implementations must tolerate
+ * concurrent {@link #propagate} calls and must report {@link #lastJettisons()} and {@link
+ * #lastPeakDynamicPressure()} per thread.
  */
 public interface AscentPropagation {
 
@@ -32,32 +19,25 @@ public interface AscentPropagation {
    * the entry state, so the cost function sees ~zero elapsed time) when the propagation fails.
    *
    * @param entryState the pre-kick state at gravity-turn entry
-   * @param variables the raw CMA-ES variables (transitionTime, exponent)
+   * @param variables the variables of the problem (transitionTime, exponent)
    * @return the state at MECO, or a penalty state
    */
   SpacecraftState propagate(SpacecraftState entryState, double[] variables);
-
-  /**
-   * Returns the altitude tracker of the most recent {@link #propagate} on the calling thread, or
-   * {@code null} if this thread has flown nothing yet. The cost function reads it to grade a
-   * trajectory that dipped underground instead of returning a flat penalty.
-   *
-   * @return the tracker, or {@code null}
-   */
-  MinAltitudeTracker lastAltitudeTracker();
 
   /**
    * Returns the stages dropped by the most recent {@link #propagate} on the calling thread, in the
    * order they were dropped. The cost function reads them to grade where each dropped stage is
    * left.
    *
-   * <p>Empty by default: an implementation that does not observe its jettisons reports none, and
-   * the cost function then charges nothing for them. The pre-split single propagator is such an
-   * implementation.
-   *
    * @return the jettisons, empty if this thread has flown nothing yet or none was recorded
    */
-  default List<AscentJettison> lastJettisons() {
-    return List.of();
-  }
+  List<AscentJettison> lastJettisons();
+
+  /**
+   * Returns the highest dynamic pressure met by the most recent {@link #propagate} on the calling
+   * thread. The cost function reads it to charge an ascent that exceeds what its launcher stands.
+   *
+   * @return the peak dynamic pressure (Pa), zero in vacuum or if this thread has flown nothing yet
+   */
+  double lastPeakDynamicPressure();
 }

@@ -17,9 +17,8 @@ import org.orekit.utils.ParameterDriver;
 
 /**
  * Maneuver trigger implementing flame-out semantics: the engine ignites at a fixed date and thrusts
- * until the spacecraft mass reaches the stage's depletion floor. The burn window no longer needs to
- * match the loaded propellant, so the outer propellant-sizing loop can vary loads without
- * recomputing windows.
+ * until the spacecraft mass reaches the stage's depletion floor, whatever window its schedule gave
+ * the burn.
  */
 public class DepletionStopTrigger
     extends StartStopEventsTrigger<DateDetector, DepletionStopTrigger.FlameOutDetector> {

@@ -5,9 +5,9 @@ import java.util.concurrent.ForkJoinWorkerThread;
 import org.hipparchus.util.FastMath;
 
 /**
- * The single pool a CMA-ES generation's offspring are evaluated on. A holder singleton, on the
- * pattern of {@code OrekitService}: the mission orchestrator computes one mission at a time, and a
- * computation runs one search at a time, so a shared pool has no contention.
+ * The single pool the candidates of a search are flown on. A holder singleton, on the pattern of
+ * {@code OrekitService}: the mission orchestrator computes one mission at a time, and a computation
+ * runs one search at a time, so a shared pool has no contention.
  *
  * <p><b>Sized {@code availableProcessors − 1}</b> — one core left for the JME render thread.
  * <b>Daemon and named</b>, so it never holds the process open at shutdown.
@@ -27,7 +27,7 @@ public final class OptimizerThreadPool {
 
   private static ForkJoinWorkerThread newDaemonWorker(ForkJoinPool pool) {
     ForkJoinWorkerThread thread = ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(pool);
-    thread.setName("cmaes-eval-" + thread.getPoolIndex());
+    thread.setName("optimizer-eval-" + thread.getPoolIndex());
     thread.setDaemon(true);
     return thread;
   }

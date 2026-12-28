@@ -11,7 +11,6 @@ import com.smousseur.orbitlab.simulation.mission.operation.EarthOrbitMission;
 import com.smousseur.orbitlab.simulation.mission.operation.LaunchPlane;
 import com.smousseur.orbitlab.simulation.mission.operation.NodeBranch;
 import com.smousseur.orbitlab.simulation.mission.optimizer.OptimizationResult;
-import com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnConstraints;
 import com.smousseur.orbitlab.simulation.mission.runtime.StageChainRunner;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
@@ -41,8 +40,8 @@ import org.orekit.time.TimeScalesFactory;
  *
  * <p>With the commanded-plane attitude of §4.1, the horizontal target becomes the prograde
  * direction <em>in the target plane</em>, so the thrust leaves the current plane for as long as the
- * two differ. The fixtures below assert what that buys, at <b>fixed variables</b> — no CMA-ES, no
- * seed, the commanded plane being the only difference between two runs.
+ * two differ. The fixtures below assert what that buys, at <b>fixed variables</b> — no search, the
+ * commanded plane being the only difference between two runs.
  *
  * <p><b>The node sign is asserted, not just the inclination</b>. An inclination is blind to a
  * mirrored plane: fly azimuth {@code −A} instead of {@code A} and the inclination is exactly right
@@ -392,7 +391,7 @@ class AscentPlaneControlTest {
         AscentSequence.gravityTurn(
             mission.getVehicle(),
             profile,
-            GravityTurnConstraints.forTarget(TARGET_ALT),
+            UpperStageInsertion.direct(TARGET_ALT, TARGET_ALT, plane, LAT_DEG),
             plane,
             LAT_DEG);
 
@@ -400,6 +399,7 @@ class AscentPlaneControlTest {
         new GravityTurnManeuver(
             mission.getVehicle(),
             entry.getMass(),
+            profile.verticalAscentDuration(),
             FastMath.toRadians(profile.pitchKickAngleDeg()),
             plane.launchAzimuth(LAT_RAD),
             profile.interstageCoastDuration(),

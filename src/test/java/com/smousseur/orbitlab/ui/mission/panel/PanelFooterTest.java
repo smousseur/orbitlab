@@ -11,14 +11,12 @@ import com.smousseur.orbitlab.app.converters.TimeConverter;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.SyntheticFlight;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
 import com.smousseur.orbitlab.ui.component.ActionButton;
-import com.smousseur.orbitlab.ui.form.FormStyles;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -28,8 +26,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * How the details of the selected mission word its launch, the search for its window, and the mode
- * its result comes from, and the next step they offer.
+ * How the details of the selected mission word its launch and the search for its window, and the
+ * next step they offer.
  */
 class PanelFooterTest {
 
@@ -122,44 +120,14 @@ class PanelFooterTest {
   }
 
   @Test
-  void namesTheChosenMode() {
-    mission.chooseOptimizationType(OptimizationType.PRECISE);
-
-    footer.setSelectedMission(mission);
-
-    assertTrue(texts().contains("PRECISE"), () -> "shown: " + texts());
-    assertEquals(List.of(), resultNotes(), "there is no result yet");
-  }
-
-  @Test
-  void saysWhichModeTheResultComesFromWhenAnotherOneIsChosen() {
-    mission.setEphemeris(SyntheticFlight.overOneMinute());
-    footer.setSelectedMission(mission);
-    assertEquals(List.of(), resultNotes());
-
-    mission.chooseOptimizationType(OptimizationType.PRECISE);
-    footer.setSelectedMission(mission);
-    assertEquals(List.of("Result computed in Fast"), resultNotes());
-    assertEquals(FormStyles.WARNING, label("Result computed in Fast").getColor());
-
-    mission.chooseOptimizationType(OptimizationType.FAST);
-    footer.setSelectedMission(mission);
-    assertEquals(List.of(), resultNotes());
-  }
-
-  @Test
   void cutsANameTooLongForTheLineAndNothingElse() {
     compose("Sun-synchronous observation demonstrator of the northern coasts and polar seas");
-    mission.setOptimizationType(OptimizationType.BALANCED);
-    mission.setEphemeris(SyntheticFlight.overOneMinute());
-    mission.chooseOptimizationType(OptimizationType.PRECISE);
 
     footer.setSelectedMission(mission);
 
     String shown = texts().getFirst();
     assertTrue(shown.startsWith("Sun-synchronous") && shown.endsWith("..."), shown);
-    assertEquals(
-        List.of("[ DRAFT ]", "PRECISE", "Result computed in Balanced"), texts().subList(1, 4));
+    assertEquals("[ DRAFT ]", texts().get(1));
     float line = label(shown).getParent().getControl(GuiControl.class).getPreferredSize().x;
     assertTrue(line <= WIDTH - 2 * PADDING - BUTTON_ROOM, "the line takes " + line + " px");
     assertTrue(line > WIDTH - 2 * PADDING - BUTTON_ROOM - 20f, "cut too short: " + line + " px");
@@ -280,10 +248,6 @@ class PanelFooterTest {
     footer.clear();
 
     assertEquals(List.of(), texts());
-  }
-
-  private List<String> resultNotes() {
-    return texts().stream().filter(text -> text.startsWith("Result")).toList();
   }
 
   private Label label(String text) {

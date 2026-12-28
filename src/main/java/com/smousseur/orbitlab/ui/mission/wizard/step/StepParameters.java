@@ -227,7 +227,8 @@ public class StepParameters implements StepValues {
       dynamicParametersMap.put(
           profile, new EarthOrbitDynamicParameters(profile, launchLatitudeDeg));
     }
-    dynamicParametersMap.put(MissionProfile.GEO, new GEODynamicParameters(200, 2000));
+    dynamicParametersMap.put(
+        MissionProfile.GEO, new GEODynamicParameters(MissionProfile.GEO.altitudes()));
     dynamicParametersMap.put(
         MissionProfile.LUNAR, new LunarDynamicParameters(MissionProfile.LUNAR.altitudes()));
     dynamicParametersMap.put(

@@ -11,6 +11,7 @@ import com.smousseur.orbitlab.simulation.mission.optimizer.OptimizationResult;
 import com.smousseur.orbitlab.simulation.mission.runtime.StageChainRunner;
 import com.smousseur.orbitlab.simulation.mission.stage.AnalyticPlaneTrimAtNodeStage;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.GravityTurnFirstBurnStage;
+import com.smousseur.orbitlab.simulation.mission.stage.ascent.GravityTurnSecondBurnStage;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
@@ -42,12 +43,12 @@ import org.orekit.utils.Constants;
  * orbit it flattens the flight path angle as well as rotating the plane, and pays for both. Fired
  * on the MECO arc, as this fixture used to fire it, it spent 1 028 m/s and 10 349 kg — a figure
  * read as the cost of a polar mission, which it never was. Fired where the mission actually fires
- * it, on the circularized orbit, it costs <b>10 m/s and 141 kg</b>.
+ * it, on the circularized orbit, it costs <b>6 m/s and 88 kg</b>.
  *
  * <p><b>Where the plane is actually closed, measured.</b> The ascent alone lands 3.41° short of the
  * polar command — the thrust stays in the target plane, so it never cancels the out-of-plane
  * entrainment ({@code AscentPlaneControlTest}) — which is coverage to 86.7°, not to the poles. The
- * transfer's apogee burn closes that to 0.064°, and the plane trim closes the 0.064°. So the stage
+ * transfer's apogee burn closes that to 0.045°, and the plane trim closes the 0.045°. So the stage
  * that makes this mission polar is the transfer, and the plane trim is the residual cleanup its own
  * javadoc describes, in the regime it is written for.
  *
@@ -55,16 +56,17 @@ import org.orekit.utils.Constants;
  * weakening.</b> Inclination is commanded in GCRF; coverage is an Earth-fixed property. The two
  * poles are <b>0.145376° apart</b> at this epoch — precession accumulated since J2000, measured by
  * transforming the ITRF pole into GCRF — so an orbit whose inertial inclination is exactly 90°
- * misses the true pole by up to that much, and its ground track tops out at 89.89°, <em>below</em>
- * the 89.96° of the 89.9364° state the trim starts from. Driving the inertial inclination to 90°
- * therefore cannot be justified by a ground-track improvement; it is justified by the residual it
- * removes, which is what the third assertion measures. The ground track keeps the two claims it can
- * carry: that the mission reaches the poles at all, and that the ascent alone does not.
+ * misses the true pole by up to that much, and its ground track tops out at 89.89°. The trim may
+ * therefore raise the ground track or lower it: from the 89.65° it starts at here, the track gains
+ * 0.13°, and from a state at 89.94° it lost 0.07°. Driving the inertial inclination to 90° is
+ * justified by the residual it removes, which is what the third assertion measures. The ground
+ * track keeps the two claims it can carry: that the mission reaches the poles at all, and that the
+ * ascent alone does not.
  *
  * <p><b>The ascent variables are frozen optimizer output, not a hand-picked pair.</b> They are what
- * CMA-ES returns for this mission at seed 42, inlined so the fixture stays deterministic and free
- * of an optimization run. The hand-picked pair used before — a second burn of 250 s at exponent
- * 0.32 — could not be kept: it leaves MECO on a suborbital arc whose perigee is −131 km, and {@code
+ * a search returned for this mission, inlined so the fixture stays deterministic and free of an
+ * optimization run. The hand-picked pair used before — a second burn of 250 s at exponent 0.32 —
+ * could not be kept: it leaves MECO on a suborbital arc whose perigee is −131 km, and {@code
  * AnalyticHohmannTransferStage} refuses to plan from it ("No apogee found within one transfer
  * half-period"). Putting the plane trim back in envelope therefore required moving the ascent too.
  */
@@ -74,13 +76,10 @@ class PolarCoverageTest {
   private static final double LAT_DEG = 5.23;
   private static final double TARGET_ALT = 400_000.0;
 
-  /** CMA-ES output for this mission at seed 42, frozen — see the class javadoc. */
-  private static final double TRANSITION_TIME = 349.7121685971332;
+  /** Optimizer output for this mission, frozen — see the class javadoc. */
+  private static final double TRANSITION_TIME = 386.8398273626129;
 
-  private static final double TURN_EXPONENT = 0.18590543817939678;
-
-  /** Stages 1 to 3: the three gravity-turn phases, the vertical ascent being flown on its own. */
-  private static final int END_OF_ASCENT = 4;
+  private static final double TURN_EXPONENT = 0.2333948255412948;
 
   /** The coverage a polar mission is bought for. */
   private static final double MIN_GROUND_TRACK_LATITUDE_DEG = 89.0;
@@ -105,11 +104,11 @@ class PolarCoverageTest {
   void aPolarMission_sweepsTheGroundTrackToThePoles() {
     EarthOrbitMission mission = mission(LaunchPlane.ofDegrees(90.0));
     List<MissionStage> stages = mission.getStages();
-    int planeTrim = planeTrimIndex(stages);
+    int insertion = indexOf(stages, GravityTurnSecondBurnStage.class) + 1;
+    int planeTrim = indexOf(stages, AnalyticPlaneTrimAtNodeStage.class);
 
     SpacecraftState afterAscent = flyAscent(mission);
-    SpacecraftState afterTransfer =
-        fly(mission, stages.subList(END_OF_ASCENT, planeTrim), afterAscent);
+    SpacecraftState afterTransfer = fly(mission, stages.subList(insertion, planeTrim), afterAscent);
     SpacecraftState afterTrim =
         fly(mission, stages.subList(planeTrim, planeTrim + 1), afterTransfer);
 
@@ -209,7 +208,7 @@ class PolarCoverageTest {
         0.0);
   }
 
-  /** Flies the vertical ascent and the three gravity-turn phases at the frozen variables. */
+  /** Flies the ascent at the frozen variables, up to the cutoff of the upper stage's first burn. */
   private static SpacecraftState flyAscent(EarthOrbitMission mission) {
     List<MissionStage> stages = mission.getStages();
     mission.setCurrentState(mission.getInitialState(epoch()));
@@ -221,7 +220,8 @@ class PolarCoverageTest {
             new OptimizationResult(
                 new double[] {TRANSITION_TIME, TURN_EXPONENT}, 0.0, entry, 1, entry));
 
-    return fly(mission, stages.subList(1, END_OF_ASCENT), entry);
+    int insertion = indexOf(stages, GravityTurnSecondBurnStage.class) + 1;
+    return fly(mission, stages.subList(1, insertion), entry);
   }
 
   /**
@@ -239,13 +239,13 @@ class PolarCoverageTest {
     return exit;
   }
 
-  private static int planeTrimIndex(List<MissionStage> stages) {
+  private static int indexOf(List<MissionStage> stages, Class<? extends MissionStage> type) {
     for (int index = 0; index < stages.size(); index++) {
-      if (stages.get(index) instanceof AnalyticPlaneTrimAtNodeStage) {
+      if (type.isInstance(stages.get(index))) {
         return index;
       }
     }
-    throw new IllegalStateException("a commanded plane must compose a plane trim");
+    throw new IllegalStateException("the mission composes no " + type.getSimpleName());
   }
 
   private static void logStep(String label, SpacecraftState state, double coverage) {

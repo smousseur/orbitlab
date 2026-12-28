@@ -27,9 +27,9 @@ import org.junit.jupiter.params.provider.MethodSource;
  * sequential launcher, five when the launcher burns a parallel block and outlives it.
  *
  * <p>Cheap on purpose: no propagation, no optimizer. It holds the property the numeric fixtures
- * cannot — that <b>all four</b> construction sites were switched over, not just the one a test
- * happened to exercise. A profile left on a single-phase gravity turn would optimize and fly fine
- * while quietly keeping the implicit jettison this migration exists to remove.
+ * cannot — that <b>every</b> construction site was switched over, not just the one a test happened
+ * to exercise. A profile left on a single-phase gravity turn would optimize and fly fine while
+ * quietly keeping the implicit jettison this migration exists to remove.
  *
  * <p><b>The property used to be stronger, and {@code PHY-8 / L3} weakened it.</b> Until the Falcon
  * Heavy's core was throttled, the three-phase shape held for every launcher, and an Ariane 64 was
@@ -61,24 +61,14 @@ class MissionAscentWiringTest {
   static Stream<Arguments> profiles() {
     return Stream.of(
         Arguments.of(
-            "LEO circular (analytic Hohmann transfer)",
+            "LEO circular",
             (Mission) new EarthOrbitMission("LEO analytic", falconHeavy(), TARGET_ALT)),
-        Arguments.of(
-            "LEO circular (optimized transfer)",
-            (Mission)
-                EarthOrbitMission.circularWithOptimizedTransfer(
-                    "LEO optimized", falconHeavy(), TARGET_ALT)),
-        Arguments.of(
-            "LEO elliptic (optimized transfer)",
-            (Mission)
-                EarthOrbitMission.ellipticWithOptimizedTransfer(
-                    "LEO elliptic", falconHeavy(), TARGET_ALT, 800_000.0)),
         Arguments.of("GEO", (Mission) new GEOMission("GEO", TARGET_ALT, GEOMission.GEO_ALTITUDE)),
         // The second launcher is what keeps the property from collapsing into "whatever Falcon
         // Heavy does". Since PHY-8 / L3 the two shapes actually differ — three phases here, five
         // on the Falcon — so it is now the only profile exercising the sequential branch.
         Arguments.of(
-            "LEO circular, Ariane 64 (analytic Hohmann transfer)",
+            "LEO circular, Ariane 64",
             (Mission) new EarthOrbitMission("LEO Ariane 64", ariane64(), TARGET_ALT)));
   }
 
@@ -121,7 +111,7 @@ class MissionAscentWiringTest {
   @MethodSource("profiles")
   void everyProfile_hasExactlyOneOptimizableAscentPhase(String profile, Mission mission) {
     // The turn is optimized as a whole, by the first burn only: a second optimizable ascent phase
-    // would mean two CMA-ES problems fighting over the same transition time.
+    // would mean two searches fighting over the same transition time.
     long optimizableAscentPhases =
         mission.getStages().stream().filter(GravityTurnFirstBurnStage.class::isInstance).count();
     assertEquals(1, optimizableAscentPhases, profile);

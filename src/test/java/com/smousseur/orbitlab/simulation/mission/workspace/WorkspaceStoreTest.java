@@ -41,7 +41,6 @@ class WorkspaceStoreTest {
                 new WorkspaceVehicle("FALCON_HEAVY", "GEO_SAT", 2_000.0),
                 null,
                 "NONE",
-                "FAST",
                 "#FFAA00",
                 true,
                 null,

@@ -6,7 +6,7 @@ import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.attitude.GravityTurnAttitudeProvider;
 import com.smousseur.orbitlab.simulation.mission.detector.DepletionGuard;
-import com.smousseur.orbitlab.simulation.mission.detector.MinAltitudeTracker;
+import com.smousseur.orbitlab.simulation.mission.detector.PeakDynamicPressureTracker;
 import com.smousseur.orbitlab.simulation.mission.detector.ReentryGuard;
 import java.util.Objects;
 import org.hipparchus.ode.events.Action;
@@ -54,17 +54,22 @@ public abstract class GravityTurnBurnStage extends MissionStage {
             DepletionGuard.arm(propagator, plan.depletionFloor(), stageName);
 
     /**
-     * Optimize instrumentation: a quiet depletion guard (infeasible candidates legitimately cross
-     * the floor and are penalized by the truncation itself) plus the shared altitude tracker that
-     * grades an underground trajectory.
-     *
-     * @param tracker the tracker shared by both burn phases of one evaluation
-     * @return the instrumentation
+     * Optimize instrumentation: a quiet depletion guard. Infeasible candidates legitimately cross
+     * the floor and are penalized by the truncation itself.
      */
-    static AscentInstrumentation optimizing(MinAltitudeTracker tracker) {
+    AscentInstrumentation OPTIMIZE =
+        (propagator, plan, stageName) -> DepletionGuard.armQuiet(propagator, plan.depletionFloor());
+
+    /**
+     * This instrumentation, recording the peak dynamic pressure of the ascent as well.
+     *
+     * @param pressure the tracker shared by the burn phases of one evaluation
+     * @return the extended instrumentation
+     */
+    default AscentInstrumentation recording(PeakDynamicPressureTracker pressure) {
       return (propagator, plan, stageName) -> {
-        DepletionGuard.armQuiet(propagator, plan.depletionFloor());
-        propagator.addEventDetector(tracker);
+        arm(propagator, plan, stageName);
+        pressure.arm(propagator);
       };
     }
   }
@@ -105,7 +110,7 @@ public abstract class GravityTurnBurnStage extends MissionStage {
     propagator.setAttitudeProvider(
         new GravityTurnAttitudeProvider(
             plan.kickDate(), plan.transitionTime(), plan.exponent(), plan.commandedPlaneNormal()));
-    configureBurn(propagator, plan);
+    configureBurn(propagator, plan, flightContext(propagator.getInitialState(), mission));
     instrumentation.arm(propagator, plan, getName());
 
     AbsoluteDate endDate = endDate(plan, propagator.getInitialState());
@@ -135,8 +140,10 @@ public abstract class GravityTurnBurnStage extends MissionStage {
    *
    * @param propagator the phase propagator
    * @param plan the ascent plan being flown
+   * @param context the flight this phase burns in
    */
-  protected abstract void configureBurn(NumericalPropagator propagator, AscentPlan plan);
+  protected abstract void configureBurn(
+      NumericalPropagator propagator, AscentPlan plan, FlightContext context);
 
   /**
    * The date this phase hands over at.

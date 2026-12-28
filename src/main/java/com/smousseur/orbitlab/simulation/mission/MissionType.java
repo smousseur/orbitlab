@@ -3,7 +3,7 @@ package com.smousseur.orbitlab.simulation.mission;
 public enum MissionType {
   /**
    * Nothing is handed over to the payload here, so a propelled one keeps whatever its own ΔV budget
-   * loaded: since PHY-8 / L6 that tank is filled by {@code PropellantBudget.loadsForLeo} and rides
+   * loaded: since PHY-8 / L6 that tank is filled by {@code PropellantBudget.declaredLoad} and rides
    * to orbit unburnt, the direct chain never dropping the upper stage that flies the trim.
    *
    * <p>It hands the payload no in-flight burn, yet it delivers it to a <em>stable</em> orbit: the
@@ -44,9 +44,8 @@ public enum MissionType {
 
   /**
    * Tells whether this mission type can only be flown by a payload carrying its own propulsion. GEO
-   * hands the apogee circularization to the payload's kick motor whatever the {@code
-   * OptimizationType} — {@code MissionComposer} offers a single (analytic) GEO composition — so an
-   * inert payload cannot fly it.
+   * hands the apogee circularization to the payload's kick motor, so an inert payload cannot fly
+   * it.
    *
    * <p><b>Different from {@link #deliversToStableOrbit()}</b>, which they only disagree on for LEO:
    * this one asks whether the mission delegates a burn to the payload <em>during</em> the flight,

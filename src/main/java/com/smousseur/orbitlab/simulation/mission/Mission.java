@@ -50,8 +50,8 @@ public abstract class Mission {
    * What the payload does after the horizon, or {@code null} when nothing is planned past it.
    *
    * <p>Held beside {@link #stages}, never in it: the optimize pass walks the stages, and a tail it
-   * never sees is one that cannot move a CMA-ES baseline nor the zero-tolerance gates. Flown once,
-   * after the mission has been computed.
+   * never sees is one that cannot move the search of the ascent nor the zero-tolerance gates. Flown
+   * once, after the mission has been computed.
    */
   private DeorbitTail disposalTail;
 
@@ -193,7 +193,7 @@ public abstract class Mission {
    * Sets the atmosphere model. Called by {@code MissionComposer} right after composition, from the
    * spec's choice; nothing else writes it — the same single-writer rule as {@link
    * #setHorizon(MissionHorizon)}, and for the same reason: the choice is user intent and must
-   * survive the recompositions a mode toggle or a wizard edit performs.
+   * survive the recompositions a wizard edit or a stopped computation performs.
    *
    * @param atmosphere the atmosphere model to apply
    */

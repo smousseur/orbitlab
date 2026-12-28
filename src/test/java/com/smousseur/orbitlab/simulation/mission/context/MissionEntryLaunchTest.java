@@ -1,11 +1,7 @@
 package com.smousseur.orbitlab.simulation.mission.context;
 
-import static com.smousseur.orbitlab.simulation.mission.OptimizationType.BALANCED;
-import static com.smousseur.orbitlab.simulation.mission.OptimizationType.FAST;
-import static com.smousseur.orbitlab.simulation.mission.OptimizationType.PRECISE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,23 +9,20 @@ import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.MissionType;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.SyntheticFlight;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
 import com.smousseur.orbitlab.simulation.mission.runtime.AchievedOrbit;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionOptimizerResult;
-import com.smousseur.orbitlab.simulation.mission.runtime.MissionPerformanceReport;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionSolutions;
+import com.smousseur.orbitlab.simulation.mission.statistics.MadeUpStatistics;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 
-/** What choosing a mode leaves alone, and what launching a computation replaces and erases. */
+/** What launching a computation erases, and what a stop, a failure or an edit leaves behind. */
 class MissionEntryLaunchTest {
 
   @BeforeAll
@@ -38,73 +31,11 @@ class MissionEntryLaunchTest {
   }
 
   @Test
-  void choosingAModeOnlyWritesTheSetting() {
-    MissionEntry entry = computed();
-    Mission mission = entry.mission();
-    int revision = entry.compositionRevision();
-
-    entry.chooseOptimizationType(PRECISE);
-
-    assertEquals(PRECISE, entry.getChosenOptimizationType());
-    assertEquals(FAST, entry.getOptimizationType(), "the mode of the result does not move");
-    assertSame(mission, entry.mission());
-    assertEquals(MissionStatus.READY, entry.mission().getStatus());
-    assertEquals(revision, entry.compositionRevision());
-    assertTrue(entry.getEphemeris().isPresent());
-    assertTrue(entry.getOptimizerResult().isPresent());
-    assertTrue(entry.getAchievedOrbit().isPresent());
-    assertTrue(entry.getPerformanceReport().isPresent());
-  }
-
-  @Test
-  void choosingAModeKeepsTheReasonOfAFailure() {
-    MissionEntry entry = new MissionEntry(spec(MissionType.LEO));
-    entry.computationFailed(new IllegalStateException("the upper stage runs dry"));
-
-    entry.chooseOptimizationType(PRECISE);
-
-    assertEquals(MissionStatus.FAILED, entry.mission().getStatus());
-    assertEquals("the upper stage runs dry", entry.getLastError().orElseThrow());
-  }
-
-  @Test
-  void aNewMissionHasChosenTheModeItIsComposedFor() {
-    MissionEntry entry = new MissionEntry(spec(MissionType.LEO));
-
-    assertEquals(entry.getOptimizationType(), entry.getChosenOptimizationType());
-  }
-
-  @Test
-  void settingTheModeDirectlyAlsoChoosesIt() {
-    MissionEntry entry = new MissionEntry(spec(MissionType.LEO));
-
-    entry.setOptimizationType(BALANCED);
-    assertEquals(BALANCED, entry.getChosenOptimizationType());
-
-    entry.chooseOptimizationType(PRECISE);
-    entry.setOptimizationType(BALANCED);
-    assertEquals(BALANCED, entry.getChosenOptimizationType(), "even when it was already built so");
-  }
-
-  @Test
-  void aLaunchInAnotherModeComposesTheMissionAgain() {
-    MissionEntry entry = computed();
-    Mission before = entry.mission();
-    entry.chooseOptimizationType(BALANCED);
-
-    assertTrue(entry.prepareComputation());
-
-    assertNotSame(before, entry.mission());
-    assertEquals(BALANCED, entry.getOptimizationType());
-    assertForgotten(entry);
-  }
-
-  @Test
-  void aLaunchInTheSameModeKeepsTheMissionAndErasesItsResult() {
+  void aLaunchKeepsTheMissionAndErasesItsResult() {
     MissionEntry entry = computed();
     Mission before = entry.mission();
 
-    assertTrue(entry.prepareComputation());
+    entry.prepareComputation();
 
     assertSame(before, entry.mission());
     assertForgotten(entry);
@@ -115,35 +46,32 @@ class MissionEntryLaunchTest {
     MissionEntry entry = new MissionEntry(spec(MissionType.LEO));
     entry.computationFailed(new IllegalStateException("the upper stage runs dry"));
 
-    assertTrue(entry.prepareComputation());
+    entry.prepareComputation();
 
     assertTrue(entry.getLastError().isEmpty());
   }
 
   @Test
-  void aLaunchInTheSameModeStillFliesTheSolutionsOfAWorkspace() {
+  void theSolutionsOfAWorkspaceAreFlownUntilTheMissionIsEdited() {
     MissionEntry entry = new MissionEntry(spec(MissionType.LEO));
-    MissionSolutions solutions = new MissionSolutions(Map.of("stage", new double[] {1}), null);
+    MissionSolutions solutions = new MissionSolutions(Map.of("stage", new double[] {1}));
     entry.setPendingSolutions(solutions);
 
     entry.prepareComputation();
     assertSame(solutions, entry.getPendingSolutions().orElseThrow());
 
-    entry.chooseOptimizationType(BALANCED);
-    entry.prepareComputation();
-    assertTrue(entry.getPendingSolutions().isEmpty(), "they are those of another mode");
+    assertTrue(entry.applySpec(spec(MissionType.LEO)));
+    assertTrue(entry.getPendingSolutions().isEmpty(), "they are those of another composition");
   }
 
   @Test
-  void aLaunchInAnotherModeErasesTheResultOfAMissionThatCannotBeComposedAgain() {
+  void aLaunchErasesTheResultOfAMissionThatCannotBeComposedAgain() {
     MissionEntry entry = new MissionEntry(new MissionEntry(spec(MissionType.LEO)).mission());
     entry.setEphemeris(SyntheticFlight.overOneMinute());
     entry.setLastError("OrekitException: boom");
-    entry.chooseOptimizationType(BALANCED);
 
-    assertTrue(entry.prepareComputation());
+    entry.prepareComputation();
 
-    assertEquals(BALANCED, entry.getOptimizationType());
     assertForgotten(entry);
   }
 
@@ -151,7 +79,7 @@ class MissionEntryLaunchTest {
   @Test
   void aFailedComputationNoLongerFliesItsSolutionsButKeepsThemToBeSaved() {
     MissionEntry entry = new MissionEntry(spec(MissionType.LEO));
-    MissionSolutions solutions = new MissionSolutions(Map.of("stage", new double[] {1}), null);
+    MissionSolutions solutions = new MissionSolutions(Map.of("stage", new double[] {1}));
     entry.setPendingSolutions(solutions);
     entry.prepareComputation();
     assertSame(solutions, entry.getSolutionsOfItsFile().orElseThrow());
@@ -167,7 +95,6 @@ class MissionEntryLaunchTest {
   @Test
   void aStoppedComputationGivesTheMissionBackAsItWasComposed() {
     MissionEntry entry = computed();
-    entry.chooseOptimizationType(BALANCED);
     entry.prepareComputation();
     Mission underWay = entry.mission();
     underWay.setStatus(MissionStatus.COMPUTING);
@@ -177,12 +104,8 @@ class MissionEntryLaunchTest {
 
     assertNotSame(underWay, entry.mission(), "the stages of a stopped one may be half solved");
     assertEquals(MissionStatus.DRAFT, entry.mission().getStatus());
-    assertEquals(BALANCED, entry.getOptimizationType());
-    assertEquals(BALANCED, entry.getChosenOptimizationType());
     assertTrue(entry.compositionRevision() > revision, "the window draws it again");
-    MissionEntry direct = new MissionEntry(spec(MissionType.LEO));
-    direct.setOptimizationType(BALANCED);
-    assertEquals(chain(direct), chain(entry));
+    assertEquals(chain(new MissionEntry(spec(MissionType.LEO))), chain(entry));
     assertForgotten(entry);
   }
 
@@ -225,19 +148,17 @@ class MissionEntryLaunchTest {
   }
 
   @Test
-  void aLaunchInAnotherModeDropsTheSolutionsThatFailed() {
+  void anEditDropsTheSolutionsThatFailed() {
     MissionEntry entry = failedOnTheSolutionsOfItsFile();
-    entry.chooseOptimizationType(BALANCED);
-    assertTrue(entry.getSolutionsOfItsFile().isPresent(), "a choice alone changes nothing");
 
-    entry.prepareComputation();
+    assertTrue(entry.applySpec(spec(MissionType.LEO)));
 
     assertTrue(entry.getSolutionsOfItsFile().isEmpty());
   }
 
   private static MissionEntry failedOnTheSolutionsOfItsFile() {
     MissionEntry entry = new MissionEntry(spec(MissionType.LEO));
-    entry.setPendingSolutions(new MissionSolutions(Map.of("stage", new double[] {1}), null));
+    entry.setPendingSolutions(new MissionSolutions(Map.of("stage", new double[] {1})));
     entry.prepareComputation();
     entry.computationFailed(new IllegalStateException("the upper stage runs dry"));
     return entry;
@@ -247,7 +168,7 @@ class MissionEntryLaunchTest {
   @Test
   void aStoppedComputationKeepsTheSolutionsItWasFlying() {
     MissionEntry entry = new MissionEntry(spec(MissionType.LEO));
-    MissionSolutions solutions = new MissionSolutions(Map.of("stage", new double[] {1}), null);
+    MissionSolutions solutions = new MissionSolutions(Map.of("stage", new double[] {1}));
     entry.setPendingSolutions(solutions);
     entry.prepareComputation();
 
@@ -268,44 +189,12 @@ class MissionEntryLaunchTest {
     assertForgotten(entry);
   }
 
-  @ParameterizedTest
-  @EnumSource(MissionType.class)
-  void aMissionComposedAtLaunchIsTheOneADirectChangeOfModeComposes(MissionType type) {
-    for (OptimizationType mode : OptimizationType.values()) {
-      MissionEntry direct = new MissionEntry(spec(type));
-      direct.setOptimizationType(mode);
-      MissionEntry launched = new MissionEntry(spec(type));
-      launched.chooseOptimizationType(mode);
-
-      assertTrue(launched.prepareComputation());
-
-      assertEquals(chain(direct), chain(launched), type + " in " + mode);
-      assertEquals(direct.mission().getHorizon(), launched.mission().getHorizon());
-      assertEquals(direct.mission().getAtmosphere(), launched.mission().getAtmosphere());
-    }
-  }
-
-  @Test
-  void anEditComposesTheMissionInTheChosenMode() {
-    MissionEntry entry = computed();
-    entry.chooseOptimizationType(BALANCED);
-
-    assertTrue(entry.applySpec(spec(MissionType.LEO)));
-
-    assertEquals(BALANCED, entry.getOptimizationType());
-    assertEquals(BALANCED, entry.getChosenOptimizationType());
-    MissionEntry direct = new MissionEntry(spec(MissionType.LEO));
-    direct.setOptimizationType(BALANCED);
-    assertEquals(chain(direct), chain(entry));
-  }
-
   private static void assertForgotten(MissionEntry entry) {
     assertTrue(entry.getEphemeris().isEmpty());
     assertTrue(entry.getOptimizerResult().isEmpty());
     assertTrue(entry.getDebris().isEmpty());
     assertTrue(entry.getAchievedOrbit().isEmpty());
-    assertTrue(entry.getPerformanceReport().isEmpty());
-    assertNull(entry.getFlownLauncherLoads());
+    assertTrue(entry.getFlightStatistics().isEmpty());
   }
 
   private static List<String> chain(MissionEntry entry) {
@@ -320,8 +209,7 @@ class MissionEntryLaunchTest {
     entry.setEphemeris(SyntheticFlight.overOneMinute());
     entry.setOptimizerResult(new MissionOptimizerResult(Map.of()));
     entry.setAchievedOrbit(AchievedOrbit.UNAVAILABLE);
-    entry.setPerformanceReport(new MissionPerformanceReport(List.of(), 0.0, 0.0, 0.0));
-    entry.setFlownLauncherLoads(new double[] {1, 2});
+    entry.setFlightStatistics(MadeUpStatistics.of(List.of(), 0.0, 0.0));
     entry.mission().setStatus(MissionStatus.READY);
     return entry;
   }

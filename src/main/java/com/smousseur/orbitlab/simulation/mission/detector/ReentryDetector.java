@@ -12,8 +12,8 @@ import org.orekit.propagation.events.handlers.EventHandler;
  * MassDepletionDetector}: same shape, same statelessness, one scalar switching function, and the
  * decision of what to do about it left to the handler {@link ReentryGuard} attaches.
  *
- * <p>The switching function is the spherical altitude of {@link MinAltitudeTracker} offset by a
- * {@code floor}. It serves two regimes with the same shape:
+ * <p>The switching function is the altitude above the equatorial sphere, offset by a {@code floor}.
+ * It serves two regimes with the same shape:
  *
  * <ul>
  *   <li><b>drag-off</b>, {@code floor = }{@link ReentryGuard#SUBSURFACE_FLOOR} (−50 km): it goes
@@ -49,11 +49,11 @@ public class ReentryDetector extends AbstractDetector<ReentryDetector> {
   /**
    * Creates a re-entry detector at an explicit floor.
    *
-   * <p>Checked every 10 s like {@link MinAltitudeTracker}: a re-entering trajectory sinks through
-   * the floor monotonically, so the interval only has to be short enough to catch the single sign
-   * change, not to resolve a narrow feature. The 1 s date convergence is deliberately loose — the
-   * caller acts on the <em>fact</em> of the crossing, never on its epoch, and every root-finding
-   * iteration on a doomed candidate is wasted work.
+   * <p>Checked every 10 s: a re-entering trajectory sinks through the floor monotonically, so the
+   * interval only has to be short enough to catch the single sign change, not to resolve a narrow
+   * feature. The 1 s date convergence is deliberately loose — the caller acts on the <em>fact</em>
+   * of the crossing, never on its epoch, and every root-finding iteration on a doomed candidate is
+   * wasted work.
    *
    * @param equatorialRadius the reference sphere radius (m), from the stage's gravitational context
    * @param floor the spherical altitude (m) below which the detector fires

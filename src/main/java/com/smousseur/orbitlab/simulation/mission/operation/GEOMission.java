@@ -3,7 +3,6 @@ package com.smousseur.orbitlab.simulation.mission.operation;
 import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.objective.OrbitInsertionObjective;
-import com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnConstraints;
 import com.smousseur.orbitlab.simulation.mission.stage.AnalyticApogeeCircularizationStage;
 import com.smousseur.orbitlab.simulation.mission.stage.AnalyticGtoInjectionStage;
 import com.smousseur.orbitlab.simulation.mission.stage.AnalyticParkingInsertionStage;
@@ -13,6 +12,7 @@ import com.smousseur.orbitlab.simulation.mission.stage.CoastingStage;
 import com.smousseur.orbitlab.simulation.mission.stage.StageNames;
 import com.smousseur.orbitlab.simulation.mission.stage.StageSeparationStage;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentSequence;
+import com.smousseur.orbitlab.simulation.mission.stage.ascent.UpperStageInsertion;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.VerticalAscentStage;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
@@ -212,11 +212,7 @@ public class GEOMission extends EarthMission {
     // place, instead of half-implied by a detector.
     stages.addAll(
         AscentSequence.gravityTurn(
-            vehicle,
-            profile,
-            GravityTurnConstraints.forTarget(parkingAltitude),
-            ascentPlane,
-            latitude));
+            vehicle, profile, UpperStageInsertion.parking(parkingAltitude), ascentPlane, latitude));
     stages.addAll(
         List.of(
             new AnalyticParkingInsertionStage("Parking", parkingAltitude),

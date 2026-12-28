@@ -1,12 +1,9 @@
 package com.smousseur.orbitlab.simulation.mission.progress;
 
-/** The two phases a single CMA-ES attempt goes through, in order. */
+/** The two phases a search goes through, in order. */
 public enum OptimizationStep {
-  /**
-   * Independent runs sampling the whole bounded domain, one after the other until one is good
-   * enough.
-   */
+  /** Looking for the region of the best solution: the starts of the search, flown side by side. */
   EXPLORATION,
-  /** Sequential passes narrowing sigma around the best point found by the exploration. */
+  /** Closing in on the solution from the best point found by the exploration. */
   REFINEMENT
 }

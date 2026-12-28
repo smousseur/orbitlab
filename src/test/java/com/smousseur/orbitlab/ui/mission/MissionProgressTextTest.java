@@ -51,19 +51,17 @@ class MissionProgressTextTest {
   }
 
   @Test
-  void trajectoryStatusCellShowsTheStageAlone() {
+  void theStatusCellShowsTheStageAlone() {
     MissionProgress progress = running();
     progress.onProgress(new MissionProgressEvent.StageEntered(1, 2));
-    progress.onProgress(new MissionProgressEvent.AttemptStarted(1, 3));
 
     assertEquals("1/2", MissionProgressText.statusCell(progress));
   }
 
   @Test
-  void trajectoryDetailLineShowsStageAttemptStepAndCount() {
+  void theDetailLineShowsTheStageTheStepAndTheCount() {
     MissionProgress progress = running();
     progress.onProgress(new MissionProgressEvent.StageEntered(1, 2));
-    progress.onProgress(new MissionProgressEvent.AttemptStarted(1, 3));
     progress.onProgress(new MissionProgressEvent.StepStarted(OptimizationStep.EXPLORATION));
     for (int i = 0; i < 12_480; i++) {
       progress.onEvaluation();
@@ -71,18 +69,8 @@ class MissionProgressTextTest {
 
     String line = MissionProgressText.detailLine(progress);
 
-    assertTrue(line.startsWith("1/2  attempt 1/3  exploration"), line);
+    assertTrue(line.startsWith("1/2  exploration"), line);
     assertTrue(line.contains("12 480 evals"), line);
-  }
-
-  @Test
-  void sizingReplacesTheStageWithTheSweepPosition() {
-    MissionProgress progress = running();
-    progress.onProgress(new MissionProgressEvent.SizingAdvanced(2, 3, 7, 45));
-
-    assertEquals("LOAD 7/45", MissionProgressText.statusCell(progress));
-    assertTrue(
-        MissionProgressText.detailLine(progress).startsWith("LOAD 7/45  pass 2/3"), "sizing");
   }
 
   @Test
@@ -100,7 +88,6 @@ class MissionProgressTextTest {
   void everyLineStaysWithinTheBundledAsciiGlyphs() {
     MissionProgress progress = running();
     progress.onProgress(new MissionProgressEvent.StageEntered(1, 2));
-    progress.onProgress(new MissionProgressEvent.AttemptStarted(2, 3));
     progress.onProgress(new MissionProgressEvent.StepStarted(OptimizationStep.REFINEMENT));
 
     for (String text :

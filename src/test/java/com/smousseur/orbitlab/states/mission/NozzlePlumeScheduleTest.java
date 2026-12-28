@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import com.smousseur.orbitlab.engine.NozzlePlumeConfig;
 import com.smousseur.orbitlab.engine.scene.spacecraft.PlumeDrive;
 import com.smousseur.orbitlab.simulation.OrekitService;
+import com.smousseur.orbitlab.simulation.mission.statistics.BurnTimeline;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;

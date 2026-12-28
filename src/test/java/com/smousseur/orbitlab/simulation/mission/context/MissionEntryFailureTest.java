@@ -5,10 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.smousseur.orbitlab.simulation.OrekitService;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
 import com.smousseur.orbitlab.simulation.mission.runtime.AchievedOrbit;
-import com.smousseur.orbitlab.simulation.mission.runtime.MissionPerformanceReport;
+import com.smousseur.orbitlab.simulation.mission.statistics.MadeUpStatistics;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
@@ -42,10 +41,6 @@ class MissionEntryFailureTest {
         -52.77,
         0.0,
         null);
-  }
-
-  private static MissionPerformanceReport emptyReport() {
-    return new MissionPerformanceReport(List.of(), 0.0, 0.0, 0.0);
   }
 
   /** The pointer to the class stays in the log, with the stack; the screen says what happened. */
@@ -110,15 +105,15 @@ class MissionEntryFailureTest {
   void recomposingDropsTheResultOfThePreviousComposition() {
     MissionEntry entry = new MissionEntry(leoSpec());
     entry.setAchievedOrbit(AchievedOrbit.UNAVAILABLE);
-    entry.setPerformanceReport(emptyReport());
+    entry.setFlightStatistics(MadeUpStatistics.of(List.of(), 0.0, 0.0));
     entry.setLastError("OrekitException: from the previous run");
 
-    // A mode toggle recomposes the mission and returns it to DRAFT; everything derived from the
-    // abandoned composition must go with it, or the footer keeps showing an orbit no longer flown.
-    entry.setOptimizationType(OptimizationType.PRECISE);
+    // An edit recomposes the mission and returns it to DRAFT; everything derived from the abandoned
+    // composition must go with it, or the footer keeps showing an orbit no longer flown.
+    assertTrue(entry.applySpec(leoSpec()));
 
     assertTrue(entry.getAchievedOrbit().isEmpty(), "achieved orbit must not survive a recompose");
-    assertTrue(entry.getPerformanceReport().isEmpty(), "report must not survive a recompose");
+    assertTrue(entry.getFlightStatistics().isEmpty(), "figures must not survive a recompose");
     assertTrue(entry.getLastError().isEmpty(), "error must not survive a recompose");
   }
 }

@@ -178,7 +178,7 @@ class ParallelBlockAscentTest {
 
   @Test
   void theBurnDurationsReproduceTheDecoupageFigures() {
-    Mission mission = missionOf(Launchers.FALCON_HEAVY, fullLoads());
+    Mission mission = missionOf(CORE_THROTTLED, fullLoads());
     SpacecraftState entry = mission.getInitialState(epoch());
     AscentPlan plan = maneuverOf(mission, entry).plan(entry, new double[] {600.0, 0.32});
 
@@ -216,7 +216,7 @@ class ParallelBlockAscentTest {
   @Test
   void theThrottleIsTheOnlyThingSeparatingTheTwoFlights() {
     Mission full = missionOf(FULL_THRUST, fullLoads());
-    Mission throttled = missionOf(Launchers.FALCON_HEAVY, fullLoads());
+    Mission throttled = missionOf(CORE_THROTTLED, fullLoads());
 
     double transitionTime = stagingCompleteOf(throttled) + BURN2_SECONDS;
     AscentPlan planAtFullThrust = planOf(full, transitionTime);
@@ -271,18 +271,29 @@ class ParallelBlockAscentTest {
    * used: the two halves of this class have swapped sides again, and the split-is-inert proof now
    * needs an un-throttled subject where it used to need a throttled one.
    */
-  private static final LauncherModel FULL_THRUST = fullThrust(Launchers.FALCON_HEAVY);
+  private static final LauncherModel FULL_THRUST = withCoreThrottle(1.0);
 
-  private static LauncherModel fullThrust(LauncherModel launcher) {
+  /**
+   * The catalog Falcon Heavy with nothing held back but its core, and that only while the boosters
+   * burn beside it. The catalog also throttles all three cores through the densest air and as they
+   * empty, which moves the very durations the core throttle is measured on.
+   */
+  private static final LauncherModel CORE_THROTTLED =
+      withCoreThrottle(Launchers.FALCON_HEAVY.ascentProfile().coreThrottle());
+
+  private static LauncherModel withCoreThrottle(double coreThrottle) {
+    LauncherModel launcher = Launchers.FALCON_HEAVY;
     AscentProfile catalog = launcher.ascentProfile();
     return new LauncherModel(
-        launcher.id() + "_FULL_THRUST",
-        launcher.displayName() + " (core at full thrust)",
+        launcher.id() + "_CORE_AT_" + coreThrottle,
+        launcher.displayName() + " (core at " + coreThrottle + ")",
         launcher.stages(),
         new AscentProfile(
             catalog.verticalAscentDuration(),
             catalog.pitchKickAngleDeg(),
-            catalog.interstageCoastDuration()));
+            catalog.interstageCoastDuration(),
+            coreThrottle,
+            catalog.maxDynamicPressure()));
   }
 
   /**
@@ -352,6 +363,7 @@ class ParallelBlockAscentTest {
     return new GravityTurnManeuver(
         mission.getVehicle(),
         entry.getMass(),
+        profile.verticalAscentDuration(),
         FastMath.toRadians(profile.pitchKickAngleDeg()),
         plane.launchAzimuth(latitude),
         profile.interstageCoastDuration(),

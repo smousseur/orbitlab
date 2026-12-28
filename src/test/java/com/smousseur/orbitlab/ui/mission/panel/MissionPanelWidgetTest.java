@@ -1,8 +1,5 @@
 package com.smousseur.orbitlab.ui.mission.panel;
 
-import static com.smousseur.orbitlab.simulation.mission.OptimizationType.BALANCED;
-import static com.smousseur.orbitlab.simulation.mission.OptimizationType.FAST;
-import static com.smousseur.orbitlab.simulation.mission.OptimizationType.PRECISE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -69,34 +66,6 @@ class MissionPanelWidgetTest {
     screen = new Node("screen");
     window = new MissionPanelWidget(context);
     window.attachTo(screen);
-  }
-
-  @Test
-  void choosingAModeAsksNothingAndLosesNothing() {
-    MissionEntry computed = computed("Coastal imager");
-
-    choose("precise");
-
-    assertFalse(asking());
-    assertEquals(PRECISE, computed.getChosenOptimizationType());
-    assertKeptAsItWas(computed);
-    assertNothingIsComputed();
-    click("Coastal imager");
-    assertTrue(footer().contains("Result computed in Fast"), () -> "shown: " + footer());
-  }
-
-  @Test
-  void theFooterFollowsTheChosenModeOfTheSelectedMission() {
-    MissionEntry computed = computed("Coastal imager");
-    click("Coastal imager");
-
-    computed.chooseOptimizationType(BALANCED);
-    frame();
-    assertTrue(footer().contains("Result computed in Fast"), () -> "shown: " + footer());
-
-    computed.chooseOptimizationType(FAST);
-    frame();
-    assertFalse(footer().contains("Result computed in Fast"), () -> "shown: " + footer());
   }
 
   @Test
@@ -377,19 +346,6 @@ class MissionPanelWidgetTest {
   }
 
   @Test
-  void computeFromTheFooterAsksBeforeATrajectoryIsLost() {
-    MissionEntry computed = computed("Coastal imager");
-    computed.chooseOptimizationType(PRECISE);
-    click("Coastal imager");
-
-    SimulatedPointer.click(buttonOf(root(), "Compute"));
-    frame();
-
-    assertEquals("Discard the trajectory of \"Coastal imager\"?", question().getText());
-    assertNothingIsComputed();
-  }
-
-  @Test
   void watchTakesThePlaceOfComputeWhenTheComputationEnds() {
     MissionEntry underWay = mission("Coastal imager");
     underWay.mission().setStatus(MissionStatus.COMPUTING);
@@ -527,15 +483,7 @@ class MissionPanelWidgetTest {
   }
 
   private static void assertKeptAsItWas(MissionEntry entry) {
-    assertEquals(FAST, entry.getOptimizationType());
     assertTrue(entry.getEphemeris().isPresent());
-  }
-
-  /** Opens the only mission's modes and clicks one of them. */
-  private void choose(String mode) {
-    SimulatedPointer.enter(drawing("mode-fast-white").getParent());
-    SimulatedPointer.click(drawing("mode-" + mode + "-white").getParent());
-    frame();
   }
 
   private void press(String verb) {

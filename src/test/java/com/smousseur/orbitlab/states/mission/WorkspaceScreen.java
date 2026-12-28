@@ -294,7 +294,6 @@ abstract class WorkspaceScreen {
         new WorkspaceVehicle(launcher, "GEO_SAT", 2_000.0),
         null,
         "NONE",
-        "FAST",
         "#FFAA00",
         true,
         solution,

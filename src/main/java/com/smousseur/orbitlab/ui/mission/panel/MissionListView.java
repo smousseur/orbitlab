@@ -14,7 +14,6 @@ import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.InsetsComponent;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.smousseur.orbitlab.simulation.mission.MissionId;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.ActionButton;
@@ -34,8 +33,6 @@ public class MissionListView {
     void onCompute(MissionId missionId);
 
     void onStop(MissionId missionId);
-
-    void onSetMode(MissionId missionId, OptimizationType type);
 
     void onDelete(MissionId missionId);
   }
@@ -297,9 +294,6 @@ public class MissionListView {
 
       @Override
       public void onStop(MissionId missionId) {}
-
-      @Override
-      public void onSetMode(MissionId missionId, OptimizationType type) {}
 
       @Override
       public void onDelete(MissionId missionId) {}

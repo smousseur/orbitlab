@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.IgnitionMode;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.PropellantType;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageCapabilities;
@@ -79,11 +80,11 @@ class LaunchersTest {
     // Per exemplar, as everywhere in this catalog since L1: one P120C, flown in four.
     StageModel boosters = stages.getFirst();
     assertEquals(4, boosters.multiplicity());
-    assertEquals(11_000, boosters.unitDryMass(), 1e-6);
-    assertEquals(44_000, boosters.dryMass(), 1e-6);
+    assertEquals(153_000, boosters.unitDryMass() + boosters.unitPropellantCapacity(), 1e-6);
+    assertEquals(48_000, boosters.dryMass(), 1e-6);
     assertEquals(564_000, boosters.propellantCapacity(), 1e-6);
     assertEquals(278.5, boosters.propulsion().isp(), 1e-6);
-    assertEquals(2_962_000, boosters.unitPropulsion().thrust(), 1e-6);
+    assertEquals(4.5, boosters.unitPropulsion().nozzleExitArea(), 1e-6);
     assertEquals(IgnitionMode.GROUND, boosters.capabilities().ignition());
     assertEquals(StageRole.BOOSTER, boosters.capabilities().role());
     // A solid at last, and the point of saying so: variableLoad() now returns false on a stage
@@ -92,16 +93,16 @@ class LaunchersTest {
     assertFalse(boosters.capabilities().variableLoad(), "solid boosters fly full");
 
     StageModel core = stages.get(1);
-    assertEquals(14_000, core.dryMass(), 1e-6);
+    assertEquals(23_000, core.dryMass(), 1e-6);
     assertEquals(152_000, core.propellantCapacity(), 1e-6);
-    assertEquals(360, core.propulsion().isp(), 1e-6);
-    assertEquals(1_118_000, core.propulsion().thrust(), 1e-6);
+    assertEquals(431, core.propulsion().isp(), 1e-6);
+    assertEquals(1_371_000, core.propulsion().thrust(), 1e-6);
     assertEquals(StageRole.CORE, core.capabilities().role());
     assertEquals(PropellantType.CRYOGENIC, core.capabilities().propellant());
     assertTrue(core.capabilities().variableLoad(), "the core stays mission-sizable");
 
     StageModel s2 = stages.get(2);
-    assertEquals(6_000, s2.dryMass(), 1e-6);
+    assertEquals(7_000, s2.dryMass(), 1e-6);
     assertEquals(31_000, s2.propellantCapacity(), 1e-6);
     assertEquals(457, s2.propulsion().isp(), 1e-6);
     assertEquals(180_000, s2.propulsion().thrust(), 1e-6);
@@ -111,25 +112,36 @@ class LaunchersTest {
   }
 
   /**
-   * The two figures the decoupage gives as controls, which is what the thrusts were derived from:
-   * the boosters run dry around 130 s and the Vulcain around 8 minutes, in a flow ratio near 14 .
-   * Asserted on durations rather than on thrusts, because the durations are what was anchored and
-   * the thrusts are what followed.
+   * What the masses, the thrusts and the specific impulses give together, against figures published
+   * apart from them: the Vulcain burns 327 kg/s for 468 s, and a P120C peaks at 4 500 kN.
    */
   @Test
-  void ariane64_burnDurations_areTheOnesTheThrustsWereDerivedFrom() {
-    List<StageModel> stages = Launchers.ARIANE_64.stages();
-    double boosterFlow = massFlow(stages.getFirst());
-    double coreFlow = massFlow(stages.get(1));
+  void ariane64_theFiguresOfAStageAgreeWithEachOther() {
+    PropulsionSystem booster = Launchers.ARIANE_64.stages().getFirst().unitPropulsion();
+    StageModel core = Launchers.ARIANE_64.stages().get(1);
 
-    assertEquals(130.0, stages.getFirst().propellantCapacity() / boosterFlow, 0.1);
-    assertEquals(480.0, stages.get(1).propellantCapacity() / coreFlow, 0.5);
-    assertEquals(13.7, boosterFlow / coreFlow, 0.05);
+    double peak = 0.0;
+    for (int second = 0; second <= 140; second++) {
+      peak = Math.max(peak, booster.thrust() * booster.profile().thrustLevel(second));
+    }
+    assertEquals(4_500_000, peak, 60_000);
+    assertEquals(327.0, core.propulsion().massFlow(), 3.0);
+    assertEquals(468.0, core.propellantCapacity() / core.propulsion().massFlow(), 1.0);
   }
 
-  private static double massFlow(StageModel stage) {
-    return stage.propulsion().thrust()
-        / (stage.propulsion().isp() * org.orekit.utils.Constants.G0_STANDARD_GRAVITY);
+  /**
+   * A P120C pushes at 60 % of its peak in the middle of its burn, then up to three quarters of it
+   * again before its tail-off. It is that sag that holds the vehicle back while the air is
+   * thickest.
+   */
+  @Test
+  void ariane64_theBoostersSagAfterTheFirstMinuteAndRecover() {
+    PropulsionSystem booster = Launchers.ARIANE_64.stages().getFirst().unitPropulsion();
+    double peak = booster.profile().thrustLevel(5.0);
+
+    assertEquals(0.60, booster.profile().thrustLevel(45.0) / peak, 0.01);
+    assertEquals(0.74, booster.profile().thrustLevel(97.0) / peak, 0.01);
+    assertEquals(0.0, booster.profile().thrustLevel(140.0), 0.0);
   }
 
   /**
@@ -202,11 +214,14 @@ class LaunchersTest {
    *
    * <p>15.2 MN of boosters plus a core held at 0.81 of its 7.6 — the installed 22.8 MN is what the
    * vehicle has, not what it leaves the pad with.
+   *
+   * <p>15.4 MN is published for the Ariane 64. Its boosters build up: at ignition the curve is 6 %
+   * short of it, and passes it before the third second.
    */
   @Test
   void liftOffThrust_sumsTheGroundLitStagesAtTheThrustTheyApply() {
     assertEquals(15_200_000 + 0.81 * 7_600_000, Launchers.FALCON_HEAVY.liftOffThrust(), 1e-6);
-    assertEquals(4 * 2_962_000 + 1_118_000, Launchers.ARIANE_64.liftOffThrust(), 1e-6);
+    assertEquals(15_400_000, Launchers.ARIANE_64.liftOffThrust(), 1_000_000);
   }
 
   @Test
@@ -236,9 +251,20 @@ class LaunchersTest {
     assertEquals(0.81, Launchers.FALCON_HEAVY.ascentProfile().coreThrottle(), 0.0);
   }
 
+  /** Its nine engines a core throttle down while the air is thickest, then as the tanks empty. */
+  @Test
+  void falconHeavy_holdsItsThrustBackThroughTheDensestAirAndAtSixG() {
+    AscentProfile profile = Launchers.FALCON_HEAVY.ascentProfile();
+
+    assertEquals(new ThrottleProgram(0.78, 30.0, 82.0, 6.0), profile.throttle());
+    assertEquals(37_000.0, profile.maxDynamicPressure(), 0.0);
+  }
+
+  /** Solid boosters burn as they were cast, and nothing published throttles its core. */
   @Test
   void ariane64_doesNotThrottle() {
     assertFalse(Launchers.ARIANE_64.ascentProfile().throttlesCore());
+    assertTrue(Launchers.ARIANE_64.ascentProfile().throttle().isFullThrust());
   }
 
   @Test

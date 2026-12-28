@@ -95,7 +95,10 @@ public enum MissionProfile {
       55.0,
       Availability.CONSTRAINED),
 
-  /** The geostationary belt, and the only profile backed by {@link MissionType#GEO}. */
+  /**
+   * The geostationary belt, and the only profile backed by {@link MissionType#GEO}. Its altitudes
+   * are those of the parking orbit, the target being given.
+   */
   GEO(
       MissionType.GEO,
       MissionDomain.EARTH,
@@ -103,7 +106,7 @@ public enum MissionProfile {
       "Geostationary Orbit",
       "35 786 km",
       "interface/wizard/icon-mission-geo.png",
-      new AltitudeRange(200, 2_000, 550),
+      new AltitudeRange(200, 2_000, 400),
       false,
       InclinationMode.NONE,
       Double.NaN,

@@ -54,8 +54,8 @@ import org.orekit.time.AbsoluteDate;
  *       supply analytically; approximating it by finite differences is two evaluations per step for
  *       a method that diverges where the merit function is flat — and it <em>is</em> flat around
  *       the optimum, that being the definition of one.
- *   <li><em>A global optimizer</em> (CMA-ES, already in the repository) is non-deterministic and
- *       returns one point, when the question is a list of intervals over a one-dimensional range.
+ *   <li><em>A global optimizer</em> (CMA-ES, say) is non-deterministic and returns one point, when
+ *       the question is a list of intervals over a one-dimensional range.
  *   <li><em>Golden section</em> is derivative-free, contracts by a fixed 0.618 per <b>single</b>
  *       evaluation, and cannot diverge inside a bracket. Roughly twenty-four evaluations take an
  *       eight-hour bracket to the second.

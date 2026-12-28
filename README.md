@@ -48,7 +48,7 @@ Create a mission, compute its trajectory, then watch it fly.
 - **Effects**: exhaust plumes, reentry plasma, trajectory ribbons
 - **Workspaces** to save your missions and reopen them
 
-Trajectories are optimized with **CMA-ES** on a **high-fidelity physics model**, Earth's oblateness included.
+Trajectories are optimized on a **high-fidelity physics model**, Earth's oblateness included.
 
 | | |
 |:---:|:---:|

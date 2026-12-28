@@ -79,8 +79,8 @@ test {
     systemProperty 'orbitlab.probe.against', System.getProperty('orbitlab.probe.against', '')
     systemProperty 'orbitlab.recordBaseline', System.getProperty('orbitlab.recordBaseline', 'false')
     filter {
-        // Pinned to the last bit, which the tests run earlier in the same JVM can move (5e-9 m
-        // measured on a vertex): gateTest runs them, each class in its own JVM.
+        // Pinned to the last bit: gateTest runs them, each class in its own JVM, so that nothing
+        // the tests run earlier leave behind can move them.
         excludeTestsMatching 'com.smousseur.orbitlab.simulation.mission.operation.CentralBodyBaselineTest'
         excludeTestsMatching 'com.smousseur.orbitlab.simulation.mission.ephemeris.MissionPolylineBaselineTest'
         excludeTestsMatching 'com.smousseur.orbitlab.simulation.mission.disposal.DeorbitTailTest.flyingThePlannedStagesEndsOnThePlannedStateToTheBit'
@@ -129,6 +129,13 @@ tasks.register('optBench', JavaExec) {
     description = 'Run optimization bench'
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'com.smousseur.orbitlab.tools.optbench.OptBenchMain'
+}
+
+tasks.register('missionGrid', JavaExec) {
+    group = 'orbitlab'
+    description = 'Flies 70 missions and judges their statistics (--args="missiongrid-out Kourou --against=before.csv", --variants for the 14 variants). Follow it in missiongrid-out/progress.log.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.smousseur.orbitlab.tools.missiongrid.MissionGridMain'
 }
 
 tasks.register('ephemerisGen', JavaExec) {

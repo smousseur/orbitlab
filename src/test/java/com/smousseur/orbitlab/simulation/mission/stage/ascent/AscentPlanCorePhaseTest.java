@@ -99,6 +99,7 @@ class AscentPlanCorePhaseTest {
     ActiveStageInfo upper = stack.resolveActiveStage(55_000);
     return new AscentPlan(
         AbsoluteDate.J2000_EPOCH,
+        AbsoluteDate.J2000_EPOCH,
         400.0,
         0.32,
         BURN1,

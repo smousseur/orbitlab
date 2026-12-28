@@ -1,17 +1,17 @@
 package com.smousseur.orbitlab.simulation.mission.stage.ascent;
 
+import com.smousseur.orbitlab.simulation.flight.FlightContext;
 import com.smousseur.orbitlab.simulation.mission.detector.DepletionStopTrigger;
-import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
-import org.hipparchus.geometry.euclidean.threed.Vector3D;
+import com.smousseur.orbitlab.simulation.mission.maneuver.ThrottledPropulsionModel;
 import org.orekit.forces.maneuvers.Maneuver;
-import org.orekit.forces.maneuvers.propulsion.BasicConstantThrustPropulsionModel;
 import org.orekit.propagation.SpacecraftState;
 import org.orekit.propagation.numerical.NumericalPropagator;
 import org.orekit.time.AbsoluteDate;
 
 /**
  * The powered phase a parallel-burn launcher inserts between its two jettisons: the core stage
- * burning alone, at the full thrust it recovers once the boosters are dropped.
+ * burning alone, at the full thrust it recovers once the boosters are dropped — unless the throttle
+ * program of the launcher holds it below as its tanks empty.
  *
  * <p><b>Why it is a phase rather than a continuation.</b> The thrust changes at booster flame-out —
  * the block's aggregate gives way to the core's own — and a {@code ConstantThrustManeuver} does not
@@ -38,14 +38,14 @@ public class GravityTurnCoreBurnStage extends GravityTurnBurnStage {
   }
 
   @Override
-  protected void configureBurn(NumericalPropagator propagator, AscentPlan plan) {
-    PropulsionSystem propulsion = plan.coreStage().propulsion();
+  protected void configureBurn(
+      NumericalPropagator propagator, AscentPlan plan, FlightContext context) {
     propagator.addForceModel(
         new Maneuver(
             null,
             new DepletionStopTrigger(plan.coreIgnitionDate(), plan.coreStage().depletionFloor()),
-            new BasicConstantThrustPropulsionModel(
-                propulsion.thrust(), propulsion.isp(), Vector3D.PLUS_I, "GT-core")));
+            new ThrottledPropulsionModel(
+                plan.coreStage(), plan.liftoffDate(), context, "GT-core")));
   }
 
   @Override

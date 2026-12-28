@@ -27,9 +27,9 @@ import org.orekit.time.TimeScalesFactory;
  * nothing, and the reason carried back when neither has anything.
  *
  * <p><b>The creation's searches run behind {@code orbitlab.slowTests}</b>: they fly the ascent the
- * window measures the parking orbit on, some fifty seconds, then confirm by flying the aim on every
- * candidate offered, because the order of the two searches is decided on confirmed windows, not on
- * screened ones. The timeline's, which screens only, runs in the default suite.
+ * window measures the parking orbit on, then confirm by flying the aim on every candidate offered,
+ * because the order of the two searches is decided on confirmed windows, not on screened ones. The
+ * timeline's, which screens only, runs in the default suite.
  */
 class LunarLaunchWindowPlannerTest {
   private static final Logger logger = LogManager.getLogger(LunarLaunchWindowPlannerTest.class);
@@ -61,7 +61,10 @@ class LunarLaunchWindowPlannerTest {
   /**
    * Where due east has a window, it is the one taken, and no plane comes with it: the first window
    * of the Canaveral baseline, dated on the insertion the ascent flown at the requested date
-   * reaches — 80 s past the 10:02:16 the parking orbit posed at the pad gave.
+   * reaches — 89 s past the 10:02:16 the parking orbit posed at the pad gave.
+   *
+   * <p>To half a minute: the date follows the ascent by a few seconds whenever that one changes,
+   * and a whole mission injects for the same 3 136.5 m/s nine seconds earlier.
    */
   @Test
   @EnabledIfSystemProperty(named = "orbitlab.slowTests", matches = "true")
@@ -71,7 +74,11 @@ class LunarLaunchWindowPlannerTest {
             lunarOrbit(28.562, -80.577, 3.0), utc("2026-10-06T00:00:00.000Z"));
 
     assertTrue(opportunity.found(), () -> "no window: " + opportunity.refusal());
-    assertEquals(utc("2026-10-06T10:03:36.000Z"), opportunity.window().date());
+    assertEquals(
+        0.0,
+        opportunity.window().date().durationFrom(utc("2026-10-06T10:03:45.000Z")),
+        30.0,
+        () -> "the first window opens at " + opportunity.window().date());
     assertFalse(opportunity.hasPlane(), "due east carries no plane");
     assertNull(opportunity.refusal());
   }

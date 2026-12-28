@@ -2,7 +2,6 @@ package com.smousseur.orbitlab.simulation.mission.vehicle;
 
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.LauncherModel;
-import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageModel;
 import java.util.Objects;
 
 /**
@@ -63,11 +62,9 @@ public record LaunchConfiguration(
     return payloadId != null && !payloadId.isBlank();
   }
 
-  /** Configuration with every stage loaded at full capacity (historical behaviour). */
+  /** Configuration with every stage loaded at full capacity. */
   public static LaunchConfiguration fullyLoaded(LauncherModel launcher, Spacecraft payload) {
-    double[] loads =
-        launcher.stages().stream().mapToDouble(StageModel::propellantCapacity).toArray();
-    return new LaunchConfiguration(launcher, loads, payload);
+    return new LaunchConfiguration(launcher, launcher.fullLoads(), payload);
   }
 
   /** Assembles the vehicle stack for this configuration. */

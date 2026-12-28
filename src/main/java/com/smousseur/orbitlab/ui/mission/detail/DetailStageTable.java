@@ -8,15 +8,15 @@ import com.simsilica.lemur.FillMode;
 import com.simsilica.lemur.HAlignment;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.component.BoxLayout;
-import com.smousseur.orbitlab.simulation.mission.runtime.StagePerformance;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.MissionResultText;
 import java.util.List;
 
 /**
- * The per-stage table of the detail view: name, duration, ΔV and propellant burnt, in execution
- * order.
+ * The per-stage table of the detail view: name, duration, ΔV and propellant burnt, in the order
+ * they were flown. The disposal of a payload takes one line however many burns it needs, see {@link
+ * StageLine}.
  *
  * <p>No pagination: the panel is sized so that the longest chain in the catalog fits whole. That is
  * the GEO profile of a three-core launcher at <b>14</b> stages — vertical ascent, the three
@@ -42,7 +42,7 @@ final class DetailStageTable {
 
   private final Container root;
 
-  DetailStageTable(List<StagePerformance> stages) {
+  DetailStageTable(List<StageLine> stages) {
     root = new Container(new BoxLayout(Axis.Y, FillMode.None));
     root.setBackground(null);
 
@@ -75,17 +75,17 @@ final class DetailStageTable {
     return row;
   }
 
-  private static Container stageRow(StagePerformance stage) {
+  private static Container stageRow(StageLine stage) {
     Container row = new Container(new BoxLayout(Axis.X, FillMode.None));
     row.setBackground(null);
     row.addChild(
         cell(
-            MissionResultText.truncate(stage.stageName(), NAME_MAX_CHARS),
+            MissionResultText.truncate(stage.name(), NAME_MAX_CHARS),
             COL_NAME,
             FormStyles.TEXT_PRIMARY));
     row.addChild(
         cell(
-            MissionResultText.formatDuration(stage.durationSeconds()),
+            MissionResultText.formatDuration(stage.seconds()),
             COL_DURATION,
             FormStyles.TEXT_SECONDARY));
     row.addChild(
@@ -95,7 +95,7 @@ final class DetailStageTable {
             FormStyles.TEXT_SECONDARY));
     row.addChild(
         cell(
-            MissionResultText.formatPropellant(stage.propellantConsumed()),
+            MissionResultText.formatPropellant(stage.propellant()),
             COL_PROPELLANT,
             FormStyles.TEXT_SECONDARY));
     return row;

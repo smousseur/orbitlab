@@ -93,9 +93,8 @@ public final class FormField<T> {
    * rather than from the rounded number a form field shows.
    *
    * <p>That distinction is the non-regression seam: publishing the derived value would move the
-   * azimuth by a few thousandths of a degree, hence the signed launch assist {@code
-   * PropellantBudget} charges, hence the propellant loads — a trajectory shift that no inclination
-   * assertion would ever catch, because the plane itself would still be right.
+   * azimuth by a few thousandths of a degree — a trajectory shift that no inclination assertion
+   * would ever catch, because the plane itself would still be right.
    */
   public static final FormField<Double> TARGET_INCLINATION =
       new FormField<>("TARGET_INCLINATION", Double.class);

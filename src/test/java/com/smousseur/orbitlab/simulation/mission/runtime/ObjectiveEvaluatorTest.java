@@ -1,6 +1,5 @@
 package com.smousseur.orbitlab.simulation.mission.runtime;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -35,7 +34,7 @@ import org.orekit.time.AbsoluteDate;
  */
 class ObjectiveEvaluatorTest {
 
-  private static final double TOL = MissionLoadEvaluator.DEFAULT_OBJECTIVE_TOLERANCE_RATIO;
+  private static final double TOL = ObjectiveEvaluator.DEFAULT_TOLERANCE_RATIO;
   private static final double PERILUNE = 100_400.0;
   private static final double LUNAR_SPHERE_ALTITUDE = 67_348_000.0;
   private static final double BAND = 10_000.0;
@@ -72,8 +71,13 @@ class ObjectiveEvaluatorTest {
 
   private static MissionEphemerisPoint coastPoint(
       AbsoluteDate date, double altitude, TrajectoryArc arc) {
+    return point(date, altitude, arc, "Coasting");
+  }
+
+  private static MissionEphemerisPoint point(
+      AbsoluteDate date, double altitude, TrajectoryArc arc, String stage) {
     return new MissionEphemerisPoint(
-        date, Vector3D.ZERO, Vector3D.ZERO, "Coasting", false, 1_000.0, altitude, arc);
+        date, Vector3D.ZERO, Vector3D.ZERO, stage, false, 1_000.0, altitude, arc);
   }
 
   @Test
@@ -147,22 +151,59 @@ class ObjectiveEvaluatorTest {
         "the refusal must say what is wrong with the objective, got: " + thrown.getMessage());
   }
 
-  /** The insertion branch is a delegation and must stay one, on both answers. */
   @Test
-  void insertion_delegatesToMissionLoadEvaluator() {
-    OrbitInsertionObjective leo =
+  void insertion_isMeasuredOnBothEndsOfTheOrbit() {
+    OrbitInsertionObjective circular =
         OrbitInsertionObjective.circular(SolarSystemBody.EARTH, 400_000, 0.0);
-    for (MissionEphemeris flight :
-        List.of(earthCoast(399_000.0, 401_000.0), earthCoast(360_000.0, 401_000.0))) {
-      boolean delegate = MissionLoadEvaluator.objectiveMet(flight, leo, TOL);
-      assertEquals(
-          delegate,
-          ObjectiveEvaluator.met(flight, leo, TOL),
-          "insertion scoring must not be reimplemented");
-    }
-    // And the two answers really are different, so the loop above compared something.
-    assertTrue(ObjectiveEvaluator.met(earthCoast(399_000.0, 401_000.0), leo, TOL));
-    assertFalse(ObjectiveEvaluator.met(earthCoast(360_000.0, 401_000.0), leo, TOL));
+    assertTrue(ObjectiveEvaluator.met(earthCoast(399_000.0, 401_000.0), circular, TOL));
+    assertTrue(
+        ObjectiveEvaluator.met(earthCoast(400_000.0, 428_000.0), circular, TOL), "7 % is in");
+    assertFalse(ObjectiveEvaluator.met(earthCoast(400_000.0, 432_000.0), circular, TOL), "apogee");
+    assertFalse(ObjectiveEvaluator.met(earthCoast(360_000.0, 401_000.0), circular, TOL), "perigee");
+
+    OrbitInsertionObjective elliptic =
+        new OrbitInsertionObjective(SolarSystemBody.EARTH, 300_000, 600_000, 0.0);
+    assertTrue(ObjectiveEvaluator.met(earthCoast(295_000.0, 610_000.0), elliptic, TOL));
+    assertFalse(ObjectiveEvaluator.met(earthCoast(295_000.0, 550_000.0), elliptic, TOL));
+  }
+
+  /**
+   * A terminal coast that crosses a sphere of influence spans two arcs, and only the one it ends in
+   * is measured: the geocentric half of a lunar arrival is hundreds of thousands of kilometres up.
+   */
+  @Test
+  void insertion_afterACrossing_isMeasuredOnTheArcItEndsIn() {
+    AbsoluteDate t = AbsoluteDate.J2000_EPOCH;
+    TrajectoryArc moon = TrajectoryArc.forBody(SolarSystemBody.MOON);
+    MissionEphemeris arrival =
+        new MissionEphemeris(
+            List.of(
+                coastPoint(t, 380_000_000.0, TrajectoryArc.earth()),
+                coastPoint(t.shiftedBy(60), 102_000.0, moon),
+                coastPoint(t.shiftedBy(120), 98_000.0, moon)));
+
+    assertTrue(
+        ObjectiveEvaluator.met(
+            arrival, OrbitInsertionObjective.circular(SolarSystemBody.MOON, 100_000, 0.0), TOL));
+    assertFalse(
+        ObjectiveEvaluator.met(
+            arrival,
+            OrbitInsertionObjective.circular(SolarSystemBody.EARTH, 380_000_000, 0.0),
+            TOL));
+  }
+
+  @Test
+  void insertion_withoutATerminalCoast_isMissed() {
+    AbsoluteDate t = AbsoluteDate.J2000_EPOCH;
+    MissionEphemeris ascent =
+        new MissionEphemeris(
+            List.of(
+                point(t, 400_000.0, TrajectoryArc.earth(), "Gravity turn"),
+                point(t.shiftedBy(60), 400_000.0, TrajectoryArc.earth(), "Gravity turn")));
+
+    assertFalse(
+        ObjectiveEvaluator.met(
+            ascent, OrbitInsertionObjective.circular(SolarSystemBody.EARTH, 400_000, 0.0), TOL));
   }
 
   /** A single-arc terminal coast at the given altitudes — the shape every Earth mission flies. */

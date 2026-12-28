@@ -52,7 +52,6 @@ class WorkspaceCodecTest {
         vehicle(),
         horizonDays,
         "NONE",
-        "BALANCED",
         "#4FC3F7",
         true,
         solution,
@@ -99,7 +98,7 @@ class WorkspaceCodecTest {
   }
 
   private static WorkspaceMission solvedBy(Map<String, double[]> vectors) {
-    return leo(null, null, null, new WorkspaceSolution(vectors, null));
+    return leo(null, null, null, new WorkspaceSolution(vectors));
   }
 
   private static Map<String, double[]> vectors(
@@ -119,7 +118,6 @@ class WorkspaceCodecTest {
         new WorkspaceVehicle("FALCON_HEAVY", "GEO_SAT", 2_000.0),
         null,
         "NONE",
-        "FAST",
         "#FFAA00",
         visible,
         null,
@@ -148,7 +146,6 @@ class WorkspaceCodecTest {
             new WorkspaceVehicle("FALCON_HEAVY", "GEO_SAT", 2_000.0),
             null,
             "NONE",
-            "FAST",
             "#FFAA00",
             false,
             null,
@@ -201,7 +198,6 @@ class WorkspaceCodecTest {
                         vehicle(),
                         null,
                         "NONE",
-                        "FAST",
                         "#FFAA00",
                         false,
                         null,
@@ -279,7 +275,6 @@ class WorkspaceCodecTest {
               "payloadDryMassKg" : 8000.0
             },
             "atmosphere" : "NONE",
-            "optimizationMode" : "BALANCED",
             "color" : "#4FC3F7",
             "visible" : true,
             "perigeeKm" : 400.0,
@@ -323,7 +318,6 @@ class WorkspaceCodecTest {
               "payloadDryMassKg" : 8000.0
             },
             "atmosphere" : "NONE",
-            "optimizationMode" : "BALANCED",
             "color" : "#4FC3F7",
             "visible" : true,
             "fieldOfALaterBuild" : 9.0,
@@ -343,9 +337,7 @@ class WorkspaceCodecTest {
   @Test
   void solution_survivesTheJson() {
     WorkspaceSolution solution =
-        new WorkspaceSolution(
-            Map.of("Gravity turn (S1)", new double[] {0.31, 12.4, 148.0}),
-            new double[] {320_000.0, 90_000.0});
+        new WorkspaceSolution(Map.of("Gravity turn (S1)", new double[] {0.31, 12.4, 148.0}));
 
     WorkspaceSolution read =
         WorkspaceCodec.read(WorkspaceCodec.write(fileOf(leo(null, null, null, solution))))
@@ -355,20 +347,6 @@ class WorkspaceCodecTest {
 
     assertArrayEquals(
         solution.vectors().get("Gravity turn (S1)"), read.vectors().get("Gravity turn (S1)"), 0.0);
-    assertArrayEquals(solution.launcherLoads(), read.launcherLoads(), 0.0);
-  }
-
-  /** Outside PRECISE the loads are derived, so the file carries none — and says so by omission. */
-  @Test
-  void solutionWithoutFlownLoads_omitsThem() {
-    WorkspaceSolution solution =
-        new WorkspaceSolution(Map.of("Gravity turn (S1)", new double[] {0.31}), null);
-    String json = WorkspaceCodec.write(fileOf(leo(null, null, null, solution)));
-
-    assertFalse(json.contains("launcherLoads"), json);
-    assertNull(
-        WorkspaceCodec.read(json).missions().getFirst().solution().launcherLoads(),
-        "no flown loads read back either");
   }
 
   /** We do not know what we are reading, so we refuse the file whole, with its number. */

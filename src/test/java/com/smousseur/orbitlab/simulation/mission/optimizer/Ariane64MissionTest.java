@@ -7,7 +7,6 @@ import com.smousseur.orbitlab.simulation.mission.operation.EarthOrbitMission;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionComputeResult;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentSequence;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
-import com.smousseur.orbitlab.simulation.mission.vehicle.PropellantBudget;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.StagePropellant;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
@@ -23,42 +22,29 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
  * The Ariane 64 catalog entry flies a LEO mission, and stages where the model says it does.
  *
  * <p><b>This started as a measurement probe with no accuracy assertion</b>, because whether the
- * entry could close a mission at all was genuinely unknown: aggregating the boosters and the
- * Vulcain into one stage makes it flame out around 128 s instead of the ~8 min the real core burns.
- * The spec recorded three admissible outcomes, including "it does not close", and forbade inventing
- * a tolerance before reading the numbers.
+ * entry could close a mission at all was genuinely unknown. The spec recorded three admissible
+ * outcomes, including "it does not close", and forbade inventing a tolerance before reading the
+ * numbers.
  *
- * <p><b>Measured 2026-08-09: it closes, and comfortably</b> — 400 km requested, flown band
- * 399.6–400.8 km, 21.7 % of the sized upper-stage load left over. The risk the spec quantified
- * turned out to rest on a wrong premise: it assumed a fully-loaded 31 t ULPM handing over at a
- * thrust-to-weight of 0.44, but {@code PropellantBudget} sizes that stage to 6.7 t, so the real
- * hand-over is near 1.04. The assertions below are therefore the ordinary house criterion, written
- * after the fact on observed numbers rather than guessed before them.
+ * <p><b>It closes</b>, which was measured first on 2026-08-09. The assertions below are therefore
+ * the ordinary house criterion, written after the fact on observed numbers rather than guessed
+ * before them. The upper stage leaves full, as every stage of a mission does, and its engine lifts
+ * it at a thrust-to-weight ratio under one half at the hand-over.
  */
 @EnabledIfSystemProperty(named = "orbitlab.slowTests", matches = "true")
 class Ariane64MissionTest extends AbstractTrajectoryOptimizerTest {
 
   private static final Logger logger = LogManager.getLogger(Ariane64MissionTest.class);
 
-  /** Kourou, the latitude the mission actually flies from — and the one the budget is sized at. */
-  private static final double LAUNCH_LATITUDE_DEG = 5.23;
-
   private static final double TARGET_ALTITUDE = 400_000.0;
 
-  /**
-   * Bracket on the aggregated first stage's flame-out, in seconds from lift-off. Measured at 128.2
-   * s; the ±10 s band is wide enough to survive an optimizer re-tune and tight enough to catch a
-   * change in the aggregate's mass, thrust or ISP. It exists because that instant is the one
-   * documented modelling distortion of this entry — the real Ariane 64 core burns ~490 s — and a
-   * claim carried only by a Javadoc is a claim nothing checks.
-   */
-  /** The boosters run dry: 564 t at the flow the catalog's thrust and ISP give. */
-  private static final double BOOSTER_SEPARATION_S = 130.0;
+  /** The end of the thrust curve of the boosters, in seconds from lift-off. */
+  private static final double BOOSTER_SEPARATION_S = 140.0;
 
-  /** And the core flies on alone until its own tanks are empty, which is the point of L4. */
-  private static final double CORE_SEPARATION_S = 480.0;
+  /** The Vulcain empties the core in the 468 s ESA gives it. */
+  private static final double CORE_SEPARATION_S = 468.0;
 
-  private static final double STAGING_TOLERANCE_S = 10.0;
+  private static final double STAGING_TOLERANCE_S = 2.0;
 
   @BeforeAll
   static void init() {
@@ -73,16 +59,10 @@ class Ariane64MissionTest extends AbstractTrajectoryOptimizerTest {
     // ideal figure ignores every loss the flight actually pays, so the flown capacity sits well
     // below it, and 20 t is where this profile behaves.
     Spacecraft payload = Payloads.EARTH_OBSERVATION_SAT.toSpacecraft(20_000, 0.0);
-    double[] loads =
-        PropellantBudget.loadsForLeo(
-            Launchers.ARIANE_64, payload, TARGET_ALTITUDE, LAUNCH_LATITUDE_DEG);
-    logger.info(
-        "[A64] Budget loads: boosters {} kg, core {} kg, ULPM {} kg", loads[0], loads[1], loads[2]);
-
     EarthOrbitMission mission =
         new EarthOrbitMission(
-            "Ariane 64 (budget loads)",
-            new LaunchConfiguration(Launchers.ARIANE_64, loads, payload),
+            "Ariane 64",
+            LaunchConfiguration.fullyLoaded(Launchers.ARIANE_64, payload),
             TARGET_ALTITUDE);
 
     // The flown-band criterion of every other LEO mission test, applied unchanged: a second
@@ -94,17 +74,16 @@ class Ariane64MissionTest extends AbstractTrajectoryOptimizerTest {
   }
 
   /**
-   * The aggregated first stage hands over when its propellant runs out, and that instant is a
-   * property of the catalog figures alone. The separation phase opens on flame-out, so its first
-   * sample dates it.
+   * Each stage hands over when its propellant runs out, and that instant is a property of the
+   * catalog figures alone. The separation phase opens on flame-out, so its first sample dates it.
    */
   private static void assertStagingInstant(MissionEphemeris ephemeris) {
     double boosters = instantOf(ephemeris, AscentSequence.BOOSTER_SEPARATION_NAME);
     double core = instantOf(ephemeris, AscentSequence.SEPARATION_NAME);
 
     logger.info(
-        "[A64] boosters dry at T+{} s, core at T+{} s — the real vehicle drops its P120C around"
-            + " 130 s and burns its Vulcain for ~8 min",
+        "[A64] boosters dry at T+{} s, core at T+{} s — the real vehicle burns its Vulcain for"
+            + " 468 s",
         boosters,
         core);
     Assertions.assertEquals(
@@ -112,14 +91,11 @@ class Ariane64MissionTest extends AbstractTrajectoryOptimizerTest {
         boosters,
         STAGING_TOLERANCE_S,
         "the boosters no longer run dry where the catalog figures put them");
-    // The control the aggregate could never satisfy. The Ariane 62 entry this one replaces flamed
-    // its whole first stage out at 128 s and said so in its own javadoc: "wrong for the core, which
-    // really burns ~8 min, so the ascent shape is not this vehicle's". It is now.
     Assertions.assertEquals(
         CORE_SEPARATION_S,
         core,
         STAGING_TOLERANCE_S,
-        "the core no longer flies the ~8 minutes that splitting the block bought");
+        "the core no longer flies the ~8 minutes of the real one");
   }
 
   private static double instantOf(MissionEphemeris ephemeris, String stageName) {

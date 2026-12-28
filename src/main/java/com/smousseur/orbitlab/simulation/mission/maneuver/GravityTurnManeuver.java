@@ -7,14 +7,13 @@ import com.smousseur.orbitlab.simulation.flight.FlightContext;
 import com.smousseur.orbitlab.simulation.mission.attitude.GravityTurnAttitudeProvider;
 import com.smousseur.orbitlab.simulation.mission.detector.DepletionGuard;
 import com.smousseur.orbitlab.simulation.mission.detector.DepletionStopTrigger;
-import com.smousseur.orbitlab.simulation.mission.detector.MinAltitudeTracker;
 import com.smousseur.orbitlab.simulation.mission.detector.ReentryGuard;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentPlan;
-import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentPropagation;
 import com.smousseur.orbitlab.simulation.mission.vehicle.ActiveStageInfo;
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
+import java.util.Optional;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
@@ -22,7 +21,7 @@ import org.hipparchus.ode.events.Action;
 import org.hipparchus.util.FastMath;
 import org.orekit.forces.maneuvers.ConstantThrustManeuver;
 import org.orekit.forces.maneuvers.Maneuver;
-import org.orekit.forces.maneuvers.propulsion.BasicConstantThrustPropulsionModel;
+import org.orekit.models.earth.atmosphere.Atmosphere;
 import org.orekit.propagation.SpacecraftState;
 import org.orekit.propagation.events.DateDetector;
 import org.orekit.propagation.events.EventDetector;
@@ -32,7 +31,7 @@ import org.orekit.time.AbsoluteDate;
 import org.orekit.utils.Constants;
 
 /**
- * Decodes the gravity turn's CMA-ES variables into the dated {@link AscentPlan} the three ascent
+ * Decodes the variables of the gravity turn into the dated {@link AscentPlan} the three ascent
  * phases fly, and holds the launcher-dependent quantities that plan is built from (burn 1 duration,
  * staging completion, depletion floor, integrator max step).
  *
@@ -50,23 +49,21 @@ public class GravityTurnManeuver {
 
   private static final Logger logger = LogManager.getLogger(GravityTurnManeuver.class);
 
-  private final Vehicle vehicle;
   private final FlightContext context;
-  private final double entryMass;
   private final double pitchKickAngleRad;
   private final double launchAzimuth;
+  private final double entrySeconds;
   private final double interstageCoastDuration;
   private final boolean commandedPlane;
   private final ActiveStageInfo activeStage;
   private final ActiveStageInfo coreStage;
   private final ActiveStageInfo nextStage;
-  // Stored per-thread so the CMA-ES candidates evaluated in parallel can call
-  // propagateForOptimization() without overwriting each other's tracker (matches
-  // TransferProblem.lastResult).
-  private final ThreadLocal<MinAltitudeTracker> lastAltitudeTracker = new ThreadLocal<>();
+  private final double burn1Duration;
+  private final double coreBurnDuration;
 
   /**
-   * Creates a gravity turn maneuver for the given vehicle and launch parameters.
+   * Creates a gravity turn maneuver entered at lift-off, for the given vehicle and launch
+   * parameters.
    *
    * @param vehicle the vehicle performing the maneuver (must have at least two stages)
    * @param entryMass the actual spacecraft mass at gravity turn entry (kg); already reflects any
@@ -85,6 +82,7 @@ public class GravityTurnManeuver {
     this(
         vehicle,
         entryMass,
+        0.0,
         pitchKickAngleRad,
         launchAzimuth,
         interstageCoastDuration,
@@ -98,6 +96,8 @@ public class GravityTurnManeuver {
    * @param vehicle the vehicle performing the maneuver (must have at least two stages)
    * @param entryMass the actual spacecraft mass at gravity turn entry (kg); already reflects any
    *     propellant burnt during the vertical ascent
+   * @param entrySeconds the time since lift-off at gravity turn entry (s), which the throttle
+   *     program of the lower stages is dated from
    * @param pitchKickAngleRad the initial pitch kick angle in radians
    * @param launchAzimuth the launch azimuth angle in radians (measured from north)
    * @param interstageCoastDuration unpowered coast between jettison and next-stage ignition (s)
@@ -107,13 +107,13 @@ public class GravityTurnManeuver {
   public GravityTurnManeuver(
       Vehicle vehicle,
       double entryMass,
+      double entrySeconds,
       double pitchKickAngleRad,
       double launchAzimuth,
       double interstageCoastDuration,
       boolean commandedPlane,
       FlightContext context) {
-    this.vehicle = vehicle;
-    this.entryMass = entryMass;
+    this.entrySeconds = entrySeconds;
     this.pitchKickAngleRad = pitchKickAngleRad;
     this.launchAzimuth = launchAzimuth;
     this.interstageCoastDuration = interstageCoastDuration;
@@ -131,13 +131,19 @@ public class GravityTurnManeuver {
         corePhase
             ? vehicle.resolveActiveStage(afterFirstJettison.massAfterJettison())
             : afterFirstJettison;
+    this.burn1Duration = burnToDepletion(activeStage, entrySeconds, entryMass);
+    this.coreBurnDuration =
+        corePhase
+            ? burnToDepletion(
+                coreStage, entrySeconds + burn1Duration, activeStage.massAfterJettison())
+            : 0.0;
   }
 
   /**
-   * Decodes raw CMA-ES optimization variables into the fully dated ascent schedule. The burn
-   * durations are derived from the propellant remaining at gravity turn entry, and every date the
-   * ascent hangs off is fixed here — this is the single place they are computed, which is what lets
-   * the ascent be flown either as one propagation or as three phases without drifting.
+   * Decodes raw optimization variables into the fully dated ascent schedule. The burn durations are
+   * derived from the propellant remaining at gravity turn entry, and every date the ascent hangs
+   * off is fixed here — this is the single place they are computed, which is what lets the ascent
+   * be flown either as one propagation or as three phases without drifting.
    *
    * @param entryState the state at gravity turn entry; only its date is read, and the pitch kick
    *     preserves it, so the pre-kick and kicked states give the same plan
@@ -148,31 +154,27 @@ public class GravityTurnManeuver {
     double transitionTime = variables[0];
     double exponent = variables[1];
 
-    // Burn1 duration until propellant exhaustion
-    double burn1Duration = getBurn1Duration();
-
     // A MECO below staging completion commands the core off early instead of running it to
     // depletion — the optimizer's only lever to lower an over-delivered apogee. The full burn is
-    // kept
-    // bit-for-bit at or above staging completion: the shortfall is zero there, so subtracting it
-    // leaves getCoreBurnDuration() untouched. Below the shortfall reaches the full burn, the
-    // clamp gives a zero core burn, and getStagingFloor() is where the staging penalty stops that
-    // being reached.
-    double coreBurnDuration = getCoreBurnDuration();
+    // kept bit-for-bit at or above staging completion: the shortfall is zero there, so subtracting
+    // it leaves the full burn untouched. Once the shortfall reaches the full burn, the clamp gives
+    // a zero core burn, and getStagingFloor() keeps the search above that.
+    double flownCoreBurn = coreBurnDuration;
     if (coreStage != null) {
       double stagingShortfall = FastMath.max(0.0, getStagingCompleteTime() - transitionTime);
-      coreBurnDuration = FastMath.max(0.0, coreBurnDuration - stagingShortfall);
+      flownCoreBurn = FastMath.max(0.0, coreBurnDuration - stagingShortfall);
     }
 
     // Burn2 duration after every launcher jettison and the interstage coast, until transitionTime
     double burn2Duration = FastMath.max(0.0, transitionTime - getStagingCompleteTime());
 
     return new AscentPlan(
+        entryState.getDate().shiftedBy(-entrySeconds),
         entryState.getDate(),
         transitionTime,
         exponent,
         burn1Duration,
-        coreBurnDuration,
+        flownCoreBurn,
         interstageCoastDuration,
         burn2Duration,
         maxStepSeconds(),
@@ -239,16 +241,14 @@ public class GravityTurnManeuver {
     propagator.setAttitudeProvider(attitudeProvider);
 
     // Burn 1 — active stage propulsion, flame-out semantics: the engine thrusts
-    // until stage 1's depletion floor instead of a date window, so the load can vary (outer
-    // propellant-sizing loop) without recomputing the window. The analytic burn1Duration remains
+    // until stage 1's depletion floor instead of a date window. The analytic burn1Duration remains
     // the schedule prediction for the jettison and burn 2 dates below.
-    PropulsionSystem propulsion1 = plan.firstStage().propulsion();
     Maneuver burn1 =
         new Maneuver(
             null,
             new DepletionStopTrigger(plan.firstIgnitionDate(), plan.firstStage().depletionFloor()),
-            new BasicConstantThrustPropulsionModel(
-                propulsion1.thrust(), propulsion1.isp(), Vector3D.PLUS_I, "GT-burn1"));
+            new ThrottledPropulsionModel(
+                plan.firstStage(), plan.liftoffDate(), context, "GT-burn1"));
     propagator.addForceModel(burn1);
 
     // Jettison — mass drops to the reference mass of all stages above
@@ -336,11 +336,8 @@ public class GravityTurnManeuver {
     // the cost function) instead of burning nonexistent propellant.
     DepletionGuard.armQuiet(propagator, getDepletionFloor());
     // Same rationale one level down: a candidate whose turn is too aggressive flies back into the
-    // ground, and the tracker below only *records* that — it does not stop.
+    // ground.
     ReentryGuard.armQuiet(propagator, context.gravity());
-    MinAltitudeTracker tracker = new MinAltitudeTracker(0.0, Double.POSITIVE_INFINITY);
-    propagator.addEventDetector(tracker);
-    this.lastAltitudeTracker.set(tracker);
     AbsoluteDate endDate = plan.mecoDate();
 
     try {
@@ -352,95 +349,36 @@ public class GravityTurnManeuver {
   }
 
   /**
-   * Returns the altitude tracker attached to the most recent {@link #propagateForOptimization} call
-   * on the calling thread, or {@code null} if no propagation has been performed on this thread yet.
-   * Stored per-thread so CMA-ES candidates evaluated in parallel don't overwrite each other's
-   * tracker.
-   *
-   * @return the last altitude tracker for this thread, or {@code null}
-   */
-  public MinAltitudeTracker getLastAltitudeTracker() {
-    return lastAltitudeTracker.get();
-  }
-
-  /**
-   * Exposes this maneuver as the historical single-propagator way of flying a gravity-turn
-   * candidate, for {@link
-   * com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnProblem}. The
-   * alternative is {@link
-   * com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentChainPropagation}, which flies the
-   * three explicit phases instead; the problem is indifferent to which it is handed.
-   *
-   * @return this maneuver, seen as an ascent propagation
-   */
-  public AscentPropagation asPropagation() {
-    return new AscentPropagation() {
-      @Override
-      public SpacecraftState propagate(SpacecraftState entryState, double[] variables) {
-        return propagateForOptimization(entryState, variables);
-      }
-
-      @Override
-      public MinAltitudeTracker lastAltitudeTracker() {
-        return getLastAltitudeTracker();
-      }
-    };
-  }
-
-  /**
    * Returns the duration of burn 1, computed from the propellant remaining in the active stage at
-   * gravity turn entry. The first stage fires until propellant exhaustion.
+   * gravity turn entry. The first stage fires until propellant exhaustion, along the throttle
+   * program of the launcher.
    *
    * @return the burn 1 duration in seconds
    */
   public double getBurn1Duration() {
-    PropulsionSystem prop1 = activeStage.propulsion();
-    double massFlowRate1 = prop1.thrust() / (prop1.isp() * Constants.G0_STANDARD_GRAVITY);
-    return activeStage.remainingFuel(entryMass) / massFlowRate1;
+    return burn1Duration;
   }
 
   /**
    * Returns the duration of the core-only burn, zero when there is none. The core ignites at the
    * mass the booster jettison leaves behind and fires to its own depletion floor, at the full
-   * thrust it recovers once the boosters are gone.
+   * thrust it recovers once the boosters are gone or below it if the throttle program says so.
    *
    * @return the core burn duration in seconds
    */
   public double getCoreBurnDuration() {
-    if (coreStage == null) {
-      return 0.0;
-    }
-    PropulsionSystem propulsion = coreStage.propulsion();
-    double massFlowRate = propulsion.thrust() / (propulsion.isp() * Constants.G0_STANDARD_GRAVITY);
-    return coreStage.remainingFuel(activeStage.massAfterJettison()) / massFlowRate;
+    return coreBurnDuration;
+  }
+
+  private static double burnToDepletion(ActiveStageInfo stage, double seconds, double mass) {
+    return stage.burnDuration(seconds, mass, stage.remainingFuel(mass));
   }
 
   /**
-   * Earliest MECO that still completes first-stage staging: burn 1 run to depletion plus the
-   * interstage settling coast. Burn 2 has zero duration exactly at this time.
-   *
-   * <p><b>It used to be a safety invariant; it is now the edge of a useless plateau.</b> While the
-   * jettison was a {@link DateDetector} inside {@link #configure}, a transition time below this
-   * value ended the propagation before the detector fired: burn 1 truncated, the first stage never
-   * dropped, and it stayed active for every downstream phase — silent and knife-edge, on the GEO
-   * profile CMA-ES once settled at 149.6 s against a 150.0 s burn 1, stranding 3.3 t in S1, after
-   * which the "S2 separation" jettisoned S1 in its place and S2 flew the payload kick motor's
-   * burns. The ascent now drops the stage in a phase of its own, so that cannot happen.
-   *
-   * <p>What remains below this value is a region where the transition time controls nothing: every
-   * candidate flies the same ascent and ends at the same jettison coast. The optimizer's staging
-   * penalty still keeps CMA-ES out of it — not as a guard rail any more, but because exploring a
-   * plateau costs budget for nothing (measured: +47 % evaluations on the LEO profile when it was
-   * removed).
-   *
-   * @return the earliest transition time that completes staging, in seconds
-   */
-  /**
    * How long the upper stage could burn if it emptied its tanks, in seconds.
    *
-   * <p>Read by {@code GravityTurnProblem} to keep the transition-time ceiling above what the
-   * vehicle needs: a launcher whose staging completes late has to be allowed a MECO late enough for
-   * its upper stage to be worth igniting.
+   * <p>{@code GravityTurnProblem} dates its search with it: the MECO it starts from, the first step
+   * it takes and the latest MECO it may fly are all fractions of this burn.
    *
    * @return the upper stage's full-tank burn duration in seconds
    */
@@ -450,6 +388,24 @@ public class GravityTurnManeuver {
     return nextStage.vehicle().propellantLoad() / massFlow;
   }
 
+  /**
+   * Earliest MECO that still completes first-stage staging: burn 1 run to depletion plus the
+   * interstage settling coast. Burn 2 has zero duration exactly at this time.
+   *
+   * <p><b>It used to be a safety invariant.</b> While the jettison was a {@link DateDetector}
+   * inside {@link #configure}, a transition time below this value ended the propagation before the
+   * detector fired: burn 1 truncated, the first stage never dropped, and it stayed active for every
+   * downstream phase — silent and knife-edge, on the GEO profile the search once settled at 149.6 s
+   * against a 150.0 s burn 1, stranding 3.3 t in S1, after which the "S2 separation" jettisoned S1
+   * in its place and S2 flew the payload kick motor's burns. The ascent now drops the stage in a
+   * phase of its own, so that cannot happen.
+   *
+   * <p>What remains below this value is, for a launcher without a core-only phase, a region where
+   * the transition time controls nothing: every candidate flies the same ascent and ends at the
+   * same jettison coast. See {@link #getStagingFloor()}.
+   *
+   * @return the earliest transition time that completes staging, in seconds
+   */
   public double getStagingCompleteTime() {
     double corePhase =
         coreStage == null ? 0.0 : AscentPlan.BOOSTER_SEPARATION_COAST + getCoreBurnDuration();
@@ -457,14 +413,12 @@ public class GravityTurnManeuver {
   }
 
   /**
-   * The MECO floor below which the schedule is degenerate — the transition time the staging penalty
-   * regularizes the search above.
+   * The MECO floor below which the schedule is degenerate, and which the search never goes below.
    *
    * <p>With a commandable core it is <b>below</b> {@link #getStagingCompleteTime()} by the whole
    * core burn: a MECO between the two commands an early core cutoff ({@link #plan}), so that region
-   * is a live lever rather than a plateau and is no longer penalized. Only below this floor does
-   * the core never fire, leaving the degenerate plateau the penalty still guards. A launcher with
-   * no core-only phase keeps staging completion as its floor, as before.
+   * is a live lever rather than a plateau. Only below this floor does the core never fire. A
+   * launcher with no core-only phase has staging completion as its floor.
    *
    * @return the earliest non-degenerate transition time, in seconds
    */
@@ -476,23 +430,15 @@ public class GravityTurnManeuver {
   }
 
   /**
-   * Returns the vehicle performing this maneuver.
+   * The atmosphere this ascent climbs through, the very one its drag is computed against.
    *
-   * @return the vehicle
+   * @return the atmosphere, empty in vacuum and around a body that has none
    */
-  public Vehicle getVehicle() {
-    return vehicle;
-  }
-
-  /**
-   * Whether this ascent is flown against an atmosphere.
-   *
-   * <p>Exposed for the cost function: what a hand-off state is worth depends on the environment the
-   * coast that follows it is flown in, and that environment is carried here.
-   *
-   * @return {@code true} when the flight context carries a drag model
-   */
-  public boolean hasDrag() {
-    return context.hasDrag();
+  public Optional<Atmosphere> atmosphere() {
+    if (!context.hasDrag()) {
+      return Optional.empty();
+    }
+    return Optional.ofNullable(
+        OrekitService.get().atmosphere(context.drag().model(), context.gravity()));
   }
 }

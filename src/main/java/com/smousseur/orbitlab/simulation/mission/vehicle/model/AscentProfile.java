@@ -1,5 +1,7 @@
 package com.smousseur.orbitlab.simulation.mission.vehicle.model;
 
+import java.util.Objects;
+
 /**
  * Flight-profile parameters imposed by the launcher (launcher-driven profile). These are
  * operational constraints of the vehicle (tower clearance, staging sequence), not optimization
@@ -13,17 +15,58 @@ package com.smousseur.orbitlab.simulation.mission.vehicle.model;
  *     the stage because a throttle held during a shared phase is a flight program, not an engine
  *     property, and it is read by nothing but the parallel block: at booster jettison the core
  *     recovers full thrust without anything writing it.
+ * @param maxDynamicPressure the dynamic pressure this launcher may climb through (Pa), {@link
+ *     #NO_PRESSURE_LIMIT} when it declares none. The search of the ascent pays for exceeding it, so
+ *     it is held to about one percent rather than exactly.
+ * @param throttle how the lower stages reduce their thrust while they climb, {@link
+ *     ThrottleProgram#FULL_THRUST} when they do not. A reduction may not start before the vertical
+ *     ascent ends, which is flown at full thrust.
  */
 public record AscentProfile(
     double verticalAscentDuration,
     double pitchKickAngleDeg,
     double interstageCoastDuration,
-    double coreThrottle) {
+    double coreThrottle,
+    double maxDynamicPressure,
+    ThrottleProgram throttle) {
 
-  /** A flight profile whose core is not throttled — every launcher of the catalog so far. */
+  /** Dynamic pressure of a launcher whose ascent is not limited by it (Pa). */
+  public static final double NO_PRESSURE_LIMIT = Double.POSITIVE_INFINITY;
+
+  /** A flight profile whose core is not throttled and whose ascent is not limited in pressure. */
   public AscentProfile(
       double verticalAscentDuration, double pitchKickAngleDeg, double interstageCoastDuration) {
     this(verticalAscentDuration, pitchKickAngleDeg, interstageCoastDuration, 1.0);
+  }
+
+  /** A flight profile whose ascent is not limited in dynamic pressure. */
+  public AscentProfile(
+      double verticalAscentDuration,
+      double pitchKickAngleDeg,
+      double interstageCoastDuration,
+      double coreThrottle) {
+    this(
+        verticalAscentDuration,
+        pitchKickAngleDeg,
+        interstageCoastDuration,
+        coreThrottle,
+        NO_PRESSURE_LIMIT);
+  }
+
+  /** A flight profile whose lower stages never reduce their thrust. */
+  public AscentProfile(
+      double verticalAscentDuration,
+      double pitchKickAngleDeg,
+      double interstageCoastDuration,
+      double coreThrottle,
+      double maxDynamicPressure) {
+    this(
+        verticalAscentDuration,
+        pitchKickAngleDeg,
+        interstageCoastDuration,
+        coreThrottle,
+        maxDynamicPressure,
+        ThrottleProgram.FULL_THRUST);
   }
 
   public AscentProfile {
@@ -38,6 +81,17 @@ public record AscentProfile(
     }
     if (!(coreThrottle > 0 && coreThrottle <= 1)) {
       throw new IllegalArgumentException("coreThrottle must be within (0, 1]: " + coreThrottle);
+    }
+    if (!(maxDynamicPressure > 0)) {
+      throw new IllegalArgumentException(
+          "maxDynamicPressure must be positive: " + maxDynamicPressure);
+    }
+    Objects.requireNonNull(throttle, "throttle");
+    if (throttle.hasReduction() && throttle.reductionStart() < verticalAscentDuration) {
+      throw new IllegalArgumentException(
+          "the thrust reduction starts at "
+              + throttle.reductionStart()
+              + " s, inside the vertical ascent");
     }
   }
 

@@ -24,9 +24,7 @@ import java.util.Objects;
  *
  * <p><b>The parking altitude is a parameter and it is 400 km</b>. Not for the cost — the injection
  * is 54 m/s cheaper from 400 km than from 185, and the ascent to it costs more than that back — but
- * because 400 km is the only parking altitude any ascent in this repository actually flies, while
- * 185 km sits exactly on the knee of {@code GravityTurnConstraints.getFpaWindowDeg}, the tightest
- * edge of the CMA-ES calibration and one never yet exercised.
+ * because 400 km is the only parking altitude any ascent in this repository actually flies.
  *
  * <p><b>No S2 jettison after the injection</b>. A separation exists so {@code resolveActiveStage}
  * can hand the next burn to another engine; the injection is the last burn of this chain and the

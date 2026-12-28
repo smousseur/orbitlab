@@ -9,30 +9,20 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * What an optimization found, in the only form a replay needs: one solved vector per stage key,
- * plus the launcher loads that were <em>searched</em> rather than derived.
+ * What an optimization found, in the only form a replay needs: one solved vector per stage key.
  *
- * <p>This is the domain twin of {@code WorkspaceSolution}, which carries the same pair. The
+ * <p>This is the domain twin of {@code WorkspaceSolution}, which carries the same vectors. The
  * duplication is deliberate and not redundancy: one is a file format that must not break, the other
  * is a type the optimization core owns. {@code WorkspaceSession} is the single place that puts them
  * face to face.
  *
  * @param vectors the solved variables per {@link OptimizableMissionStage#optimizationKey()}
- * @param launcherLoads the per-stage launcher loads actually flown (kg), or {@code null} outside
- *     {@code PRECISE}, where the loads are derived and {@code PropellantBudget} recomputes them
  */
-public record MissionSolutions(Map<String, double[]> vectors, double[] launcherLoads) {
+public record MissionSolutions(Map<String, double[]> vectors) {
 
   public MissionSolutions {
     Objects.requireNonNull(vectors, "vectors");
     vectors = new LinkedHashMap<>(vectors);
-  }
-
-  /**
-   * @return {@code true} when the flown launcher loads are known and must be applied before flying
-   */
-  public boolean hasLauncherLoads() {
-    return launcherLoads != null && launcherLoads.length > 0;
   }
 
   /**
@@ -70,13 +60,12 @@ public record MissionSolutions(Map<String, double[]> vectors, double[] launcherL
    * Reads the solved vectors off a completed optimization.
    *
    * @param result the optimizer result to project
-   * @param launcherLoads the loads actually flown (kg), or {@code null} outside {@code PRECISE}
    * @return the replayable projection of that result
    */
-  public static MissionSolutions from(MissionOptimizerResult result, double[] launcherLoads) {
+  public static MissionSolutions from(MissionOptimizerResult result) {
     Objects.requireNonNull(result, "result");
     Map<String, double[]> vectors = new LinkedHashMap<>();
     result.resultsByStageKey().forEach((key, value) -> vectors.put(key, value.bestVariables()));
-    return new MissionSolutions(vectors, launcherLoads);
+    return new MissionSolutions(vectors);
   }
 }

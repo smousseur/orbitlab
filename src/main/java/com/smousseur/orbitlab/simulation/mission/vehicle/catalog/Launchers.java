@@ -4,12 +4,48 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AerodynamicProperties;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.LauncherModel;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrustCurve;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.*;
 import java.util.List;
 
 /** Catalog of named launcher models, resolvable by id for the mission wizard. */
 public final class Launchers {
   private Launchers() {}
+
+  /**
+   * Dynamic pressure a Falcon Heavy may climb through (Pa). None is published for it: this is the
+   * top of what a Saturn V met, 30 to 37 kPa. At full thrust it cannot be held, the best ascents
+   * peaking at 54 to 56 kPa; it takes the reduction of {@link #FALCON_HEAVY_THROTTLE}.
+   */
+  private static final double FALCON_HEAVY_MAX_PRESSURE = 37_000.0;
+
+  /**
+   * Dynamic pressure an Ariane 64 may climb through (Pa). None is published for it either, and it
+   * is a high figure, half again what a Saturn V met: the lowest round one every mission flew at
+   * while its boosters were given a constant thrust. On their real curve most ascents peak under
+   * it, and it could come down: the missions launched from Kourou still reach their orbit at 45
+   * kPa, for one to five hundredths of the propellant of the upper stage.
+   */
+  private static final double ARIANE_64_MAX_PRESSURE = 55_000.0;
+
+  /**
+   * How a Falcon Heavy holds its three cores back. The window surrounds the peak of pressure, which
+   * the real vehicle meets 66 to 69 s after lift-off, and the level is what brings that peak under
+   * {@link #FALCON_HEAVY_MAX_PRESSURE} on every orbit flown. The load factor is the axial limit the
+   * Falcon user's guide gives a standard payload, 6 g.
+   *
+   * <p>The reduction has to be complete before the limit is met. Begun at 37 s it was not: from
+   * Cape Canaveral the pressure reached the limit at 41 s, as the engines ended throttling down,
+   * and the best ascent had to be lofted to a hand-off at 10.4 degrees instead of 7.
+   *
+   * <p>It must not hold back too much either. At 70 % the vehicle was still low and slow when the
+   * thrust came back, and the pressure climbed to a second peak, higher than the first, 85 to 92 s
+   * after lift-off. At this level the highest peak comes 63 to 70 s after lift-off on the 34
+   * missions flown, for the same propellant left in orbit.
+   */
+  private static final ThrottleProgram FALCON_HEAVY_THROTTLE =
+      new ThrottleProgram(0.78, 30.0, 82.0, 6.0);
 
   /**
    * Falcon Heavy (expendable): two strap-on cores burning in parallel with a third, identical
@@ -103,45 +139,89 @@ public final class Launchers {
           // vehicle flies. Anchored on the maiden flight's timeline — booster separation T+2:33,
           // centre core MECO T+3:04, so 31 s alone — which does not pin the fraction closer than
           // [0.78, 0.83].
-          new AscentProfile(7.0, 3.0, 2.0, 0.81),
+          new AscentProfile(7.0, 3.0, 2.0, 0.81, FALCON_HEAVY_MAX_PRESSURE, FALCON_HEAVY_THROTTLE),
           70.0);
+
+  /**
+   * Thrust of a P120C in vacuum, in kilonewtons over seconds. Read off figure 6 of the paper
+   * Europropulsion gave at EUCASS 2023 (EUCASS2023-096), whose axes are not graduated: the time
+   * scale is the 140 s of the burn, the thrust scale the 4 500 kN the motor peaks at. Read that
+   * way, the area under the curve gives the published propellant a specific impulse within 0.6 % of
+   * the published one. The last ten seconds are the tail-off of the figure, brought to nothing at
+   * the end of the burn.
+   */
+  private static final ThrustCurve P120C_THRUST =
+      new ThrustCurve(
+          new double[][] {
+            {0, 3880},
+            {1, 4006},
+            {3, 4274},
+            {5, 4516},
+            {8, 4489},
+            {10, 4515},
+            {13, 4443},
+            {16, 4254},
+            {20, 3880},
+            {25, 3367},
+            {30, 3012},
+            {35, 2814},
+            {40, 2738},
+            {45, 2699},
+            {50, 2741},
+            {55, 2826},
+            {60, 2918},
+            {65, 3004},
+            {70, 3087},
+            {75, 3151},
+            {80, 3207},
+            {85, 3251},
+            {90, 3281},
+            {95, 3317},
+            {97, 3336},
+            {100, 3224},
+            {103, 2989},
+            {105, 2866},
+            {108, 2768},
+            {111, 2741},
+            {113.2, 2718},
+            {114, 2624},
+            {115, 2310},
+            {116, 1962},
+            {117, 1650},
+            {118, 1401},
+            {120, 1097},
+            {122, 859},
+            {125, 588},
+            {128, 387},
+            {132, 199},
+            {136, 110},
+            {140, 0}
+          });
 
   /**
    * Ariane 64: four P120C strap-on boosters, a Vulcain 2.1 core, a Vinci upper stage.
    *
-   * <p><b>It replaces the Ariane 62 rather than joining it</b>. The catalog holds one Ariane, and
-   * the 3D scene has been drawing a four-booster Ariane 64 since AST-1 — the entry is what was
-   * lagging.
+   * <p><b>Every figure is a published one, for the vehicle in vacuum.</b> The masses are those of
+   * ESA for the core and of DLR for the upper stage; a P120C is given at 153 t in all, 141 of them
+   * propellant. The engines are given their vacuum thrust and specific impulse, and the air takes
+   * its part on their nozzles, so nothing here stands in for a loss of the ascent.
    *
-   * <p><b>Every mass comes from the Ariane 62 entry it replaces.</b> That entry's 36 t of dry mass
-   * decomposed exactly as {@code 2 x 11 + 14} and its 434 t of propellant as {@code 2 x 141 + 152}
-   * ("65 % of this block's propellant is solid"), so four boosters give 58 t and 716 t. Its 41.1 m2
-   * was likewise {@code pi*2.7^2 + 2*pi*1.7^2}, hence 22.9 m2 for the core and 9.08 m2 per booster
-   * . No external source is involved.
+   * <p><b>These figures hold together, and not one by one.</b> The entry they replace had a core 9
+   * t too light behind an engine 18 % too weak, and each error hid the other: with the right engine
+   * alone the vehicle lifts far more than the 21.6 t it is given to a low orbit, and with the
+   * thrust curve alone it no longer lifts them.
    *
-   * <p><b>Thrusts follow the burn durations, not the other way round.</b> The two figures the
-   * decoupage gives as controls -- boosters ~130 s, Vulcain ~8 min -- fix the mass flows, and the
-   * thrust is whatever the chosen ISP makes of them. Reversing the derivation is what fails: the
-   * P120C's quoted 4 500 kN is a peak, and holding it would burn the boosters out at 86 s.
+   * <p><b>A P120C does not hold its thrust</b>, and that is most of the ascent: {@link
+   * #P120C_THRUST} sags to 60 % of its peak while the air is thickest, then dies out over the last
+   * 25 s, when the vehicle is at its lightest. At a constant thrust, the peak acceleration reaches
+   * 6.4 g where the vehicle's manual gives at most 4.6. The thrust itself is not declared: 141 t
+   * burnt over that curve at that specific impulse leave only one mean.
    *
    * <p><b>63 m is the long-fairing configuration, and the mesh agrees.</b> The fairing spans 0.3264
    * of the normalized stack, which at this height is 20.6 m against the 20 m of Ariane 6's long
    * fairing; the core's 0.0925 gives 5.83 m against the 5.40 m its own 22.9 m2 declares, the excess
-   * being the bounding box of what hangs off it. Its boosters do <em>not</em> agree, and by how
-   * much is DT-18.
-   *
-   * <p><b>The ISPs are calibrated on the ratio between launchers, and that is where the drag debt
-   * now sits.</b> The absolute capacity of this catalog is not trustworthy -- the Ariane 62 entry
-   * placed 20 t in LEO 400 against ~10.3 t in reality -- so the anchor is the ratio, which reality
-   * puts at 2.10. At 278.5 s / 360 s the model gives 2.09. And 278.5 s <em>is</em> the P120C's
-   * vacuum ISP: the boosters carry no debt at all, while the Vulcain gives up 71 s of its [320,
-   * 431] bracket and carries all of it. That is what PHY-2 has to pick up, and it is now localised
-   * instead of diluted in an aggregate.
-   *
-   * <p><b>What splitting buys, stated because the aggregate's javadoc stated the opposite.</b> The
-   * Ariane 62 entry flamed its whole first stage out around 128 s -- faithful to the boosters,
-   * wrong for a core that really burns ~8 min -- and said so. Here the boosters run dry at 130 s
-   * and the core flies on alone for 350 s more. The ascent shape is this vehicle's at last.
+   * being the bounding box of what hangs off it. The boosters of the mesh do <em>not</em> agree.
+   * The mass of the fairing is not modelled: none is published.
    */
   public static final LauncherModel ARIANE_64 =
       new LauncherModel(
@@ -150,13 +230,11 @@ public final class Launchers {
           List.of(
               new StageModel(
                   "EAP (4 P120C)",
-                  11_000,
+                  12_000,
                   141_000,
-                  // Vacuum ISP, unproxied: a solid's sea-level-to-vacuum spread is tens of
-                  // seconds, so the booster proxy would be nearly honest anyway. The thrust is
-                  // 141 t over 130 s at that ISP, i.e. the P120C's average and not its 4 500 kN
-                  // peak.
-                  new PropulsionSystem(278.5, 2_962_000),
+                  // The exit area is not published. 4.5 m2 is what brings the thrust of the curve
+                  // just after ignition down to the 3 500 kN a booster gives on the pad.
+                  PropulsionSystem.solid(278.5, 141_000, 4.5, P120C_THRUST),
                   new StageCapabilities(
                       IgnitionMode.GROUND,
                       0,
@@ -173,11 +251,11 @@ public final class Launchers {
                   4),
               new StageModel(
                   "LLPM (Vulcain 2.1)",
-                  14_000,
+                  23_000,
+                  // Of the 154 t loaded, what is left at lift-off: the Vulcain is lit 7 s earlier.
                   152_000,
-                  // Mean-trajectory ISP, 36 % into the [320, 431] bracket: this is the stage that
-                  // carries the whole drag debt of the launcher.
-                  new PropulsionSystem(360, 1_118_000),
+                  // pi*1.05^2 for a nozzle 2.1 m across.
+                  new PropulsionSystem(431, 1_371_000, 3.46),
                   new StageCapabilities(
                       IgnitionMode.GROUND,
                       0,
@@ -188,7 +266,7 @@ public final class Launchers {
                   new AerodynamicProperties(22.9, 0.4)),
               new StageModel(
                   "S2 (ULPM, Vinci)",
-                  6_000,
+                  7_000,
                   31_000,
                   new PropulsionSystem(457, 180_000),
                   new StageCapabilities(
@@ -201,9 +279,9 @@ public final class Launchers {
                   // pi*2.7^2 for the 5.4 m ULPM, and the free-molecular Cd of the Falcon Heavy S2
                   // -- same regime, same reason.
                   new AerodynamicProperties(22.9, 2.2))),
-          // Unchanged from the Ariane 62 entry. The core is not throttled: with a flow ratio of
-          // 13.7 the boosters run dry long before it, so the block splits on its own.
-          new AscentProfile(6.0, 3.0, 5.0),
+          // The core is not throttled: burning twelve times slower than the boosters, it outlives
+          // them by more than five minutes, and the block splits on its own.
+          new AscentProfile(6.0, 3.0, 5.0, 1.0, ARIANE_64_MAX_PRESSURE),
           63.0);
 
   private static final List<LauncherModel> CATALOG = List.of(FALCON_HEAVY, ARIANE_64);

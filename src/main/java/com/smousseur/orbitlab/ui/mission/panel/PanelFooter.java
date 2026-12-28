@@ -9,14 +9,12 @@ import com.simsilica.lemur.Container;
 import com.simsilica.lemur.FillMode;
 import com.simsilica.lemur.Insets3f;
 import com.simsilica.lemur.Label;
-import com.simsilica.lemur.Panel;
 import com.simsilica.lemur.VAlignment;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.InsetsComponent;
 import com.smousseur.orbitlab.app.converters.TimeConverter;
 import com.smousseur.orbitlab.simulation.OrbitElements;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
-import com.smousseur.orbitlab.simulation.mission.OptimizationType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
@@ -30,17 +28,15 @@ import com.smousseur.orbitlab.ui.mission.MissionResultText;
 import com.smousseur.orbitlab.ui.mission.MissionStatusColor;
 import com.smousseur.orbitlab.ui.mission.MissionTargetOrbit;
 import com.smousseur.orbitlab.ui.mission.component.SpinnerIcon;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
  * Details strip at the bottom of the mission panel, showing the selected mission on three lines:
- * identity (name, status, chosen optimization mode), attributes (type, scheduled launch date,
- * launch site), then its result. Rebuilt from scratch on every selection or roster change — the
- * panel owns the refresh cadence, this view holds no state beyond its containers.
+ * identity (name, status), attributes (type, scheduled launch date, launch site), then its result.
+ * Rebuilt from scratch on every selection or roster change — the panel owns the refresh cadence,
+ * this view holds no state beyond its containers.
  *
  * <p>The next step for the mission, "Compute" then "Watch", is a button at the top right, beside
  * the first two lines: the result line runs under it, and the name is cut short of it.
@@ -214,31 +210,16 @@ public class PanelFooter {
     sinceTextRefresh = 0f;
   }
 
-  /**
-   * Name, status and chosen optimization mode, and the mode the trajectory comes from when it is
-   * another one. The name is cut when the rest does not leave it enough room.
-   */
+  /** Name and status. The name is cut when the status does not leave it enough room. */
   private void addIdentityLine(MissionEntry entry) {
     MissionStatus status = entry.mission().getStatus();
-    List<Panel> beside = new ArrayList<>();
-    beside.add(tag("[ " + status.name() + " ]", MissionStatusColor.forStatus(status)));
-    beside.add(modeChip(entry.getChosenOptimizationType()));
-    if (entry.getEphemeris().isPresent()
-        && entry.getOptimizationType() != entry.getChosenOptimizationType()) {
-      String mode = ModePicker.title(entry.getOptimizationType());
-      beside.add(tag("Result computed in " + mode, FormStyles.WARNING));
-    }
-    float room = innerWidth - MAIN_BUTTON_ROOM;
-    for (Panel element : beside) {
-      room -= ITEM_GAP + element.getPreferredSize().x;
-    }
+    Label statusTag = tag("[ " + status.name() + " ]", MissionStatusColor.forStatus(status));
+    float room = innerWidth - MAIN_BUTTON_ROOM - ITEM_GAP - statusTag.getPreferredSize().x;
 
     Container row = summary.addChild(newRow());
     row.addChild(nameLabel(entry.mission().getName(), room));
-    for (Panel element : beside) {
-      row.addChild(UiKit.hSpacer(ITEM_GAP));
-      row.addChild(element);
-    }
+    row.addChild(UiKit.hSpacer(ITEM_GAP));
+    row.addChild(statusTag);
   }
 
   private static Label nameLabel(String name, float room) {
@@ -385,7 +366,7 @@ public class PanelFooter {
   /** Whether the detail view would have anything to show beyond what this line already says. */
   private static boolean hasDetailsToShow(MissionEntry entry) {
     return entry.getAchievedOrbit().isPresent()
-        || entry.getPerformanceReport().isPresent()
+        || entry.getFlightStatistics().isPresent()
         || entry.getLastError().isPresent();
   }
 
@@ -436,20 +417,6 @@ public class PanelFooter {
     valueLabel.setFont(UiKit.ibmPlexMono(11));
     valueLabel.setColor(FormStyles.TEXT_SECONDARY);
     return valueLabel;
-  }
-
-  /**
-   * Small pill giving in letters the mode the row shows as an icon, so what the mission would be
-   * recomputed in is readable without decoding it.
-   */
-  private static Container modeChip(OptimizationType type) {
-    Container chip = new Container(new BoxLayout(Axis.X, FillMode.None), FormStyles.STYLE);
-    chip.setInsetsComponent(new InsetsComponent(new Insets3f(2, 8, 2, 8)));
-
-    Label label = chip.addChild(new Label(type.name(), FormStyles.STYLE));
-    label.setFont(UiKit.ibmPlexMono(11));
-    label.setColor(FormStyles.ACCENT_BRIGHT);
-    return chip;
   }
 
   /** The launch date, worded as the earliest one while its window is searched. */
