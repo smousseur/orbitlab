@@ -39,9 +39,11 @@ import org.orekit.utils.TimeStampedPVCoordinates;
  * <p><b>Carried through the Earth-fixed frame.</b> The ascent turns with the pad and changes little
  * from one lift-off to the next, so its insertion expressed in ITRF, brought back to GCRF at
  * another lift-off plus the same delay, is the insertion an ascent flown there reaches: measured
- * from Canaveral over five days, to 0.002° of plane and 1.2 s of injection. That second comes from
- * the ascent search, which settles on one of several nearly equal climbs depending on the hour: two
- * lift-offs flown on the same climb inject within 0.01 s of each other.
+ * from Canaveral over five days, to 0.005° of plane and 5.9 s of injection. Those seconds come from
+ * the ascent search, which settles on one of several nearly equal climbs depending on the hour, the
+ * core stopping up to 25 s sooner or later for 50 kg in parking: two lift-offs flown on the same
+ * climb inject within 0.03 s of each other. They do not move the window: the two climbs furthest
+ * apart date it to the same second, 0.4 m/s from each other.
  *
  * @param earthFixed the insertion position and velocity, in ITRF
  * @param mecoDelay the time from lift-off to the end of the gravity turn (s)
@@ -209,9 +211,10 @@ public record ParkingInsertion(
    * #insertionDelay} after {@code liftOff}, {@link #downrange} past the pad in the direction of
    * motion, its plane turned by the nodal regression since the cut-off.
    *
-   * <p>Coarser than {@link #carriedTo}: measured from Canaveral due east, the same scalars posed on
-   * the theoretical plane put the injection within 6 s and the misalignment within 0.04° to 0.06°
-   * of the chain, where the carried insertion is within 1.2 s and 0.002°.
+   * <p>Coarser than {@link #carriedTo} on the plane: measured from Canaveral due east, at the hours
+   * its plane holds the Moon, the same scalars posed on the theoretical plane put the misalignment
+   * within 0.04° to 0.06° of the chain, where the carried insertion is within 0.005°. Both put the
+   * injection within 6 s.
    *
    * @param liftOff the lift-off date
    * @param pad the pad's inertial position at lift-off, in GCRF
