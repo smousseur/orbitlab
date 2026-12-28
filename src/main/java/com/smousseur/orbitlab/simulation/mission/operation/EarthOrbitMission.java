@@ -264,10 +264,9 @@ public class EarthOrbitMission extends EarthMission {
     stages.addAll(AscentSequence.gravityTurn(vehicle, profile, insertion, launchPlane, latitude));
     stages.add(transfer);
 
-    // Steering the plane during the climb does not land it to the tenth of a degree: the initial
-    // entrainment is not in the target plane and a finite thrust does not bring it there at once
-    // . The residual is cleaned up at a node, where a plane change is efficient and
-    // drift-free — the same short out-of-plane burn GEO already uses for the ~0.25° its apogee
+    // The heading is set once, at the kick, so the climb lands its plane to about a degree and not
+    // to the tenth of one. The residual is cleaned up at a node, where a plane change is efficient
+    // and drift-free — the same short out-of-plane burn GEO already uses for the ~0.25° its apogee
     // circularization leaves behind. Only when a plane is commanded: on a due-east launch there is
     // no residual to clean.
     MissionStage planeTrim =

@@ -85,11 +85,8 @@ import org.orekit.utils.TimeStampedPVCoordinates;
  * any instant exactly one prograde plane holds both the pad and the Moon's direction at arrival, so
  * the misalignment can be nulled at every epoch and only the price of reaching that plane varies:
  * the ascent loses the part of the Earth's rotation the heading no longer banks, which the
- * criterion adds to the injection. The plane priced is the one the ascent is predicted to
- * <em>fly</em>, not the one it is commanded: the climb leaves the pad's entrainment out of the
- * commanded plane uncorrected, which turns the flown plane about the vertical by {@code atan(w /
- * v)} — 0.4° to 1.7° measured from Kourou, a β that cost up to 375 m/s of injection when left in.
- * The commanded azimuth is therefore the one whose <em>flown</em> plane contains the Moon.
+ * criterion adds to the injection. The plane priced is the one commanded: the ascent makes up for
+ * the Earth's rotation by itself, and is flown within 0.6° of it from Kourou.
  */
 public class LunarLaunchWindowProblem implements LaunchWindowProblem {
   private static final Logger logger = LogManager.getLogger(LunarLaunchWindowProblem.class);
@@ -103,8 +100,8 @@ public class LunarLaunchWindowProblem implements LaunchWindowProblem {
     DUE_EAST,
 
     /**
-     * The plane containing the Moon at arrival once flown, at the azimuth that commands it; the
-     * criterion adds what that azimuth costs the ascent against due east.
+     * The plane containing the Moon at arrival, at the azimuth that commands it; the criterion adds
+     * what that azimuth costs the ascent against due east.
      */
     FREE_AZIMUTH
   }
@@ -172,7 +169,6 @@ public class LunarLaunchWindowProblem implements LaunchWindowProblem {
   private final double latitude;
   private final double parkingAltitude;
   private final double parkingRadius;
-  private final double parkingSpeed;
   private final double targetPerileneAltitude;
   private final Vehicle vehicle;
 
@@ -330,7 +326,6 @@ public class LunarLaunchWindowProblem implements LaunchWindowProblem {
     this.latitude = latitude;
     this.parkingAltitude = parkingAltitude;
     this.parkingRadius = Constants.WGS84_EARTH_EQUATORIAL_RADIUS + parkingAltitude;
-    this.parkingSpeed = FastMath.sqrt(Constants.WGS84_EARTH_MU / parkingRadius);
     this.targetPerileneAltitude = targetPerileneAltitude;
     this.vehicle = vehicle;
     this.insertion = insertion;
@@ -515,7 +510,7 @@ public class LunarLaunchWindowProblem implements LaunchWindowProblem {
    * @param planeMisalignment the signed angle of the arrival direction above the parking plane at
    *     the injection point (rad), positive towards the plane's normal
    * @param azimuth the launch azimuth the ascent is commanded to fly (rad, clockwise from north):
-   *     due east, or on the free-azimuth problem the one whose flown plane is {@code state}'s
+   *     due east, or on the free-azimuth problem the one of {@code state}'s plane at the pad
    */
   public record Injection(
       SpacecraftState state, AbsoluteDate arrivalDate, double planeMisalignment, double azimuth) {}
@@ -526,9 +521,9 @@ public class LunarLaunchWindowProblem implements LaunchWindowProblem {
    *
    * <p><b>On a confirming problem the parking orbit is the measured insertion</b>: due east,
    * carried to {@code epoch} through the Earth-fixed frame; at a free azimuth, rebuilt from the
-   * same measurement on the plane that azimuth is predicted to fly. The coast is then the chain's
-   * own rule — the first passage at least half a burn after the insertion — with the plane turning
-   * by the nodal regression.
+   * same measurement on the plane that azimuth commands. The coast is then the chain's own rule —
+   * the first passage at least half a burn after the insertion — with the plane turning by the
+   * nodal regression.
    *
    * <p><b>On a screening problem it is posed at the pad at the lift-off instant</b>, the phase
    * being the site's direction: the plane is raised as {@code position × horizontal}, so the pad
@@ -550,9 +545,8 @@ public class LunarLaunchWindowProblem implements LaunchWindowProblem {
   }
 
   /**
-   * The free-azimuth geometry: the commanded azimuth whose predicted flown plane contains the Moon
-   * at arrival, found by a secant on that plane's misalignment from the azimuth of the plane
-   * through the pad and the Moon.
+   * The free-azimuth geometry: the azimuth whose plane contains the Moon at arrival, found by a
+   * secant on that plane's misalignment from the azimuth of the plane through the pad and the Moon.
    *
    * <p>The arrival date is part of the unknown — it is the end of the parking coast plus the time
    * of flight, and the coast depends on the plane — which is why every evaluation of the secant
@@ -560,9 +554,8 @@ public class LunarLaunchWindowProblem implements LaunchWindowProblem {
    */
   private Injection freeAzimuthInjectionAt(AbsoluteDate epoch) {
     Vector3D position = site.positionAt(epoch);
-    Vector3D entrainment = site.velocityAt(epoch);
     DoubleFunction<Injection> atAzimuth =
-        azimuth -> onPlane(epoch, position, flownNormal(position, entrainment, azimuth), azimuth);
+        azimuth -> onPlane(epoch, position, site.normalOn(position, azimuth), azimuth);
     double previous = azimuthThroughTheMoon(position, epoch);
     double current = previous + SECANT_STEP;
     double previousMisalignment = atAzimuth.apply(previous).planeMisalignment();
@@ -726,27 +719,6 @@ public class LunarLaunchWindowProblem implements LaunchWindowProblem {
           TranslunarInjectionPlan.departureFrom(circular(normal, position, epoch)).coastDuration();
     }
     return azimuth;
-  }
-
-  /**
-   * The plane the ascent is predicted to fly when commanded at {@code azimuth}: the commanded plane
-   * turned about the vertical by {@code atan(w / v)}, where {@code w} is the pad's entrainment
-   * velocity out of the commanded plane — which the climb leaves uncorrected — and {@code v} the
-   * parking orbit's circular speed. Due east, {@code w} vanishes and so does the turn.
-   *
-   * <p>Measured against four uncompensated flights from Kourou, with {@code v} taken anywhere from
-   * the 7 461 m/s of the Falcon Heavy's cut-off to 7 700 m/s, the model predicted the flown
-   * misalignment to within 0.23°, where the residual it corrects is 0.4° to 1.7°. Two flights
-   * commanded through it came out at −0.03° and −0.23°.
-   */
-  private Vector3D flownNormal(Vector3D position, Vector3D entrainment, double azimuth) {
-    Vector3D commanded = site.normalOn(position, azimuth);
-    double outOfPlane = entrainment.dotProduct(commanded);
-    Vector3D along = Vector3D.crossProduct(commanded, position.normalize());
-    return commanded
-        .scalarMultiply(parkingSpeed)
-        .subtract(along.scalarMultiply(outOfPlane))
-        .normalize();
   }
 
   /**

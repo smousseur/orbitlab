@@ -32,9 +32,11 @@ import org.orekit.utils.PVCoordinatesProvider;
  * target is {@code vTangential.normalize()}: the thrust stays in the instantaneous {@code (r, v)}
  * plane, which is structurally incapable of changing the orbital plane — measured at ≤ 0.02 % of
  * authority over the commanded azimuth. Given a commanded plane normal {@code ĥ}, the horizontal
- * target becomes {@code (ĥ × r̂).normalize()} instead — the prograde direction <em>in the target
+ * target becomes {@code (ĥ × r̂).normalize()} instead — the prograde direction <em>in that
  * plane</em> — so the thrust acquires an out-of-plane component for as long as the flown plane
- * differs from the wanted one. That is what gives the azimuth authority at last.
+ * differs from it. That is what gives the azimuth authority at last. The thrust never leaves the
+ * commanded plane, so whoever builds {@code ĥ} must already have made up for the speed the Earth's
+ * rotation gives across the target plane.
  *
  * <p><b>The default mode is byte-for-byte the pre-MIS-7 code</b>. The two horizontal targets are
  * not numerically identical even when the planes coincide, so the commanded mode is strictly opt-in
@@ -72,8 +74,8 @@ public class GravityTurnAttitudeProvider implements AttitudeProvider {
    * @param transitionTime the total duration of the transition from vertical to horizontal
    *     (seconds)
    * @param exponent the power-law exponent controlling the pitch-over profile (1.0 = linear)
-   * @param commandedPlaneNormal the unit normal of the target plane, or {@code null} to follow the
-   *     flown plane
+   * @param commandedPlaneNormal the unit normal of the plane the thrust is held in, or {@code null}
+   *     to follow the flown plane
    */
   public GravityTurnAttitudeProvider(
       AbsoluteDate kickDate,
@@ -100,8 +102,8 @@ public class GravityTurnAttitudeProvider implements AttitudeProvider {
     Vector3D vTangential = vel.subtract(new Vector3D(vRadial, zenith));
     Vector3D horizDir;
     if (commandedPlaneNormal != null) {
-      // Prograde direction IN the target plane, not in the flown one: this is what carries the
-      // thrust out of the current plane and turns it toward the commanded one.
+      // Prograde direction IN the commanded plane, not in the flown one: this is what carries the
+      // thrust out of the current plane.
       horizDir = Vector3D.crossProduct(commandedPlaneNormal, zenith).normalize();
     } else if (vTangential.getNormSq() > 1e-6) {
       horizDir = vTangential.normalize();

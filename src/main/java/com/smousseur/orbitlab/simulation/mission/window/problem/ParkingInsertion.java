@@ -215,7 +215,7 @@ public record ParkingInsertion(
    *
    * @param liftOff the lift-off date
    * @param pad the pad's inertial position at lift-off, in GCRF
-   * @param normal the unit normal of the plane the ascent is predicted to fly, which holds the pad
+   * @param normal the unit normal of the plane the ascent is commanded to fly, which holds the pad
    * @param radius the parking radius (m)
    * @return the parking state at insertion, in GCRF, with the measured mass
    */

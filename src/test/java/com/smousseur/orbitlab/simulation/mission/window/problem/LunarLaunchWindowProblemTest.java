@@ -570,16 +570,12 @@ class LunarLaunchWindowProblemTest {
    *
    * <p><b>Three readings, each independent of the problem's own arithmetic.</b> The parking plane
    * the problem prices must contain the Moon at arrival — its misalignment nulled by the secant.
-   * That plane must be the one the ascent is predicted to <em>fly</em> from the commanded azimuth:
-   * the commanded plane turned about the vertical by {@code atan(w / v)}, {@code w} being the pad's
-   * entrainment velocity out of that plane, here rebuilt from the Earth's rotation rate about the
-   * GCRF pole — hence a hundredth of a degree of slack for the 0.15° the true pole sits away from
-   * it. And the commanded azimuth must sit east of the plane through the pad and the Moon, by the
-   * half degree the design measured the residual at here.
+   * That plane must be the one the azimuth commands, since the ascent makes up for the Earth's
+   * rotation by itself. And the azimuth must be the one of the plane through the pad and the Moon.
    */
   @Test
-  @DisplayName("From Kourou, the predicted flown plane contains the Moon at arrival")
-  void theFreeAzimuthPlaneContainsTheMoonOnceFlown() {
+  @DisplayName("From Kourou, the commanded plane contains the Moon at arrival")
+  void theFreeAzimuthCommandsThePlaneThroughTheMoon() {
     double latitude = 5.236;
     double longitude = -52.775;
     double altitude = 0.0;
@@ -600,27 +596,15 @@ class LunarLaunchWindowProblemTest {
     LaunchSitePlane site = new LaunchSitePlane(latitude, longitude, altitude, injection.azimuth());
     Vector3D pad = site.positionAt(epoch);
     Vector3D commanded = site.normalOn(pad);
-    double entrainment =
-        Vector3D.crossProduct(new Vector3D(0.0, 0.0, Constants.WGS84_EARTH_ANGULAR_VELOCITY), pad)
-            .dotProduct(commanded);
-    double parkingSpeed =
-        FastMath.sqrt(
-            Constants.WGS84_EARTH_MU
-                / (Constants.WGS84_EARTH_EQUATORIAL_RADIUS + PARKING_ALTITUDE));
-    Vector3D predicted =
-        commanded
-            .scalarMultiply(parkingSpeed)
-            .subtract(Vector3D.crossProduct(commanded, pad.normalize()).scalarMultiply(entrainment))
-            .normalize();
     Vector3D priced =
         Vector3D.crossProduct(
                 injection.state().getPosition(), injection.state().getPVCoordinates().getVelocity())
             .normalize();
     assertEquals(
         0.0,
-        FastMath.toDegrees(Vector3D.angle(predicted, priced)),
-        0.01,
-        "the plane priced is the commanded one as the ascent is predicted to fly it");
+        FastMath.toDegrees(Vector3D.angle(commanded, priced)),
+        1.0e-6,
+        "the plane priced is the commanded one");
 
     Vector3D throughTheMoon =
         Vector3D.crossProduct(pad, moonDirection(injection.arrivalDate())).normalize();
@@ -637,9 +621,7 @@ class LunarLaunchWindowProblemTest {
         degrees(injection.azimuth()),
         String.format(Locale.ROOT, "%+.3f°", offset));
     assertEquals(97.33, FastMath.toDegrees(rawAzimuth), 0.05);
-    assertTrue(
-        offset > 0.3 && offset < 0.7,
-        "the residual is pre-compensated by about half a degree, got " + offset + "°");
+    assertEquals(0.0, offset, 0.01, "the azimuth is the one of the plane through the Moon");
   }
 
   /**

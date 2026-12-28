@@ -39,7 +39,7 @@ import org.orekit.time.AbsoluteDate;
  * @param coreStage the core burning alone after the boosters are dropped, or {@code null} when the
  *     ascent has no such phase; callers test {@link #hasCorePhase()} rather than the value
  * @param secondStage the vehicle stage active after the last launcher jettison
- * @param commandedPlaneNormal unit normal of the plane the ascent steers into, or {@code null} when
+ * @param commandedPlaneNormal unit normal of the plane the thrust is held in, or {@code null} when
  *     no plane is commanded and the turn follows whatever plane the kick left behind; callers test
  *     {@link #hasCommandedPlane()} rather than the value
  */

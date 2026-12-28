@@ -7,7 +7,6 @@ import org.hipparchus.util.FastMath;
 import org.orekit.bodies.GeodeticPoint;
 import org.orekit.frames.TopocentricFrame;
 import org.orekit.time.AbsoluteDate;
-import org.orekit.utils.PVCoordinates;
 
 /**
  * A ground site and the orbital plane it reaches at an instant — the geometry every launch-window
@@ -87,20 +86,5 @@ class LaunchSitePlane {
     return Vector3D.crossProduct(
             position, Physics.localHorizontalDirection(position, launchAzimuth))
         .normalize();
-  }
-
-  /**
-   * The pad's inertial velocity — the Earth's rotation carrying it — which the ascent starts with
-   * and only partly steers out.
-   *
-   * @param epoch the instant the Earth's rotation is read at
-   * @return the pad's velocity in GCRF (m/s)
-   */
-  Vector3D velocityAt(AbsoluteDate epoch) {
-    return OrekitService.get()
-        .itrf()
-        .getTransformTo(OrekitService.get().gcrf(), epoch)
-        .transformPVCoordinates(new PVCoordinates(pad.getCartesianPoint(), Vector3D.ZERO))
-        .getVelocity();
   }
 }

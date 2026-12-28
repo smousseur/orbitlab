@@ -49,6 +49,9 @@ public class GravityTurnManeuver {
 
   private static final Logger logger = LogManager.getLogger(GravityTurnManeuver.class);
 
+  private static final Vector3D EARTH_ROTATION =
+      new Vector3D(0.0, 0.0, Constants.WGS84_EARTH_ANGULAR_VELOCITY);
+
   private final FlightContext context;
   private final double pitchKickAngleRad;
   private final double launchAzimuth;
@@ -185,14 +188,20 @@ public class GravityTurnManeuver {
   }
 
   /**
-   * The unit normal of the plane this ascent steers into, or {@code null} when none is commanded.
+   * The unit normal of the plane this ascent pushes in, or {@code null} when none is commanded.
    *
-   * <p>Built once, at the kick, from the site direction {@code r̂₀} and the commanded azimuth:
+   * <p>Built once, at the kick, from the site {@code r₀} and the commanded azimuth:
    *
    * <pre>
-   *   û_A = cos A · n̂ + sin A · ê      the commanded horizontal direction
-   *   ĥ   = (r̂₀ × û_A).normalize()     the normal of the plane it opens
+   *   û_A = cos A · n̂ + sin A · ê        the direction the orbit must leave the site in
+   *   Δv  = √(μ / r₀) · û_A − ω × r₀     the speed left to give, the ground giving its own
+   *   ĥ   = (r₀ × Δv).normalize()        the normal of the plane the thrust stays in
    * </pre>
+   *
+   * <p><b>That plane is not the target plane, and it must not be.</b> The thrust never leaves it,
+   * so a thrust held in the target plane could not cancel the speed the Earth's rotation gives
+   * across it: up to 463 m/s for a polar launch from Kourou, which a later burn would then pay for.
+   * Pushing slightly off the target plane cancels it during the climb.
    *
    * <p>Only the <em>position</em> of the entry state is read, and the pitch kick preserves it, so
    * the pre-kick and post-kick states yield the same plane — which is what lets the optimize pass
@@ -204,8 +213,11 @@ public class GravityTurnManeuver {
       return null;
     }
     Vector3D site = entryState.getPosition();
-    Vector3D horizontal = Physics.localHorizontalDirection(site, launchAzimuth);
-    return Vector3D.crossProduct(site.normalize(), horizontal).normalize();
+    double circularSpeed = FastMath.sqrt(entryState.getOrbit().getMu() / site.getNorm());
+    Vector3D orbital =
+        new Vector3D(circularSpeed, Physics.localHorizontalDirection(site, launchAzimuth));
+    Vector3D toGive = orbital.subtract(Vector3D.crossProduct(EARTH_ROTATION, site));
+    return Vector3D.crossProduct(site, toGive).normalize();
   }
 
   /**
