@@ -30,6 +30,14 @@ public final class Launchers {
   private static final double ARIANE_64_MAX_PRESSURE = 55_000.0;
 
   /**
+   * Side load an Ariane 64 may climb through (Pa·rad). None is published: this is the round figure
+   * at which it climbs like flight VA267, which dropped its boosters at 87 km and its core at 265.
+   * It drops them there at 87 and 253 km, where it did at 76 and 209 without a limit. A Falcon
+   * Heavy declares none: held to this one, it does not reach 200 km with its published 63.8 t.
+   */
+  private static final double ARIANE_64_MAX_SIDE_LOAD = 2_000.0;
+
+  /**
    * How a Falcon Heavy holds its three cores back. The window surrounds the peak of pressure, which
    * the real vehicle meets 66 to 69 s after lift-off, and the level is what brings that peak under
    * {@link #FALCON_HEAVY_MAX_PRESSURE} on every orbit flown. The load factor is the axial limit the
@@ -285,7 +293,14 @@ public final class Launchers {
                   new AerodynamicProperties(22.9, 2.2))),
           // The core is not throttled: burning twelve times slower than the boosters, it outlives
           // them by more than five minutes, and the block splits on its own.
-          new AscentProfile(6.0, 3.0, 5.0, 1.0, ARIANE_64_MAX_PRESSURE),
+          new AscentProfile(
+              6.0,
+              3.0,
+              5.0,
+              1.0,
+              ARIANE_64_MAX_PRESSURE,
+              ARIANE_64_MAX_SIDE_LOAD,
+              ThrottleProgram.FULL_THRUST),
           63.0);
 
   private static final List<LauncherModel> CATALOG = List.of(FALCON_HEAVY, ARIANE_64);

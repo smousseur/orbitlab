@@ -4,7 +4,6 @@ import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.Physics;
 import com.smousseur.orbitlab.simulation.flight.FlightContext;
-import com.smousseur.orbitlab.simulation.mission.attitude.GravityTurnAttitudeProvider;
 import com.smousseur.orbitlab.simulation.mission.detector.DepletionGuard;
 import com.smousseur.orbitlab.simulation.mission.detector.DepletionStopTrigger;
 import com.smousseur.orbitlab.simulation.mission.detector.ReentryGuard;
@@ -150,12 +149,13 @@ public class GravityTurnManeuver {
    *
    * @param entryState the state at gravity turn entry; only its date is read, and the pitch kick
    *     preserves it, so the pre-kick and kicked states give the same plan
-   * @param variables the raw optimization variable array (transitionTime, exponent)
+   * @param variables the raw optimization variable array (transitionTime, exponent, hold)
    * @return the ascent plan
    */
   public AscentPlan plan(SpacecraftState entryState, double[] variables) {
     double transitionTime = variables[0];
     double exponent = variables[1];
+    double hold = variables[2];
 
     // A MECO below staging completion commands the core off early instead of running it to
     // depletion — the optimizer's only lever to lower an over-delivered apogee. The full burn is
@@ -176,6 +176,7 @@ public class GravityTurnManeuver {
         entryState.getDate(),
         transitionTime,
         exponent,
+        hold,
         burn1Duration,
         flownCoreBurn,
         interstageCoastDuration,
@@ -247,10 +248,7 @@ public class GravityTurnManeuver {
               + " would duplicate the five-phase chain in a second place, which is what"
               + " AscentChainPropagation exists to prevent");
     }
-    GravityTurnAttitudeProvider attitudeProvider =
-        new GravityTurnAttitudeProvider(
-            plan.kickDate(), plan.transitionTime(), plan.exponent(), plan.commandedPlaneNormal());
-    propagator.setAttitudeProvider(attitudeProvider);
+    propagator.setAttitudeProvider(plan.attitudeProvider());
 
     // Burn 1 — active stage propulsion, flame-out semantics: the engine thrusts
     // until stage 1's depletion floor instead of a date window. The analytic burn1Duration remains

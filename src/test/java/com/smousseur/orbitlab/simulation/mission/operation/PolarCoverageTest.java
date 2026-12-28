@@ -55,12 +55,11 @@ import org.orekit.utils.Constants;
  * transforming the ITRF pole into GCRF — so an orbit whose inertial inclination is exactly 90°
  * misses the true pole by up to that much, and its ground track tops out at 89.89°.
  *
- * <p><b>The ascent variables are frozen optimizer output, not a hand-picked pair.</b> They are what
- * a search returned for this mission, inlined so the fixture stays deterministic and free of an
- * optimization run. The hand-picked pair used before — a second burn of 250 s at exponent 0.32 —
- * could not be kept: it leaves MECO on a suborbital arc whose perigee is −131 km, and {@code
- * AnalyticHohmannTransferStage} refuses to plan from it ("No apogee found within one transfer
- * half-period"). Putting the plane trim back in envelope therefore required moving the ascent too.
+ * <p><b>The ascent variables are frozen optimizer output, not hand-picked.</b> They are what a
+ * search returned for this mission, inlined so the fixture stays deterministic and free of an
+ * optimization run. Hand-picked ones once left MECO on a suborbital arc whose perigee was −131 km,
+ * and {@code AnalyticHohmannTransferStage} refuses to plan from such an arc ("No apogee found
+ * within one transfer half-period").
  */
 class PolarCoverageTest {
   private static final Logger logger = LogManager.getLogger(PolarCoverageTest.class);
@@ -69,9 +68,10 @@ class PolarCoverageTest {
   private static final double TARGET_ALT = 400_000.0;
 
   /** Optimizer output for this mission, frozen — see the class javadoc. */
-  private static final double TRANSITION_TIME = 386.8398273626129;
+  private static final double TRANSITION_TIME = 377.35713539355345;
 
-  private static final double TURN_EXPONENT = 0.2333948255412948;
+  private static final double TURN_EXPONENT = 0.5450325964991823;
+  private static final double TURN_HOLD = 0.9349301432589354;
 
   /** The coverage a polar mission is bought for. */
   private static final double MIN_GROUND_TRACK_LATITUDE_DEG = 89.0;
@@ -202,7 +202,7 @@ class PolarCoverageTest {
     ((GravityTurnFirstBurnStage) stages.get(1))
         .applyOptimization(
             new OptimizationResult(
-                new double[] {TRANSITION_TIME, TURN_EXPONENT}, 0.0, entry, 1, entry));
+                new double[] {TRANSITION_TIME, TURN_EXPONENT, TURN_HOLD}, 0.0, entry, 1, entry));
 
     int insertion = indexOf(stages, GravityTurnSecondBurnStage.class) + 1;
     return fly(mission, stages.subList(1, insertion), entry);

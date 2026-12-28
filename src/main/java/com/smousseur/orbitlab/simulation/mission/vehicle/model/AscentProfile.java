@@ -18,6 +18,9 @@ import java.util.Objects;
  * @param maxDynamicPressure the dynamic pressure this launcher may climb through (Pa), {@link
  *     #NO_PRESSURE_LIMIT} when it declares none. The search of the ascent pays for exceeding it, so
  *     it is held to about one percent rather than exactly.
+ * @param maxSideLoad the dynamic pressure this launcher may climb through times the angle between
+ *     its thrust and the wind (Pa·rad), {@link #NO_SIDE_LOAD_LIMIT} when it declares none. Paid for
+ *     by the search like the pressure.
  * @param throttle how the lower stages reduce their thrust while they climb, {@link
  *     ThrottleProgram#FULL_THRUST} when they do not. A reduction may not start before the vertical
  *     ascent ends, which is flown at full thrust.
@@ -28,10 +31,14 @@ public record AscentProfile(
     double interstageCoastDuration,
     double coreThrottle,
     double maxDynamicPressure,
+    double maxSideLoad,
     ThrottleProgram throttle) {
 
   /** Dynamic pressure of a launcher whose ascent is not limited by it (Pa). */
   public static final double NO_PRESSURE_LIMIT = Double.POSITIVE_INFINITY;
+
+  /** Side load of a launcher whose ascent is not limited by it (Pa·rad). */
+  public static final double NO_SIDE_LOAD_LIMIT = Double.POSITIVE_INFINITY;
 
   /** A flight profile whose core is not throttled and whose ascent is not limited in pressure. */
   public AscentProfile(
@@ -69,6 +76,24 @@ public record AscentProfile(
         ThrottleProgram.FULL_THRUST);
   }
 
+  /** A flight profile whose ascent is not limited in side load. */
+  public AscentProfile(
+      double verticalAscentDuration,
+      double pitchKickAngleDeg,
+      double interstageCoastDuration,
+      double coreThrottle,
+      double maxDynamicPressure,
+      ThrottleProgram throttle) {
+    this(
+        verticalAscentDuration,
+        pitchKickAngleDeg,
+        interstageCoastDuration,
+        coreThrottle,
+        maxDynamicPressure,
+        NO_SIDE_LOAD_LIMIT,
+        throttle);
+  }
+
   public AscentProfile {
     if (!(verticalAscentDuration > 0)) {
       throw new IllegalArgumentException("verticalAscentDuration must be positive");
@@ -85,6 +110,9 @@ public record AscentProfile(
     if (!(maxDynamicPressure > 0)) {
       throw new IllegalArgumentException(
           "maxDynamicPressure must be positive: " + maxDynamicPressure);
+    }
+    if (!(maxSideLoad > 0)) {
+      throw new IllegalArgumentException("maxSideLoad must be positive: " + maxSideLoad);
     }
     Objects.requireNonNull(throttle, "throttle");
     if (throttle.hasReduction() && throttle.reductionStart() < verticalAscentDuration) {

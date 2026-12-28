@@ -53,10 +53,11 @@ class EarthOrbitNonRegressionTest {
   private static final double LON = -52.77;
   private static final double ALT = 0.0;
 
-  /** Fixed second-burn length and pitch exponent, as the deleted T0 fixtures used. */
+  /** Fixed second-burn length, pitch exponent and angle held. */
   private static final double BURN2_SECONDS = 250.0;
 
-  private static final double TURN_EXPONENT = 0.32;
+  private static final double TURN_EXPONENT = 0.65;
+  private static final double TURN_HOLD = 0.9;
 
   /** The four circular targets of §9.2, in meters. */
   private static final double[] CIRCULAR_TARGETS = {200_000.0, 400_000.0, 700_000.0, 1_000_000.0};
@@ -217,7 +218,7 @@ class EarthOrbitNonRegressionTest {
 
     assertFalse(
         maneuverOf(mission, entry)
-            .plan(entry, new double[] {300.0, TURN_EXPONENT})
+            .plan(entry, new double[] {300.0, TURN_EXPONENT, TURN_HOLD})
             .hasCommandedPlane(),
         () -> label + ": a due-east target must not steer its plane");
   }
@@ -262,7 +263,9 @@ class EarthOrbitNonRegressionTest {
 
     GravityTurnFirstBurnStage firstBurn = firstBurnOf(mission);
     GravityTurnManeuver reference = maneuverOf(mission, entry);
-    double[] variables = {reference.getStagingCompleteTime() + BURN2_SECONDS, TURN_EXPONENT};
+    double[] variables = {
+      reference.getStagingCompleteTime() + BURN2_SECONDS, TURN_EXPONENT, TURN_HOLD
+    };
     firstBurn.applyOptimization(new OptimizationResult(variables, 0.0, entry, 1, entry));
 
     List<MissionStage> ascent = stages.subList(1, 4);

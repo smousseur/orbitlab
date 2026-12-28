@@ -456,7 +456,7 @@ public class MissionOptimizer {
 
   private static String[] paramNamesFor(StageProblem problem) {
     if (problem instanceof GravityTurnProblem) {
-      return new String[] {"transitionTime", "exponent"};
+      return new String[] {"transitionTime", "exponent", "hold"};
     }
     int n = problem.getLowerBounds().length;
     String[] names = new String[n];

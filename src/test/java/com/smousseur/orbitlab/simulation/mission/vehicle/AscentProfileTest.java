@@ -92,6 +92,27 @@ class AscentProfileTest {
   }
 
   @Test
+  void maxSideLoad_isUnlimitedUnlessDeclared() {
+    assertEquals(Double.POSITIVE_INFINITY, new AscentProfile(7.0, 3.0, 2.0).maxSideLoad());
+    assertEquals(
+        Double.POSITIVE_INFINITY,
+        new AscentProfile(7.0, 3.0, 2.0, 1.0, 55_000.0, ThrottleProgram.FULL_THRUST).maxSideLoad());
+    assertEquals(2_000.0, limitedInSideLoad(2_000.0).maxSideLoad(), 1e-9);
+  }
+
+  @Test
+  void maxSideLoad_notPositive_rejected() {
+    for (double limit : new double[] {0.0, -1.0, Double.NaN}) {
+      assertThrows(
+          IllegalArgumentException.class, () -> limitedInSideLoad(limit), "limit " + limit);
+    }
+  }
+
+  private static AscentProfile limitedInSideLoad(double limit) {
+    return new AscentProfile(7.0, 3.0, 2.0, 1.0, 55_000.0, limit, ThrottleProgram.FULL_THRUST);
+  }
+
+  @Test
   void maxDynamicPressure_notPositive_rejected() {
     for (double limit : new double[] {0.0, -1.0, Double.NaN}) {
       assertThrows(

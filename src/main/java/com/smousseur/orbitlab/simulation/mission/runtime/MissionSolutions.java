@@ -1,12 +1,13 @@
 package com.smousseur.orbitlab.simulation.mission.runtime;
 
 import com.smousseur.orbitlab.simulation.mission.Mission;
+import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.OptimizableMissionStage;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * What an optimization found, in the only form a replay needs: one solved vector per stage key.
@@ -40,19 +41,27 @@ public record MissionSolutions(Map<String, double[]> vectors) {
    * <p>The replay is all or nothing. A missing key would leave one stage to be optimized beside
    * stages that were replayed, producing a trajectory nobody asked for and nothing would report; a
    * surplus key means the file describes stages this composition no longer has, which is the same
-   * mismatch seen from the other side. Either way the answer is to fall back on an ordinary
-   * optimization, not to fly half a memory.
+   * mismatch seen from the other side. So is a vector of another length, found by a search that did
+   * not have the same variables. Either way the answer is to fall back on an ordinary optimization,
+   * not to fly half a memory.
    *
    * @param mission the composed mission the replay would fly
-   * @return {@code true} when every optimizable stage has its vector, and no vector is left over
+   * @return {@code true} when every optimizable stage has its vector, of the length it takes, and
+   *     no vector is left over
    */
   public boolean covers(Mission mission) {
     Objects.requireNonNull(mission, "mission");
-    Set<String> stageKeys =
-        mission.getStages().stream()
-            .filter(OptimizableMissionStage.class::isInstance)
-            .map(stage -> ((OptimizableMissionStage<?>) stage).optimizationKey())
-            .collect(Collectors.toSet());
+    Set<String> stageKeys = new HashSet<>();
+    for (MissionStage stage : mission.getStages()) {
+      if (stage instanceof OptimizableMissionStage<?> optimizable) {
+        String key = optimizable.optimizationKey();
+        double[] vector = vectors.get(key);
+        if (vector == null || vector.length != optimizable.variableCount()) {
+          return false;
+        }
+        stageKeys.add(key);
+      }
+    }
     return stageKeys.equals(vectors.keySet());
   }
 

@@ -205,7 +205,7 @@ public final class WorkspaceSession {
     MissionSolutions solutions = new MissionSolutions(solution.vectors());
     if (!solutions.covers(entry.mission())) {
       logger.info(
-          "Mission '{}' was saved with another stage composition; it will be optimized rather than"
+          "Mission '{}' was saved with a solution it can no longer fly; it will be optimized rather than"
               + " replayed",
           mission.name());
       return;

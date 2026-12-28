@@ -4,7 +4,6 @@ import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.flight.FlightContext;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
-import com.smousseur.orbitlab.simulation.mission.attitude.GravityTurnAttitudeProvider;
 import com.smousseur.orbitlab.simulation.mission.detector.DepletionGuard;
 import com.smousseur.orbitlab.simulation.mission.detector.PeakDynamicPressureTracker;
 import com.smousseur.orbitlab.simulation.mission.detector.ReentryGuard;
@@ -21,10 +20,8 @@ import org.orekit.time.AbsoluteDate;
  * what the two subclasses supply.
  *
  * <p><b>The pitch law is anchored on the plan, never on the phase.</b> {@link
- * GravityTurnAttitudeProvider} interpolates on {@code (date − kickDate) / transitionTime}, so a
- * second burn anchored on its <em>own</em> start date would restart at {@code alpha = 0} — thrust
- * straight up, just after staging. Anchoring both phases on {@link AscentPlan#kickDate()} and
- * {@link AscentPlan#transitionTime()} makes the attitude a pure function of date, identical to the
+ * AscentPlan#attitudeProvider()} dates it from the kick, so that a second burn does not restart it
+ * at the vertical just after staging, and the attitude is a pure function of date, identical to the
  * one the single-propagator ascent flew.
  */
 public abstract class GravityTurnBurnStage extends MissionStage {
@@ -61,7 +58,7 @@ public abstract class GravityTurnBurnStage extends MissionStage {
         (propagator, plan, stageName) -> DepletionGuard.armQuiet(propagator, plan.depletionFloor());
 
     /**
-     * This instrumentation, recording the peak dynamic pressure of the ascent as well.
+     * This instrumentation, recording the peaks of pressure and side load of the ascent as well.
      *
      * @param pressure the tracker shared by the burn phases of one evaluation
      * @return the extended instrumentation
@@ -107,9 +104,7 @@ public abstract class GravityTurnBurnStage extends MissionStage {
     prepare(propagator, mission);
     AscentPlan plan = planRef.require(getName());
 
-    propagator.setAttitudeProvider(
-        new GravityTurnAttitudeProvider(
-            plan.kickDate(), plan.transitionTime(), plan.exponent(), plan.commandedPlaneNormal()));
+    propagator.setAttitudeProvider(plan.attitudeProvider());
     configureBurn(propagator, plan, flightContext(propagator.getInitialState(), mission));
     instrumentation.arm(propagator, plan, getName());
 

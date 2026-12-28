@@ -12,10 +12,12 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.VehicleStack;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import java.util.List;
+import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.orekit.time.AbsoluteDate;
+import org.orekit.utils.TimeStampedPVCoordinates;
 
 /**
  * The third burn an ascent gains when the boosters run dry before the core. {@link AscentPlanTest}
@@ -36,6 +38,34 @@ class AscentPlanCorePhaseTest {
   private static final double BURN1 = 100.0;
   private static final double CORE_BURN = 40.0;
   private static final double INTERSTAGE_COAST = 2.0;
+  private static final double HOLD = 0.7;
+
+  /** The thrust still turns while the boosters burn, and no longer afterwards. */
+  @Test
+  void theThrustTurnsUntilTheBoostersAreOutAndHoldsItsAngleFromThere() {
+    AscentPlan plan = plan(CORE_BURN, coreStage());
+    double held = Math.toDegrees(Math.atan((1.0 - HOLD) / HOLD));
+
+    assertTrue(elevationDeg(plan, 0.9 * BURN1) > held + 1.0, "still turning");
+    assertEquals(held, elevationDeg(plan, BURN1), 1e-9, "boosters out");
+    assertEquals(held, elevationDeg(plan, BURN1 + CORE_BURN), 1e-9, "core out");
+    assertEquals(held, elevationDeg(plan, plan.transitionTime()), 1e-9, "upper stage out");
+  }
+
+  private static double elevationDeg(AscentPlan plan, double seconds) {
+    Vector3D zenith = Vector3D.PLUS_I;
+    Vector3D thrust =
+        plan.attitudeProvider()
+            .getAttitude(
+                (date, frame) ->
+                    new TimeStampedPVCoordinates(
+                        date, new Vector3D(6.5e6, zenith), new Vector3D(3e3, Vector3D.PLUS_J)),
+                plan.kickDate().shiftedBy(seconds),
+                OrekitService.get().gcrf())
+            .getRotation()
+            .applyInverseTo(Vector3D.PLUS_I);
+    return 90.0 - Math.toDegrees(Vector3D.angle(thrust, zenith));
+  }
 
   @Test
   void withoutACorePhase_thePlanSaysSo() {
@@ -101,7 +131,8 @@ class AscentPlanCorePhaseTest {
         AbsoluteDate.J2000_EPOCH,
         AbsoluteDate.J2000_EPOCH,
         400.0,
-        0.32,
+        0.5,
+        HOLD,
         BURN1,
         coreBurnDuration,
         INTERSTAGE_COAST,

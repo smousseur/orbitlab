@@ -25,7 +25,7 @@ import org.orekit.propagation.SpacecraftState;
  * <p><b>Nothing is shared between evaluations.</b> The search flies candidates side by side, so
  * each {@link #propagate} builds its own plan reference, its own phases, its own pressure tracker
  * and its own jettison recorder, and only reads immutable state from the mission (its vehicle). The
- * peak pressure and the jettisons are handed back per thread.
+ * peak pressure, the peak side load and the jettisons are handed back per thread.
  */
 public final class AscentChainPropagation implements AscentPropagation {
 
@@ -85,6 +85,12 @@ public final class AscentChainPropagation implements AscentPropagation {
   public double lastPeakDynamicPressure() {
     PeakDynamicPressureTracker pressure = lastPressure.get();
     return pressure == null ? 0.0 : pressure.peak();
+  }
+
+  @Override
+  public double lastPeakSideLoad() {
+    PeakDynamicPressureTracker pressure = lastPressure.get();
+    return pressure == null ? 0.0 : pressure.peakSideLoad();
   }
 
   /**

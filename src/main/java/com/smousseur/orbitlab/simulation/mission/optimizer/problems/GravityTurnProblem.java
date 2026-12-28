@@ -12,7 +12,7 @@ import com.smousseur.orbitlab.simulation.mission.progress.MissionProgressListene
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentJettison;
 import com.smousseur.orbitlab.simulation.mission.stage.ascent.AscentPropagation;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
@@ -29,17 +29,22 @@ import org.orekit.utils.Constants;
 /**
  * Trajectory problem of the gravity turn, the part of the ascent that has a shape to choose.
  *
- * <p>Two variables:
+ * <p>Three variables:
  *
  * <ul>
- *   <li><b>transitionTime</b> -- time at which the gravity turn ends (MECO)
- *   <li><b>exponent</b> -- pitch program exponent controlling the gravity turn profile
+ *   <li><b>transitionTime</b> -- time at which the ascent ends (MECO)
+ *   <li><b>exponent</b> -- pitch program exponent controlling how fast the thrust turns
+ *   <li><b>hold</b> -- where the turn ends, from 0 for the vertical to 1 for the horizontal: the
+ *       thrust keeps that angle from there to MECO
  * </ul>
+ *
+ * <p>When the turn ends is not one of them: it is when the boosters run dry, on both launchers.
  *
  * <p>An ascent costs what it leaves the upper stage once the first orbit is reached, in tonnes of
  * propellant and with a minus sign. The charges added to it are limits rather than preferences: a
- * dynamic pressure the launcher does not stand, a hand-off in the air, a booster or core dropped on
- * an orbit that does not reach the ground. All three are zero on the ascents retained, or nearly.
+ * dynamic pressure or a side load the launcher does not stand, a hand-off in the air, a booster or
+ * core dropped on an orbit that does not reach the ground. All are zero on the ascents retained, or
+ * nearly.
  *
  * <p>The state at the end of the ascent is deliberately not graded for itself. Asked to end level
  * and near the target apogee, the ascents of an Ariane 64 to a sun-synchronous orbit left 2 t less
@@ -48,6 +53,9 @@ import org.orekit.utils.Constants;
 public class GravityTurnProblem implements StageProblem {
   private static final Logger logger = LogManager.getLogger(GravityTurnProblem.class);
 
+  /** How many variables an ascent takes. */
+  public static final int VARIABLE_COUNT = 3;
+
   private static final double KG_PER_TONNE = 1_000.0;
 
   /**
@@ -55,6 +63,13 @@ public class GravityTurnProblem implements StageProblem {
    * for one percent, which no ascent earns back by crossing the dense air faster.
    */
   private static final double PRESSURE_CHARGE = 200.0;
+
+  /**
+   * Tonnes charged per unit of relative excess over the side load the launcher stands: 0.5 t for
+   * one percent. It is enough to hold it, the ascents of an Ariane 64 peaking at 1.6 to 2.0 kPa·rad
+   * for a limit of 2.
+   */
+  private static final double SIDE_LOAD_CHARGE = 50.0;
 
   /**
    * Altitude (m) an ascent has to end above. The upper stage coasts from there to the apogee it
@@ -106,41 +121,53 @@ public class GravityTurnProblem implements StageProblem {
 
   /**
    * MECO dates the search starts from, as fractions of the burn of the upper stage. The best ascent
-   * lies in a different region from one mission to the next, a Falcon Heavy even having two, and a
-   * descent does not cross from one to the other. Fractions are what the two launchers have in
-   * common: the best ascents of one end 220 to 410 s after lift-off, those of the other 480 to 840.
+   * lies in a different region from one mission to the next, and a descent does not cross from one
+   * to the other. Fractions are what the two launchers have in common: the best ascents of one end
+   * 280 to 460 s into the turn, those of the other 620 to 970.
    */
-  private static final double[] START_BURN_FRACTIONS = {0.03, 0.16, 0.29, 0.42, 0.55};
+  private static final double[] START_BURN_FRACTIONS = {0.15, 0.45, 0.75};
 
   /** First step of the descent along the MECO date, as a fraction of the upper stage's burn. */
   private static final double STEP_BURN_FRACTION = 0.075;
 
-  /**
-   * Early pitch the search starts from. The best ascents lie between 1.06 and 1.22, whatever the
-   * launcher, the site and the orbit.
-   */
-  private static final double START_EARLY_PITCH = 1.17;
+  /** Early pitches the search starts from. The best ascents lie between 0.93 and 1.24. */
+  private static final double[] START_EARLY_PITCHES = {1.05, 1.25};
 
   /** First step of the descent along the early pitch. */
-  private static final double EARLY_PITCH_STEP = 0.02;
+  private static final double EARLY_PITCH_STEP = 0.05;
+
+  /**
+   * Holds the search starts from: thrust kept 27, 19, 12 and 5° above the horizon. The best ascents
+   * hold 0.68 to 0.78 on an Ariane 64 and 0.82 to 0.97 on a Falcon Heavy.
+   */
+  private static final double[] START_HOLDS = {0.66, 0.74, 0.82, 0.92};
+
+  /** First step of the descent along the hold. */
+  private static final double HOLD_STEP = 0.02;
 
   /** Difference (t) between the ascents compared under which the search ends. */
   private static final double COST_TOLERANCE = 0.04;
 
-  /**
-   * Flights past which the search ends. It takes 20 to 55 of them, and those past the thirtieth are
-   * worth less than 50 kg.
-   */
-  private static final int MAX_FLIGHTS = 60;
+  /** Flights past which the search ends, a third of them being its starts. */
+  private static final int MAX_FLIGHTS = 75;
 
-  private static final double MIN_EXPONENT = 0.15;
+  private static final double MIN_EXPONENT = 0.05;
   private static final double MAX_EXPONENT = 1.5;
+
+  private static final double MIN_HOLD = 0.3;
+
+  /**
+   * Past the horizontal: the best ascents of a Falcon Heavy hold 0.97, and a box closed at 1 would
+   * cut the descent short next to them.
+   */
+  private static final double MAX_HOLD = 1.3;
 
   private final GravityTurnManeuver maneuver;
   private final SpacecraftState initialState;
   private final AscentPropagation propagation;
   private final ToDoubleFunction<SpacecraftState> propellantLeft;
   private final double maxDynamicPressure;
+  private final double maxSideLoad;
 
   /**
    * Creates the problem of one gravity turn.
@@ -153,68 +180,78 @@ public class GravityTurnProblem implements StageProblem {
    *     insertion can be flown from there
    * @param maxDynamicPressure the dynamic pressure the launcher may climb through (Pa), infinite
    *     when it is not limited
+   * @param maxSideLoad the side load the launcher may climb through (Pa·rad), infinite when it is
+   *     not limited
    */
   public GravityTurnProblem(
       GravityTurnManeuver maneuver,
       SpacecraftState initialState,
       AscentPropagation propagation,
       ToDoubleFunction<SpacecraftState> propellantLeft,
-      double maxDynamicPressure) {
+      double maxDynamicPressure,
+      double maxSideLoad) {
     this.maneuver = maneuver;
     this.initialState = initialState;
     this.propagation = propagation;
     this.propellantLeft = propellantLeft;
     this.maxDynamicPressure = maxDynamicPressure;
+    this.maxSideLoad = maxSideLoad;
   }
 
   /** Before the first of these dates the core never fires; an earlier MECO changes nothing. */
   @Override
   public double[] getLowerBounds() {
-    return new double[] {maneuver.getStagingFloor(), MIN_EXPONENT};
+    return new double[] {maneuver.getStagingFloor(), MIN_EXPONENT, MIN_HOLD};
   }
 
   /** After the last of these dates the upper stage has run dry. */
   @Override
   public double[] getUpperBounds() {
     return new double[] {
-      maneuver.getStagingCompleteTime() + maneuver.getUpperStageBurnCapacity(), MAX_EXPONENT
+      maneuver.getStagingCompleteTime() + maneuver.getUpperStageBurnCapacity(),
+      MAX_EXPONENT,
+      MAX_HOLD
     };
   }
 
   @Override
   public TrajectoryOptimizer optimizer(MissionProgressListener progress) {
     double burn = maneuver.getUpperStageBurnCapacity();
-    List<double[]> starts =
-        Arrays.stream(START_BURN_FRACTIONS)
-            .mapToObj(
-                fraction ->
-                    new double[] {
-                      maneuver.getStagingCompleteTime() + fraction * burn, START_EARLY_PITCH
-                    })
-            .toList();
+    List<double[]> starts = new ArrayList<>();
+    for (double hold : START_HOLDS) {
+      for (double fraction : START_BURN_FRACTIONS) {
+        for (double earlyPitch : START_EARLY_PITCHES) {
+          starts.add(
+              new double[] {maneuver.getStagingCompleteTime() + fraction * burn, earlyPitch, hold});
+        }
+      }
+    }
     return new SimplexOptimizer(
         this,
-        GravityTurnProblem::variables,
+        point -> variables(point, maneuver.getBurn1Duration()),
         starts,
-        new double[] {-STEP_BURN_FRACTION * burn, EARLY_PITCH_STEP},
+        new double[] {-STEP_BURN_FRACTION * burn, -EARLY_PITCH_STEP, -HOLD_STEP},
         COST_TOLERANCE,
         MAX_FLIGHTS,
         progress);
   }
 
   /**
-   * The variables of the ascent ending at a given date with a given early pitch.
+   * The variables of the ascent ending at a given date, with a given early pitch and hold.
    *
-   * <p>A turn has made the fraction {@code (t / transitionTime)^exponent} of its pitch at the time
-   * {@code t}. The early pitch is minus the logarithm of that fraction at {@link #EARLY_SECONDS}.
-   * It decides alone how steeply the vehicle crosses the dense air, hence the dynamic pressure it
-   * meets, which leaves the MECO date free to move without going over the limit.
+   * <p>A thrust has turned by {@code hold · (t / turnDuration)^exponent} at the time {@code t}. The
+   * early pitch is minus the logarithm of that at {@link #EARLY_SECONDS}. It decides alone how
+   * steeply the vehicle enters the dense air, hence the pressure and the side load it meets, which
+   * leaves the hold free to move without going over the limits.
    *
-   * @param point the MECO date (s after the start of the turn) and the early pitch
-   * @return transitionTime and exponent
+   * @param point the MECO date (s after the start of the turn), the early pitch and the hold
+   * @param turnDuration how long the thrust turns (s)
+   * @return transitionTime, exponent and hold
    */
-  static double[] variables(double[] point) {
-    return new double[] {point[0], point[1] / FastMath.log(point[0] / EARLY_SECONDS)};
+  static double[] variables(double[] point, double turnDuration) {
+    double exponent =
+        (point[1] + FastMath.log(point[2])) / FastMath.log(turnDuration / EARLY_SECONDS);
+    return new double[] {point[0], exponent, point[2]};
   }
 
   @Override
@@ -241,11 +278,16 @@ public class GravityTurnProblem implements StageProblem {
       return FAILED_INSERTION_COST;
     }
 
-    double excess = propagation.lastPeakDynamicPressure() / maxDynamicPressure - 1.0;
     return -left / KG_PER_TONNE
-        + PRESSURE_CHARGE * FastMath.max(0.0, excess)
+        + PRESSURE_CHARGE * excess(propagation.lastPeakDynamicPressure(), maxDynamicPressure)
+        + SIDE_LOAD_CHARGE * excess(propagation.lastPeakSideLoad(), maxSideLoad)
         + LOW_HAND_OFF_CHARGE * FastMath.max(0.0, HAND_OFF_FLOOR - altitude)
         + droppedStageCharge();
+  }
+
+  /** By how much of the limit a peak goes over it, zero up to it. */
+  private static double excess(double peak, double limit) {
+    return FastMath.max(0.0, peak / limit - 1.0);
   }
 
   /**

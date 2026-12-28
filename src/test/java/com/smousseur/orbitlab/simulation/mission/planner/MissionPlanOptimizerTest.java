@@ -65,7 +65,7 @@ class MissionPlanOptimizerTest {
     Map<String, double[]> vectors = new HashMap<>();
     for (MissionStage stage : entry.mission().getStages()) {
       if (stage instanceof OptimizableMissionStage<?> optimizable) {
-        vectors.put(optimizable.optimizationKey(), new double[] {1.0});
+        vectors.put(optimizable.optimizationKey(), new double[optimizable.variableCount()]);
       }
     }
     return new MissionSolutions(vectors);

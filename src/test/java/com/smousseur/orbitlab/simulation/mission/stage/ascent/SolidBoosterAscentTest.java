@@ -87,7 +87,7 @@ class SolidBoosterAscentTest {
             .findFirst()
             .orElseThrow();
     blockBurn.applyOptimization(
-        new OptimizationResult(new double[] {400.0, 1.0}, 0.0, turnEntry, 1, turnEntry));
+        new OptimizationResult(new double[] {400.0, 0.45, 0.75}, 0.0, turnEntry, 1, turnEntry));
     NumericalPropagator propagator = propagatorOf(blockBurn);
     AscentPlan plan = blockBurn.planRef.require(blockBurn.getName());
     double floor = plan.firstStage().depletionFloor();

@@ -53,7 +53,7 @@ class ThrottledAscentTest {
     turnEntry = mission.getStages().getFirst().propagateStandalone(pad, mission);
     blockBurn = stage(GravityTurnFirstBurnStage.class);
     blockBurn.applyOptimization(
-        new OptimizationResult(new double[] {400.0, 1.0}, 0.0, turnEntry, 1, turnEntry));
+        new OptimizationResult(new double[] {400.0, 0.65, 0.9}, 0.0, turnEntry, 1, turnEntry));
   }
 
   @Test

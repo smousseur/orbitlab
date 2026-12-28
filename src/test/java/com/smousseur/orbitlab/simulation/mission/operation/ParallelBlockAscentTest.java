@@ -70,7 +70,8 @@ class ParallelBlockAscentTest {
   private static final double LON = -52.77;
   private static final double ALT = 0.0;
   private static final double BURN2_SECONDS = 250.0;
-  private static final double TURN_EXPONENT = 0.32;
+  private static final double TURN_EXPONENT = 0.65;
+  private static final double TURN_HOLD = 0.9;
   private static final double G0 = Constants.G0_STANDARD_GRAVITY;
 
   /** The hand-written loads of the two zero-tolerance gates, and their 2/3 – 1/3 split. */
@@ -181,7 +182,8 @@ class ParallelBlockAscentTest {
   void theBurnDurationsReproduceTheDecoupageFigures() {
     Mission mission = missionOf(CORE_THROTTLED, fullLoads());
     SpacecraftState entry = mission.getInitialState(epoch());
-    AscentPlan plan = maneuverOf(mission, entry).plan(entry, new double[] {600.0, 0.32});
+    AscentPlan plan =
+        maneuverOf(mission, entry).plan(entry, new double[] {600.0, TURN_EXPONENT, TURN_HOLD});
 
     // Boosters run dry at 822 000 / 5 395.0 kg/s; the core then burns its 78 t at full thrust.
     double boosterFlow = 16_454_000 / (311 * G0);
@@ -363,7 +365,8 @@ class ParallelBlockAscentTest {
   /** The schedule this mission's own vehicle would fly, for a MECO at {@code transitionTime}. */
   private static AscentPlan planOf(Mission mission, double transitionTime) {
     SpacecraftState entry = mission.getInitialState(epoch());
-    return maneuverOf(mission, entry).plan(entry, new double[] {transitionTime, TURN_EXPONENT});
+    return maneuverOf(mission, entry)
+        .plan(entry, new double[] {transitionTime, TURN_EXPONENT, TURN_HOLD});
   }
 
   /** The earliest MECO that completes staging on this mission's own vehicle. */
@@ -415,7 +418,7 @@ class ParallelBlockAscentTest {
         stages.getFirst().propagateStandalone(mission.getCurrentState(), mission);
 
     GravityTurnFirstBurnStage firstBurn = firstBurnOf(mission);
-    double[] variables = {transitionTime, TURN_EXPONENT};
+    double[] variables = {transitionTime, TURN_EXPONENT, TURN_HOLD};
     firstBurn.applyOptimization(new OptimizationResult(variables, 0.0, entry, 1, entry));
 
     int lastAscentPhase = stages.indexOf(firstBurn) + ascentPhaseCount(stages);

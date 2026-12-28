@@ -279,6 +279,14 @@ class LaunchersTest {
     assertEquals(37_000.0, profile.maxDynamicPressure(), 0.0);
   }
 
+  /** Its boosters burn on through the dense air: only its attitude can spare the vehicle there. */
+  @Test
+  void onlyTheAriane64IsLimitedInSideLoad() {
+    assertEquals(2_000.0, Launchers.ARIANE_64.ascentProfile().maxSideLoad(), 0.0);
+    assertEquals(
+        AscentProfile.NO_SIDE_LOAD_LIMIT, Launchers.FALCON_HEAVY.ascentProfile().maxSideLoad());
+  }
+
   /** Solid boosters burn as they were cast, and nothing published throttles its core. */
   @Test
   void ariane64_doesNotThrottle() {

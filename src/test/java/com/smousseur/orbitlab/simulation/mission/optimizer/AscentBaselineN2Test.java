@@ -228,37 +228,47 @@ class AscentBaselineN2Test extends AbstractTrajectoryOptimizerTest {
   // The mass is that of a hand-off at another moment. The search is judged on what the upper stage
   // keeps, and it keeps more on both: 490 kg on LEO, 2 269 kg on GEO. The perigees hold, 314 m on
   // LEO and 1 m on GEO; the apogee of LEO moves by 643 m.
+  // ── RE-RECORDED when the thrust began to hold its angle (2026-12-28) ────
+  // The thrust turns until the boosters are empty, then keeps the angle it has reached, which the
+  // search chooses too. Both ascents changed on purpose. The tolerances below are UNTOUCHED.
+  //
+  //          transitionTime            MECO mass          final perigee
+  //   LEO    173.8373 → 277.9417   -29 925.3 kg      399 807.3 → 399 684.2 m
+  //   GEO    240.0865 → 344.2030   -29 928.8 kg   35 786 248.1 → 35 786 311.5 m
+  //
+  // The mass is that of a hand-off that comes 104 s later. The upper stage keeps more on both:
+  // 6 305 kg on LEO, 1 437 kg on GEO. The perigees hold, 123 m on LEO and 63 m on GEO.
   private static final Baseline LEO_400_BASELINE =
       new Baseline(
-          173.837341,
+          277.941688,
           new MecoState(
-              180.837341,
-              82871.548,
-              new Vector3D(-4081929.133001, -5230014.956694, 612246.778878),
-              new Vector3D(2201.417735, -4071.657350, 134.615026)),
+              284.941688,
+              52946.287,
+              new Vector3D(-3394788.214208, -5517424.837189, 587980.354535),
+              new Vector3D(5714.794881, -3414.874966, -133.074998)),
           new MecoState(
-              180.837341,
-              82871.548,
-              new Vector3D(-4081929.133001, -5230014.956694, 612246.778878),
-              new Vector3D(2201.417735, -4071.657350, 134.615026)),
-          new OrbitShape(399807.3, 419324.9, 5.310939),
-          10.8);
+              284.941688,
+              52946.287,
+              new Vector3D(-3394788.214208, -5517424.837189, 587980.354535),
+              new Vector3D(5714.794881, -3414.874966, -133.074998)),
+          new OrbitShape(399684.2, 419180.5, 5.299414),
+          4.9);
 
   private static final Baseline GEO_BASELINE =
       new Baseline(
-          240.086467,
+          344.203004,
           new MecoState(
-              247.086467,
-              101603.230,
-              new Vector3D(-3705891.098402, -5292405.763547, 592444.295158),
-              new Vector3D(5053.021389, -4235.713758, -36.628486)),
+              351.203004,
+              71674.464,
+              new Vector3D(-3051349.827579, -5700462.093670, 578227.355394),
+              new Vector3D(6730.273659, -4014.831382, -158.585064)),
           new MecoState(
-              247.086467,
-              101603.230,
-              new Vector3D(-3705891.098402, -5292405.763547, 592444.295158),
-              new Vector3D(5053.021389, -4235.713758, -36.628486)),
-          new OrbitShape(35786248.1, 35791195.6, 0.000034),
-          5.2);
+              351.203004,
+              71674.464,
+              new Vector3D(-3051349.827579, -5700462.093670, 578227.355394),
+              new Vector3D(6730.273659, -4014.831382, -158.585064)),
+          new OrbitShape(35786311.5, 35791266.2, 0.000034),
+          3.9);
 
   @BeforeAll
   static void init() {
@@ -328,6 +338,7 @@ class AscentBaselineN2Test extends AbstractTrajectoryOptimizerTest {
             profile,
             variables[0],
             variables[1],
+            variables[2],
             gt.bestCost(),
             gt.evaluations(),
             mecoOptimize,
@@ -517,6 +528,7 @@ class AscentBaselineN2Test extends AbstractTrajectoryOptimizerTest {
         .append(")\n");
     sb.append("search transitionTime (s): ").append(fmt(s.transitionTime(), 6)).append('\n');
     sb.append("search exponent          : ").append(fmt(s.exponent(), 6)).append('\n');
+    sb.append("search hold              : ").append(fmt(s.hold(), 6)).append('\n');
     sb.append("search cost / evaluations: ")
         .append(fmt(s.gravityTurnCost(), 6))
         .append(" / ")
@@ -653,6 +665,7 @@ class AscentBaselineN2Test extends AbstractTrajectoryOptimizerTest {
       String profile,
       double transitionTime,
       double exponent,
+      double hold,
       double gravityTurnCost,
       int gravityTurnEvaluations,
       MecoState mecoOptimize,

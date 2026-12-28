@@ -132,7 +132,7 @@ class GravityTurnManeuverParallelBlockTest {
   void thePlanIsDatedFromLiftoff() {
     AscentPlan plan =
         maneuverEnteredAt(7.0, splitStack())
-            .plan(stateAtMass(695_000), new double[] {1_300.0, 0.32});
+            .plan(stateAtMass(695_000), new double[] {1_300.0, 0.65, 0.9});
 
     assertEquals(7.0, plan.kickDate().durationFrom(plan.liftoffDate()), 1e-12);
   }
@@ -191,7 +191,7 @@ class GravityTurnManeuverParallelBlockTest {
 
   private static AscentPlan planOf(VehicleStack stack, double transitionTime) {
     return maneuverOf(stack)
-        .plan(stateAtMass(stack.getMass()), new double[] {transitionTime, 0.32});
+        .plan(stateAtMass(stack.getMass()), new double[] {transitionTime, 0.65, 0.9});
   }
 
   private static GravityTurnManeuver maneuverOf(VehicleStack stack) {

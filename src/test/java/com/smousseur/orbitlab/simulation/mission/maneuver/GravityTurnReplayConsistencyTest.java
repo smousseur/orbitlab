@@ -84,6 +84,14 @@ class GravityTurnReplayConsistencyTest {
   private static final double PITCH_KICK_DEG = 3.0; // FALCON_HEAVY AscentProfile
   private static final double INTERSTAGE_COAST = 2.0;
 
+  private static final double TURN_EXPONENT = 0.32;
+
+  /**
+   * Where the thrust stood when the first stage of the recorded flight burnt out, on a turn that
+   * then went on to the horizontal at the exit: the first burn is the recorded one to the bit.
+   */
+  private static final double TURN_HOLD = Math.pow(145.364657 / 149.364657, TURN_EXPONENT);
+
   // ── Étape 0 baseline of the explicit-staging migration ─────
   // Recorded on the pre-split code (commit 1d53e83), fixed variables, no optimizer involved.
   //
@@ -128,14 +136,18 @@ class GravityTurnReplayConsistencyTest {
   // in vacuum, where an average of 298 s and 7 600 kN stood in for it. The first stage gives the
   // same propellant faster (151.04 → 145.36 s) and hands over 10.7 km and 344 m/s further, at the
   // same mass. The tolerances below are UNTOUCHED.
+  // RE-RECORDED when the thrust began to hold its angle past the end of the first stage
+  // (2026-12-28), where it turned on to the horizontal. The upper stage only burns for two seconds
+  // here: the exit moves by 0.5 m and 0.6 m/s, and neither the schedule nor the mass did. The
+  // tolerances below are UNTOUCHED.
   private static final double REF_BURN1_DURATION_S = 145.364657;
   private static final double REF_STAGING_COMPLETE_S = 147.364657;
   private static final double REF_EXIT_DT_S = 149.364657;
   private static final double REF_EXIT_MASS_KG = 21113.827;
   private static final Vector3D REF_EXIT_POSITION =
-      new Vector3D(-3953883.341660, -5023615.384316, 590180.285397);
+      new Vector3D(-3953883.672404, -5023615.799677, 590180.334438);
   private static final Vector3D REF_EXIT_VELOCITY =
-      new Vector3D(6326.929357, -5400.929721, -38.031512);
+      new Vector3D(6326.555384, -5401.398912, -37.976092);
 
   @BeforeAll
   static void setup() {
@@ -351,7 +363,7 @@ class GravityTurnReplayConsistencyTest {
             azimuth,
             INTERSTAGE_COAST,
             FlightContext.earth());
-    double[] variables = {maneuver.getStagingCompleteTime() + 2.0, 0.32};
+    double[] variables = {maneuver.getStagingCompleteTime() + 2.0, TURN_EXPONENT, TURN_HOLD};
 
     // Same maneuver, same config, same variables: the ONLY difference is the entry state.
     SpacecraftState fromEntry = maneuver.propagateForOptimization(entry, variables);
@@ -375,7 +387,7 @@ class GravityTurnReplayConsistencyTest {
   @Test
   void samePostAscentState_configDifferenceIsHarmless() {
     GtSetup gt = gravityTurnAtEntry();
-    double[] variables = {gt.maneuver().getStagingCompleteTime() + 2.0, 0.32};
+    double[] variables = {gt.maneuver().getStagingCompleteTime() + 2.0, TURN_EXPONENT, TURN_HOLD};
 
     // Same entry, staging happens — vary only the propagator config (optimize vs generator). It
     // agrees to the bit, ruling out the config (and detectors, and multiplexer) as the cause.
@@ -416,7 +428,7 @@ class GravityTurnReplayConsistencyTest {
   void gravityTurnExit_matchesTheRecordedPreSplitBaseline() {
     GtSetup gt = gravityTurnAtEntry();
     double transitionTime = gt.maneuver().getStagingCompleteTime() + 2.0;
-    double[] variables = {transitionTime, 0.32};
+    double[] variables = {transitionTime, TURN_EXPONENT, TURN_HOLD};
 
     SpacecraftState exit = gt.maneuver().propagateForOptimization(gt.entry(), variables);
     double dt = exit.getDate().durationFrom(gt.entry().getDate());
@@ -490,7 +502,7 @@ class GravityTurnReplayConsistencyTest {
   void threePhaseAscent_reproducesThePreSplitBaseline() {
     GtSetup gt = gravityTurnAtEntry();
     double transitionTime = gt.maneuver().getStagingCompleteTime() + 2.0;
-    double[] variables = {transitionTime, 0.32};
+    double[] variables = {transitionTime, TURN_EXPONENT, TURN_HOLD};
 
     SpacecraftState exit = replayThreePhaseAscent(geoMission(), gt.entry(), variables);
     double dt = exit.getDate().durationFrom(gt.entry().getDate());
@@ -525,7 +537,7 @@ class GravityTurnReplayConsistencyTest {
   @Test
   void threePhaseAscent_optimizeAndReplayFlyTheSameChain() {
     GtSetup gt = gravityTurnAtEntry();
-    double[] variables = {gt.maneuver().getStagingCompleteTime() + 2.0, 0.32};
+    double[] variables = {gt.maneuver().getStagingCompleteTime() + 2.0, TURN_EXPONENT, TURN_HOLD};
 
     GEOMission optimizeMission = geoMission();
     optimizeMission.setCurrentState(gt.entry());
@@ -575,7 +587,7 @@ class GravityTurnReplayConsistencyTest {
                     UpperStageInsertion.parking(PARKING_ALT),
                     LAT)
                 .getFirst();
-    double[] variables = {gt.maneuver().getStagingCompleteTime() + 2.0, 0.32};
+    double[] variables = {gt.maneuver().getStagingCompleteTime() + 2.0, TURN_EXPONENT, TURN_HOLD};
     SpacecraftState preKick = gt.entry();
     stage.applyOptimization(new OptimizationResult(variables, 0.0, preKick, 1, preKick));
 

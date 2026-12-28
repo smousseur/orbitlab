@@ -8,6 +8,7 @@ import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.OptimizableMissionStage;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionComposer;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
+import com.smousseur.orbitlab.simulation.mission.optimizer.problems.GravityTurnProblem;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -52,8 +53,12 @@ class MissionSolutionsTest {
   }
 
   private static MissionSolutions covering(Mission mission) {
+    return covering(mission, GravityTurnProblem.VARIABLE_COUNT);
+  }
+
+  private static MissionSolutions covering(Mission mission, int values) {
     Map<String, double[]> vectors = new LinkedHashMap<>();
-    stageKeys(mission).forEach(key -> vectors.put(key, new double[] {1.0, 2.0}));
+    stageKeys(mission).forEach(key -> vectors.put(key, new double[values]));
     return new MissionSolutions(vectors);
   }
 
@@ -86,6 +91,15 @@ class MissionSolutionsTest {
     vectors.put("A stage this composition does not have", new double[] {0.0});
 
     assertFalse(new MissionSolutions(vectors).covers(mission));
+  }
+
+  /** The ascent was searched for two values once, and three make another trajectory. */
+  @Test
+  void anotherNumberOfValues_doesNotCover() {
+    Mission mission = leoMission();
+
+    assertFalse(covering(mission, GravityTurnProblem.VARIABLE_COUNT - 1).covers(mission));
+    assertFalse(covering(mission, GravityTurnProblem.VARIABLE_COUNT + 1).covers(mission));
   }
 
   @Test

@@ -61,10 +61,11 @@ class AscentPlaneControlTest {
   private static final double LAT_RAD = FastMath.toRadians(LAT_DEG);
   private static final double TARGET_ALT = 400_000.0;
 
-  /** Same fixed schedule the deleted T0 fixtures flew, so the two are directly comparable. */
+  /** The schedule every case below flies. */
   private static final double BURN2_SECONDS = 250.0;
 
-  private static final double TURN_EXPONENT = 0.32;
+  private static final double TURN_EXPONENT = 0.65;
+  private static final double TURN_HOLD = 0.9;
 
   /** How much of the commanded plane change the ascent must actually deliver. */
   private static final double MIN_AUTHORITY = 0.97;
@@ -215,7 +216,7 @@ class AscentPlaneControlTest {
         Vector3D across = commandedNormal(plane);
         Vector3D steered =
             maneuver(mission(), entry, plane)
-                .plan(entry, new double[] {400.0, TURN_EXPONENT})
+                .plan(entry, new double[] {400.0, TURN_EXPONENT, TURN_HOLD})
                 .commandedPlaneNormal();
         Vector3D heading = Vector3D.crossProduct(steered, site.normalize());
 
@@ -393,7 +394,9 @@ class AscentPlaneControlTest {
             LAT_DEG);
 
     GravityTurnManeuver reference = maneuver(mission, entry, plane);
-    double[] variables = {reference.getStagingCompleteTime() + BURN2_SECONDS, TURN_EXPONENT};
+    double[] variables = {
+      reference.getStagingCompleteTime() + BURN2_SECONDS, TURN_EXPONENT, TURN_HOLD
+    };
     ((GravityTurnFirstBurnStage) ascent.getFirst())
         .applyOptimization(new OptimizationResult(variables, 0.0, entry, 1, entry));
 

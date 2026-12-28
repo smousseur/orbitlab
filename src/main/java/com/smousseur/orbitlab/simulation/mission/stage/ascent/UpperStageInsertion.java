@@ -1,5 +1,6 @@
 package com.smousseur.orbitlab.simulation.mission.stage.ascent;
 
+import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.operation.LaunchPlane;
@@ -47,6 +48,13 @@ public final class UpperStageInsertion {
    * the gap takes, so that an ascent never saves propellant by falling short of the orbit.
    */
   private static final double MISS_CHARGE = 0.05;
+
+  /**
+   * How far (m) above the target the top of a climb may lie. The best ascents end within a few
+   * hundred kilometres of it, and coming back from higher takes hours of coast: one start of a
+   * Falcon Heavy with 3 t aboard ended on an orbit whose top the insertion waited for endlessly.
+   */
+  private static final double MAX_OVERSHOOT = 3_000_000.0;
 
   /** Step of the scan that brackets the cheapest two-impulse transfer (m/s). */
   private static final double SPEED_STEP = 2.0;
@@ -113,9 +121,11 @@ public final class UpperStageInsertion {
    * @param handOff the state at the end of the ascent
    * @param mission the parent mission, read for its vehicle and what it flies through
    * @return the propellant left (kg)
-   * @throws RuntimeException if no insertion can be flown from that state
+   * @throws RuntimeException if no insertion can be flown from that state, or if it climbs more
+   *     than {@link #MAX_OVERSHOOT} above the target
    */
   public double propellantLeft(SpacecraftState handOff, Mission mission) {
+    refuseOvershoot(handOff);
     ActiveStageInfo upperStage = mission.getVehicle().resolveActiveStage(handOff.getMass());
     SpacecraftState state = handOff;
     for (MissionStage stage : stages) {
@@ -131,6 +141,18 @@ public final class UpperStageInsertion {
       return massOnceCircular - upperStage.depletionFloor();
     }
     return state.getMass() - upperStage.depletionFloor() - MISS_CHARGE * chargedMiss(state);
+  }
+
+  private void refuseOvershoot(SpacecraftState handOff) {
+    KeplerianOrbit orbit = new KeplerianOrbit(handOff.getOrbit());
+    double top = orbit.getA() * (1.0 + orbit.getE()) - EARTH_RADIUS;
+    if (orbit.getE() >= 1.0 || top > apogeeAltitude + MAX_OVERSHOOT) {
+      throw new OrbitlabException(
+          "The ascent climbs too far above its orbit: a = "
+              + orbit.getA()
+              + " m, e = "
+              + orbit.getE());
+    }
   }
 
   private double chargedMiss(SpacecraftState state) {

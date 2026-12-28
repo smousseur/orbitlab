@@ -9,8 +9,8 @@ import org.orekit.propagation.SpacecraftState;
  * ephemeris pass replays.
  *
  * <p><b>Concurrency.</b> The search flies candidates side by side, so implementations must tolerate
- * concurrent {@link #propagate} calls and must report {@link #lastJettisons()} and {@link
- * #lastPeakDynamicPressure()} per thread.
+ * concurrent {@link #propagate} calls and must report {@link #lastJettisons()}, {@link
+ * #lastPeakDynamicPressure()} and {@link #lastPeakSideLoad()} per thread.
  */
 public interface AscentPropagation {
 
@@ -19,7 +19,7 @@ public interface AscentPropagation {
    * the entry state, so the cost function sees ~zero elapsed time) when the propagation fails.
    *
    * @param entryState the pre-kick state at gravity-turn entry
-   * @param variables the variables of the problem (transitionTime, exponent)
+   * @param variables the variables of the problem (transitionTime, exponent, hold)
    * @return the state at MECO, or a penalty state
    */
   SpacecraftState propagate(SpacecraftState entryState, double[] variables);
@@ -40,4 +40,12 @@ public interface AscentPropagation {
    * @return the peak dynamic pressure (Pa), zero in vacuum or if this thread has flown nothing yet
    */
   double lastPeakDynamicPressure();
+
+  /**
+   * Returns the highest side load met by the most recent {@link #propagate} on the calling thread,
+   * charged for like the pressure.
+   *
+   * @return the peak side load (Pa·rad), zero in vacuum or if this thread has flown nothing yet
+   */
+  double lastPeakSideLoad();
 }

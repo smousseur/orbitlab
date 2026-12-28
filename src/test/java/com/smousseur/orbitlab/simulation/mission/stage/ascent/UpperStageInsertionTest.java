@@ -1,8 +1,10 @@
 package com.smousseur.orbitlab.simulation.mission.stage.ascent;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
 import com.smousseur.orbitlab.simulation.mission.Mission;
@@ -41,7 +43,7 @@ class UpperStageInsertionTest {
   private static final double CLIMB_SPEED = 7_500.0;
 
   /** An ascent of an Ariane 64 that ends climbing, short of its orbit. */
-  private static final double[] ASCENT = {640.0, 0.40};
+  private static final double[] ASCENT = {800.0, 0.46, 0.72};
 
   private static final LaunchPlane POLAR = LaunchPlane.ofDegrees(90.0);
 
@@ -105,6 +107,54 @@ class UpperStageInsertionTest {
     assertTrue(defects > 1.0, () -> "a parking orbit without a defect proves nothing: " + defects);
     double exhaustVelocity = 457.0 * Constants.G0_STANDARD_GRAVITY;
     assertEquals(parked.getMass() * FastMath.exp(-defects / exhaustVelocity) - floor, left, 1e-6);
+  }
+
+  // ── Too high to come back from ─────────────────────────────────────────────
+
+  /**
+   * Coming back from up there takes hours of coast and more propellant than any ascent that aims
+   * right: the climb is worthless, and flying its insertion only costs time.
+   */
+  @Test
+  void aClimbFarAboveItsOrbit_isNotFlownAnyFurther() {
+    Mission mission = analytic();
+    SpacecraftState tooHigh = risingTo(TARGET + 3_100_000.0);
+
+    for (UpperStageInsertion insertion : List.of(direct(), UpperStageInsertion.parking(TARGET))) {
+      assertThrows(OrbitlabException.class, () -> insertion.propellantLeft(tooHigh, mission));
+    }
+  }
+
+  @Test
+  void aClimbThatLeavesTheEarth_isNotFlownAnyFurther() {
+    Mission mission = analytic();
+    double radius = EARTH_RADIUS + 200_000.0;
+    double escape = FastMath.sqrt(2.0 * MU / radius);
+    SpacecraftState leaving = state(radius, new Vector3D(0, 1.02 * escape, 0)).withMass(30_000.0);
+
+    assertThrows(OrbitlabException.class, () -> direct().propellantLeft(leaving, mission));
+  }
+
+  @Test
+  void aClimbSomewhatAboveItsOrbit_isGradedLikeTheOthers() {
+    Mission mission = analytic();
+
+    double left = direct().propellantLeft(risingTo(TARGET + 2_900_000.0), mission);
+
+    assertTrue(Double.isFinite(left), "left: " + left);
+  }
+
+  private static UpperStageInsertion direct() {
+    return UpperStageInsertion.direct(
+        TARGET, TARGET, LaunchPlane.dueEast(KOUROU_LAT_DEG), KOUROU_LAT_DEG);
+  }
+
+  /** A state at the perigee, 200 km up, of an orbit that rises to the given apogee. */
+  private static SpacecraftState risingTo(double apogeeAltitude) {
+    double radius = EARTH_RADIUS + 200_000.0;
+    double apogee = EARTH_RADIUS + apogeeAltitude;
+    double speed = FastMath.sqrt(2.0 * MU * apogee / (radius * (radius + apogee)));
+    return state(radius, new Vector3D(0, speed, 0)).withMass(30_000.0);
   }
 
   // ── The ideal transfer ─────────────────────────────────────────────────────

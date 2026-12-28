@@ -88,7 +88,8 @@ class WorkspaceSessionTest {
     Map<String, OptimizationResult> results = new LinkedHashMap<>();
     double value = 0.1;
     for (String key : stageKeys(entry)) {
-      results.put(key, new OptimizationResult(new double[] {value, value + 1}, 0.0, null, 42));
+      results.put(
+          key, new OptimizationResult(new double[] {value, value + 1, value + 2}, 0.0, null, 42));
       value += 1.0;
     }
     entry.setOptimizerResult(new MissionOptimizerResult(results));

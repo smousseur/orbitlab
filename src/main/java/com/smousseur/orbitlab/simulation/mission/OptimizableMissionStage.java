@@ -16,6 +16,12 @@ public interface OptimizableMissionStage<P extends StageProblem> {
   /** Stable key used to store/retrieve the optimization result for this stage. */
   String optimizationKey();
 
+  /**
+   * How many variables the problem of this stage has. A stored result that carries another number
+   * was found by another search, and cannot be flown.
+   */
+  int variableCount();
+
   /** Injects the optimization result before execution. */
   void applyOptimization(OptimizationResult result);
 
