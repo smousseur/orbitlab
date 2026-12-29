@@ -2,17 +2,12 @@ package com.smousseur.orbitlab.simulation.mission.workspace;
 
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.core.OrbitlabPath;
+import com.smousseur.orbitlab.core.SafeFiles;
 import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceFile;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AccessDeniedException;
-import java.nio.file.FileAlreadyExistsException;
-import java.nio.file.FileSystemException;
 import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
-import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -84,7 +79,8 @@ public final class WorkspaceStore {
           .sorted(Comparator.naturalOrder())
           .toList();
     } catch (IOException e) {
-      throw new OrbitlabException("Cannot list workspaces in " + directory + ": " + cause(e), e);
+      throw new OrbitlabException(
+          "Cannot list workspaces in " + directory + ": " + SafeFiles.cause(e), e);
     }
   }
 
@@ -114,7 +110,7 @@ public final class WorkspaceStore {
     try {
       json = Files.readString(path, StandardCharsets.UTF_8);
     } catch (IOException e) {
-      throw new OrbitlabException("Cannot read workspace '" + name + "': " + cause(e), e);
+      throw new OrbitlabException("Cannot read workspace '" + name + "': " + SafeFiles.cause(e), e);
     }
     return WorkspaceCodec.read(json);
   }
@@ -132,46 +128,13 @@ public final class WorkspaceStore {
   public void write(String name, WorkspaceFile file) {
     Objects.requireNonNull(file, "file");
     Path path = pathFor(name);
-    Path temporary = path.resolveSibling(path.getFileName() + ".tmp");
     String json = WorkspaceCodec.write(file);
     try {
-      Files.createDirectories(directory);
-      Files.writeString(temporary, json, StandardCharsets.UTF_8);
-      Files.move(
-          temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+      SafeFiles.replace(path, json);
     } catch (IOException e) {
-      throw new OrbitlabException("Cannot write workspace '" + name + "': " + cause(e), e);
+      throw new OrbitlabException(
+          "Cannot write workspace '" + name + "': " + SafeFiles.cause(e), e);
     }
-  }
-
-  /**
-   * Puts in words why the file system refused.
-   *
-   * <p>Its exceptions carry the path in their message and leave the cause to their class: a denied
-   * folder reads as nothing but its own path. The messages of this store already say which file
-   * they speak of, so what they need from the exception is the cause.
-   *
-   * @param e the failure of the file system
-   * @return the cause, in a few words
-   */
-  static String cause(IOException e) {
-    if (e instanceof AccessDeniedException) {
-      return "access denied";
-    }
-    if (e instanceof NoSuchFileException) {
-      return "not found";
-    }
-    if (e instanceof FileAlreadyExistsException blocking) {
-      return "a file is in the way: " + blocking.getFile();
-    }
-    if (e instanceof NotDirectoryException notFolder) {
-      return "not a folder: " + notFolder.getFile();
-    }
-    if (e instanceof FileSystemException other && other.getReason() != null) {
-      return other.getReason();
-    }
-    String message = e.getMessage();
-    return message == null || message.isBlank() ? e.getClass().getSimpleName() : message;
   }
 
   /**

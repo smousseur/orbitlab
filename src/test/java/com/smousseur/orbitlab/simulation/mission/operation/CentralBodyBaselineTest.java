@@ -299,7 +299,7 @@ class CentralBodyBaselineTest {
               56877.76611817745,
               false),
           new Boundary(
-              "Transfert",
+              "Transfer",
               3274.844363174332,
               1234549.4689059984,
               6643982.037233464,
@@ -390,7 +390,7 @@ class CentralBodyBaselineTest {
               56877.766118177475,
               false),
           new Boundary(
-              "Transfert",
+              "Transfer",
               3274.8443631745563,
               1234549.4689038298,
               6643982.037233871,

@@ -16,6 +16,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.hipparchus.util.FastMath;
 import org.hipparchus.util.MathUtils;
@@ -35,11 +36,19 @@ final class FlightReader {
   /** The index of a pair no burn fires over. */
   private static final int NO_BURN = -1;
 
+  private static final int NO_SAMPLE = -1;
+
   /**
    * Above this altitude the dynamic pressure is not worth evaluating: at orbital speed the air of
    * 150 km exerts less than a tenth of a pascal, against tens of thousands at the peak.
    */
   private static final double AIR_CEILING_METERS = 150_000.0;
+
+  /**
+   * The booster separation lasts one millisecond, around which the model cuts the engines for two
+   * or three. Engines off for no longer than this are not drawn as cut.
+   */
+  private static final double SHORTEST_CUTOFF_SECONDS = 0.01;
 
   /** Below this ground speed the direction of flight is noise, and the vehicle climbs straight. */
   private static final double STANDSTILL_SPEED = 1.0;
@@ -111,6 +120,103 @@ final class FlightReader {
         finalOrbit,
         finalOrbit == null ? orbitedBody(finalCoast) : null,
         closestApproach());
+  }
+
+  /**
+   * Reads the curves of the ascent.
+   *
+   * @return the curves, or empty for a flight without an upper stage burn
+   */
+  Optional<AscentCurves> readAscentCurves() {
+    int endSample = ascentEnd();
+    if (endSample == NO_SAMPLE) {
+      return Optional.empty();
+    }
+    double end = seconds[endSample] + AscentCurves.SECONDS_AFTER;
+    List<AscentCurves.Sample> samples = new ArrayList<>();
+    for (int k = 0; k < burnOfPair.length && seconds[k] < end; k++) {
+      if (pairSeconds(k) <= 0.0) {
+        continue;
+      }
+      if (fires(k)) {
+        addFiringPair(samples, k);
+      } else {
+        addCoast(samples, k, seconds[k], FastMath.min(seconds[k + 1], end));
+      }
+    }
+    return Optional.of(new AscentCurves(samples));
+  }
+
+  /**
+   * Adds a pair the engine fires over: its thrust from end to end, and nothing over the part of it
+   * the engine is off. Its end carries the load factor {@link #flightBurnOf} reads the peak from.
+   */
+  private void addFiringPair(List<AscentCurves.Sample> samples, int k) {
+    BurnTimeline.Burn burn = burns.get(burnOfPair[k]);
+    Span span = spans.get(burnOfPair[k]);
+    double from = FastMath.max(seconds[k], secondsAt(burn.start()));
+    double to = FastMath.min(seconds[k + 1], secondsAt(burn.end()));
+    double thrust = pairThrust(k, burn, span);
+    addCoast(samples, k, seconds[k], from);
+    if (k == span.firstPair()) {
+      addSample(samples, sampleAt(k, from, thrust, loadFactor(thrust, k)));
+    }
+    addSample(samples, sampleAt(k, to, thrust, loadFactor(endThrust(k, thrust, span), k + 1)));
+    addCoast(samples, k, to, seconds[k + 1]);
+  }
+
+  /** Adds a part of a pair nothing fires over, unless it is of a cutoff too short to be drawn. */
+  private void addCoast(List<AscentCurves.Sample> samples, int k, double from, double to) {
+    if (to > from && cutoffSecondsAt(0.5 * (from + to)) > SHORTEST_CUTOFF_SECONDS) {
+      addSample(samples, sampleAt(k, from, 0.0, 0.0));
+      addSample(samples, sampleAt(k, to, 0.0, 0.0));
+    }
+  }
+
+  /**
+   * How long the engines are off around a date none of them runs at.
+   *
+   * @return the time between the two burns around it, without end before the first burn of the
+   *     flight and after the last
+   */
+  private double cutoffSecondsAt(double date) {
+    for (int i = 1; i < burns.size(); i++) {
+      double cutoff = secondsAt(burns.get(i - 1).end());
+      double ignition = secondsAt(burns.get(i).start());
+      if (cutoff <= date && date <= ignition) {
+        return ignition - cutoff;
+      }
+    }
+    return Double.POSITIVE_INFINITY;
+  }
+
+  private static void addSample(List<AscentCurves.Sample> samples, AscentCurves.Sample sample) {
+    if (samples.isEmpty() || !samples.getLast().equals(sample)) {
+      samples.add(sample);
+    }
+  }
+
+  /** What is flown at a date inside a pair, on a straight line between its two samples. */
+  private AscentCurves.Sample sampleAt(int k, double at, double thrust, double loadFactor) {
+    MissionEphemerisPoint a = points.get(k);
+    MissionEphemerisPoint b = points.get(k + 1);
+    double share = (at - seconds[k]) / (seconds[k + 1] - seconds[k]);
+    return new AscentCurves.Sample(
+        at,
+        between(a.altitudeMeters(), b.altitudeMeters(), share),
+        between(a.velocity().getNorm(), b.velocity().getNorm(), share),
+        between(groundSpeed(a), groundSpeed(b), share),
+        thrust,
+        loadFactor,
+        between(dynamicPressure(a), dynamicPressure(b), share));
+  }
+
+  /** The two ends are given back as they are: a curve goes through the samples to the bit. */
+  private static double between(double a, double b, double share) {
+    if (share <= 0.0) {
+      return a;
+    }
+    return share >= 1.0 ? b : a + share * (b - a);
   }
 
   /** A burn never ends at or before the start of its last pair, so the dates alone assign pairs. */
@@ -207,8 +313,7 @@ final class FlightReader {
       propellant += massLoss(k);
       double pairThrust = pairThrust(k, burn, span);
       thrust = FastMath.max(thrust, pairThrust);
-      double atPairEnd =
-          endThrust(k, pairThrust, span) / points.get(k + 1).mass() / Constants.G0_STANDARD_GRAVITY;
+      double atPairEnd = loadFactor(endThrust(k, pairThrust, span), k + 1);
       if (atPairEnd > peak) {
         peak = atPairEnd;
         peakSeconds = FastMath.min(seconds[k + 1], secondsAt(burn.end()));
@@ -225,6 +330,11 @@ final class FlightReader {
         thrust,
         peak,
         peakSeconds);
+  }
+
+  /** The load factor a thrust gives the vehicle at a sample, in g. */
+  private double loadFactor(double thrust, int sample) {
+    return thrust / points.get(sample).mass() / Constants.G0_STANDARD_GRAVITY;
   }
 
   /**
@@ -338,16 +448,26 @@ final class FlightReader {
     burnt[activeStage] += massLoss(k) - drawn;
   }
 
-  private AscentStatistics ascent() {
-    int upperBurn = NO_BURN;
-    for (int i = 0; i < burns.size() && upperBurn == NO_BURN; i++) {
-      upperBurn = burns.get(i).role() == StageRole.UPPER ? i : NO_BURN;
+  /**
+   * The sample the ascent ends at, which is the cutoff of the first burn of an upper stage.
+   *
+   * @return its index, or {@link #NO_SAMPLE} when no upper stage fires
+   */
+  private int ascentEnd() {
+    for (int i = 0; i < burns.size(); i++) {
+      if (burns.get(i).role() == StageRole.UPPER) {
+        return spans.get(i).lastPair() + 1;
+      }
     }
-    if (upperBurn == NO_BURN) {
+    return NO_SAMPLE;
+  }
+
+  private AscentStatistics ascent() {
+    int endSample = ascentEnd();
+    if (endSample == NO_SAMPLE) {
       return null;
     }
 
-    int endSample = spans.get(upperBurn).lastPair() + 1;
     double deltaV = 0.0;
     double gravityLoss = 0.0;
     double soundBarrier = Double.NaN;
@@ -365,9 +485,7 @@ final class FlightReader {
         soundBarrier = seconds[k];
       }
       if (atmosphere != null && point.altitudeMeters() < AIR_CEILING_METERS) {
-        double pressure =
-            Physics.dynamicPressure(
-                point.time(), point.position(), point.velocity(), point.arc().frame(), atmosphere);
+        double pressure = dynamicPressure(point);
         if (Double.isNaN(peakPressure) || pressure > peakPressure) {
           peakPressure = pressure;
           peakSample = k;
@@ -393,6 +511,17 @@ final class FlightReader {
         groundSpeed(end) + heightSpeed,
         deltaV,
         gravityLoss - heightSpeed);
+  }
+
+  /** Zero above {@link #AIR_CEILING_METERS}, {@code NaN} without an atmosphere. */
+  private double dynamicPressure(MissionEphemerisPoint point) {
+    if (atmosphere == null) {
+      return Double.NaN;
+    }
+    return point.altitudeMeters() < AIR_CEILING_METERS
+        ? Physics.dynamicPressure(
+            point.time(), point.position(), point.velocity(), point.arc().frame(), atmosphere)
+        : 0.0;
   }
 
   /**

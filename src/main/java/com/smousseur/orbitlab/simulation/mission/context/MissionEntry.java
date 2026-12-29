@@ -16,6 +16,7 @@ import com.smousseur.orbitlab.simulation.mission.runtime.MissionOptimizerResult;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionSolutions;
 import com.smousseur.orbitlab.simulation.mission.statistics.FlightStatistics;
 import com.smousseur.orbitlab.simulation.mission.verdict.MissionVerdict;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -58,6 +59,7 @@ public final class MissionEntry {
 
   private volatile AchievedOrbit achievedOrbit;
   private volatile FlightStatistics flightStatistics;
+  private volatile Instant computedAt;
   private volatile String lastError;
   private volatile MissionProgress progress;
   private volatile boolean visible = false;
@@ -276,6 +278,15 @@ public final class MissionEntry {
   }
 
   /**
+   * Returns when the last computation ended.
+   *
+   * @return an optional containing the date, or empty when nothing was computed
+   */
+  public Optional<Instant> computedAt() {
+    return Optional.ofNullable(computedAt);
+  }
+
+  /**
    * Judges the last flight computed against the spec it was computed from. Nothing is stored: the
    * verdict goes with the statistics it is read from.
    *
@@ -483,6 +494,7 @@ public final class MissionEntry {
     setDebris(result.debris());
     setAchievedOrbit(result.achievedOrbit());
     setFlightStatistics(statistics);
+    this.computedAt = Instant.now();
     mission.setStatus(MissionStatus.READY);
   }
 
@@ -637,6 +649,7 @@ public final class MissionEntry {
     this.debris = List.of();
     this.achievedOrbit = null;
     this.flightStatistics = null;
+    this.computedAt = null;
     this.lastError = null;
   }
 }

@@ -1,28 +1,23 @@
 package com.smousseur.orbitlab.simulation.mission.context;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
-import com.smousseur.orbitlab.simulation.mission.ephemeris.DebrisTrack;
-import com.smousseur.orbitlab.simulation.mission.ephemeris.SyntheticFlight;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
-import com.smousseur.orbitlab.simulation.mission.runtime.AchievedOrbit;
-import com.smousseur.orbitlab.simulation.mission.runtime.MissionComputeResult;
-import com.smousseur.orbitlab.simulation.mission.runtime.MissionOptimizerResult;
-import com.smousseur.orbitlab.simulation.mission.runtime.MissionPerformanceReport;
+import com.smousseur.orbitlab.simulation.mission.runtime.MadeUpComputation;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.VehicleStack;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
-import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import com.smousseur.orbitlab.simulation.mission.verdict.MissionVerdict;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.orekit.propagation.SpacecraftState;
@@ -49,9 +44,9 @@ class MissionEntrySuccessTest {
     MissionEntry entry = new MissionEntry(flown);
     listed[0] = entry;
 
-    entry.computationSucceeded(resultOf(flown));
+    entry.computationSucceeded(MadeUpComputation.of(flown));
 
-    assertEquals(List.of("READY with result trajectory debris orbit statistics"), seen);
+    assertEquals(List.of("READY with result trajectory debris orbit statistics date"), seen);
     assertSame(flown, entry.mission());
     assertEquals(MissionStatus.READY, entry.mission().getStatus());
     assertEquals(60.0, entry.getFlightStatistics().orElseThrow().flightSeconds(), 1e-9);
@@ -69,7 +64,7 @@ class MissionEntrySuccessTest {
           }
         };
 
-    entry.computationSucceeded(resultOf(withoutVehicle));
+    entry.computationSucceeded(MadeUpComputation.of(withoutVehicle));
 
     assertEquals(MissionStatus.READY, entry.mission().getStatus());
     assertTrue(entry.getEphemeris().isPresent());
@@ -82,7 +77,7 @@ class MissionEntrySuccessTest {
     MissionSpec spec = leoSpec();
     MissionEntry entry = new MissionEntry(spec);
 
-    entry.computationSucceeded(resultOf(entry.mission()));
+    entry.computationSucceeded(MadeUpComputation.of(entry.mission()));
 
     assertEquals(
         MissionVerdict.of(spec, entry.getFlightStatistics().orElseThrow()),
@@ -92,11 +87,26 @@ class MissionEntrySuccessTest {
   @Test
   void anEditedMissionLosesItsVerdict() {
     MissionEntry entry = new MissionEntry(leoSpec());
-    entry.computationSucceeded(resultOf(entry.mission()));
+    entry.computationSucceeded(MadeUpComputation.of(entry.mission()));
 
     entry.applySpec(leoSpec());
 
     assertTrue(entry.verdict().isEmpty());
+  }
+
+  @Test
+  void theDateOfTheComputationGoesWithItsResult() {
+    MissionEntry entry = new MissionEntry(leoSpec());
+    assertTrue(entry.computedAt().isEmpty());
+
+    Instant before = Instant.now();
+    entry.computationSucceeded(MadeUpComputation.of(entry.mission()));
+    Instant computed = entry.computedAt().orElseThrow();
+    assertFalse(computed.isBefore(before));
+    assertFalse(computed.isAfter(Instant.now()));
+
+    entry.applySpec(leoSpec());
+    assertTrue(entry.computedAt().isEmpty());
   }
 
   @Test
@@ -110,7 +120,7 @@ class MissionEntrySuccessTest {
         };
     MissionEntry entry = new MissionEntry(built);
 
-    entry.computationSucceeded(resultOf(built));
+    entry.computationSucceeded(MadeUpComputation.of(built));
 
     assertTrue(entry.getFlightStatistics().isPresent());
     assertTrue(entry.verdict().isEmpty());
@@ -135,19 +145,10 @@ class MissionEntrySuccessTest {
                 + (entry.getEphemeris().isPresent() ? " trajectory" : "")
                 + (entry.getDebris().isEmpty() ? "" : " debris")
                 + (entry.getAchievedOrbit().isPresent() ? " orbit" : "")
-                + (entry.getFlightStatistics().isPresent() ? " statistics" : ""));
+                + (entry.getFlightStatistics().isPresent() ? " statistics" : "")
+                + (entry.computedAt().isPresent() ? " date" : ""));
       }
     };
-  }
-
-  private static MissionComputeResult resultOf(Mission mission) {
-    return new MissionComputeResult(
-        new MissionOptimizerResult(Map.of()),
-        SyntheticFlight.overOneMinute(),
-        new MissionPerformanceReport(List.of(), 0.0, 0.0, 0.0),
-        mission,
-        AchievedOrbit.UNAVAILABLE,
-        List.of(new DebrisTrack(SyntheticFlight.overOneMinute(), StageRole.BOOSTER, 1)));
   }
 
   private static MissionSpec leoSpec() {

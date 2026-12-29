@@ -336,6 +336,10 @@ public class MissionPanelWidget implements AutoCloseable {
     refresh();
   }
 
+  private void askForReport(MissionId missionId) {
+    eventBus.publishUiNavigation(new EventBus.UiNavigationEvent.OpenReport(missionId));
+  }
+
   private void showList() {
     detailMissionId = null;
     screen = Screen.LIST;
@@ -377,6 +381,7 @@ public class MissionPanelWidget implements AutoCloseable {
     if (screen == Screen.DETAIL) {
       MissionDetailView detail = new MissionDetailView(selected, WINDOW_WIDTH, CONTENT_HEIGHT);
       detail.setOnBack(this::showList);
+      detail.setOnReport(() -> askForReport(selected.id()));
       detailNode = detail.getNode();
       root.addChild(detailNode);
     } else {

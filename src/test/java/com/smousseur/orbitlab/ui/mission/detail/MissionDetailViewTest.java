@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.simsilica.lemur.Button;
 import com.simsilica.lemur.Label;
 import com.smousseur.orbitlab.simulation.OrbitElements;
 import com.smousseur.orbitlab.simulation.OrekitService;
@@ -12,6 +13,7 @@ import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
 import com.smousseur.orbitlab.simulation.mission.runtime.AchievedOrbit;
+import com.smousseur.orbitlab.simulation.mission.runtime.MadeUpComputation;
 import com.smousseur.orbitlab.simulation.mission.stage.StageNames;
 import com.smousseur.orbitlab.simulation.mission.statistics.FlightPhase;
 import com.smousseur.orbitlab.simulation.mission.statistics.FlightStatistics;
@@ -25,11 +27,13 @@ import com.smousseur.orbitlab.ui.ShownTooltips;
 import com.smousseur.orbitlab.ui.SimulatedPointer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The detail screen: the name of the mission gives way, never its status, and the figures are those
@@ -83,6 +87,36 @@ class MissionDetailViewTest {
     MissionDetailView view = view("LEO-001", MissionStatus.DRAFT);
 
     assertFalse(SimulatedPointer.targets(view.getNode()).contains(label(view, "LEO-001")));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"LEO-001", CutName.LONG})
+  void theReportOfAFlightIsAskedForAtTheEndOfTheHeader(String name) {
+    MissionDetailView view = laidOut(computed(name));
+    int[] asked = new int[1];
+    view.setOnReport(() -> asked[0]++);
+
+    Button report = report(view).orElseThrow();
+    Label status = label(view, "[ READY ]");
+    assertEquals(WIDTH - PAD_X, report.getWorldTranslation().x + report.getSize().x, 1e-3f);
+    assertTrue(CutName.rightOf(status) < report.getWorldTranslation().x);
+    SimulatedPointer.click(report);
+
+    assertEquals(1, asked[0]);
+  }
+
+  /** The button is not greyed out: there is nothing the user could do for it to work. */
+  @Test
+  void aMissionWithoutAFlightToReportHasNoButtonForIt() {
+    assertTrue(report(view("LEO-001", MissionStatus.DRAFT)).isEmpty());
+
+    MissionEntry computedAgain = computed("LEO-001");
+    computedAgain.mission().setStatus(MissionStatus.COMPUTING);
+    assertTrue(report(laidOut(computedAgain)).isEmpty());
+
+    MissionEntry unreadable = computed("LEO-001");
+    unreadable.setFlightStatistics(null);
+    assertTrue(report(laidOut(unreadable)).isEmpty());
   }
 
   /** What the application showed before was the plan: no coast, no disposal, no lost propellant. */
@@ -165,6 +199,18 @@ class MissionDetailViewTest {
                 null));
     entry.mission().setStatus(status);
     return entry;
+  }
+
+  private static MissionEntry computed(String name) {
+    MissionEntry entry = entry(name, MissionStatus.COMPUTING);
+    entry.computationSucceeded(MadeUpComputation.of(entry.mission()));
+    return entry;
+  }
+
+  private static Optional<Button> report(MissionDetailView view) {
+    return view.getNode().descendantMatches(Button.class).stream()
+        .filter(button -> "Report".equals(button.getText()))
+        .findFirst();
   }
 
   private static MissionDetailView laidOut(MissionEntry entry) {

@@ -177,7 +177,7 @@ class MissionPolylineBaselineTest {
               595162.1402912565),
           new Vertex(
               150,
-              "Transfert",
+              "Transfer",
               true,
               284.941688,
               -3412204.3265055954,

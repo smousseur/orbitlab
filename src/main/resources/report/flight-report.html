@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrbitLab flight report</title>
+<link rel="icon" href="@brandIcon@">
+<style>
+/* The first line comes from the application, the backgrounds and the lines are those of its windows
+   as they look over the scene. */
+:root {
+  @colors@
+  --space: #010203; --body: #0b1e35; --header: #071526; --panel: #0f2847;
+  --edge: #1a3a5c; --edge-strong: #2b5680; --rule: #132c48; --mark: #4c708c;
+  --hover: #0d2e58; --chosen: #0f4469; --chosen-edge: #0ea5e9;
+  --good-fill: #0e474c; --good-edge: #0c6c56;
+  --warning-fill: #40331a; --warning-edge: #7a5c1c;
+  --bad-fill: #471d2b; --bad-edge: #86293f;
+  --line-1: #0ea5e9; --line-2: #c98500; --track: #153a5e;
+  --title: "Sora", "Segoe UI Semibold", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", "Consolas", "Cascadia Mono", ui-monospace, monospace;
+  --digits: "Share Tech Mono", "Consolas", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html { background: var(--space); color-scheme: dark; }
+body { margin: 0; min-height: 100vh; color: var(--text); font: 14px/1.5 var(--mono); }
+#stars { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
+
+.band {
+  position: sticky; top: 0; z-index: 5; height: 40px; padding: 0 26px;
+  display: flex; align-items: center; gap: 14px; white-space: nowrap;
+  background: rgba(5, 12, 19, .93); font: 600 14px var(--title); letter-spacing: .02em;
+}
+.band img { width: 18px; height: 18px; }
+.band i { width: 1px; height: 16px; background: var(--edge-strong); }
+.band .crumb { color: var(--text-lo); }
+.band .here { color: var(--accent); overflow: hidden; text-overflow: ellipsis; }
+
+.window {
+  max-width: 1200px; margin: 24px auto 48px; overflow: hidden;
+  background: var(--body); border: 1px solid #173453; border-radius: 16px;
+}
+.head {
+  min-height: 44px; padding: 8px 20px;
+  display: flex; align-items: center; justify-content: space-between; gap: 4px 16px; flex-wrap: wrap;
+  background: var(--header); border-bottom: 1px solid var(--rule); font: 600 14px var(--title);
+}
+.head span:last-child { font: 12.5px var(--mono); color: var(--text-lo); }
+.inner { padding: 22px 32px 32px; }
+
+.mission { display: flex; align-items: center; gap: 14px 18px; margin-bottom: 22px; flex-wrap: wrap; }
+.mission img { width: 48px; height: 48px; }
+.mission div { flex: 1 1 320px; min-width: 0; }
+.mission h1 { margin: 0; font: 600 21px/1.2 var(--title); overflow-wrap: anywhere; }
+.mission p { margin: 3px 0 0; color: var(--text-lo); }
+.badge {
+  padding: 7px 14px; border: 1px solid; border-radius: 5px; font-size: 14px; letter-spacing: .04em;
+}
+.badge::before { margin-right: 8px; }
+.badge.good { color: var(--good); background: var(--good-fill); border-color: var(--good-edge); }
+.badge.good::before { content: "\2713"; }
+.badge.warning { color: var(--warning); background: var(--warning-fill); border-color: var(--warning-edge); }
+.badge.warning::before { content: "?"; }
+.badge.bad { color: var(--bad); background: var(--bad-fill); border-color: var(--bad-edge); }
+.badge.bad::before { content: "\2717"; }
+.reasons { flex: 1 0 100%; margin: 0; padding: 10px 16px; list-style: none; border-left: 3px solid; background: var(--header); }
+.reasons.warning { border-color: var(--warning); }
+.reasons.bad { border-color: var(--bad); }
+
+.tabs { display: flex; gap: 4px; margin-bottom: -1px; position: relative; z-index: 1; overflow: auto hidden; scrollbar-width: none; }
+.tab {
+  appearance: none; cursor: pointer; white-space: nowrap; padding: 8px 16px 9px;
+  background: var(--header); border: 1px solid var(--edge); border-radius: 7px 7px 0 0;
+  color: var(--text-lo); font: 600 13.5px var(--title);
+}
+.tab:hover { color: var(--text); background: var(--hover); }
+.tab[aria-selected=true] { background: var(--panel); color: var(--text); border-bottom-color: var(--panel); }
+.sheet { background: var(--panel); border: 1px solid var(--edge); border-radius: 0 7px 7px 7px; padding: 24px; }
+:is(button, .stack, tr):focus-visible { outline: 2px solid var(--chosen-edge); outline-offset: 2px; }
+
+h2 { margin: 0 0 12px; font: 600 14px var(--title); letter-spacing: .02em; }
+.row + .row { margin-top: 28px; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start; }
+.row.two { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+.note { margin: 10px 0 0; color: var(--text-lo); font-size: 12.5px; }
+
+.tiles {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); margin: 0; overflow: hidden;
+  background: var(--body); border: 1px solid var(--edge); border-radius: 9px;
+}
+.tile { padding: 13px 18px 12px; box-shadow: -1px -1px 0 var(--edge); }
+.tile dt { color: var(--text-lo); font-size: 12.5px; letter-spacing: .03em; }
+.tile dd { margin: 3px 0 0; white-space: nowrap; }
+.tile dd:nth-of-type(1) { font: 23px/1.2 var(--digits); color: var(--value); }
+.tile dd:nth-of-type(2) { margin-top: 2px; white-space: normal; color: var(--text-2); font-size: 12.5px; }
+.tile small { margin-left: 5px; font: 13px var(--mono); color: var(--text-2); }
+
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th {
+  padding: 0 12px 7px; text-align: right; font-weight: 400; font-size: 12.5px; white-space: nowrap;
+  color: var(--text-lo); letter-spacing: .03em; border-bottom: 1px solid var(--mark);
+}
+td {
+  padding: 8px 12px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums;
+  color: var(--text-2); border-bottom: 1px solid var(--rule);
+}
+:is(th, td):first-child { text-align: left; }
+td:first-child { color: var(--text); }
+tr:last-child td { border-bottom: 0; }
+tr.go { cursor: pointer; }
+tr.go:hover td { background: var(--hover); }
+td.value { color: var(--value); }
+td.good { color: var(--good); }
+td.warning { color: var(--warning); }
+td.bad { color: var(--bad); }
+
+.tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.tools span { margin-left: auto; color: var(--text-lo); font-size: 12.5px; }
+.button {
+  appearance: none; cursor: pointer; height: 32px; padding: 0 14px; border-radius: 7px;
+  border: 1px solid var(--edge-strong); background: transparent; color: var(--text); font: 600 13px var(--title);
+}
+.button:hover { background: var(--hover); }
+.button[aria-pressed=true] { background: var(--chosen); border-color: var(--chosen-edge); }
+
+.stack {
+  background: var(--body); border: 1px solid var(--edge); border-radius: 9px; padding: 10px 0 4px;
+  cursor: crosshair; touch-action: pan-y; user-select: none;
+}
+.stack svg { display: block; width: 100%; }
+.stack text { font: 12px var(--mono); fill: var(--text-lo); }
+.stack .title { font: 600 13px var(--title); fill: var(--text); }
+.stack .reading { font: 15px var(--digits); fill: var(--value); }
+.stack .mark { fill: var(--text-2); }
+.stack .grid { stroke: #1a3557; }
+.stack .base { stroke: var(--edge-strong); }
+.stack .tick { stroke: var(--mark); }
+.stack .burn { fill: var(--line-1); fill-opacity: .07; }
+.stack .pick { fill: var(--line-1); fill-opacity: .2; }
+.stack .hair { stroke: var(--value); stroke-opacity: .7; }
+.stack .clock rect { fill: var(--header); stroke: var(--mark); }
+.stack .clock text { fill: var(--value); }
+.stack .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.stack .area { fill-opacity: .1; }
+.stack .dot { stroke: var(--body); stroke-width: 2; }
+.stack .stroke-1 { stroke: var(--line-1); }
+.stack .stroke-2 { stroke: var(--line-2); }
+.stack .fill-1 { fill: var(--line-1); }
+.stack .fill-2 { fill: var(--line-2); }
+
+.tank { display: grid; grid-template-columns: 110px 1fr 230px; gap: 16px; align-items: center; padding: 7px 0; }
+.tank .track { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
+.tank .fill { height: 100%; max-width: 100%; border-radius: 4px; background: var(--line-1); }
+.tank span:last-child { text-align: right; color: var(--text-2); }
+
+.parameters { display: grid; grid-template-columns: max-content 1fr; gap: 6px 22px; margin: 0; }
+.parameters dt { color: var(--text-lo); }
+.parameters dd { margin: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 860px) {
+  .row.two { grid-template-columns: minmax(0, 1fr); }
+  .band { padding: 0 14px; }
+  .inner { padding: 18px 14px; }
+  .sheet { padding: 16px 12px; }
+  .tools span { margin-left: 0; }
+  .tank { grid-template-columns: 90px 1fr; }
+  .tank span:last-child { grid-column: 1 / -1; text-align: left; }
+}
+</style>
+</head>
+<body>
+<canvas id="stars" aria-hidden="true"></canvas>
+<header class="band">
+  <img alt="" src="@brandIcon@"><span>ORBITLAB</span><i></i>
+  <span class="crumb">FLIGHT REPORT</span><span class="crumb">&gt;</span><span class="here" id="here"></span>
+</header>
+<main class="window">
+  <div class="head"><span>FLIGHT REPORT</span><span id="computed"></span></div>
+  <div class="inner">
+    <div class="mission" id="mission">
+      <img alt="" src="@missionIcon@"><div><h1 id="name"></h1><p id="subtitle"></p></div>
+    </div>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="sheet" role="tabpanel" id="sheet"></div>
+  </div>
+</main>
+<noscript>This report needs JavaScript to draw its figures.</noscript>
+<script type="application/json" id="report">@report@</script>
+<script>
+"use strict";
+/* Everything shown is in the report, already judged and worded. Every text goes in as text, never as
+   markup: a mission is named freely. */
+const report = JSON.parse(document.getElementById("report").textContent);
+const byId = id => document.getElementById(id);
+
+function fill(node, attributes, children) {
+  for (const [name, value] of Object.entries(attributes || {})) {
+    if (value != null) node.setAttribute(name, value);
+  }
+  node.append(...children.flat(Infinity).filter(child => child != null));
+  return node;
+}
+const el = (tag, attributes, ...children) =>
+  fill(document.createElement(tag), attributes, children);
+const svg = (tag, attributes, ...children) =>
+  fill(document.createElementNS("http://www.w3.org/2000/svg", tag), attributes, children);
+
+/* The axes and the cursor follow values of their own: these two write them like the rest. */
+const number = (value, decimals) => {
+  const text = value.toLocaleString("en-US", {minimumFractionDigits: decimals, maximumFractionDigits: decimals});
+  return (/^-0(\.0+)?$/.test(text) ? text.slice(1) : text).replace(/,/g, "\u202f").replace("-", "\u2212");
+};
+const two = value => String(value).padStart(2, "0");
+const clock = value => {
+  const seconds = Math.round(value), hours = Math.floor(seconds / 3600), minutes = Math.floor(seconds % 3600 / 60);
+  if (hours >= 24) return `T+${Math.floor(hours / 24)}d ${two(hours % 24)}h ${two(minutes)}m`;
+  return hours ? `T+${hours}:${two(minutes)}:${two(seconds % 60)}` : `T+${minutes}:${two(seconds % 60)}`;
+};
+
+const titled = (title, ...content) => el("section", null, el("h2", null, title), ...content);
+
+const draw = {
+  tiles: block => el("dl", {class: "tiles"}, block.tiles.map(tile => el("div", {class: "tile"},
+    el("dt", null, tile.label),
+    el("dd", null, tile.value, tile.unit && el("small", null, tile.unit)),
+    tile.note && el("dd", null, tile.note)))),
+
+  table: block => titled(block.title,
+    el("div", {class: "scroll"}, el("table", null,
+      el("thead", null, el("tr", null, block.head.map(title => el("th", {scope: "col"}, title)))),
+      el("tbody", null, block.rows.map(row => {
+        const cells = row.cells.map(cell => el("td", {class: cell.tone?.toLowerCase()}, cell.text));
+        if (!row.link) return el("tr", null, cells);
+        const line = el("tr", {class: "go", tabindex: 0}, cells);
+        const follow = () => open(row.link.tab, row.link.burn);
+        line.addEventListener("click", follow);
+        line.addEventListener("keydown", event => { if (event.key === "Enter") follow(); });
+        return line;
+      })))),
+    block.note && el("p", {class: "note"}, block.note)),
+
+  parameters: block => titled(block.title, el("dl", {class: "parameters"},
+    block.parameters.map(line => [el("dt", null, line.name), el("dd", null, line.value)]))),
+
+  tanks: block => titled(block.title, block.tanks.map(tank => el("div", {class: "tank"},
+    el("span", null, tank.name),
+    el("div", {class: "track"}, el("div", {class: "fill", style: `width:${tank.burntPercent}%`})),
+    el("span", null, tank.text)))),
+
+  curves(block, focus) {
+    const stack = curveStack(block);
+    const button = name => el("button", {class: "button", type: "button", "aria-pressed": "false"}, name);
+    const whole = button("Whole phase"), burns = block.burns.map(burn => button(burn.name));
+    const press = pressed => [whole, ...burns].forEach(
+      each => each.setAttribute("aria-pressed", String(each === pressed)));
+    const showBurn = index => {
+      const burn = block.burns[index], margin = Math.max(2, (burn.to - burn.from) / 4);
+      stack.zoom(Math.max(block.from, burn.from - margin), Math.min(block.to, burn.to + margin), burn);
+      press(burns[index]);
+    };
+    const showAll = () => { stack.zoom(block.from, block.to); press(whole); };
+    whole.addEventListener("click", showAll);
+    burns.forEach((each, index) => each.addEventListener("click", () => showBurn(index)));
+    stack.addEventListener("dblclick", showAll);
+    stack.addEventListener("picked", () => press(null));
+    press(whole);
+    const section = titled(block.title,
+      el("div", {class: "tools"}, whole, burns, el("span", null, "Drag to zoom, double-click to see it all")),
+      stack);
+    if (focus != null) {
+      requestAnimationFrame(() => { showBurn(focus); section.scrollIntoView({block: "center"}); });
+    }
+    return section;
+  }
+};
+
+/* A round step that cuts a span in about so many parts, among those given or any 1, 2, 2.5 or 5. */
+function roundStep(span, parts, among) {
+  const least = span / parts;
+  if (among) return among.find(step => step >= least) ?? among.at(-1);
+  const power = 10 ** Math.floor(Math.log10(least));
+  return [1, 2, 2.5, 5, 10].map(factor => factor * power).find(step => step >= least);
+}
+const TIME_STEPS = [1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 900, 1800, 3600];
+
+/* Charts one above the other, sharing their time axis, their zoom and their cursor. */
+function curveStack(block) {
+  const LEFT = 64, RIGHT = 20, TITLE = 26, PLOT = 92, GAP = 12, AXIS = 24, LABEL = 7.2;
+  const seconds = block.seconds, last = seconds.length - 1;
+  const root = el("div", {class: "stack", tabindex: 0, role: "group",
+    "aria-label": "Curves of the phase: the left and right arrows move the cursor"});
+  let from = block.from, to = block.to, burnShown = null, cursor = null, dragged = null, plot = null, width = 0, markRows = 0;
+
+  const within = t => Math.max(from, Math.min(to, t));
+  const words = (attributes, text) => svg("text", attributes, text);
+
+  function layOutMarks(x) {
+    const ends = [];
+    const placed = block.marks.filter(mark => mark.seconds >= from && mark.seconds <= to).map(mark => {
+      const at = x(mark.seconds), length = mark.name.length * LABEL + 10, before = at + length > width - RIGHT;
+      const start = before ? at - length : at;
+      let row = ends.findIndex(end => start >= end);
+      if (row < 0) row = ends.length;
+      ends[row] = start + length;
+      return {name: mark.name, at, before, row};
+    });
+    markRows = Math.max(markRows, ends.length);
+    return placed;
+  }
+
+  function render() {
+    width = root.clientWidth;
+    if (!width) return;
+    const x = t => LEFT + (t - from) / (to - from) * (width - LEFT - RIGHT);
+    const marks = layOutMarks(x), top = 12 + 16 * markRows;
+    const height = top + block.charts.length * (TITLE + PLOT + GAP) + AXIS, bottom = height - AXIS - GAP + 2;
+    const picture = svg("svg", {height, viewBox: `0 0 ${width} ${height}`},
+      svg("clipPath", {id: "plot"}, svg("rect", {x: LEFT, y: 0, width: width - LEFT - RIGHT, height})));
+
+    for (const burn of block.burns) {
+      const start = x(within(burn.from)), end = x(within(burn.to));
+      if (end > start) {
+        picture.append(svg("rect", {class: "burn", x: start, y: top, width: end - start, height: bottom - top}));
+      }
+    }
+    for (const mark of marks) {
+      const y = 8 + mark.row * 16;
+      picture.append(svg("line", {class: "tick", x1: mark.at, x2: mark.at, y1: y, y2: bottom}),
+        words({class: "mark", x: mark.at + (mark.before ? -5 : 5), y: y + 10,
+          "text-anchor": mark.before ? "end" : "start"}, mark.name));
+    }
+
+    /* One point beyond each edge, for the lines to run off the plot rather than stop short of it. */
+    let first = 0, end = last;
+    while (first < last && seconds[first + 1] < from) first++;
+    while (end > 0 && seconds[end - 1] > to) end--;
+
+    const counted = burnShown ?? {from, to};
+    const charts = block.charts.map((chart, rank) => {
+      const y0 = top + rank * (TITLE + PLOT + GAP) + TITLE, y1 = y0 + PLOT;
+      let low = 0, high = 0, peak = null;
+      for (let i = first; i <= end; i++) {
+        for (const series of chart.series) {
+          low = Math.min(low, series.values[i]);
+          high = Math.max(high, series.values[i]);
+        }
+        const inside = seconds[i] >= counted.from && seconds[i] <= counted.to;
+        if (inside && (peak == null || chart.series[0].values[i] > chart.series[0].values[peak])) peak = i;
+      }
+      if (high <= low) high = low + 1;
+      const step = roundStep(high - low, 3);
+      low = Math.floor(low / step + 1e-9) * step;
+      high = Math.ceil(high / step - 1e-9) * step;
+      const decimals = [0, 1, 2, 3, 4].find(d => Math.abs(step * 10 ** d - Math.round(step * 10 ** d)) < 1e-6) ?? 4;
+      const y = value => y1 - (value - low) / (high - low) * PLOT;
+      for (let i = 0; low + i * step <= high + step / 2; i++) {
+        const value = low + i * step;
+        picture.append(
+          svg("line", {class: i ? "grid" : "base", x1: LEFT, x2: width - RIGHT, y1: y(value), y2: y(value)}),
+          words({x: LEFT - 8, y: y(value) + 4, "text-anchor": "end"}, number(value, decimals)));
+      }
+
+      picture.append(words({class: "title", x: LEFT, y: y0 - 9}, chart.title));
+      let legend = LEFT + chart.title.length * 7.6 + 16;
+      chart.series.forEach((series, i) => {
+        if (!series.name) return;
+        picture.append(
+          svg("line", {class: `line stroke-${i + 1}`, x1: legend, x2: legend + 16, y1: y0 - 13, y2: y0 - 13}),
+          words({x: legend + 22, y: y0 - 9}, series.name));
+        legend += 22 + series.name.length * LABEL + 18;
+      });
+
+      const lines = svg("g", {"clip-path": "url(#plot)"});
+      chart.series.forEach((series, i) => {
+        const points = [];
+        for (let k = first; k <= end; k++) points.push(`${x(seconds[k]).toFixed(1)} ${y(series.values[k]).toFixed(1)}`);
+        const path = "M" + points.join("L");
+        if (chart.series.length === 1) {
+          lines.append(svg("path", {class: `area fill-${i + 1}`,
+            d: `${path}L${x(seconds[end]).toFixed(1)} ${y1}L${x(seconds[first]).toFixed(1)} ${y1}Z`}));
+        }
+        lines.append(svg("path", {class: `line stroke-${i + 1}`, d: path}));
+      });
+      const reading = words({x: width - RIGHT, y: y0 - 9, "text-anchor": "end"}, "");
+      const dots = chart.series.map((series, i) => svg("circle", {class: `dot fill-${i + 1}`, r: 4.5, visibility: "hidden"}));
+      picture.append(lines, reading, ...dots);
+      return {chart, y, peak, reading, dots};
+    });
+
+    const step = roundStep(to - from, Math.max(3, (width - LEFT - RIGHT) / 120), TIME_STEPS);
+    for (let t = Math.ceil(from / step) * step; t <= to; t += step) {
+      picture.append(svg("line", {class: "tick", x1: x(t), x2: x(t), y1: bottom, y2: bottom + 5}),
+        words({x: Math.min(x(t), width - RIGHT - 18), y: height - 6, "text-anchor": "middle"}, clock(t)));
+    }
+    const pick = svg("rect", {class: "pick", y: top, height: bottom - top, visibility: "hidden"});
+    const hair = svg("line", {class: "hair", y1: top, y2: bottom, visibility: "hidden"});
+    const date = svg("g", {class: "clock", visibility: "hidden"},
+      svg("rect", {y: bottom + 2, width: 96, height: 20, rx: 4}), words({y: bottom + 16, "text-anchor": "middle"}, ""));
+    picture.append(pick, hair, date);
+    root.replaceChildren(picture);
+    plot = {x, charts, pick, hair, date, timeAt: px => from + (px - LEFT) / (width - LEFT - RIGHT) * (to - from)};
+    pointAt(cursor);
+  }
+
+  /* The last point at or before a date: where a curve jumps, the value it jumps to. */
+  function indexAt(t) {
+    let low = 0, high = last;
+    while (low < high) {
+      const middle = (low + high + 1) >> 1;
+      if (seconds[middle] <= t) low = middle; else high = middle - 1;
+    }
+    return seconds[low] < from && low < last ? low + 1 : low;
+  }
+
+  /*
+   * Reads every chart at a date, or gives their highest values when there is none: those of the
+   * burn that is shown, whose edges let its neighbours be seen, or else those of the whole view.
+   */
+  function pointAt(t) {
+    cursor = t;
+    if (!plot) return;
+    const index = t == null ? null : indexAt(t), shown = index == null ? "hidden" : "visible";
+    for (const {chart, y, peak, reading, dots} of plot.charts) {
+      const at = index ?? peak, parts = [];
+      const read = index == null ? chart.series.slice(0, 1) : chart.series;
+      if (at != null) {
+        if (index == null) parts.push(svg("tspan", null, "highest "));
+        read.forEach((series, i) => {
+          if (series.name) parts.push(svg("tspan", null, (i ? "\u00a0\u00a0\u00a0" : "") + series.name + " "));
+          if (index == null && burnShown) parts.push(svg("tspan", null, "of the burn "));
+          parts.push(svg("tspan", {class: "reading"}, number(series.values[at], chart.decimals)));
+        });
+        parts.push(svg("tspan", null, " " + chart.unit));
+      }
+      reading.replaceChildren(...parts);
+      dots.forEach((dot, i) => {
+        dot.setAttribute("visibility", shown);
+        if (index == null) return;
+        dot.setAttribute("cx", plot.x(seconds[index]));
+        dot.setAttribute("cy", y(chart.series[i].values[index]));
+      });
+    }
+    plot.hair.setAttribute("visibility", shown);
+    plot.date.setAttribute("visibility", shown);
+    if (index == null) return;
+    const x = plot.x(seconds[index]), left = Math.max(4, Math.min(width - 100, x - 48));
+    plot.hair.setAttribute("x1", x);
+    plot.hair.setAttribute("x2", x);
+    plot.date.firstChild.setAttribute("x", left);
+    plot.date.lastChild.setAttribute("x", left + 48);
+    plot.date.lastChild.textContent = clock(seconds[index]);
+  }
+
+  const timeUnder = event => within(plot.timeAt(event.clientX - root.getBoundingClientRect().left - 1));
+  root.addEventListener("pointerdown", event => {
+    if (event.button || !plot) return;
+    dragged = timeUnder(event);
+    root.setPointerCapture(event.pointerId);
+  });
+  root.addEventListener("pointermove", event => {
+    if (!plot) return;
+    const t = timeUnder(event);
+    pointAt(t);
+    if (dragged == null) return;
+    const start = plot.x(Math.min(dragged, t));
+    plot.pick.setAttribute("x", start);
+    plot.pick.setAttribute("width", plot.x(Math.max(dragged, t)) - start);
+    plot.pick.setAttribute("visibility", "visible");
+  });
+  root.addEventListener("pointerup", event => {
+    if (dragged == null) return;
+    const t = timeUnder(event), start = Math.min(dragged, t), end = Math.max(dragged, t);
+    dragged = null;
+    plot.pick.setAttribute("visibility", "hidden");
+    if (end - start < 2 || plot.x(end) - plot.x(start) < 8) return;
+    root.zoom(start, end);
+    root.dispatchEvent(new Event("picked"));
+  });
+  root.addEventListener("pointercancel", () => {
+    dragged = null;
+    plot?.pick.setAttribute("visibility", "hidden");
+  });
+  root.addEventListener("pointerleave", () => { if (dragged == null) pointAt(null); });
+  root.addEventListener("keydown", event => {
+    const way = {ArrowRight: 1, ArrowLeft: -1}[event.key];
+    if (!way) return;
+    event.preventDefault();
+    pointAt(within((cursor ?? from) + way * (to - from) / 100));
+  });
+  root.addEventListener("blur", () => pointAt(null));
+  /* Drawn on the next frame: the drawing changes the height of what is observed. */
+  new ResizeObserver(() => requestAnimationFrame(() => {
+    if (root.clientWidth === width) return;
+    markRows = 0;
+    render();
+  })).observe(root);
+
+  root.zoom = (start, end, burn = null) => {
+    from = start;
+    to = end;
+    burnShown = burn;
+    cursor = null;
+    render();
+  };
+  return root;
+}
+
+function open(id, focus) {
+  const tab = report.tabs.find(each => each.id === id) ?? report.tabs[0];
+  byId("tabs").replaceChildren(...report.tabs.map(each => {
+    const label = el("button", {class: "tab", type: "button", role: "tab", "aria-selected": String(each === tab)}, each.name);
+    label.addEventListener("click", () => open(each.id));
+    return label;
+  }));
+  byId("sheet").replaceChildren(...tab.rows.map(row =>
+    el("div", {class: row.length > 1 ? "row two" : "row"}, row.map(block => draw[block.kind](block, focus)))));
+  history.replaceState(null, "", "#" + tab.id);
+}
+
+function sky() {
+  const canvas = byId("stars"), paint = canvas.getContext("2d");
+  const width = canvas.width = innerWidth, height = canvas.height = innerHeight;
+  let seed = 7;
+  const chance = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < width * height / 5200; i++) {
+    const light = chance();
+    paint.fillStyle = `rgba(${chance() < .15 ? "255,225,190" : "215,230,250"},${.15 + light * light * .7})`;
+    paint.beginPath();
+    paint.arc(chance() * width, chance() * height, .4 + chance() * chance() * 1.1, 0, 7);
+    paint.fill();
+  }
+}
+
+document.title = report.mission + " - OrbitLab flight report";
+byId("here").textContent = byId("name").textContent = report.mission;
+byId("subtitle").textContent = report.subtitle;
+byId("computed").textContent = report.computed;
+const tone = report.verdict.tone.toLowerCase();
+byId("mission").append(el("span", {class: "badge " + tone}, report.verdict.text));
+if (report.verdict.reasons.length) {
+  byId("mission").append(
+    el("ul", {class: "reasons " + tone}, report.verdict.reasons.map(reason => el("li", null, reason))));
+}
+sky();
+addEventListener("resize", sky);
+open(location.hash.slice(1));
+</script>
+</body>
+</html>

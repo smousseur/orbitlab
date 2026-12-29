@@ -75,12 +75,15 @@ public record FlightStatistics(
    * @return its statistics
    */
   public static FlightStatistics of(Mission mission, MissionEphemeris ephemeris) {
+    return of(ephemeris, mission.getVehicle(), atmosphereOf(mission));
+  }
+
+  /** The atmosphere a mission is flown in, or {@code null} when it is flown without one. */
+  static Atmosphere atmosphereOf(Mission mission) {
     AtmosphereModel model = mission.getAtmosphere();
-    Atmosphere atmosphere =
-        model == AtmosphereModel.NONE
-            ? null
-            : OrekitService.get().atmosphere(model, GravitationalContext.earth());
-    return of(ephemeris, mission.getVehicle(), atmosphere);
+    return model == AtmosphereModel.NONE
+        ? null
+        : OrekitService.get().atmosphere(model, GravitationalContext.earth());
   }
 
   /**

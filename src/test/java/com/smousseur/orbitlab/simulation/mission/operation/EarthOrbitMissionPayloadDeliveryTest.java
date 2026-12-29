@@ -64,9 +64,9 @@ class EarthOrbitMissionPayloadDeliveryTest {
     assertTrue(
         names.contains(StageNames.UPPER_SEPARATION), () -> "expected an S2 separation: " + names);
     assertTrue(
-        names.indexOf("Transfert") < names.indexOf("Trim")
+        names.indexOf("Transfer") < names.indexOf("Trim")
             && names.indexOf("Trim") < names.indexOf(StageNames.UPPER_SEPARATION),
-        () -> "Trim must sit between Transfert and the S2 separation: " + names);
+        () -> "Trim must sit between Transfer and the S2 separation: " + names);
   }
 
   @Test
@@ -77,7 +77,7 @@ class EarthOrbitMissionPayloadDeliveryTest {
     assertFalse(
         names.contains(StageNames.UPPER_SEPARATION),
         () -> "an inert LEO must not drop its upper stage: " + names);
-    assertTrue(names.indexOf("Transfert") < names.indexOf("Trim"));
+    assertTrue(names.indexOf("Transfer") < names.indexOf("Trim"));
   }
 
   @Test
@@ -96,10 +96,10 @@ class EarthOrbitMissionPayloadDeliveryTest {
 
     assertTrue(names.contains("Plane trim"), () -> "polar ascent should clean its plane: " + names);
     assertTrue(
-        names.indexOf("Transfert") < names.indexOf("Plane trim")
+        names.indexOf("Transfer") < names.indexOf("Plane trim")
             && names.indexOf("Plane trim") < names.indexOf("Trim")
             && names.indexOf("Trim") < names.indexOf(StageNames.UPPER_SEPARATION),
-        () -> "order must be Transfert, Plane trim, Trim, S2 separation: " + names);
+        () -> "order must be Transfer, Plane trim, Trim, S2 separation: " + names);
   }
 
   @Test
@@ -118,9 +118,9 @@ class EarthOrbitMissionPayloadDeliveryTest {
 
     assertFalse(names.contains(StageNames.UPPER_SEPARATION));
     assertEquals(
-        List.of("Transfert", "Trim", "Plane trim"),
-        names.stream().filter(n -> List.of("Transfert", "Trim", "Plane trim").contains(n)).toList(),
-        () -> "inert order stays Transfert, Trim, Plane trim: " + names);
+        List.of("Transfer", "Trim", "Plane trim"),
+        names.stream().filter(n -> List.of("Transfer", "Trim", "Plane trim").contains(n)).toList(),
+        () -> "inert order stays Transfer, Trim, Plane trim: " + names);
   }
 
   /**
@@ -146,7 +146,7 @@ class EarthOrbitMissionPayloadDeliveryTest {
 
   private static List<MissionStage> afterTheTransfer(EarthOrbitMission mission) {
     List<MissionStage> stages = mission.getStages();
-    int transfer = stages.stream().map(MissionStage::getName).toList().indexOf("Transfert");
+    int transfer = stages.stream().map(MissionStage::getName).toList().indexOf("Transfer");
     return stages.subList(transfer + 1, stages.size() - 1);
   }
 

@@ -25,6 +25,7 @@ import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.MissionResultText;
 import com.smousseur.orbitlab.ui.mission.MissionStatusColor;
 import com.smousseur.orbitlab.ui.mission.MissionTargetOrbit;
+import com.smousseur.orbitlab.ui.mission.report.ReportSource;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -44,7 +45,12 @@ public final class MissionDetailView {
   private static final float PAD_X = 32f;
   private static final float PAD_Y = 20f;
   private static final float BACK_BTN_W = 60f;
-  private static final float BACK_BTN_H = 22f;
+  private static final float REPORT_BTN_W = 90f;
+  private static final float HEADER_H = ActionButton.COMPACT_HEIGHT;
+
+  /** Less than a block gap: the longest mission fills the window to the last pixel. */
+  private static final float HEADER_GAP = 8f;
+
   private static final float ITEM_GAP = 12f;
   private static final float BLOCK_GAP = 14f;
   private static final float LINE_GAP = 4f;
@@ -61,6 +67,7 @@ public final class MissionDetailView {
   private final Container root;
 
   private Runnable onBack = () -> {};
+  private Runnable onReport = () -> {};
 
   /**
    * Builds the detail view of one mission.
@@ -76,7 +83,7 @@ public final class MissionDetailView {
     root.setInsetsComponent(new InsetsComponent(new Insets3f(PAD_Y, PAD_X, PAD_Y, PAD_X)));
 
     addHeader(entry, width - 2 * PAD_X);
-    root.addChild(UiKit.vSpacer(BLOCK_GAP));
+    root.addChild(UiKit.vSpacer(HEADER_GAP));
 
     if (entry.mission().getStatus() == MissionStatus.FAILED) {
       addError(entry);
@@ -103,11 +110,23 @@ public final class MissionDetailView {
     this.onBack = action != null ? action : () -> {};
   }
 
-  /** The name gives way to the status, which has to stay in the window. */
+  /**
+   * Sets the action run when the user asks for the report of the flight.
+   *
+   * @param action the action
+   */
+  public void setOnReport(Runnable action) {
+    this.onReport = action != null ? action : () -> {};
+  }
+
+  /**
+   * The name gives way to the status and to the report button, which have to stay in the window.
+   * The button is only there when it has a flight to report.
+   */
   private void addHeader(MissionEntry entry, float innerWidth) {
     Container row = root.addChild(newRow());
 
-    Button back = new ActionButton("< Back", Look.TEXT, BACK_BTN_W, BACK_BTN_H);
+    Button back = new ActionButton("< Back", Look.TEXT, BACK_BTN_W, HEADER_H);
     back.setTextHAlignment(HAlignment.Left);
     back.addClickCommands(src -> onBack.run());
     row.addChild(back);
@@ -123,25 +142,36 @@ public final class MissionDetailView {
     Label name = row.addChild(new Label("", FormStyles.STYLE));
     name.setFont(UiKit.sora(13));
     name.setColor(FormStyles.TEXT_PRIMARY);
+    boolean reportable = ReportSource.of(entry).isPresent();
     float room = innerWidth - BACK_BTN_W - 2 * ITEM_GAP - statusLabel.getPreferredSize().x;
+    if (reportable) {
+      room -= ITEM_GAP + REPORT_BTN_W;
+    }
     OneLineName.write(name, entry.mission().getName(), room);
     centerOnButtonHeight(name);
 
     row.addChild(UiKit.hSpacer(ITEM_GAP));
     row.addChild(statusLabel);
+
+    if (reportable) {
+      row.addChild(UiKit.hSpacer(ITEM_GAP + room - name.getPreferredSize().x));
+      Button report = new ActionButton("Report", Look.OUTLINE, REPORT_BTN_W, HEADER_H);
+      report.addClickCommands(src -> onReport.run());
+      row.addChild(report);
+    }
   }
 
   /**
-   * Grows a header label's box to the back button's height and centres its text in it, so the two
+   * Grows a header label's box to the height of the buttons and centres its text in it, so that all
    * sit on the same baseline. {@code BoxLayout} on the X axis aligns the top edges of its children,
-   * and the button is taller than a line of text, so without this the caption is drawn a few pixels
-   * low. Same idiom as {@code MissionRow}, which centres its cells over the row height.
+   * and the buttons are taller than a line of text, so without this the caption is drawn a few
+   * pixels low. Same idiom as {@code MissionRow}, which centres its cells over the row height.
    *
    * @param label the label to grow, already carrying its final font
    */
   private static void centerOnButtonHeight(Label label) {
     // Read after the font and the text are set: the preferred width is measured from the glyphs.
-    label.setPreferredSize(new Vector3f(label.getPreferredSize().x, BACK_BTN_H, 0));
+    label.setPreferredSize(new Vector3f(label.getPreferredSize().x, HEADER_H, 0));
     label.setTextVAlignment(VAlignment.Center);
   }
 
