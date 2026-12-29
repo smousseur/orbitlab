@@ -10,6 +10,7 @@ import com.jme3.material.Material;
 import com.jme3.material.MaterialDef;
 import com.jme3.material.RenderState;
 import com.jme3.math.ColorRGBA;
+import com.jme3.math.Vector3f;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.SceneGraphVisitorAdapter;
 import com.jme3.scene.Spatial;
@@ -20,6 +21,7 @@ import com.jme3.texture.image.ColorSpace;
 import com.jme3.util.BufferUtils;
 import com.jme3.util.SkyFactory;
 import com.smousseur.orbitlab.core.OrbitlabException;
+import com.smousseur.orbitlab.engine.scene.GlobeShape;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
@@ -342,8 +344,9 @@ public class AssetFactory {
    *   <li><b>Face culling off</b> — the ribbon turns to face the camera in the vertex shader, so
    *       which way a triangle winds is decided at draw time and cannot be known here. Culling
    *       either face would make the line blink out at the orientations where the winding flips.
-   *   <li><b>Depth test on</b> — a mission trajectory must keep disappearing behind the central
-   *       body, which writes depth in the same viewport.
+   *   <li><b>Depth test on</b> — a mission trajectory must keep disappearing behind the spacecraft
+   *       and what else writes depth in the same viewport. Behind the central body as well, but
+   *       that one is too far for the test alone: see {@link #hideBehindGlobe}.
    *   <li><b>Depth write off</b> — two ribbons that cross blend instead of one erasing the other.
    *       On threads this is the readable behaviour, and it removes any dependence on JME's
    *       per-geometry sorting, which cannot order two interleaved curves anyway.
@@ -382,6 +385,35 @@ public class AssetFactory {
   public void enableRibbonHalo(Material ribbon, float haloPx) {
     ribbon.setFloat("HaloPx", haloPx);
     ribbon.getAdditionalRenderState().setBlendMode(RenderState.BlendMode.PremultAlpha);
+  }
+
+  /**
+   * Creates the material of the markers on a mission's trace: flat squares, each in its vertex
+   * colour, hidden by the globe the way the trace is ({@link #hideBehindGlobe}).
+   *
+   * @param sizePx the side of a marker, in screen pixels
+   * @return the material, opaque
+   */
+  public Material createTraceMarkers(float sizePx) {
+    Material material = new Material(assetManager, "MatDefs/Fx/TraceMarker.j3md");
+    material.setColor(COLOR, ColorRGBA.White.clone());
+    material.setFloat("PointSize", sizePx);
+    return material;
+  }
+
+  /**
+   * Tells a trace, or its markers, which globe hides them. They work it out from its shape instead
+   * of leaving it to the depth buffer, which cannot tell a low orbit from the ground under it while
+   * something is seen from a few metres in the same view.
+   *
+   * @param trace a material made by {@link #createRibbon} or {@link #createTraceMarkers}
+   * @param globe the shape of the globe
+   * @param centre its centre, in the model space of what wears the material
+   */
+  public static void hideBehindGlobe(Material trace, GlobeShape globe, Vector3f centre) {
+    trace.setVector3("GlobeCentre", centre);
+    trace.setFloat("GlobeRadius", (float) globe.coverRadius());
+    trace.setFloat("GlobeStretch", (float) globe.stretch());
   }
 
   /**

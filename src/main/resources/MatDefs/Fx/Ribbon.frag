@@ -1,4 +1,7 @@
 #import "Common/ShaderLib/GLSLCompat.glsllib"
+#ifdef HAS_GLOBE
+#import "MatDefs/Fx/GlobeCover.glsllib"
+#endif
 
 uniform vec4  m_Color;
 uniform float m_WidthPx;
@@ -17,7 +20,17 @@ varying float vArc;
 varying vec4 vColor;
 #endif
 
+#ifdef HAS_GLOBE
+uniform mat4 g_WorldViewMatrix;
+varying vec3 vPlace;
+#endif
+
 void main() {
+#ifdef HAS_GLOBE
+    if (globeHides(vPlace, g_WorldViewMatrix)) {
+        discard;
+    }
+#endif
     // vSide runs from -1 to +1 across a band whose screen width is 2 * halfPx by construction, so
     // this is a distance to the ribbon's axis measured in pixels — the same number whatever the
     // zoom, whatever the viewport scale.

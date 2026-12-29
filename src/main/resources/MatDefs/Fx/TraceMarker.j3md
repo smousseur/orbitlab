@@ -1,0 +1,29 @@
+MaterialDef TraceMarker {
+
+    MaterialParameters {
+        // Multiplied by the vertex colour, one per marker; its alpha fades them all.
+        Color Color : 1.0 1.0 1.0 1.0
+
+        // Side of the square a marker is drawn as, in screen pixels.
+        Float PointSize : 1.0
+
+        // The globe the markers are drawn about, as Ribbon.j3md has it for the trace they sit on.
+        Vector3 GlobeCentre
+        Float GlobeRadius
+        Float GlobeStretch
+    }
+
+    Technique {
+        VertexShader   GLSL150: MatDefs/Fx/TraceMarker.vert
+        FragmentShader GLSL150: MatDefs/Fx/TraceMarker.frag
+
+        WorldParameters {
+            WorldViewMatrix
+            ProjectionMatrix
+        }
+
+        Defines {
+            HAS_GLOBE : GlobeRadius
+        }
+    }
+}

@@ -2,33 +2,19 @@ package com.smousseur.orbitlab.engine.scene.hover;
 
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
-import com.smousseur.orbitlab.app.view.RenderContext;
 import com.smousseur.orbitlab.core.SolarSystemBody;
-import com.smousseur.orbitlab.engine.scene.PlanetRadius;
-import org.orekit.utils.Constants;
+import com.smousseur.orbitlab.engine.scene.GlobeShape;
 
 /**
  * What the globe at the centre of the near view hides: everything deeper than its near face, on the
  * disc it is drawn on.
  *
- * <p>The globe is an ellipsoid of revolution, a sphere when its two radii are equal. Space is
- * stretched along its pole until it is a sphere, where a ray through a pixel meets it by the usual
- * quadratic; the stretching leaves the place along the ray unchanged, so the root is the view depth
- * itself.
- *
- * <p><b>It stops short of the ground.</b> The globe drawn is made of flat facets, up to half a
- * kilometre under the ellipsoid of the Earth, and a trace is laid on them where it starts and
- * lands: taken at its full size, the globe would hide the ground end of the traces it carries.
+ * <p>Worked out from its {@link GlobeShape}, in the space where it is a sphere; the stretching
+ * leaves the place along a ray unchanged, so the root of the quadratic is the view depth itself.
  *
  * <p>Holds the camera's pose as it was when built: one is made each time the cursor is looked up.
  */
 public final class GlobeCover implements ScreenCover {
-
-  /**
-   * How much smaller than the globe the cover is: 1.3 km on the Earth, against the 0.5 km its
-   * facets sink by.
-   */
-  private static final double SHRINK = 1 - 2e-4;
 
   private final double left;
   private final double bottom;
@@ -72,13 +58,13 @@ public final class GlobeCover implements ScreenCover {
         camera.getViewPortBottom() * camera.getHeight()
             - camera.getFrustumBottom() / near / slopePerPixelY;
 
-    double stretch = equatorialRadius / polarRadius - 1;
+    GlobeShape shape = new GlobeShape(equatorialRadius, polarRadius);
+    double stretch = shape.stretch();
     forward = stretched(camera.getDirection(), pole, stretch);
     right = stretched(camera.getLeft().negate(), pole, stretch);
     up = stretched(camera.getUp(), pole, stretch);
     eye = stretched(camera.getLocation().subtract(centre), pole, stretch);
-    double radius = equatorialRadius * SHRINK;
-    outside = dot(eye, eye) - radius * radius;
+    outside = dot(eye, eye) - shape.coverRadius() * shape.coverRadius();
   }
 
   /**
@@ -92,9 +78,9 @@ public final class GlobeCover implements ScreenCover {
    * @return its cover
    */
   public static GlobeCover of(Camera camera, SolarSystemBody body, Vector3f centre) {
-    double radius = PlanetRadius.radiusFor(body) * RenderContext.planet(body).unitsPerMeter();
-    double flattening = body == SolarSystemBody.EARTH ? Constants.WGS84_EARTH_FLATTENING : 0.0;
-    return new GlobeCover(camera, centre, Vector3f.UNIT_Y, radius, radius * (1 - flattening));
+    GlobeShape shape = GlobeShape.of(body);
+    return new GlobeCover(
+        camera, centre, Vector3f.UNIT_Y, shape.equatorialRadius(), shape.polarRadius());
   }
 
   @Override

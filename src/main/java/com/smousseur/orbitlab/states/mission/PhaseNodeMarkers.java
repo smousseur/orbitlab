@@ -28,15 +28,14 @@ import org.hipparchus.geometry.euclidean.threed.Vector3D;
  * central body constantly — it is the nominal case, not an edge case. A Lemur billboard lives in
  * the GUI overlay and is not depth-tested against the scene, so it would draw over the planet while
  * the line it belongs to correctly disappears behind it. A {@code Points} geometry attached beside
- * the line inherits the depth test for free. The load profile agrees: {@code BillboardIconView}
- * serves one icon per body, a dozen in all, where this is a dozen markers <em>per mission</em>.
+ * the line is hidden by the globe exactly as the line is, their two shaders sharing that sum
+ * ({@code MatDefs/Fx/GlobeCover.glsllib}), and by the spacecraft through the depth test. The load
+ * profile agrees: {@code BillboardIconView} serves one icon per body, a dozen in all, where this is
+ * a dozen markers <em>per mission</em>.
  *
- * <p>Point size is honoured without a custom shader: {@code Unshaded.j3md} declares {@code
- * PointSize}, {@code Unshaded.vert} writes {@code gl_PointSize} from it, and JME's {@code
- * GLRenderer} enables {@code GL_VERTEX_PROGRAM_POINT_SIZE} unconditionally on desktop. Unlike
- * {@code glLineWidth}, this is not driver-dependent. The cost is that a point is a flat square:
- * {@code PointSprite} no longer exists in the 3.9 {@code Unshaded}, so there is no texture and no
- * rounded, antialiased dot.
+ * <p>Point size does not depend on the driver, unlike {@code glLineWidth}: {@code TraceMarker.vert}
+ * writes {@code gl_PointSize}, and JME's {@code GLRenderer} enables {@code
+ * GL_VERTEX_PROGRAM_POINT_SIZE} unconditionally on desktop.
  *
  * <p>Owned by {@link MissionTrajectoryRenderer}, which passes it the origin it has already computed
  * — the marker must be produced by the same conversion as the line, not by a second one.
@@ -60,9 +59,7 @@ final class PhaseNodeMarkers {
     Mesh mesh = new Mesh();
     mesh.setMode(Mesh.Mode.Points);
 
-    Material mat = AssetFactory.get().material(ColorRGBA.White);
-    mat.setBoolean("VertexColor", true);
-    mat.setFloat("PointSize", POINT_SIZE);
+    Material mat = AssetFactory.get().createTraceMarkers(POINT_SIZE);
 
     // Keyed on the id, not the name, for the same reason as the line geometry: duplicate mission
     // names must not produce colliding spatial names.
@@ -130,6 +127,7 @@ final class PhaseNodeMarkers {
     cb.flip();
 
     geometry.setLocalTranslation(translation);
+    MissionTrajectoryRenderer.hideBehindGlobe(geometry, renderBody);
     mesh.updateCounts();
     mesh.updateBound();
     pv.setUpdateNeeded();
