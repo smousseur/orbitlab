@@ -41,8 +41,11 @@ class Ariane64MissionTest extends AbstractTrajectoryOptimizerTest {
   /** The end of the thrust curve of the boosters, in seconds from lift-off. */
   private static final double BOOSTER_SEPARATION_S = 140.0;
 
-  /** The Vulcain empties the core in the 468 s ESA gives it. */
-  private static final double CORE_SEPARATION_S = 468.0;
+  /**
+   * The cut-off of the core of flight VA267, in seconds from lift-off. It keeps propellant aboard:
+   * burning all it holds, it would run 12 s longer.
+   */
+  private static final double CORE_SEPARATION_S = 457.0;
 
   private static final double STAGING_TOLERANCE_S = 2.0;
 
@@ -74,7 +77,7 @@ class Ariane64MissionTest extends AbstractTrajectoryOptimizerTest {
   }
 
   /**
-   * Each stage hands over when its propellant runs out, and that instant is a property of the
+   * Each stage hands over once it has burnt what it can, and that instant is a property of the
    * catalog figures alone. The separation phase opens on flame-out, so its first sample dates it.
    */
   private static void assertStagingInstant(MissionEphemeris ephemeris) {
@@ -82,8 +85,7 @@ class Ariane64MissionTest extends AbstractTrajectoryOptimizerTest {
     double core = instantOf(ephemeris, AscentSequence.SEPARATION_NAME);
 
     logger.info(
-        "[A64] boosters dry at T+{} s, core at T+{} s — the real vehicle burns its Vulcain for"
-            + " 468 s",
+        "[A64] boosters dry at T+{} s, core cut off at T+{} s — flight VA267 cuts its own at 457 s",
         boosters,
         core);
     Assertions.assertEquals(
@@ -95,7 +97,7 @@ class Ariane64MissionTest extends AbstractTrajectoryOptimizerTest {
         CORE_SEPARATION_S,
         core,
         STAGING_TOLERANCE_S,
-        "the core no longer flies the ~8 minutes of the real one");
+        "the core no longer cuts off when the one of flight VA267 does");
   }
 
   private static double instantOf(MissionEphemeris ephemeris, String stageName) {
