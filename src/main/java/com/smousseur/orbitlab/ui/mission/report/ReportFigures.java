@@ -1,10 +1,13 @@
 package com.smousseur.orbitlab.ui.mission.report;
 
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
-import com.smousseur.orbitlab.simulation.mission.statistics.AscentCurves;
+import com.smousseur.orbitlab.simulation.mission.statistics.FlightCurves;
+import com.smousseur.orbitlab.simulation.mission.statistics.FlightPath;
 import com.smousseur.orbitlab.simulation.mission.statistics.FlightStatistics;
+import com.smousseur.orbitlab.simulation.mission.statistics.FreeOrbit;
 import com.smousseur.orbitlab.simulation.mission.verdict.MissionVerdict;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import org.orekit.time.AbsoluteDate;
 
@@ -13,7 +16,9 @@ import org.orekit.time.AbsoluteDate;
  *
  * @param spec the mission as it was asked for
  * @param flight the statistics of what it flew
- * @param curves the curves of its ascent, or {@code null} for a flight without one
+ * @param curves its curves, from lift-off to its end
+ * @param orbits the orbit each of its burns leaves it on, in flight order
+ * @param path its trajectory, seen from above
  * @param verdict whether it reached its objective
  * @param liftoff when it left the ground
  * @param computedAt when its computation ended
@@ -21,7 +26,9 @@ import org.orekit.time.AbsoluteDate;
 record ReportFigures(
     MissionSpec spec,
     FlightStatistics flight,
-    AscentCurves curves,
+    FlightCurves curves,
+    List<FreeOrbit> orbits,
+    FlightPath path,
     MissionVerdict verdict,
     AbsoluteDate liftoff,
     Instant computedAt) {
@@ -29,17 +36,14 @@ record ReportFigures(
   ReportFigures {
     Objects.requireNonNull(spec, "spec");
     Objects.requireNonNull(flight, "flight");
+    Objects.requireNonNull(curves, "curves");
+    Objects.requireNonNull(path, "path");
+    orbits = List.copyOf(orbits);
+    if (orbits.size() != flight.burns().size()) {
+      throw new IllegalArgumentException("one orbit is asked for each burn");
+    }
     Objects.requireNonNull(verdict, "verdict");
     Objects.requireNonNull(liftoff, "liftoff");
     Objects.requireNonNull(computedAt, "computedAt");
-  }
-
-  /**
-   * Whether the ascent can be told.
-   *
-   * @return {@code false} when the flight has no ascent, or no curves of it
-   */
-  boolean hasAscent() {
-    return flight.hasAscent() && curves != null;
   }
 }

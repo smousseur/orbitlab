@@ -56,14 +56,21 @@ class ReportHtmlTest {
                     .forEach(row -> row.forEach(block -> kinds.add(block.get("kind").asString()))));
     assertEquals(
         List.of(
-            "tiles",
-            "table",
+            "column",
+            "path",
+            "flight",
             "table",
             "parameters",
             "tiles",
             "curves",
             "table",
             "table",
+            "tiles",
+            "table",
+            "curves",
+            "tiles",
+            "table",
+            "curves",
             "table",
             "tanks",
             "table"),
@@ -75,12 +82,14 @@ class ReportHtmlTest {
   /** The page reads its data by name: a component renamed here alone would leave a blank there. */
   @Test
   void thePageReadsEveryNameItsDataHas() {
-    String html = htmlOf("GEO-001");
+    String html = ReportHtml.of(MadeUpFlight.flybyFlight().page(MadeUpFlight.flyby()));
     String script = html.substring(html.lastIndexOf("<script>"));
     Set<String> names = new TreeSet<>();
     collectNames(dataOf(html), names);
+    collectNames(dataOf(htmlOf("GEO-001")), names);
 
-    assertTrue(names.containsAll(Set.of("burntPercent", "decimals", "seconds", "link", "note")));
+    assertTrue(
+        names.containsAll(Set.of("burntPercent", "decimals", "seconds", "link", "note", "sphere")));
     assertEquals(
         List.of(),
         names.stream()
@@ -117,6 +126,18 @@ class ReportHtmlTest {
     assertColour(html, "warning", FormStyles.WARNING);
     assertColour(html, "bad", FormStyles.DANGER);
     assertTrue(html.contains("--text:#f2f8ff;"), "lighter than the #e2f0ff its components read as");
+  }
+
+  /** The page picks the colour of a phase by its name, like that of a tone. */
+  @Test
+  void thePageHasEveryColourOfThePhases() {
+    String html = htmlOf("GEO-001");
+
+    for (ReportBlock.Colour colour : ReportBlock.Colour.values()) {
+      assertTrue(
+          html.contains("." + colour.name().toLowerCase(Locale.ROOT) + " { --phase:"),
+          colour::name);
+    }
   }
 
   private static String htmlOf(String mission) {

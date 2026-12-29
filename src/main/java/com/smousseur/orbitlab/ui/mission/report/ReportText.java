@@ -14,6 +14,11 @@ final class ReportText {
   /** What stands for a figure that does not apply. */
   static final String NONE = "-";
 
+  /** The thrusts (N) from which one is written in the next unit. */
+  static final double MEGANEWTON = 999_500.0;
+
+  static final double KILONEWTON = 9_999.0;
+
   private static final char THIN_SPACE = '\u202f';
   private static final char MINUS = '\u2212';
   private static final Pattern NEGATIVE_ZERO = Pattern.compile("-0(\\.0+)?");
@@ -104,10 +109,10 @@ final class ReportText {
   }
 
   static Quantity thrust(double newtons) {
-    if (newtons >= 999_500.0) {
+    if (newtons >= MEGANEWTON) {
       return new Quantity(number(newtons / 1e6, 1), "MN");
     }
-    return newtons >= 9_999.0
+    return newtons >= KILONEWTON
         ? new Quantity(number(newtons / 1e3, 0), "kN")
         : new Quantity(number(newtons, 0), "N");
   }
@@ -124,6 +129,14 @@ final class ReportText {
     return new Quantity(number(meters / 1_000.0, FastMath.abs(meters) < 1e6 ? 1 : 0), "km");
   }
 
+  /** The two heights of an orbit, both as fine as the highest one is written. */
+  static Quantity orbit(double lowest, double highest) {
+    int decimals = highest < 1e6 ? 1 : 0;
+    return new Quantity(
+        number(lowest / 1_000.0, decimals) + " \u00d7 " + number(highest / 1_000.0, decimals),
+        "km");
+  }
+
   /** An altitude held against another, always to the hundred meters. */
   static String kilometers(double meters) {
     return number(meters / 1_000.0, 1) + " km";
@@ -138,6 +151,14 @@ final class ReportText {
         + (latitude >= 0.0 ? " N " : " S ")
         + degrees(FastMath.abs(longitude), 3)
         + (longitude >= 0.0 ? " E" : " W");
+  }
+
+  static String burns(int count) {
+    return switch (count) {
+      case 0 -> "no burn";
+      case 1 -> "1 burn";
+      default -> count + " burns";
+    };
   }
 
   static String stage(StageRole role) {

@@ -12,7 +12,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Payloads;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Cell;
-import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Link;
+import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Column;
 import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Parameter;
 import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Parameters;
 import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Row;
@@ -25,20 +25,25 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalDouble;
 
-/** The first tab: the verdict in detail, the main figures, every burn, and what was asked for. */
+/**
+ * The first tab: the verdict in detail and the main figures beside the trajectory, then the phases,
+ * every burn, and what was asked for.
+ */
 final class OverviewTab {
 
   private OverviewTab() {}
 
-  static ReportPage.Tab of(ReportFigures figures) {
-    return new ReportPage.Tab(
-        "overview",
-        "OVERVIEW",
+  static ReportPage.Tab of(ReportFigures figures, FlightLegs legs) {
+    List<List<ReportBlock>> rows = new ArrayList<>();
+    rows.add(
         List.of(
-            List.of(tiles(figures)),
-            List.of(objective(figures)),
-            List.of(burns(figures)),
-            List.of(mission(figures))));
+            new Column(List.of(objective(figures), tiles(figures))), Trajectory.of(figures, legs)));
+    if (figures.flight().hasAscent()) {
+      rows.add(List.of(FlightBar.of(figures.flight(), legs)));
+    }
+    rows.add(List.of(burns(figures, legs)));
+    rows.add(List.of(mission(figures)));
+    return new ReportPage.Tab("overview", "OVERVIEW", rows);
   }
 
   private static Table objective(ReportFigures figures) {
@@ -90,7 +95,7 @@ final class OverviewTab {
     return new Tile(label, quantity.value(), quantity.unit(), note);
   }
 
-  private static Table burns(ReportFigures figures) {
+  private static Table burns(ReportFigures figures, FlightLegs legs) {
     FlightStatistics flight = figures.flight();
     List<String> names = BurnNames.of(flight);
     List<Row> rows = new ArrayList<>();
@@ -99,19 +104,19 @@ final class OverviewTab {
       Row row =
           Row.of(
               Cell.of(names.get(i)),
+              Cell.of(legs.of(i).kind().title()),
               Cell.of(ReportText.at(burn.startSeconds())),
               Cell.of(ReportText.duration(burn.seconds())),
               Cell.value(ReportText.deltaV(burn.deltaV()).text()),
               Cell.of(ReportText.thrust(burn.thrust()).text()),
               Cell.of(ReportText.loadFactor(burn.peakLoadFactor()).text()));
-      boolean drawn = figures.hasAscent() && BurnNames.isOfTheAscent(burn, flight);
-      rows.add(drawn ? row.leadingTo(new Link(AscentTab.ID, i)) : row);
+      rows.add(row.leadingTo(legs.linkTo(i)));
     }
     return new Table(
         "Burns",
-        List.of("Burn", "Ignition", "Duration", "\u0394V", "Thrust", "Peak acceleration"),
+        List.of("Burn", "Phase", "Ignition", "Duration", "\u0394V", "Thrust", "Peak acceleration"),
         rows,
-        figures.hasAscent() ? "Click a burn of the ascent to see its curves." : null);
+        flight.hasAscent() ? "Click a burn to see its curves." : null);
   }
 
   private static Parameters mission(ReportFigures figures) {

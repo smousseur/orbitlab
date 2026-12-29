@@ -16,7 +16,6 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.hipparchus.util.FastMath;
 import org.hipparchus.util.MathUtils;
@@ -123,53 +122,83 @@ final class FlightReader {
   }
 
   /**
-   * Reads the curves of the ascent.
+   * Reads the curves of the whole flight.
    *
-   * @return the curves, or empty for a flight without an upper stage burn
+   * @return the curves, with every sample
    */
-  Optional<AscentCurves> readAscentCurves() {
-    int endSample = ascentEnd();
-    if (endSample == NO_SAMPLE) {
-      return Optional.empty();
-    }
-    double end = seconds[endSample] + AscentCurves.SECONDS_AFTER;
-    List<AscentCurves.Sample> samples = new ArrayList<>();
-    for (int k = 0; k < burnOfPair.length && seconds[k] < end; k++) {
-      if (pairSeconds(k) <= 0.0) {
+  FlightCurves readCurves() {
+    CurveRuns runs = new CurveRuns();
+    for (int k = 0; k < burnOfPair.length; k++) {
+      if (pairSeconds(k) <= 0.0 || !points.get(k).arc().equals(points.get(k + 1).arc())) {
         continue;
       }
       if (fires(k)) {
-        addFiringPair(samples, k);
+        addFiringPair(runs, k);
       } else {
-        addCoast(samples, k, seconds[k], FastMath.min(seconds[k + 1], end));
+        addCoast(runs, k, seconds[k], seconds[k + 1]);
       }
     }
-    return Optional.of(new AscentCurves(samples));
+    return new FlightCurves(runs.done());
+  }
+
+  /** The samples read so far, cut into runs wherever the burn or the body changes. */
+  private static final class CurveRuns {
+
+    private final List<FlightCurves.Run> done = new ArrayList<>();
+    private final List<FlightCurves.Sample> current = new ArrayList<>();
+    private int burn;
+    private SolarSystemBody body;
+
+    void add(int burn, SolarSystemBody body, FlightCurves.Sample sample) {
+      if (burn != this.burn || body != this.body) {
+        close();
+        this.burn = burn;
+        this.body = body;
+      }
+      if (current.isEmpty() || !current.getLast().equals(sample)) {
+        current.add(sample);
+      }
+    }
+
+    List<FlightCurves.Run> done() {
+      close();
+      return done;
+    }
+
+    private void close() {
+      if (!current.isEmpty()) {
+        done.add(new FlightCurves.Run(body, current));
+        current.clear();
+      }
+    }
   }
 
   /**
    * Adds a pair the engine fires over: its thrust from end to end, and nothing over the part of it
    * the engine is off. Its end carries the load factor {@link #flightBurnOf} reads the peak from.
    */
-  private void addFiringPair(List<AscentCurves.Sample> samples, int k) {
+  private void addFiringPair(CurveRuns runs, int k) {
     BurnTimeline.Burn burn = burns.get(burnOfPair[k]);
     Span span = spans.get(burnOfPair[k]);
+    SolarSystemBody body = points.get(k).arc().body();
     double from = FastMath.max(seconds[k], secondsAt(burn.start()));
     double to = FastMath.min(seconds[k + 1], secondsAt(burn.end()));
     double thrust = pairThrust(k, burn, span);
-    addCoast(samples, k, seconds[k], from);
+    addCoast(runs, k, seconds[k], from);
     if (k == span.firstPair()) {
-      addSample(samples, sampleAt(k, from, thrust, loadFactor(thrust, k)));
+      runs.add(burnOfPair[k], body, sampleAt(k, from, thrust, loadFactor(thrust, k)));
     }
-    addSample(samples, sampleAt(k, to, thrust, loadFactor(endThrust(k, thrust, span), k + 1)));
-    addCoast(samples, k, to, seconds[k + 1]);
+    double atEnd = loadFactor(endThrust(k, thrust, span), k + 1);
+    runs.add(burnOfPair[k], body, sampleAt(k, to, thrust, atEnd));
+    addCoast(runs, k, to, seconds[k + 1]);
   }
 
   /** Adds a part of a pair nothing fires over, unless it is of a cutoff too short to be drawn. */
-  private void addCoast(List<AscentCurves.Sample> samples, int k, double from, double to) {
+  private void addCoast(CurveRuns runs, int k, double from, double to) {
     if (to > from && cutoffSecondsAt(0.5 * (from + to)) > SHORTEST_CUTOFF_SECONDS) {
-      addSample(samples, sampleAt(k, from, 0.0, 0.0));
-      addSample(samples, sampleAt(k, to, 0.0, 0.0));
+      SolarSystemBody body = points.get(k).arc().body();
+      runs.add(NO_BURN, body, sampleAt(k, from, 0.0, 0.0));
+      runs.add(NO_BURN, body, sampleAt(k, to, 0.0, 0.0));
     }
   }
 
@@ -190,20 +219,15 @@ final class FlightReader {
     return Double.POSITIVE_INFINITY;
   }
 
-  private static void addSample(List<AscentCurves.Sample> samples, AscentCurves.Sample sample) {
-    if (samples.isEmpty() || !samples.getLast().equals(sample)) {
-      samples.add(sample);
-    }
-  }
-
   /** What is flown at a date inside a pair, on a straight line between its two samples. */
-  private AscentCurves.Sample sampleAt(int k, double at, double thrust, double loadFactor) {
+  private FlightCurves.Sample sampleAt(int k, double at, double thrust, double loadFactor) {
     MissionEphemerisPoint a = points.get(k);
     MissionEphemerisPoint b = points.get(k + 1);
     double share = (at - seconds[k]) / (seconds[k + 1] - seconds[k]);
-    return new AscentCurves.Sample(
+    return new FlightCurves.Sample(
         at,
         between(a.altitudeMeters(), b.altitudeMeters(), share),
+        between(height(a), height(b), share),
         between(a.velocity().getNorm(), b.velocity().getNorm(), share),
         between(groundSpeed(a), groundSpeed(b), share),
         thrust,
@@ -513,12 +537,17 @@ final class FlightReader {
         gravityLoss - heightSpeed);
   }
 
-  /** Zero above {@link #AIR_CEILING_METERS}, {@code NaN} without an atmosphere. */
+  /**
+   * Zero above {@link #AIR_CEILING_METERS} and around another body, {@code NaN} without an
+   * atmosphere.
+   */
   private double dynamicPressure(MissionEphemerisPoint point) {
     if (atmosphere == null) {
       return Double.NaN;
     }
-    return point.altitudeMeters() < AIR_CEILING_METERS
+    boolean inTheAir =
+        point.arc().body() == SolarSystemBody.EARTH && point.altitudeMeters() < AIR_CEILING_METERS;
+    return inTheAir
         ? Physics.dynamicPressure(
             point.time(), point.position(), point.velocity(), point.arc().frame(), atmosphere)
         : 0.0;
@@ -635,7 +664,7 @@ final class FlightReader {
    * The Keplerian period at a sample, infinite when the vehicle is on no orbit: an open trajectory,
    * or one whose lowest point lies below the surface.
    */
-  private static double orbitalPeriod(MissionEphemerisPoint point, GravitationalContext context) {
+  static double orbitalPeriod(MissionEphemerisPoint point, GravitationalContext context) {
     double mu = context.mu();
     double inverseAxis = 2.0 / point.position().getNorm() - point.velocity().getNormSq() / mu;
     if (inverseAxis <= 0.0) {
@@ -696,6 +725,11 @@ final class FlightReader {
   /** Positive when a sample moves away from the body of its arc, negative when it comes closer. */
   private static double radialMotion(MissionEphemerisPoint point) {
     return Vector3D.dotProduct(point.position(), point.velocity());
+  }
+
+  private static double height(MissionEphemerisPoint point) {
+    return point.position().getNorm()
+        - BurnTimeline.contextOf(point.arc().body()).equatorialRadius();
   }
 
   private static double groundSpeed(MissionEphemerisPoint point) {

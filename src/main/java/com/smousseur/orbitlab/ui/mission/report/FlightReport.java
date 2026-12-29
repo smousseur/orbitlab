@@ -30,10 +30,12 @@ final class FlightReport {
   static ReportPage of(ReportFigures figures, ZoneId zone) {
     MissionSpec spec = figures.spec();
     List<Tab> tabs = new ArrayList<>();
-    tabs.add(OverviewTab.of(figures));
-    if (figures.hasAscent()) {
-      tabs.add(AscentTab.of(figures));
-    }
+    FlightLegs legs = FlightLegs.of(figures);
+    tabs.add(OverviewTab.of(figures, legs));
+    legs.legs().stream()
+        .filter(FlightLegs.Leg::hasTab)
+        .map(leg -> tabOf(new Phase(figures, legs, leg)))
+        .forEach(tabs::add);
     tabs.add(FiguresTab.of(figures));
     return new ReportPage(
         spec.name(),
@@ -46,6 +48,19 @@ final class FlightReport {
         "Computed " + LOCAL_DATE.format(figures.computedAt().atZone(zone)),
         VerdictText.of(figures.verdict(), spec.type()),
         tabs);
+  }
+
+  private static Tab tabOf(Phase phase) {
+    return switch (phase.leg().kind()) {
+      case ASCENT -> AscentTab.of(phase);
+      case TRANSFER -> TransferTab.of(phase);
+      case PARKING -> ParkingTab.of(phase);
+      case CIRCULARIZATION -> CircularizationTab.of(phase);
+      case MOON -> MoonTab.of(phase);
+      case DEORBIT -> DeorbitTab.of(phase);
+      case ON_ORBIT, TOWARDS_THE_MOON, COASTING ->
+          throw new IllegalArgumentException(phase.leg().kind() + " has no tab");
+    };
   }
 
   static String coordinatesOf(MissionSpec spec) {

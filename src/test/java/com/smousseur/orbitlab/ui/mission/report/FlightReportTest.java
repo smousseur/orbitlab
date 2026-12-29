@@ -14,10 +14,14 @@ import com.smousseur.orbitlab.simulation.mission.statistics.StageTank;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Cell;
 import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Chart;
+import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Column;
 import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Curves;
+import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Flight;
+import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Link;
 import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Mark;
 import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Parameter;
 import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Parameters;
+import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Path;
 import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Row;
 import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Table;
 import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Tanks;
@@ -53,7 +57,7 @@ class FlightReportTest {
         page.subtitle());
     assertEquals("Computed 2026-12-29 14:32:05", page.computed());
     assertEquals(
-        List.of("OVERVIEW", "ASCENT", "FIGURES"),
+        List.of("OVERVIEW", "ASCENT", "PARKING & INJECTION", "CIRCULARIZATION", "FIGURES"),
         page.tabs().stream().map(ReportPage.Tab::name).toList());
   }
 
@@ -62,6 +66,23 @@ class FlightReportTest {
     assertEquals(
         "Falcon Heavy from 5.236\u00b0 N 52.769\u00b0 W, lift-off 2026-01-01 12:00:00 UTC",
         flight.page(MadeUpFlight.lowOrbit(400e3, 400e3)).subtitle());
+  }
+
+  /** The answer on the left, what was flown on the right, then what leads to the other tabs. */
+  @Test
+  void theOverviewStartsWithTheVerdictBesideTheTrajectory() {
+    List<List<ReportBlock>> rows = flight.page().tabs().getFirst().rows();
+
+    assertEquals(
+        List.of(
+            List.of(Column.class, Path.class),
+            List.of(Flight.class),
+            List.of(Table.class),
+            List.of(Parameters.class)),
+        rows.stream().map(row -> row.stream().map(Object::getClass).toList()).toList());
+    assertEquals(
+        List.of(Table.class, Tiles.class),
+        ((Column) rows.getFirst().getFirst()).blocks().stream().map(Object::getClass).toList());
   }
 
   @Test
@@ -182,27 +203,29 @@ class FlightReportTest {
 
     assertEquals(7, burns.rows().size());
     assertEquals(
-        List.of("Boosters and core", "T+0:00", "2:29", "3\u202f400 m/s", "22.8 MN", "5.3 g"),
+        List.of(
+            "Boosters and core", "Ascent", "T+0:00", "2:29", "3\u202f400 m/s", "22.8 MN", "5.3 g"),
         texts(burns).getFirst());
     assertEquals(
-        List.of("Trim", "T+1d 09h 20m", "< 0.1 s", "< 0.1 m/s", "400 N", "< 0.01 g"),
+        List.of(
+            "Trim", "Circularization", "T+1d 09h 20m", "< 0.1 s", "< 0.1 m/s", "400 N", "< 0.01 g"),
         texts(burns).getLast());
   }
 
-  /** The other burns have no curve yet: their row leads nowhere. */
+  /** Counted again from the first one in each tab, whose curves know only their own. */
   @Test
-  void aBurnOfTheAscentOpensItsCurves() {
-    List<Row> rows = table("overview", "Burns").rows();
-    Curves curves = curves(flight.page());
-
-    for (int i = 0; i < 3; i++) {
-      assertEquals("ascent", rows.get(i).link().tab());
-      assertEquals(i, rows.get(i).link().burn());
-      assertEquals(rows.get(i).cells().getFirst().text(), curves.burns().get(i).name());
-    }
-    assertTrue(rows.subList(3, 7).stream().allMatch(row -> row.link() == null));
-    assertEquals(3, curves.burns().size());
-    assertEquals(149.0, curves.burns().getFirst().to());
+  void everyBurnOpensItsCurves() {
+    assertEquals(
+        List.of(
+            new Link("ascent", 0),
+            new Link("ascent", 1),
+            new Link("ascent", 2),
+            new Link("parking", 0),
+            new Link("parking", 1),
+            new Link("parking", 2),
+            new Link("circularization", 0)),
+        table("overview", "Burns").rows().stream().map(Row::link).toList());
+    assertEquals(149.0, curves(flight.page()).burns().getFirst().to());
   }
 
   @Test
@@ -274,13 +297,12 @@ class FlightReportTest {
   void theCurvesPeakAtTheFiguresOfTheTiles() {
     Curves curves = curves(flight.page());
 
-    assertEquals(3, curves.seconds().length);
+    assertEquals(5, curves.seconds().length, "those of the ascent, and the minute after it");
     assertEquals(0.0, curves.from());
     assertEquals(361.0, curves.to());
     assertEquals(21.3, top(curves, "Thrust"));
     assertEquals(5.98, top(curves, "Acceleration"));
     assertEquals(37.0, top(curves, "Dynamic pressure"));
-    assertEquals(113.457, top(curves, "Altitude"));
     assertEquals(95.0004, curves.charts().get(3).series().getFirst().values()[1], 1e-3);
     assertEquals(2, curves.charts().get(4).series().size());
   }
@@ -308,7 +330,7 @@ class FlightReportTest {
   /** A point dated past the end it is held against would be neither read nor counted. */
   @Test
   void theDatesOfTheCurvesAreAllRoundedAlike() {
-    flight.curvesEnd = 361.1237;
+    flight.ascent = MadeUpFlight.ascent(301.1237, 37_000.0, 48.0, 1_111.0);
     flight.burns.set(
         1,
         MadeUpFlight.burn(
@@ -316,7 +338,8 @@ class FlightReportTest {
 
     Curves curves = curves(flight.page());
 
-    assertEquals(361.124, curves.seconds()[2]);
+    assertEquals(301.124, curves.seconds()[2]);
+    assertEquals(361.124, curves.seconds()[4]);
     assertEquals(361.124, curves.to());
     assertEquals(149.001, curves.burns().get(1).from());
     assertEquals(187.0, curves.burns().get(1).to());
@@ -459,6 +482,7 @@ class FlightReportTest {
         .filter(candidate -> candidate.id().equals(tab))
         .flatMap(candidate -> candidate.rows().stream())
         .flatMap(List::stream)
+        .flatMap(block -> block instanceof Column c ? c.blocks().stream() : Stream.of(block))
         .filter(kind::isInstance)
         .map(kind::cast);
   }

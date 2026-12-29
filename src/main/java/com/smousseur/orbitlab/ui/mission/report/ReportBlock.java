@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 /**
- * One block of a tab. The page knows how to draw these five kinds and nothing else.
+ * One block of a tab. The page knows how to draw these eight kinds and nothing else.
  *
  * <p>A component that is {@code null} is left out of the page, which draws nothing for it.
  */
@@ -18,9 +18,20 @@ import java.util.stream.Stream;
   @JsonSubTypes.Type(value = ReportBlock.Table.class, name = "table"),
   @JsonSubTypes.Type(value = ReportBlock.Curves.class, name = "curves"),
   @JsonSubTypes.Type(value = ReportBlock.Tanks.class, name = "tanks"),
-  @JsonSubTypes.Type(value = ReportBlock.Parameters.class, name = "parameters")
+  @JsonSubTypes.Type(value = ReportBlock.Parameters.class, name = "parameters"),
+  @JsonSubTypes.Type(value = ReportBlock.Flight.class, name = "flight"),
+  @JsonSubTypes.Type(value = ReportBlock.Path.class, name = "path"),
+  @JsonSubTypes.Type(value = ReportBlock.Column.class, name = "column")
 })
 public sealed interface ReportBlock {
+
+  /** The colours the phases of a flight are told apart by. */
+  enum Colour {
+    WHITE,
+    AMBER,
+    PINK,
+    BLUE
+  }
 
   /** The main figures of a tab. */
   record Tiles(List<Tile> tiles) implements ReportBlock {
@@ -179,4 +190,74 @@ public sealed interface ReportBlock {
   }
 
   record Parameter(String name, String value) {}
+
+  /** The flight cut into its phases, side by side whatever they last. */
+  record Flight(String title, List<Card> cards, String note) implements ReportBlock {
+    public Flight {
+      cards = List.copyOf(cards);
+    }
+  }
+
+  /**
+   * One phase of the flight.
+   *
+   * @param name what it is for
+   * @param text how long it lasts and how many burns it has
+   * @param colour its colour, that of its part of the path
+   * @param tab the id of the tab it opens, or {@code null}
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  record Card(String name, String text, Colour colour, String tab) {}
+
+  /**
+   * The flight seen from above, to scale. Every length is in kilometers, to the right of the Earth
+   * and above it.
+   *
+   * @param title the title of the block
+   * @param box what the drawing has to hold
+   * @param globes the bodies
+   * @param lines the path, one line per phase in flight order
+   * @param dots its burns
+   * @param note what is said under it
+   */
+  record Path(
+      String title, Box box, List<Globe> globes, List<Line> lines, List<Dot> dots, String note)
+      implements ReportBlock {
+    public Path {
+      globes = List.copyOf(globes);
+      lines = List.copyOf(lines);
+      dots = List.copyOf(dots);
+    }
+  }
+
+  /** A rectangle, from its left and lower edges. */
+  record Box(long x, long y, long width, long height) {}
+
+  /**
+   * @param name the name of the body
+   * @param x where it is
+   * @param y the same, upwards
+   * @param radius its radius
+   * @param sphere the radius of its sphere of influence, or {@code null} for one not to be drawn
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  record Globe(String name, long x, long y, long radius, Long sphere) {}
+
+  record Line(Colour colour, long[] x, long[] y) {}
+
+  /**
+   * @param name the name of the burn
+   * @param x where it is made
+   * @param y the same, upwards
+   * @param link where its curves are, or {@code null}
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  record Dot(String name, long x, long y, Link link) {}
+
+  /** Blocks one above the other, beside another one. */
+  record Column(List<ReportBlock> blocks) implements ReportBlock {
+    public Column {
+      blocks = List.copyOf(blocks);
+    }
+  }
 }

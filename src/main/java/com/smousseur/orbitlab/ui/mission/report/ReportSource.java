@@ -5,8 +5,10 @@ import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
-import com.smousseur.orbitlab.simulation.mission.statistics.AscentCurves;
+import com.smousseur.orbitlab.simulation.mission.statistics.FlightCurves;
+import com.smousseur.orbitlab.simulation.mission.statistics.FlightPath;
 import com.smousseur.orbitlab.simulation.mission.statistics.FlightStatistics;
+import com.smousseur.orbitlab.simulation.mission.statistics.FreeOrbit;
 import com.smousseur.orbitlab.simulation.mission.verdict.MissionVerdict;
 import java.time.Instant;
 import java.util.Objects;
@@ -67,7 +69,8 @@ public record ReportSource(
   }
 
   /**
-   * Composes the report. It reads the whole ascent again: not for the thread that draws.
+   * Composes the report. It reads the whole trajectory again, and flies a revolution after each
+   * burn: not for the thread that draws.
    *
    * @return the text of its file
    */
@@ -79,7 +82,9 @@ public record ReportSource(
     return new ReportFigures(
         spec,
         flight,
-        AscentCurves.of(flown, ephemeris).orElse(null),
+        FlightCurves.of(flown, ephemeris),
+        FreeOrbit.afterEachBurn(ephemeris, flight),
+        FlightPath.of(ephemeris, flight),
         verdict,
         ephemeris.startDate(),
         computedAt);

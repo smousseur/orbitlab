@@ -60,6 +60,17 @@ class ReportTextTest {
     assertEquals(text, ReportText.thrust(thrust).text());
   }
 
+  /** Both ends are written alike, for one to be held against the other. */
+  @ParameterizedTest
+  @CsvSource({
+    "134200, 399800, 134.2 \u00d7 399.8 km",
+    "399600, 400040, 399.6 \u00d7 400.0 km",
+    "398000, 35786000, 398 \u00d7 35\u202f786 km"
+  })
+  void anOrbitIsGivenByItsTwoHeights(double lowest, double highest, String text) {
+    assertEquals(text, ReportText.orbit(lowest, highest).text());
+  }
+
   @ParameterizedTest
   @CsvSource({"5.98, 6.0 g", "0.021, 0.02 g", "0.004, < 0.01 g"})
   void aFaintAccelerationIsNotWrittenAsNone(double load, String text) {
