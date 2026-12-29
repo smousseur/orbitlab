@@ -23,13 +23,16 @@ import java.util.Objects;
  *     physical figure of the launcher and not a drawing parameter — which is why it lives here
  *     rather than beside the mesh in {@code LauncherAssets}: it stays true whether or not a mesh
  *     exists. The rendering layer converts it, the propagation ignores it.
+ * @param fairing the fairing and the stage it leaves with, or {@code null} when the launcher
+ *     declares none — see {@link #hasFairing()}
  */
 public record LauncherModel(
     String id,
     String displayName,
     List<StageModel> stages,
     AscentProfile ascentProfile,
-    double heightMeters) {
+    double heightMeters,
+    Fairing fairing) {
 
   /**
    * Height given to a launcher that declares none, which is the Falcon Heavy's.
@@ -41,10 +44,13 @@ public record LauncherModel(
    */
   public static final double DEFAULT_HEIGHT_METERS = 70.0;
 
-  /** A launcher stating no height, which is every hand-assembled fixture: none is ever drawn. */
+  /**
+   * A launcher stating neither height nor fairing, which is every hand-assembled fixture: none is
+   * ever drawn.
+   */
   public LauncherModel(
       String id, String displayName, List<StageModel> stages, AscentProfile ascentProfile) {
-    this(id, displayName, stages, ascentProfile, DEFAULT_HEIGHT_METERS);
+    this(id, displayName, stages, ascentProfile, DEFAULT_HEIGHT_METERS, null);
   }
 
   public LauncherModel {
@@ -60,6 +66,19 @@ public record LauncherModel(
     }
     stages = List.copyOf(stages);
     StagingPlan.checkStructure(stages, ascentProfile);
+    if (fairing != null
+        && stages.stream()
+            .noneMatch(stage -> stage.capabilities().role() == fairing.droppedWith())) {
+      throw new IllegalArgumentException(
+          "the fairing leaves with the "
+              + fairing.droppedWith()
+              + " stage, which the launcher does not have");
+    }
+  }
+
+  /** Whether this launcher declares the fairing it carries. */
+  public boolean hasFairing() {
+    return fairing != null;
   }
 
   /**
@@ -119,11 +138,17 @@ public record LauncherModel(
     }
     List<Vehicle> vehicles = new ArrayList<>(stages.size() + 1);
     for (int i = 0; i < stages.size(); i++) {
-      vehicles.add(stages.get(i).toVehicle(propellantLoads[i]));
+      StageModel stage = stages.get(i);
+      LaunchVehicle vehicle = stage.toVehicle(propellantLoads[i]);
+      vehicles.add(carriesTheFairing(stage) ? vehicle.carrying(fairing.mass()) : vehicle);
     }
     vehicles.add(payload);
     return new VehicleStack(
         List.copyOf(vehicles), StagingPlan.forLauncher(stages, propellantLoads, ascentProfile));
+  }
+
+  private boolean carriesTheFairing(StageModel stage) {
+    return hasFairing() && stage.capabilities().role() == fairing.droppedWith();
   }
 
   /**

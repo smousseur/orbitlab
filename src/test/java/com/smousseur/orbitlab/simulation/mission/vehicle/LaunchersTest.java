@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.smousseur.orbitlab.simulation.flight.StandardAtmosphere;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.Fairing;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.IgnitionMode;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.PropellantType;
@@ -128,6 +129,38 @@ class LaunchersTest {
     assertEquals(4_500_000, peak, 60_000);
     assertEquals(327.0, core.propulsion().massFlow(), 3.0);
     assertEquals(468.0, core.propellantCapacity() / core.propulsion().massFlow(), 1.0);
+  }
+
+  /**
+   * Flight VA267 separates its core 463 s after lift-off, and the manual puts that separation 6 s
+   * after the cut-off. Burning all it holds, the core would run 12 s longer.
+   */
+  @Test
+  void ariane64_theCoreCutsOffWhenTheOneOfFlightVa267Does() {
+    StageModel core = Launchers.ARIANE_64.stages().get(1);
+
+    assertEquals(3_800, core.unitUnburntPropellant(), 0.0);
+    assertEquals(
+        457.0, core.burnable(core.propellantCapacity()) / core.propulsion().massFlow(), 0.5);
+  }
+
+  /** The long fairing of Ariane 6 weighs 2.6 t, the one of a Falcon 1.7. */
+  @Test
+  void eachLauncherCarriesItsFairingAndDropsItWithALowerStage() {
+    assertEquals(new Fairing(2_600, StageRole.BOOSTER), Launchers.ARIANE_64.fairing());
+    assertEquals(new Fairing(1_700, StageRole.CORE), Launchers.FALCON_HEAVY.fairing());
+  }
+
+  @Test
+  void onlyTheCoreOfTheAriane64KeepsPropellant() {
+    List<String> keeping =
+        Launchers.all().stream()
+            .flatMap(launcher -> launcher.stages().stream())
+            .filter(stage -> stage.unitUnburntPropellant() > 0)
+            .map(StageModel::name)
+            .toList();
+
+    assertEquals(List.of("LLPM (Vulcain 2.1)"), keeping);
   }
 
   /**
@@ -337,6 +370,9 @@ class LaunchersTest {
     assertEquals(981_000, s2.propulsion().thrust(), 1e-6);
 
     assertSame(payload, vehicles.get(3));
-    assertEquals(66_000 + 600_000 + 4_000 + 50_000 + payload.getMass(), stack.getMass(), 1e-6);
+    // The former factory had no fairing.
+    double fairing = Launchers.FALCON_HEAVY.fairing().mass();
+    assertEquals(
+        66_000 + 600_000 + 4_000 + 50_000 + fairing + payload.getMass(), stack.getMass(), 1e-6);
   }
 }

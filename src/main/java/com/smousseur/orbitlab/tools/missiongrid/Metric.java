@@ -247,9 +247,8 @@ public enum Metric {
   /**
    * Judged where the payload is the published capacity: a kilogram left there is about a kilogram
    * of payload more, so a launcher that keeps many is stronger than the real one. A tenth of the
-   * payload is a convention. It is wider than the 5 % the masses are held to, because neither the
-   * fairing nor what the upper stage keeps to leave its orbit is modelled, and both would take from
-   * it.
+   * payload is a convention. It is wider than the 5 % the masses are held to, because what the
+   * upper stage keeps to leave its orbit is not modelled, and would take from it.
    */
   UPPER_LEFT_MASS(
       "Ergol restant dans l'étage supérieur, en masse",

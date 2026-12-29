@@ -181,8 +181,8 @@ public record StagingPlan(
     double boosterFlow = massFlow(boosters, 1.0);
     double coreSharedFlow = massFlow(core, profile.coreThrottle());
     double coreLeft =
-        propellantLoads[boosterIndex + 1]
-            - propellantLoads[boosterIndex] * coreSharedFlow / boosterFlow;
+        core.burnable(propellantLoads[boosterIndex + 1])
+            - boosters.burnable(propellantLoads[boosterIndex]) * coreSharedFlow / boosterFlow;
 
     double epsilon = massFlow(core, 1.0) * SETTLING_EPSILON;
     if (coreLeft < -epsilon) {

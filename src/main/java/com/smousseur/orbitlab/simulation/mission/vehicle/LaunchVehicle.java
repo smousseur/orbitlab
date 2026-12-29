@@ -6,9 +6,10 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.model.AerodynamicProper
  * A single-stage launch vehicle with a fixed dry mass, propellant capacity, and propulsion system.
  * Provides factory methods for standard launcher stage configurations.
  *
- * @param dryMass the structural mass of this stage without propellant (kg)
- * @param propellantCapacity the maximum propellant mass this stage can carry (kg)
- * @param propellantLoad the propellant mass actually loaded (kg)
+ * @param dryMass what this stage weighs once its engines have burnt all they can, and is dropped
+ *     with (kg): its structure, the propellant it never burns, and what it carries besides
+ * @param propellantCapacity the maximum propellant mass this stage can burn (kg)
+ * @param propellantLoad the propellant mass this stage will burn (kg)
  * @param propulsion the propulsion system of this stage
  * @param aerodynamics the frontal area and drag coefficient of the stage, or {@code null} when it
  *     declares none — a stage that declares none does not drag
@@ -37,6 +38,12 @@ public record LaunchVehicle(
 
   public LaunchVehicle(double dryMass, double propellantCapacity, PropulsionSystem propulsion) {
     this(dryMass, propellantCapacity, propellantCapacity, propulsion, null);
+  }
+
+  /** This stage weighed down by a mass that is dropped with it (kg). */
+  public LaunchVehicle carrying(double mass) {
+    return new LaunchVehicle(
+        dryMass + mass, propellantCapacity, propellantLoad, propulsion, aerodynamics);
   }
 
   /**

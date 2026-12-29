@@ -9,7 +9,8 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
  * @param stageIndex the stack index of the stage that was active, hence the one dropped
  * @param role that stage's role, or {@code null} on a stack that declares none
  * @param mass the mass that left (kg)
- * @param dryMass the dry mass of that stage (kg)
+ * @param dryMass the dry mass of that stage, with the fairing that leaves with it and the
+ *     propellant it never burns (kg)
  * @param propellantLeft the propellant still in its tanks (kg)
  * @param altitude the altitude at that date, above the body flown around (m)
  * @param speed the inertial speed at that date, about that body (m/s)

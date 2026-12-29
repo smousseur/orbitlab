@@ -144,6 +144,72 @@ class StageModelTest {
     assertThrows(IllegalArgumentException.class, () -> boosters(0));
   }
 
+  @Test
+  void theUnburntPropellantIsCarriedAndNotBurnt() {
+    LaunchVehicle vehicle = liquidKeeping(4_000).toVehicle(100_000);
+
+    assertEquals(110_000, vehicle.getMass(), 1e-6);
+    assertEquals(96_000, vehicle.propellantLoad(), 1e-6);
+    assertEquals(96_000, vehicle.propellantCapacity(), 1e-6);
+    assertEquals(14_000, vehicle.dryMass(), 1e-6);
+  }
+
+  @Test
+  void theUnburntPropellantLeavesThePublishedFiguresReadable() {
+    StageModel stage = liquidKeeping(4_000);
+
+    assertEquals(10_000, stage.dryMass(), 1e-6);
+    assertEquals(100_000, stage.propellantCapacity(), 1e-6);
+    assertEquals(96_000, stage.burnable(100_000), 1e-6);
+  }
+
+  @Test
+  void aStageHoldingLessThanItsUnburntPropellantBurnsNothing() {
+    LaunchVehicle vehicle = liquidKeeping(4_000).toVehicle(3_000);
+
+    assertEquals(0, vehicle.propellantLoad(), 1e-6);
+    assertEquals(13_000, vehicle.getMass(), 1e-6);
+  }
+
+  @Test
+  void theUnburntPropellantIsTheOneOfEachExemplar() {
+    StageModel two =
+        new StageModel(
+            "Two", 10_000, 100_000, 4_000, new PropulsionSystem(300, 1_000_000), LIQUID, null, 2);
+
+    assertEquals(192_000, two.toVehicle(200_000).propellantLoad(), 1e-6);
+    assertEquals(28_000, two.toVehicle(200_000).dryMass(), 1e-6);
+  }
+
+  @Test
+  void anUnburntPropellantOutsideTheTank_rejected() {
+    assertThrows(IllegalArgumentException.class, () -> liquidKeeping(-1));
+    assertThrows(IllegalArgumentException.class, () -> liquidKeeping(Double.NaN));
+    assertThrows(IllegalArgumentException.class, () -> liquidKeeping(100_001));
+  }
+
+  /** A solid burns its curve to the end: what it would keep is propellant its curve lacks. */
+  @Test
+  void aSolidOnItsCurveBurnsItsLoadLessWhatItKeeps() {
+    StageModel solid =
+        new StageModel(
+            "P120C",
+            7_000,
+            142_000,
+            1_000,
+            PropulsionSystem.solid(278.5, 141_000, 4.5, CURVE),
+            SOLID,
+            null,
+            1);
+
+    assertEquals(141_000, solid.toVehicleFullyLoaded().propellantLoad(), 1e-6);
+  }
+
+  private static StageModel liquidKeeping(double unburnt) {
+    return new StageModel(
+        "Liquid", 10_000, 100_000, unburnt, new PropulsionSystem(300, 1_000_000), LIQUID, null, 1);
+  }
+
   private static final ThrustCurve CURVE =
       new ThrustCurve(new double[][] {{0, 4_000}, {60, 3_000}, {100, 3_300}, {140, 0}});
 

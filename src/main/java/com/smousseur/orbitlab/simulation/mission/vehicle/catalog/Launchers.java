@@ -3,6 +3,7 @@ package com.smousseur.orbitlab.simulation.mission.vehicle.catalog;
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AerodynamicProperties;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.Fairing;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.LauncherModel;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrustCurve;
@@ -65,6 +66,12 @@ public final class Launchers {
       new PropulsionSystem(311, 8_227_000, 6.12);
 
   /**
+   * The fairing of a Falcon, given at 1.7 t by Wikipedia for want of a figure from SpaceX. Europa
+   * Clipper dropped it 25 s after its core, the closest separation to that date.
+   */
+  private static final Fairing FALCON_FAIRING = new Fairing(1_700, StageRole.CORE);
+
+  /**
    * Falcon Heavy (expendable): two strap-on cores burning in parallel with a third, identical
    * central one, then the Merlin Vacuum upper stage. The upper stage max coast (2 h) exceeds any
    * parking coast but not a GTO coast to apogee (~5 h 15), which delegates distant circularization
@@ -108,7 +115,7 @@ public final class Launchers {
                   // π·1.83² for one 3.66 m core (diameter verified 2026-08-20). Declared per
                   // exemplar, the three cores now total 31.5 m² where the aggregate rounded to
                   // 31.6; the exact value is 31.56, so this is the closer of the two. The fairing
-                  // is not modeled — it does not exceed the section. Cd 0.4 is the middle of the
+                  // adds no area: it does not exceed the section. Cd 0.4 is the middle of the
                   // usual 0.3–0.5 bracket for a slender launcher in continuum flow, referred to
                   // that same area; NO transonic peak is represented.
                   new AerodynamicProperties(10.5, 0.4),
@@ -152,7 +159,8 @@ public final class Launchers {
           // centre core MECO T+3:04, so 31 s alone — which does not pin the fraction closer than
           // [0.78, 0.83].
           new AscentProfile(7.0, 3.0, 2.0, 0.81, FALCON_HEAVY_MAX_PRESSURE, FALCON_HEAVY_THROTTLE),
-          70.0);
+          70.0,
+          FALCON_FAIRING);
 
   /**
    * Thrust of a P120C in vacuum, in kilonewtons over seconds. Read off figure 6 of the paper
@@ -211,6 +219,12 @@ public final class Launchers {
           });
 
   /**
+   * The 20 m fairing of Ariane 6, given at 2.6 t by ESA. Flight VA267 drops it 191 s after
+   * lift-off, 46 s after its boosters and more than four minutes before its core.
+   */
+  private static final Fairing ARIANE_LONG_FAIRING = new Fairing(2_600, StageRole.BOOSTER);
+
+  /**
    * Ariane 64: four P120C strap-on boosters, a Vulcain 2.1 core, a Vinci upper stage.
    *
    * <p><b>Every figure is a published one, for the vehicle in vacuum.</b> The masses are those of
@@ -233,7 +247,7 @@ public final class Launchers {
    * of the normalized stack, which at this height is 20.6 m against the 20 m of Ariane 6's long
    * fairing; the core's 0.0925 gives 5.83 m against the 5.40 m its own 22.9 m2 declares, the excess
    * being the bounding box of what hangs off it. The boosters of the mesh do <em>not</em> agree.
-   * The mass of the fairing is not modelled: none is published.
+   * The fairing is {@link #ARIANE_LONG_FAIRING}.
    */
   public static final LauncherModel ARIANE_64 =
       new LauncherModel(
@@ -266,6 +280,9 @@ public final class Launchers {
                   23_000,
                   // Of the 154 t loaded, what is left at lift-off: the Vulcain is lit 7 s earlier.
                   152_000,
+                  // Not published: deduced from flight VA267, whose core separates 463 s after
+                  // lift-off, 6 s after its cut-off. Burning the 152 t would take it 12 s longer.
+                  3_800,
                   // pi*1.05^2 for a nozzle 2.1 m across.
                   new PropulsionSystem(431, 1_371_000, 3.46),
                   new StageCapabilities(
@@ -275,7 +292,8 @@ public final class Launchers {
                       PropellantType.CRYOGENIC,
                       0.0,
                       StageRole.CORE),
-                  new AerodynamicProperties(22.9, 0.4)),
+                  new AerodynamicProperties(22.9, 0.4),
+                  1),
               new StageModel(
                   "S2 (ULPM, Vinci)",
                   7_000,
@@ -301,7 +319,8 @@ public final class Launchers {
               ARIANE_64_MAX_PRESSURE,
               ARIANE_64_MAX_SIDE_LOAD,
               ThrottleProgram.FULL_THRUST),
-          63.0);
+          63.0,
+          ARIANE_LONG_FAIRING);
 
   private static final List<LauncherModel> CATALOG = List.of(FALCON_HEAVY, ARIANE_64);
 
