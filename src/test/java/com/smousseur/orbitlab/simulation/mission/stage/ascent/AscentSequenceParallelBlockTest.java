@@ -12,6 +12,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.StagingPlan;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.VehicleStack;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -101,6 +102,7 @@ class AscentSequenceParallelBlockTest {
         vehicles,
         new StagingPlan(
             List.of(StageRole.BOOSTER, StageRole.CORE, StageRole.UPPER, StageRole.KICK),
-            new StagingPlan.ParallelBlock(0, grouped, 1.0, grouped ? 0.0 : 100_000, 2)));
+            new StagingPlan.ParallelBlock(
+                0, grouped, ThrottleProgram.FULL_THRUST, grouped ? 0.0 : 100_000, 2)));
   }
 }

@@ -38,11 +38,10 @@ import org.orekit.time.AbsoluteDate;
  * nozzles.
  *
  * <p>The mass flow, normalised by the active stage's nominal flow {@code thrust / (Isp·g0)}, serves
- * two purposes. Inside a burn it is the throttle: 1.0000 for an engine at full thrust — the core of
- * a parallel block included, whose own throttle lives in the block's aggregate propulsion — and
- * less where the launcher holds its lower stages back. On the edges of a burn, once compared with
- * what the launcher asked for at that instant, it tells where the engine ignites and cuts off
- * inside its sampling step.
+ * two purposes. Inside a burn it is the throttle: 1.0000 for an engine at full thrust, and less
+ * where the launcher holds its lower stages back, a parallel block for the part each of its engines
+ * holds back. On the edges of a burn, once compared with what the launcher asked for at that
+ * instant, it tells where the engine ignites and cuts off inside its sampling step.
  */
 public final class BurnTimeline {
 

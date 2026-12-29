@@ -11,6 +11,7 @@ import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.operation.EarthOrbitMission;
 import com.smousseur.orbitlab.simulation.mission.optimizer.OptimizationResult;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
+import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
@@ -34,7 +35,10 @@ class FalconHeavyPeakPressureTest {
   /**
    * The ascent the search retains for 10 t to 400 km from Kourou: its end (s), exponent and hold.
    */
-  private static final double[] LOW_ORBIT_TURN = {315.2, 0.7135, 0.9666};
+  private static final double[] LOW_ORBIT_TURN = {347.29, 0.5555, 0.8599};
+
+  private static final Spacecraft PAYLOAD =
+      new Spacecraft(10_000, 0, new PropulsionSystem(300, 400));
 
   private static final AscentProfile PROFILE = Launchers.FALCON_HEAVY.ascentProfile();
 
@@ -46,9 +50,7 @@ class FalconHeavyPeakPressureTest {
     OrekitService.get().initialize();
     Mission mission =
         new EarthOrbitMission(
-            "peak",
-            LaunchConfiguration.fullyLoaded(Launchers.FALCON_HEAVY, Spacecraft.LEGACY),
-            400_000.0);
+            "peak", LaunchConfiguration.fullyLoaded(Launchers.FALCON_HEAVY, PAYLOAD), 400_000.0);
     mission.setAtmosphere(AtmosphereModel.NRLMSISE);
     SpacecraftState pad = mission.getInitialState(AbsoluteDate.J2000_EPOCH);
     mission.setCurrentState(pad);

@@ -13,7 +13,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
  *     drifts with; small, so a float holds them to well under a frame
  * @param pressureFactor how thin the air is, 0 at sea level and 1 in vacuum
  * @param clockRate the simulated seconds per real second, negative when rewinding, zero when paused
- * @param coreThrottle the fraction of its thrust the core applies while the boosters burn
+ * @param coreThrottle the fraction of its thrust the core applies now, beside the boosters
  */
 public record PlumeDrive(
     StageRole role,

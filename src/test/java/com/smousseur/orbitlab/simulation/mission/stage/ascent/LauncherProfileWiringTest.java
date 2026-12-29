@@ -151,7 +151,7 @@ class LauncherProfileWiringTest {
 
   private static double costOfOneAscent(LauncherModel launcher, AtmosphereModel atmosphere) {
     GravityTurnProblem search = ascentSearch(launcher, atmosphere);
-    return search.computeCost(search.propagate(new double[] {315.0, 0.71, 0.96}));
+    return search.computeCost(search.propagate(new double[] {355.0, 0.71, 0.90}));
   }
 
   private static GravityTurnProblem ascentSearch(

@@ -157,7 +157,7 @@ public record VehicleStack(List<Vehicle> vehicles, StagingPlan stagingPlan) impl
             blockDryMass,
             boosters.propellantCapacity() + core.propellantCapacity(),
             boosters.propellantLoad() + core.propellantLoad(),
-            aggregatePropulsion(boosters, core, block.coreThrottle()),
+            aggregatePropulsion(boosters, core),
             aggregateAerodynamics(boosters, core));
     return entryInfo(b, aggregate, blockMassAbove, blockDryMassAbove);
   }
@@ -167,13 +167,14 @@ public record VehicleStack(List<Vehicle> vehicles, StagingPlan stagingPlan) impl
    * thrusts and specific impulses the total thrust and the total flow are both constant, so one
    * equivalent engine reproduces the mass history and the acceleration exactly — the aggregation
    * loses nothing, it only stops being written by hand. Solid boosters bend that engine by their
-   * part of its thrust and by their part of its flow, which loses nothing either.
+   * part of its thrust and by their part of its flow, which loses nothing either. The engine is the
+   * one of the pad, every stage at full thrust: what they hold back in flight comes off it through
+   * {@link ParallelBlock#throttle()}.
    */
-  private static PropulsionSystem aggregatePropulsion(
-      Vehicle boosters, Vehicle core, double throttle) {
-    double thrust = boosters.propulsion().thrust() + throttle * core.propulsion().thrust();
-    double boosterFlow = massFlow(boosters, 1.0);
-    double flow = boosterFlow + massFlow(core, throttle);
+  private static PropulsionSystem aggregatePropulsion(Vehicle boosters, Vehicle core) {
+    double thrust = boosters.propulsion().thrust() + core.propulsion().thrust();
+    double boosterFlow = boosters.propulsion().massFlow();
+    double flow = boosterFlow + core.propulsion().massFlow();
     BurnProfile boosterProfile = boosters.propulsion().profile();
     BurnProfile profile =
         boosterProfile.isSteady()
@@ -210,11 +211,6 @@ public record VehicleStack(List<Vehicle> vehicles, StagingPlan stagingPlan) impl
     return new AerodynamicProperties(section, weighted / section);
   }
 
-  private static double massFlow(Vehicle vehicle, double throttle) {
-    PropulsionSystem propulsion = vehicle.propulsion();
-    return throttle * propulsion.thrust() / (propulsion.isp() * Constants.G0_STANDARD_GRAVITY);
-  }
-
   /**
    * Splits the propellant still aboard across the physical stages, instead of reporting a single
    * stack-wide total. Given the current mass, the active stage holds {@link
@@ -223,9 +219,9 @@ public record VehicleStack(List<Vehicle> vehicles, StagingPlan stagingPlan) impl
    * untouched at its full load.
    *
    * <p><b>A parallel block is the one active stage holding two tanks</b>, and they drain together.
-   * Both flows are known over the whole shared phase, constant or along the thrust curve of the
-   * boosters, so the split depends on nothing but the total consumed and this stays a pure function
-   * of the current mass.
+   * Both flows are known over the whole shared phase, constant, along the thrust curve of the
+   * boosters or at the levels the launcher holds, so the split depends on nothing but the total
+   * consumed and this stays a pure function of the current mass.
    *
    * <p>A stage jettisoned early with propellant aboard is the one case this cannot see after the
    * fact: once the mass has dropped, the discarded propellant is indistinguishable from burnt
@@ -266,8 +262,11 @@ public record VehicleStack(List<Vehicle> vehicles, StagingPlan stagingPlan) impl
       double flow = propulsion.massFlow();
       return flow * propulsion.profile().burntByTheCurve(consumed / flow);
     }
-    double boosterFlow = massFlow(vehicles.get(block.bottomIndex()), 1.0);
-    double coreFlow = massFlow(vehicles.get(block.coreIndex()), block.coreThrottle());
+    if (block.throttle().sharesUnevenly()) {
+      return block.throttle().burntByTheBoosters(getMass(), consumed, propulsion);
+    }
+    double boosterFlow = vehicles.get(block.bottomIndex()).propulsion().massFlow();
+    double coreFlow = vehicles.get(block.coreIndex()).propulsion().massFlow();
     return consumed * (boosterFlow / (boosterFlow + coreFlow));
   }
 }

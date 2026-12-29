@@ -12,6 +12,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.StagingPlan;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.VehicleStack;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.CoreThrottle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import java.util.List;
@@ -87,14 +88,17 @@ class GravityTurnManeuverParallelBlockTest {
     assertEquals(meco, plan.stagingCompleteTime(), 1e-9, "staging completes at the MECO");
   }
 
-  /** 0.3 of the flow is spared over 41 s: the block burns 12.3 s longer, and the core no more. */
+  /**
+   * The boosters, four fifths of the block, spare 0.3 of their flow over 41 s: the block burns 9.84
+   * s longer, and the core once alone no more.
+   */
   @Test
   void aReductionMakesTheFirstBurnLongerByWhatItSpares() {
     VehicleStack reduced =
         throttledStack(new ThrottleProgram(0.7, 30.0, 75.0, Double.POSITIVE_INFINITY));
 
     assertEquals(
-        maneuverOf(splitStack()).getBurn1Duration() + 12.3,
+        maneuverOf(splitStack()).getBurn1Duration() + 0.8 * 0.3 * 41.0,
         maneuverEnteredAt(7.0, reduced).getBurn1Duration(),
         1e-6);
     assertEquals(
@@ -110,7 +114,7 @@ class GravityTurnManeuverParallelBlockTest {
         throttledStack(new ThrottleProgram(0.7, 30.0, 75.0, Double.POSITIVE_INFINITY));
 
     assertEquals(
-        maneuverOf(splitStack()).getBurn1Duration() + 0.3 * (21.0 + 2.0),
+        maneuverOf(splitStack()).getBurn1Duration() + 0.8 * 0.3 * (21.0 + 2.0),
         maneuverEnteredAt(50.0, reduced).getBurn1Duration(),
         1e-6);
   }
@@ -207,8 +211,15 @@ class GravityTurnManeuverParallelBlockTest {
   private static VehicleStack throttledStack(ThrottleProgram program) {
     VehicleStack full = splitStack();
     StagingPlan plan = full.stagingPlan();
-    return new VehicleStack(
-        full.vehicles(), new StagingPlan(plan.roles(), plan.parallelBlock(), program));
+    StagingPlan.ParallelBlock steady = plan.parallelBlock();
+    StagingPlan.ParallelBlock throttled =
+        new StagingPlan.ParallelBlock(
+            steady.bottomIndex(),
+            steady.groupedJettison(),
+            program.besideCore(CoreThrottle.FULL_THRUST, 0.2),
+            steady.coreLeftAtBoosterBurnout(),
+            steady.boosterCount());
+    return new VehicleStack(full.vehicles(), new StagingPlan(plan.roles(), throttled, program));
   }
 
   private static VehicleStack splitStack() {
@@ -231,7 +242,8 @@ class GravityTurnManeuverParallelBlockTest {
         vehicles,
         new StagingPlan(
             List.of(StageRole.BOOSTER, StageRole.CORE, StageRole.UPPER, StageRole.KICK),
-            new StagingPlan.ParallelBlock(0, grouped, 1.0, coreLeftAtBoosterBurnout, 2)));
+            new StagingPlan.ParallelBlock(
+                0, grouped, ThrottleProgram.FULL_THRUST, coreLeftAtBoosterBurnout, 2)));
   }
 
   private static VehicleStack sequentialStack() {

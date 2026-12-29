@@ -10,6 +10,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.StagingPlan;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.VehicleStack;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import java.util.List;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
@@ -159,6 +160,6 @@ class AscentPlanCorePhaseTest {
         vehicles,
         new StagingPlan(
             List.of(StageRole.BOOSTER, StageRole.CORE, StageRole.UPPER, StageRole.KICK),
-            new StagingPlan.ParallelBlock(0, false, 1.0, 100_000, 2)));
+            new StagingPlan.ParallelBlock(0, false, ThrottleProgram.FULL_THRUST, 100_000, 2)));
   }
 }

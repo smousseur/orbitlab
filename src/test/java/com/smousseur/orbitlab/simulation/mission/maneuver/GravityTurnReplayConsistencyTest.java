@@ -19,6 +19,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Payloads;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.CoreThrottle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.LauncherModel;
 import java.util.List;
 import org.apache.logging.log4j.LogManager;
@@ -184,7 +185,7 @@ class GravityTurnReplayConsistencyTest {
             profile.verticalAscentDuration(),
             profile.pitchKickAngleDeg(),
             profile.interstageCoastDuration(),
-            1.0,
+            CoreThrottle.FULL_THRUST,
             profile.maxDynamicPressure()));
   }
 

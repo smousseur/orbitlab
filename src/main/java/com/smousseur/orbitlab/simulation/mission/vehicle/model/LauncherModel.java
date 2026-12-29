@@ -6,7 +6,6 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.StagingPlan;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.IgnitionMode;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageModel;
-import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -89,37 +88,23 @@ public record LauncherModel(
    * of the thrust. Summing the ground-lit stages is the grandeur a reader actually compares between
    * launchers, and it stays right whatever the catalog does to its staging afterwards.
    *
-   * <p><b>A throttled core leaves the pad throttled.</b> The sum is taken at the thrust each stage
-   * actually applies, so a launcher holding its core at {@code f} during the shared phase reports
-   * what it produces rather than what it has installed — the field is named after an instant of
-   * flight, and it is the one figure of the wizard card a reader can check against the trajectory .
-   * The factor is 1 on every launcher that does not throttle.
-   *
-   * <p><b>Solids leave the pad at the start of their curve, and the air takes its part</b>, for the
-   * same reason: both are what the vehicle pushes with at that instant.
+   * <p><b>No throttle takes its part</b>: none may start before the vertical ascent ends. Solids
+   * leave the pad at the start of their curve, and the air takes its part, since both are what the
+   * vehicle pushes with at that instant.
    *
    * @return the lift-off thrust in newtons
    */
   public double liftOffThrust() {
     return stages.stream()
         .filter(stage -> stage.capabilities().ignition() == IgnitionMode.GROUND)
-        .mapToDouble(this::liftOffThrustOf)
+        .mapToDouble(LauncherModel::liftOffThrustOf)
         .sum();
   }
 
-  private double liftOffThrustOf(StageModel stage) {
+  private static double liftOffThrustOf(StageModel stage) {
     PropulsionSystem propulsion = stage.propulsion();
-    return propulsion.thrust() * throttleOf(stage) * propulsion.profile().thrustLevel(0.0)
+    return propulsion.thrust() * propulsion.profile().thrustLevel(0.0)
         - propulsion.nozzleExitArea() * StandardAtmosphere.pressure(0.0);
-  }
-
-  /**
-   * The fraction of its thrust a ground-lit stage applies at lift-off. Only the core is throttled,
-   * and a profile declaring a throttle without a booster stage to share the phase with is refused
-   * by the constructor — so the factor is 1 on a sequential launcher without testing for one.
-   */
-  private double throttleOf(StageModel stage) {
-    return stage.capabilities().role() == StageRole.CORE ? ascentProfile.coreThrottle() : 1.0;
   }
 
   /**
@@ -143,8 +128,10 @@ public record LauncherModel(
       vehicles.add(carriesTheFairing(stage) ? vehicle.carrying(fairing.mass()) : vehicle);
     }
     vehicles.add(payload);
+    double liftOffMass = vehicles.stream().mapToDouble(Vehicle::getMass).sum();
     return new VehicleStack(
-        List.copyOf(vehicles), StagingPlan.forLauncher(stages, propellantLoads, ascentProfile));
+        List.copyOf(vehicles),
+        StagingPlan.forLauncher(stages, propellantLoads, ascentProfile, liftOffMass));
   }
 
   private boolean carriesTheFairing(StageModel stage) {

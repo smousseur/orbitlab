@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.smousseur.orbitlab.simulation.flight.StandardAtmosphere;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.CoreThrottle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.Fairing;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.IgnitionMode;
@@ -260,9 +261,8 @@ class LaunchersTest {
    * every ground-lit entry. Reading the bottom entry alone would leave the core of a split Falcon
    * Heavy out.
    *
-   * <p>Two boosters at their thrust of the ground plus a core held at 0.81 of its own, the air
-   * pushing back on the nozzles of all three — the 22.8 MN published are what the vehicle has, not
-   * what it leaves the pad with.
+   * <p>A Falcon Heavy leaves the pad with its three cores at full thrust, the air pushing back on
+   * their nozzles: the 22.8 MN published.
    *
    * <p>15.4 MN is published for the Ariane 64. Its boosters build up: at ignition the curve is 6 %
    * short of it, and passes it before the third second.
@@ -271,7 +271,8 @@ class LaunchersTest {
   void liftOffThrust_sumsTheGroundLitStagesAtTheThrustTheyApply() {
     double air = 3 * 6.12 * StandardAtmosphere.pressure(0.0);
 
-    assertEquals(16_454_000 + 0.81 * 8_227_000 - air, Launchers.FALCON_HEAVY.liftOffThrust(), 1e-6);
+    assertEquals(3 * 8_227_000 - air, Launchers.FALCON_HEAVY.liftOffThrust(), 1e-6);
+    assertEquals(22_800_000, Launchers.FALCON_HEAVY.liftOffThrust(), 50_000);
     assertEquals(15_400_000, Launchers.ARIANE_64.liftOffThrust(), 1_000_000);
   }
 
@@ -283,9 +284,6 @@ class LaunchersTest {
             .mapToDouble(
                 stage ->
                     stage.propulsion().thrust()
-                            * (stage.capabilities().role() == StageRole.CORE
-                                ? Launchers.FALCON_HEAVY.ascentProfile().coreThrottle()
-                                : 1.0)
                         - stage.propulsion().nozzleExitArea() * StandardAtmosphere.pressure(0.0))
             .sum();
 
@@ -293,23 +291,46 @@ class LaunchersTest {
   }
 
   /**
-   * The Falcon Heavy's three cores being identical, thrust and propellant are in the same ratio and
-   * both blocks would flame out at the same instant; throttling the centre one is what gives it a
-   * solo phase.
+   * Its three cores being identical, they would all run dry together: holding the centre one back
+   * is what gives it a phase of its own. 51 % is the lowest thrust published for a Merlin at the
+   * ground, 419 kN of 816.
    */
   @Test
-  void falconHeavy_throttlesItsCoreDuringTheSharedPhase() {
-    assertTrue(Launchers.FALCON_HEAVY.ascentProfile().throttlesCore());
-    assertEquals(0.81, Launchers.FALCON_HEAVY.ascentProfile().coreThrottle(), 0.0);
+  void falconHeavy_holdsItsCoreAtTheLowestThrustOfItsEngines() {
+    CoreThrottle core = Launchers.FALCON_HEAVY.ascentProfile().coreThrottle();
+
+    assertEquals(new CoreThrottle(0.51, 15.0), core);
+    assertEquals(419.0 / 816.0, core.level(), 0.005);
   }
 
-  /** Its nine engines a core throttle down while the air is thickest, then as the tanks empty. */
+  /** Its boosters throttle down while the air is thickest, and all three cores as they empty. */
   @Test
   void falconHeavy_holdsItsThrustBackThroughTheDensestAirAndAtSixG() {
     AscentProfile profile = Launchers.FALCON_HEAVY.ascentProfile();
 
-    assertEquals(new ThrottleProgram(0.76, 30.0, 82.0, 6.0), profile.throttle());
+    assertEquals(new ThrottleProgram(0.70, 40.0, 125.0, 6.0), profile.throttle());
     assertEquals(37_000.0, profile.maxDynamicPressure(), 0.0);
+  }
+
+  /**
+   * Europa Clipper left with 5.8 t and none of its cores to be recovered: its boosters cut off 183
+   * s after lift-off and its core at 242.
+   */
+  @Test
+  void falconHeavy_cutsOffItsCoresWhenTheOneOfEuropaClipperDid() {
+    Spacecraft payload = new Spacecraft(5_800, 0, new PropulsionSystem(300, 400));
+    VehicleStack stack = Launchers.FALCON_HEAVY.instantiateFullyLoaded(payload);
+    ActiveStageInfo block = stack.resolveActiveStage(stack.getMass());
+    ActiveStageInfo core = stack.resolveActiveStage(block.massAfterJettison());
+
+    double boosterCutoff =
+        block.burnDuration(0.0, stack.getMass(), block.remainingFuel(stack.getMass()));
+    double alone = block.massAfterJettison();
+    double coreCutoff =
+        boosterCutoff + core.burnDuration(boosterCutoff, alone, core.remainingFuel(alone));
+
+    assertEquals(183.0, boosterCutoff, 0.05 * 183.0);
+    assertEquals(242.0, coreCutoff, 0.05 * 242.0);
   }
 
   /** Its boosters burn on through the dense air: only its attitude can spare the vehicle there. */
@@ -352,14 +373,13 @@ class LaunchersTest {
     List<Vehicle> vehicles = stack.vehicles();
     assertEquals(4, vehicles.size());
 
-    // Since PHY-8 / L3 the core is throttled, so the block the stack resolves is the boosters
-    // alone: their 44 t of dry mass, and their thrust plus 0.81 of the core's. The former S1's 66 t
-    // are still the sum of the two catalog entries, which
+    // The core outlives the boosters, so the block the stack resolves drops them alone: their 44 t
+    // of dry mass. The former S1's 66 t are still the sum of the two catalog entries, which
     // falconHeavy_theBlockAggregatesToTheFormerFirstStage asserts.
     ActiveStageInfo block = stack.resolveActiveStage(stack.getMass());
     assertEquals(44_000, block.dryMass(), 1e-6);
     assertEquals(311, block.propulsion().isp(), 1e-6);
-    assertEquals(16_454_000 + 0.81 * 8_227_000, block.propulsion().thrust(), 1e-6);
+    assertEquals(3 * 8_227_000, block.propulsion().thrust(), 1e-6);
     assertEquals(
         600_000, vehicles.getFirst().propellantLoad() + vehicles.get(1).propellantLoad(), 1e-6);
 

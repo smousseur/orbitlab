@@ -189,7 +189,7 @@ class FlightStatisticsTest {
                 stage(200.0, 800.0, 400.0, 2.0)),
             new StagingPlan(
                 List.of(StageRole.BOOSTER, StageRole.CORE, StageRole.UPPER),
-                new StagingPlan.ParallelBlock(0, false, 1.0, 3_000.0, 2)));
+                new StagingPlan.ParallelBlock(0, false, ThrottleProgram.FULL_THRUST, 3_000.0, 2)));
     FlightStatistics flight =
         FlightStatistics.of(
             new MissionEphemeris(

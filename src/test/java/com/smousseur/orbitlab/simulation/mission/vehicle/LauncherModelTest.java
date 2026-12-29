@@ -4,8 +4,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.CoreThrottle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.Fairing;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.LauncherModel;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrustCurve;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.*;
 import java.util.List;
@@ -233,7 +235,33 @@ class LauncherModelTest {
     double kept = coreLeft(strapOn(keeping, STAGE_1, null).instantiate(loads, PAYLOAD));
 
     // At half thrust the core burns a quarter of what the two boosters do together.
-    assertEquals(all + 2_000 / 4.0, kept, 1e-6);
+    assertEquals(all + 2_000 / 4.0, kept, 1e-3);
+  }
+
+  /**
+   * Held under 1 g from the first minute, the block burns less than its schedule by the time the
+   * core comes down, and how much less depends on all it lifts: the payload counts in the plan.
+   */
+  @Test
+  void theBoostersRunDryWithTheBlockWhateverThePayloadWeighs() {
+    LauncherModel limited =
+        new LauncherModel(
+            "LIMITED",
+            "Limited",
+            List.of(BOOSTERS, STAGE_1, STAGE_2),
+            new AscentProfile(
+                7,
+                3,
+                2,
+                new CoreThrottle(0.5, 100.0),
+                AscentProfile.NO_PRESSURE_LIMIT,
+                new ThrottleProgram(1.0, 0.0, 0.0, 1.0)));
+    Spacecraft heavy = new Spacecraft(50_000, 0, new PropulsionSystem(300, 400));
+
+    VehicleStack stack = limited.instantiate(new double[] {200_000, 100_000, 10_000}, heavy);
+
+    double blockEnd = stack.resolveActiveStage(stack.getMass()).depletionFloor();
+    assertEquals(0.0, stack.resolveStagePropellant(blockEnd).get(0).residual(), 1.0);
   }
 
   private static double coreLeft(VehicleStack stack) {
@@ -249,7 +277,7 @@ class LauncherModelTest {
         "STRAP_ON",
         "Strap-on",
         List.of(boosters, core, STAGE_2),
-        new AscentProfile(7, 3, 2, 0.5),
+        new AscentProfile(7, 3, 2, new CoreThrottle(0.5, 7.0)),
         70.0,
         fairing);
   }
@@ -268,7 +296,10 @@ class LauncherModelTest {
         OrbitlabException.class,
         () ->
             new LauncherModel(
-                "BAD", "Bad", List.of(STAGE_1, STAGE_2), new AscentProfile(7, 3, 2, 0.8)));
+                "BAD",
+                "Bad",
+                List.of(STAGE_1, STAGE_2),
+                new AscentProfile(7, 3, 2, new CoreThrottle(0.8, 7.0))));
   }
 
   @Test

@@ -4,11 +4,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.CoreThrottle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrustCurve;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.*;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.orekit.utils.Constants;
 
 /**
  * The staging plan is where the parallel block is decided. The figures below are deliberately
@@ -18,6 +20,9 @@ import org.junit.jupiter.api.Test;
 class StagingPlanTest {
 
   private static final AscentProfile FULL_THRUST = new AscentProfile(7.0, 3.0, 2.0);
+
+  private static final AscentProfile HALF_CORE =
+      new AscentProfile(7.0, 3.0, 2.0, new CoreThrottle(0.5, 7.0));
 
   @Test
   void noBoosterStage_noBlock() {
@@ -53,10 +58,11 @@ class StagingPlanTest {
 
   @Test
   void throttledCore_burnsLessDuringTheSharedPhaseAndKeepsMore() {
-    StagingPlan plan = splitStack(200_000, new AscentProfile(7.0, 3.0, 2.0, 0.5));
+    StagingPlan plan = splitStack(200_000, HALF_CORE);
 
-    assertEquals(150_000, plan.parallelBlock().coreLeftAtBoosterBurnout(), 1e-6);
-    assertEquals(0.5, plan.parallelBlock().coreThrottle(), 1e-9);
+    // Its ramp of 4 s counting for half, the core gives up half its flow all along but for 9 s.
+    double coreFlow = 500_000 / (300 * Constants.G0_STANDARD_GRAVITY);
+    assertEquals(150_000 - 4.5 * coreFlow, plan.parallelBlock().coreLeftAtBoosterBurnout(), 0.05);
   }
 
   @Test
@@ -69,11 +75,7 @@ class StagingPlanTest {
   void throttleWithoutBoosters_rejected() {
     assertThrows(
         OrbitlabException.class,
-        () ->
-            plan(
-                List.of(core(200_000), upper()),
-                new double[] {200_000, 50_000},
-                new AscentProfile(7.0, 3.0, 2.0, 0.5)));
+        () -> plan(List.of(core(200_000), upper()), new double[] {200_000, 50_000}, HALF_CORE));
   }
 
   @Test
@@ -87,7 +89,13 @@ class StagingPlanTest {
   @Test
   void aThrottleProgramOverSolidBoosters_rejected() {
     AscentProfile throttled =
-        new AscentProfile(7.0, 3.0, 2.0, 1.0, 55_000.0, new ThrottleProgram(0.7, 30.0, 75.0, 6.0));
+        new AscentProfile(
+            7.0,
+            3.0,
+            2.0,
+            CoreThrottle.FULL_THRUST,
+            55_000.0,
+            new ThrottleProgram(0.7, 30.0, 75.0, 6.0));
 
     assertThrows(
         OrbitlabException.class,
@@ -96,6 +104,40 @@ class StagingPlanTest {
                 List.of(solidBoosters(), core(200_000), upper()),
                 new double[] {400_000, 200_000, 50_000},
                 throttled));
+  }
+
+  @Test
+  void aCoreHeldBackBesideSolidBoosters_rejected() {
+    assertThrows(
+        OrbitlabException.class,
+        () ->
+            plan(
+                List.of(solidBoosters(), core(200_000), upper()),
+                new double[] {400_000, 200_000, 50_000},
+                HALF_CORE));
+  }
+
+  /**
+   * One engine stands for the block. Its specific impulse would move with the part the core takes
+   * in the thrust, were it not the one of the boosters.
+   */
+  @Test
+  void aCoreHeldBackAtAnotherSpecificImpulse_rejected() {
+    StageModel otherCore = withPropulsion(core(200_000), new PropulsionSystem(310, 500_000));
+    List<StageModel> stages = List.of(boosters(), otherCore, upper());
+    double[] loads = {400_000, 200_000, 50_000};
+    AscentProfile reducedBoosters =
+        new AscentProfile(
+            7.0,
+            3.0,
+            2.0,
+            CoreThrottle.FULL_THRUST,
+            55_000.0,
+            new ThrottleProgram(0.7, 30.0, 75.0, Double.POSITIVE_INFINITY));
+
+    assertThrows(OrbitlabException.class, () -> plan(stages, loads, HALF_CORE));
+    assertThrows(OrbitlabException.class, () -> plan(stages, loads, reducedBoosters));
+    assertTrue(plan(stages, loads, FULL_THRUST).hasParallelBlock());
   }
 
   /** The dates of the ascent only follow the curve of the boosters. */
@@ -165,7 +207,11 @@ class StagingPlanTest {
   }
 
   private static StagingPlan plan(List<StageModel> stages, double[] loads, AscentProfile profile) {
-    return StagingPlan.forLauncher(stages, loads, profile);
+    double liftOffMass = 0.0;
+    for (int i = 0; i < stages.size(); i++) {
+      liftOffMass += stages.get(i).toVehicle(loads[i]).getMass();
+    }
+    return StagingPlan.forLauncher(stages, loads, profile, liftOffMass);
   }
 
   private static StageModel boosters() {

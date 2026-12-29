@@ -57,7 +57,7 @@ class MissionPolylineBaselineTest {
 
   private static final Logger logger = LogManager.getLogger(MissionPolylineBaselineTest.class);
 
-  /** The LEO-400 optimum of a Falcon Heavy flying without its fairing, to six decimals. */
+  /** The LEO-400 optimum of a Falcon Heavy without its fairing nor its core thrust, rounded. */
   private static final double TRANSITION_TIME = 277.941688;
 
   private static final double TURN_EXPONENT = 0.535226;
@@ -98,24 +98,25 @@ class MissionPolylineBaselineTest {
   // the Earth stopped depending on what the process had computed before, by 3 mm at most,
   // then when that launcher reduced its thrust to 78 % and no longer to 70, then when it got its
   // published engine and went down to 76 %, then when the thrust began to hold a constant angle
-  // past the end of the boosters, then when that launcher began to carry its fairing.
+  // past the end of the boosters, then when that launcher began to carry its fairing, then when its
+  // core and its boosters each got their own thrust.
   // ════════════════════════════════════════════════════════════════════════
 
   /**
-   * <b>The fixture decimates, and that was not a given.</b> 10 215 raw samples against a budget of
-   * 8 192: the drawn line is strided down to 5 110 vertices. So this gate does not merely check
+   * <b>The fixture decimates, and that was not a given.</b> 10 273 raw samples against a budget of
+   * 8 192: the drawn line is strided down to 5 142 vertices. So this gate does not merely check
    * that an under-budget trail is copied through — it exercises the stride path that spec §4.1
    * names as the one numerical risk of the lot, on a real trajectory rather than a synthetic one.
    *
    * <p>9 992 until {@code PHY-8 / L3}: throttling the core adds two ascent phases, hence one more
    * boundary sample. 9 999 until the boosters and the core burned for longer at a reduced thrust,
    * 10 016 until that thrust was reduced less, 10 008 until its engine was the published one, and
-   * 10 003 until the thrust held a constant angle past the end of the boosters, and 10 212 until
-   * the launcher carried its fairing.
+   * 10 003 until the thrust held a constant angle past the end of the boosters, 10 212 until the
+   * launcher carried its fairing, and 10 215 until its core got its own thrust.
    */
-  private static final int RAW_POINTS = 10215;
+  private static final int RAW_POINTS = 10273;
 
-  private static final int TRAIL_SIZE = 5110;
+  private static final int TRAIL_SIZE = 5142;
 
   /**
    * When {@code -Dorbitlab.recordBaseline=true}, {@link #leo400_polylineHasNotMoved} logs the
@@ -139,73 +140,73 @@ class MissionPolylineBaselineTest {
               "Gravity turn (S1)",
               true,
               7.0,
-              -4242442.729398857,
-              -4726550.685898585,
-              588477.3736944675),
+              -4242477.385628489,
+              -4726589.2706782855,
+              588482.1791617941),
           new Vertex(
-              48,
+              47,
               "Booster separation",
               false,
-              90.33078882936977,
-              -4181585.1369257923,
-              -4862874.518134922,
-              593821.0635749579),
+              88.52291835277752,
+              -4187533.4781076727,
+              -4854895.885854223,
+              593660.5566143888),
           new Vertex(
-              49,
+              48,
               "Gravity turn (core)",
               true,
-              90.33178882936977,
-              -4181582.995732652,
-              -4862877.514084547,
-              593821.1298469811),
+              88.52391835277753,
+              -4187531.5051318374,
+              -4854898.682394564,
+              593660.620119848),
           new Vertex(
-              57,
+              64,
               "S1 separation",
               false,
-              104.62245506031023,
-              -4146192.0557093867,
-              -4908535.485007758,
-              594655.5609646889),
+              118.48949143097148,
+              -4113704.1599158924,
+              -4945684.750806002,
+              595099.9417568385),
           new Vertex(
-              58,
+              66,
               "Gravity turn (S2)",
               true,
-              106.62245506031023,
-              -4140516.700754193,
-              -4915339.9203381045,
-              594754.4001899014),
+              120.48949143097148,
+              -4107676.905661883,
+              -4952278.581170308,
+              595162.1402912565),
           new Vertex(
-              148,
+              150,
               "Transfert",
               true,
               284.941688,
-              -3396760.472607033,
-              -5513170.16363626,
-              587817.9153094885),
+              -3412204.3265055954,
+              -5484188.234007265,
+              586843.5890154188),
           new Vertex(
-              1614,
+              1646,
               "Trim",
               true,
-              3215.8049694395754,
-              1743439.5806470742,
-              6526955.972676185,
-              -549714.412251241),
+              3274.844363174332,
+              1234549.4689059984,
+              6643982.037233464,
+              -524993.4223584344),
           new Vertex(
-              4390,
+              4422,
               "Coasting",
               false,
-              8765.43432057616,
-              1655193.034024363,
-              6550626.036656666,
-              -543057.9233983462),
+              8823.942005380315,
+              1147906.2640982538,
+              6660305.691753572,
+              -517585.8840316772),
           new Vertex(
-              5109,
+              5141,
               "Coasting",
               false,
-              94929.43432057615,
-              -543947.881010924,
-              -6742451.2281037485,
-              427133.6460378874));
+              94987.94200538032,
+              -26044.10884347628,
+              -6766528.602960749,
+              390691.9930713817));
 
   @Test
   void leo400_polylineHasNotMoved() {

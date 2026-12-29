@@ -3,6 +3,7 @@ package com.smousseur.orbitlab.simulation.mission.vehicle.catalog;
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AerodynamicProperties;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.CoreThrottle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.Fairing;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.LauncherModel;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
@@ -39,23 +40,33 @@ public final class Launchers {
   private static final double ARIANE_64_MAX_SIDE_LOAD = 2_000.0;
 
   /**
-   * How a Falcon Heavy holds its three cores back. The window surrounds the peak of pressure, which
-   * the real vehicle meets 66 to 69 s after lift-off, and the level is what brings that peak under
-   * {@link #FALCON_HEAVY_MAX_PRESSURE} on every orbit flown. The load factor is the axial limit the
-   * Falcon user's guide gives a standard payload, 6 g.
+   * How a Falcon Heavy holds its boosters back through the dense air, and its three cores as they
+   * empty. The load factor is the axial limit the Falcon user's guide gives a standard payload, 6
+   * g.
    *
-   * <p>The reduction has to be complete before the limit is met. Begun at 37 s it was not: from
-   * Cape Canaveral the pressure reached the limit at 41 s, as the engines ended throttling down,
-   * and the best ascent had to be lofted to a hand-off at 10.4 degrees instead of 7.
+   * <p>The window opens before the peak of pressure, and the level keeps that peak under {@link
+   * #FALCON_HEAVY_MAX_PRESSURE} on the 36 missions flown. It comes 61 to 77 s after lift-off, half
+   * of them before 67.5 s, where the press kits of two flights date it 66 and 69 s; the heaviest
+   * payload meets it last.
    *
-   * <p>It must not hold back too much either. At 71 % the vehicle is still low and slow when the
-   * thrust comes back, and the pressure climbs to a second peak, higher than the first, 84 to 89 s
-   * after lift-off. At this level the highest peak comes 63 to 69 s after lift-off on the 34
-   * missions flown, and 28 of them meet it when the real vehicle does; that is 12 at 78 %, too
-   * early, and 22 at 74 %, too late.
+   * <p>The window stays open long after the peak because the boosters of Europa Clipper, none of
+   * which was to be recovered, burnt for 183 s. They would run dry at 152 s if nothing held them
+   * back, and do at 177 here. At 68 % they would last 1.6 s more, and 63.8 t to 200 km would leave
+   * 2.0 t in the upper stage instead of 2.8.
    */
   private static final ThrottleProgram FALCON_HEAVY_THROTTLE =
-      new ThrottleProgram(0.76, 30.0, 82.0, 6.0);
+      new ThrottleProgram(0.70, 40.0, 125.0, 6.0);
+
+  /**
+   * How a Falcon Heavy holds its centre core back, to have propellant left once its boosters are
+   * gone: 51 % is the lowest thrust published for a Merlin at the ground, 419 kN of 816.
+   *
+   * <p>SpaceX only says that the core throttles down shortly after lift-off. The sooner it does,
+   * the later it runs dry, but the later too the vehicle meets its peak of pressure. From 15 s the
+   * core cuts off 231 s after lift-off, where the one of Europa Clipper did at 242, and 10 t to 400
+   * km meet the peak at 71 s; from 10 s that is 233 and 75.
+   */
+  private static final CoreThrottle FALCON_HEAVY_CORE_THROTTLE = new CoreThrottle(0.51, 15.0);
 
   /**
    * The nine Merlin engines of one Falcon core, on the figures published for them in vacuum: 311 s
@@ -78,11 +89,10 @@ public final class Launchers {
    * to the payload's kick motor.
    *
    * <p><b>Why the three cores are two entries and not one</b>. They are physically identical and
-   * lit together, so the old single {@code S1} reproduced the flight exactly — but it could not
-   * express the side cores being dropped while the centre one keeps firing, which is what the
-   * vehicle actually does. Split at full thrust the two entries run dry together and are jettisoned
-   * together, so the trajectory is unchanged to the bit; {@code L3} is where the centre core is
-   * throttled and starts outliving them.
+   * lit together, so a single {@code S1} would lift off just the same — but it could not express
+   * the side cores being dropped while the centre one keeps firing, which is what the vehicle
+   * actually does. At full thrust the two entries would run dry together and leave together: {@link
+   * #FALCON_HEAVY_CORE_THROTTLE} is what makes the centre core outlive the others.
    *
    * <p>Figures are <b>per exemplar</b> — one core is a third of the block: 22 t dry, 411 t of
    * kerolox, 8.2 MN in vacuum, 10.5 m². The aggregate reads 66 t / 1 233 t / 24.7 MN, the 22.8 MN
@@ -152,13 +162,13 @@ public final class Launchers {
                   // where 2.2 over-estimates the drag by ~5.5 and the capacity holds anyway, so
                   // DT-15 closed without escalating to a per-regime Cd.
                   new AerodynamicProperties(10.5, 2.2))),
-          // Core throttle 0.81 during the shared phase. The three cores being identical, thrust
-          // and propellant are in the same ratio and both blocks would flame out at the same
-          // instant; throttling the centre one is what gives it the 29 s solo phase the real
-          // vehicle flies. Anchored on the maiden flight's timeline — booster separation T+2:33,
-          // centre core MECO T+3:04, so 31 s alone — which does not pin the fraction closer than
-          // [0.78, 0.83].
-          new AscentProfile(7.0, 3.0, 2.0, 0.81, FALCON_HEAVY_MAX_PRESSURE, FALCON_HEAVY_THROTTLE),
+          new AscentProfile(
+              7.0,
+              3.0,
+              2.0,
+              FALCON_HEAVY_CORE_THROTTLE,
+              FALCON_HEAVY_MAX_PRESSURE,
+              FALCON_HEAVY_THROTTLE),
           70.0,
           FALCON_FAIRING);
 
@@ -315,7 +325,7 @@ public final class Launchers {
               6.0,
               3.0,
               5.0,
-              1.0,
+              CoreThrottle.FULL_THRUST,
               ARIANE_64_MAX_PRESSURE,
               ARIANE_64_MAX_SIDE_LOAD,
               ThrottleProgram.FULL_THRUST),
