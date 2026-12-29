@@ -36,6 +36,7 @@ class GravityTurnProblemTest {
 
   private static final double EARTH_RADIUS = Constants.WGS84_EARTH_EQUATORIAL_RADIUS;
   private static final double PRESSURE_LIMIT = 55_000.0;
+  private static final double SIDE_LOAD_LIMIT = 2_000.0;
   private static final double DROPPED_STAGE_FLOOR = -50_000.0;
 
   /** Propellant every insertion leaves here, unless the test says otherwise (kg). */
@@ -75,6 +76,25 @@ class GravityTurnProblemTest {
   @Test
   void aLauncherWithoutALimit_isNeverChargedForPressure() {
     assertEquals(COST_OF_LEFT, costPeakingAt(320_000.0, AscentProfile.NO_PRESSURE_LIMIT), 0.0);
+  }
+
+  // ── Side load ──────────────────────────────────────────────────────────────
+
+  @Test
+  void sideLoadOverTheLimit_isChargedOnItsRelativeExcess() {
+    assertEquals(0.5, costOfSideLoad(1.01 * SIDE_LOAD_LIMIT, SIDE_LOAD_LIMIT) - COST_OF_LEFT, 1e-9);
+    assertEquals(5.0, costOfSideLoad(1.1 * SIDE_LOAD_LIMIT, SIDE_LOAD_LIMIT) - COST_OF_LEFT, 1e-9);
+  }
+
+  @Test
+  void sideLoadUpToTheLimit_isChargedNothingAtAll() {
+    assertEquals(COST_OF_LEFT, costOfSideLoad(0.5 * SIDE_LOAD_LIMIT, SIDE_LOAD_LIMIT), 0.0);
+    assertEquals(COST_OF_LEFT, costOfSideLoad(SIDE_LOAD_LIMIT, SIDE_LOAD_LIMIT), 0.0);
+  }
+
+  @Test
+  void aLauncherWithoutASideLoadLimit_isNeverChargedForIt() {
+    assertEquals(COST_OF_LEFT, costOfSideLoad(20_000.0, AscentProfile.NO_SIDE_LOAD_LIMIT), 0.0);
   }
 
   // ── Where the ascent ends ──────────────────────────────────────────────────
@@ -158,23 +178,37 @@ class GravityTurnProblemTest {
 
   // ── The search ─────────────────────────────────────────────────────────────
 
-  /** What the early pitch is for: it fixes the turn made in the dense air, whatever the MECO. */
+  /** What the early pitch is for: it fixes the turn made in the dense air, whatever is held. */
   @Test
   void theSameEarlyPitch_makesTheSameTurnInTheDenseAir() {
-    for (double meco : new double[] {200.0, 480.0, 900.0}) {
-      double[] variables = GravityTurnProblem.variables(new double[] {meco, 1.17});
+    double turnDuration = 134.0;
+    for (double hold : new double[] {0.66, 0.8, 0.95}) {
+      double[] variables =
+          GravityTurnProblem.variables(new double[] {900.0, 1.17, hold}, turnDuration);
 
-      assertEquals(meco, variables[0], 0.0);
-      assertEquals(Math.exp(-1.17), Math.pow(30.0 / meco, variables[1]), 1e-12);
+      assertEquals(900.0, variables[0], 0.0);
+      assertEquals(hold, variables[2], 0.0);
+      assertEquals(
+          Math.exp(-1.17), hold * Math.pow(30.0 / turnDuration, variables[1]), 1e-12, "" + hold);
     }
+  }
+
+  @Test
+  void anAscentTakesThreeVariables() {
+    GravityTurnProblem problem = problem(flying(), handOff -> LEFT);
+
+    assertEquals(GravityTurnProblem.VARIABLE_COUNT, problem.getLowerBounds().length);
+    assertEquals(GravityTurnProblem.VARIABLE_COUNT, problem.getUpperBounds().length);
+    assertEquals(
+        GravityTurnProblem.VARIABLE_COUNT,
+        GravityTurnProblem.variables(new double[] {900.0, 1.17, 0.8}, 134.0).length);
   }
 
   @Test
   void theMecoStaysBetweenTheFirstCoreCutoffAndAnEmptyUpperStage() {
     for (LauncherModel launcher : Launchers.all()) {
       GravityTurnManeuver maneuver = maneuverOf(launcher);
-      GravityTurnProblem problem =
-          new GravityTurnProblem(maneuver, entry(), flying(), handOff -> LEFT, PRESSURE_LIMIT);
+      GravityTurnProblem problem = problem(maneuver, flying(), handOff -> LEFT);
 
       assertEquals(maneuver.getStagingFloor(), problem.getLowerBounds()[0], 0.0);
       assertEquals(
@@ -186,27 +220,32 @@ class GravityTurnProblemTest {
 
   /**
    * One rule dates the starts of every launcher: the best ascent is found wherever the ones
-   * measured lie, from 3 to 60 percent of the burn of the upper stage, without a flight out of the
-   * box.
+   * measured lie, from 3 to 80 percent of the burn of the upper stage and from 2 to 25° above the
+   * horizon, without a flight out of the box.
    */
   @Test
-  void theSearchFindsTheBestMecoOfEveryLauncher() {
+  void theSearchFindsTheBestAscentOfEveryLauncher() {
     for (LauncherModel launcher : Launchers.all()) {
       GravityTurnManeuver maneuver = maneuverOf(launcher);
-      for (double fraction : new double[] {0.03, 0.3, 0.6}) {
-        double best =
-            maneuver.getStagingCompleteTime() + fraction * maneuver.getUpperStageBurnCapacity();
-        SyntheticAscent ascent = new SyntheticAscent(best, 1.12);
-        GravityTurnProblem problem =
-            new GravityTurnProblem(maneuver, entry(), ascent, ascent::left, PRESSURE_LIMIT);
+      for (double fraction : new double[] {0.03, 0.3, 0.8}) {
+        for (double hold : new double[] {0.68, 0.96}) {
+          double best =
+              maneuver.getStagingCompleteTime() + fraction * maneuver.getUpperStageBurnCapacity();
+          SyntheticAscent ascent = new SyntheticAscent(maneuver, best, 1.12, hold);
+          GravityTurnProblem problem = problem(maneuver, ascent, ascent::left);
 
-        double[] found = problem.optimizer(null).optimize().bestVariables();
+          double[] found = problem.optimizer(null).optimize().bestVariables();
 
-        assertEquals(best, found[0], 15.0, launcher.id() + " at " + fraction);
-        assertTrue(ascent.flown.size() <= 62, "flights: " + ascent.flown.size());
-        for (double[] variables : ascent.flown) {
-          assertTrue(variables[0] >= problem.getLowerBounds()[0], "before the box");
-          assertTrue(variables[0] <= problem.getUpperBounds()[0], "after the box");
+          String label = launcher.id() + " at " + fraction + ", held at " + hold;
+          assertEquals(best, found[0], 25.0, label);
+          assertEquals(hold, found[2], 0.02, label);
+          assertTrue(ascent.flown.size() <= 78, label + ", flights: " + ascent.flown.size());
+          for (double[] variables : ascent.flown) {
+            for (int i = 0; i < variables.length; i++) {
+              assertTrue(variables[i] >= problem.getLowerBounds()[i], label + ", before the box");
+              assertTrue(variables[i] <= problem.getUpperBounds()[i], label + ", after the box");
+            }
+          }
         }
       }
     }
@@ -221,33 +260,39 @@ class GravityTurnProblemTest {
     double late = maneuver.getStagingCompleteTime() + 0.5 * burn;
 
     for (double[] valleys : new double[][] {{early, late}, {late, early}}) {
-      SyntheticAscent ascent = new SyntheticAscent(valleys[0], 1.12);
-      SyntheticAscent shallower = new SyntheticAscent(valleys[1], 1.12);
+      SyntheticAscent ascent = new SyntheticAscent(maneuver, valleys[0], 1.12, 0.9);
+      SyntheticAscent shallower = new SyntheticAscent(maneuver, valleys[1], 1.12, 0.9);
       GravityTurnProblem problem =
-          new GravityTurnProblem(
+          problem(
               maneuver,
-              entry(),
               ascent,
               handOff ->
-                  Math.max(ascent.left(handOff), shallower.leftBy(ascent.last.get()) - 1_000.0),
-              PRESSURE_LIMIT);
+                  Math.max(ascent.left(handOff), shallower.leftBy(ascent.last.get()) - 1_000.0));
 
       double[] found = problem.optimizer(null).optimize().bestVariables();
 
-      assertEquals(valleys[0], found[0], 15.0);
+      assertEquals(valleys[0], found[0], 25.0);
     }
   }
 
-  /** An ascent that loses 1 t for 100 s of MECO, and 1 t for 0.05 of early pitch, off its best. */
+  /**
+   * An ascent that loses 1 t for 100 s of MECO, 1 t for 0.05 of early pitch and 1 t for 0.05 of
+   * hold, off its best.
+   */
   private static final class SyntheticAscent implements AscentPropagation {
     final Queue<double[]> flown = new ConcurrentLinkedQueue<>();
+    private final double turnDuration;
     private final double bestMeco;
     private final double bestEarlyPitch;
+    private final double bestHold;
     private final ThreadLocal<double[]> last = new ThreadLocal<>();
 
-    SyntheticAscent(double bestMeco, double bestEarlyPitch) {
+    SyntheticAscent(
+        GravityTurnManeuver maneuver, double bestMeco, double bestEarlyPitch, double bestHold) {
+      this.turnDuration = maneuver.getBurn1Duration();
       this.bestMeco = bestMeco;
       this.bestEarlyPitch = bestEarlyPitch;
+      this.bestHold = bestHold;
     }
 
     @Override
@@ -262,10 +307,11 @@ class GravityTurnProblemTest {
     }
 
     double leftBy(double[] variables) {
-      double earlyPitch = variables[1] * Math.log(variables[0] / 30.0);
+      double earlyPitch = -Math.log(variables[2] * Math.pow(30.0 / turnDuration, variables[1]));
       return LEFT
           - 1_000.0 * Math.pow((variables[0] - bestMeco) / 100.0, 2)
-          - 1_000.0 * Math.pow((earlyPitch - bestEarlyPitch) / 0.05, 2);
+          - 1_000.0 * Math.pow((earlyPitch - bestEarlyPitch) / 0.05, 2)
+          - 1_000.0 * Math.pow((variables[2] - bestHold) / 0.05, 2);
     }
 
     @Override
@@ -277,12 +323,17 @@ class GravityTurnProblemTest {
     public double lastPeakDynamicPressure() {
       return 0.0;
     }
+
+    @Override
+    public double lastPeakSideLoad() {
+      return 0.0;
+    }
   }
 
   // ── Fixtures ───────────────────────────────────────────────────────────────
 
   /** A propagation that flies nothing and reports what it was given. */
-  private record Recorded(List<AscentJettison> jettisons, double peak)
+  private record Recorded(List<AscentJettison> jettisons, double peak, double sideLoad)
       implements AscentPropagation {
     @Override
     public SpacecraftState propagate(SpacecraftState entryState, double[] variables) {
@@ -298,23 +349,40 @@ class GravityTurnProblemTest {
     public double lastPeakDynamicPressure() {
       return peak;
     }
+
+    @Override
+    public double lastPeakSideLoad() {
+      return sideLoad;
+    }
   }
 
   private static AscentPropagation flying() {
-    return new Recorded(List.of(), 0.0);
+    return new Recorded(List.of(), 0.0, 0.0);
   }
 
   private static GravityTurnProblem problem(
       AscentPropagation propagation, ToDoubleFunction<SpacecraftState> propellantLeft) {
-    return problem(propagation, propellantLeft, PRESSURE_LIMIT);
+    return problem(maneuverOf(Launchers.ARIANE_64), propagation, propellantLeft);
   }
 
   private static GravityTurnProblem problem(
+      GravityTurnManeuver maneuver,
       AscentPropagation propagation,
-      ToDoubleFunction<SpacecraftState> propellantLeft,
-      double pressureLimit) {
+      ToDoubleFunction<SpacecraftState> propellantLeft) {
     return new GravityTurnProblem(
-        maneuverOf(Launchers.ARIANE_64), entry(), propagation, propellantLeft, pressureLimit);
+        maneuver, entry(), propagation, propellantLeft, PRESSURE_LIMIT, SIDE_LOAD_LIMIT);
+  }
+
+  private static double costOf(
+      AscentPropagation flown, double pressureLimit, double sideLoadLimit) {
+    return new GravityTurnProblem(
+            maneuverOf(Launchers.ARIANE_64),
+            entry(),
+            flown,
+            handOff -> LEFT,
+            pressureLimit,
+            sideLoadLimit)
+        .computeCost(after(200_000));
   }
 
   private static final ToDoubleFunction<SpacecraftState> NEVER_FLOWN =
@@ -327,8 +395,11 @@ class GravityTurnProblemTest {
   }
 
   private static double costPeakingAt(double peak, double limit) {
-    return problem(new Recorded(List.of(), peak), handOff -> LEFT, limit)
-        .computeCost(after(200_000));
+    return costOf(new Recorded(List.of(), peak, 0.0), limit, SIDE_LOAD_LIMIT);
+  }
+
+  private static double costOfSideLoad(double peak, double limit) {
+    return costOf(new Recorded(List.of(), 0.0, peak), PRESSURE_LIMIT, limit);
   }
 
   private static double costEndingAt(double altitude) {
@@ -336,7 +407,7 @@ class GravityTurnProblemTest {
   }
 
   private static double costDropping(AscentJettison... jettisons) {
-    return problem(new Recorded(List.of(jettisons), 0.0), handOff -> LEFT)
+    return problem(new Recorded(List.of(jettisons), 0.0, 0.0), handOff -> LEFT)
         .computeCost(after(200_000));
   }
 

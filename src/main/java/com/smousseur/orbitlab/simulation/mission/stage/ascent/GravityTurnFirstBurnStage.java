@@ -43,8 +43,8 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
 
   /**
    * The optimization key of the whole gravity turn. Deliberately <b>not</b> the phase name: the
-   * result map is keyed by string, and keeping the historical key leaves every result already
-   * stored (including in a running session) valid across the split.
+   * search covers every phase of the turn. Whether a stored result under that key can still be
+   * flown is for {@link #variableCount()} to say.
    */
   public static final String OPTIMIZATION_KEY = "Gravity turn";
 
@@ -100,6 +100,11 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
   }
 
   @Override
+  public int variableCount() {
+    return GravityTurnProblem.VARIABLE_COUNT;
+  }
+
+  @Override
   public boolean advancesByReplay() {
     return true;
   }
@@ -118,7 +123,8 @@ public class GravityTurnFirstBurnStage extends GravityTurnBurnStage
         entryState,
         new AscentChainPropagation(this, maneuver, mission),
         handOff -> insertion.propellantLeft(handOff, mission),
-        profile.maxDynamicPressure());
+        profile.maxDynamicPressure(),
+        profile.maxSideLoad());
   }
 
   @Override

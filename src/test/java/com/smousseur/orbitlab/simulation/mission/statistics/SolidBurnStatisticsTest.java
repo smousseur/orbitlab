@@ -12,6 +12,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.StagingPlan;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.VehicleStack;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrustCurve;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import java.util.ArrayList;
@@ -51,7 +52,7 @@ class SolidBurnStatisticsTest {
               new LaunchVehicle(200.0, 800.0, new PropulsionSystem(400.0, 8_000.0))),
           new StagingPlan(
               List.of(StageRole.BOOSTER, StageRole.CORE, StageRole.UPPER),
-              new StagingPlan.ParallelBlock(0, false, 1.0, 3_000.0, 2)));
+              new StagingPlan.ParallelBlock(0, false, ThrottleProgram.FULL_THRUST, 3_000.0, 2)));
 
   private static AbsoluteDate epoch;
 

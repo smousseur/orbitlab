@@ -3,6 +3,8 @@ package com.smousseur.orbitlab.simulation.mission.vehicle.catalog;
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AerodynamicProperties;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.CoreThrottle;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.Fairing;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.LauncherModel;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrustCurve;
@@ -30,22 +32,55 @@ public final class Launchers {
   private static final double ARIANE_64_MAX_PRESSURE = 55_000.0;
 
   /**
-   * How a Falcon Heavy holds its three cores back. The window surrounds the peak of pressure, which
-   * the real vehicle meets 66 to 69 s after lift-off, and the level is what brings that peak under
-   * {@link #FALCON_HEAVY_MAX_PRESSURE} on every orbit flown. The load factor is the axial limit the
-   * Falcon user's guide gives a standard payload, 6 g.
+   * Side load an Ariane 64 may climb through (Pa·rad). None is published: this is the round figure
+   * at which it climbs like flight VA267, which dropped its boosters at 87 km and its core at 265.
+   * It drops them there at 87 and 253 km, where it did at 76 and 209 without a limit. A Falcon
+   * Heavy declares none: held to this one, it does not reach 200 km with its published 63.8 t.
+   */
+  private static final double ARIANE_64_MAX_SIDE_LOAD = 2_000.0;
+
+  /**
+   * How a Falcon Heavy holds its boosters back through the dense air, and its three cores as they
+   * empty. The load factor is the axial limit the Falcon user's guide gives a standard payload, 6
+   * g.
    *
-   * <p>The reduction has to be complete before the limit is met. Begun at 37 s it was not: from
-   * Cape Canaveral the pressure reached the limit at 41 s, as the engines ended throttling down,
-   * and the best ascent had to be lofted to a hand-off at 10.4 degrees instead of 7.
+   * <p>The window opens before the peak of pressure, and the level keeps that peak under {@link
+   * #FALCON_HEAVY_MAX_PRESSURE} on the 36 missions flown. It comes 61 to 77 s after lift-off, half
+   * of them before 67.5 s, where the press kits of two flights date it 66 and 69 s; the heaviest
+   * payload meets it last.
    *
-   * <p>It must not hold back too much either. At 70 % the vehicle was still low and slow when the
-   * thrust came back, and the pressure climbed to a second peak, higher than the first, 85 to 92 s
-   * after lift-off. At this level the highest peak comes 63 to 70 s after lift-off on the 34
-   * missions flown, for the same propellant left in orbit.
+   * <p>The window stays open long after the peak because the boosters of Europa Clipper, none of
+   * which was to be recovered, burnt for 183 s. They would run dry at 152 s if nothing held them
+   * back, and do at 177 here. At 68 % they would last 1.6 s more, and 63.8 t to 200 km would leave
+   * 2.0 t in the upper stage instead of 2.8.
    */
   private static final ThrottleProgram FALCON_HEAVY_THROTTLE =
-      new ThrottleProgram(0.78, 30.0, 82.0, 6.0);
+      new ThrottleProgram(0.70, 40.0, 125.0, 6.0);
+
+  /**
+   * How a Falcon Heavy holds its centre core back, to have propellant left once its boosters are
+   * gone: 51 % is the lowest thrust published for a Merlin at the ground, 419 kN of 816.
+   *
+   * <p>SpaceX only says that the core throttles down shortly after lift-off. The sooner it does,
+   * the later it runs dry, but the later too the vehicle meets its peak of pressure. From 15 s the
+   * core cuts off 231 s after lift-off, where the one of Europa Clipper did at 242, and 10 t to 400
+   * km meet the peak at 71 s; from 10 s that is 233 and 75.
+   */
+  private static final CoreThrottle FALCON_HEAVY_CORE_THROTTLE = new CoreThrottle(0.51, 15.0);
+
+  /**
+   * The nine Merlin engines of one Falcon core, on the figures published for them in vacuum: 311 s
+   * and 8 227 kN. The exit area is the one that gives back the 7 607 kN published at the ground;
+   * nine nozzles of 0.92 m, the published diameter of the engine, make 5.98 m².
+   */
+  private static final PropulsionSystem FALCON_CORE_ENGINES =
+      new PropulsionSystem(311, 8_227_000, 6.12);
+
+  /**
+   * The fairing of a Falcon, given at 1.7 t by Wikipedia for want of a figure from SpaceX. Europa
+   * Clipper dropped it 25 s after its core, the closest separation to that date.
+   */
+  private static final Fairing FALCON_FAIRING = new Fairing(1_700, StageRole.CORE);
 
   /**
    * Falcon Heavy (expendable): two strap-on cores burning in parallel with a third, identical
@@ -54,15 +89,14 @@ public final class Launchers {
    * to the payload's kick motor.
    *
    * <p><b>Why the three cores are two entries and not one</b>. They are physically identical and
-   * lit together, so the old single {@code S1} reproduced the flight exactly — but it could not
-   * express the side cores being dropped while the centre one keeps firing, which is what the
-   * vehicle actually does. Split at full thrust the two entries run dry together and are jettisoned
-   * together, so the trajectory is unchanged to the bit; {@code L3} is where the centre core is
-   * throttled and starts outliving them.
+   * lit together, so a single {@code S1} would lift off just the same — but it could not express
+   * the side cores being dropped while the centre one keeps firing, which is what the vehicle
+   * actually does. At full thrust the two entries would run dry together and leave together: {@link
+   * #FALCON_HEAVY_CORE_THROTTLE} is what makes the centre core outlive the others.
    *
    * <p>Figures are <b>per exemplar</b> — one core is a third of the block: 22 t dry, 411 t of
-   * kerolox, 7.6 MN, 10.5 m². The aggregate reads 66 t / 1 233 t / 22.8 MN, which is what the
-   * catalog declared before the split.
+   * kerolox, 8.2 MN in vacuum, 10.5 m². The aggregate reads 66 t / 1 233 t / 24.7 MN, the 22.8 MN
+   * of a Falcon Heavy once the air at the ground has taken its part.
    *
    * <p><b>70 m is checked against the mesh, not just asserted.</b> The fairing spans 0.1878 of the
    * normalized stack, which at this height is 13.1 m — the fairing's quoted length to the decimetre
@@ -78,11 +112,7 @@ public final class Launchers {
                   "Boosters (2 side cores)",
                   22_000,
                   411_000,
-                  // Sea level 282 s / vacuum 311 s. Was 296 s, a mean-trajectory proxy standing
-                  // in for ascent drag while no atmosphere was modeled; PHY-2/L3 raised it to 298 s
-                  // so the ISP carries only the sea-level-to-vacuum lapse, the ~51 m/s of measured
-                  // ascent drag becoming explicit once drag is on by default.
-                  new PropulsionSystem(298, 7_600_000),
+                  FALCON_CORE_ENGINES,
                   new StageCapabilities(
                       IgnitionMode.GROUND,
                       0,
@@ -95,7 +125,7 @@ public final class Launchers {
                   // π·1.83² for one 3.66 m core (diameter verified 2026-08-20). Declared per
                   // exemplar, the three cores now total 31.5 m² where the aggregate rounded to
                   // 31.6; the exact value is 31.56, so this is the closer of the two. The fairing
-                  // is not modeled — it does not exceed the section. Cd 0.4 is the middle of the
+                  // adds no area: it does not exceed the section. Cd 0.4 is the middle of the
                   // usual 0.3–0.5 bracket for a slender launcher in continuum flow, referred to
                   // that same area; NO transonic peak is represented.
                   new AerodynamicProperties(10.5, 0.4),
@@ -104,8 +134,7 @@ public final class Launchers {
                   "Core",
                   22_000,
                   411_000,
-                  // Same engine and same PHY-2/L3 recalibration as the boosters, 296 → 298 s.
-                  new PropulsionSystem(298, 7_600_000),
+                  FALCON_CORE_ENGINES,
                   new StageCapabilities(
                       IgnitionMode.GROUND,
                       0,
@@ -133,14 +162,15 @@ public final class Launchers {
                   // where 2.2 over-estimates the drag by ~5.5 and the capacity holds anyway, so
                   // DT-15 closed without escalating to a per-regime Cd.
                   new AerodynamicProperties(10.5, 2.2))),
-          // Core throttle 0.81 during the shared phase. The three cores being identical, thrust
-          // and propellant are in the same ratio and both blocks would flame out at the same
-          // instant; throttling the centre one is what gives it the 29.8 s solo phase the real
-          // vehicle flies. Anchored on the maiden flight's timeline — booster separation T+2:33,
-          // centre core MECO T+3:04, so 31 s alone — which does not pin the fraction closer than
-          // [0.78, 0.83].
-          new AscentProfile(7.0, 3.0, 2.0, 0.81, FALCON_HEAVY_MAX_PRESSURE, FALCON_HEAVY_THROTTLE),
-          70.0);
+          new AscentProfile(
+              7.0,
+              3.0,
+              2.0,
+              FALCON_HEAVY_CORE_THROTTLE,
+              FALCON_HEAVY_MAX_PRESSURE,
+              FALCON_HEAVY_THROTTLE),
+          70.0,
+          FALCON_FAIRING);
 
   /**
    * Thrust of a P120C in vacuum, in kilonewtons over seconds. Read off figure 6 of the paper
@@ -199,6 +229,12 @@ public final class Launchers {
           });
 
   /**
+   * The 20 m fairing of Ariane 6, given at 2.6 t by ESA. Flight VA267 drops it 191 s after
+   * lift-off, 46 s after its boosters and more than four minutes before its core.
+   */
+  private static final Fairing ARIANE_LONG_FAIRING = new Fairing(2_600, StageRole.BOOSTER);
+
+  /**
    * Ariane 64: four P120C strap-on boosters, a Vulcain 2.1 core, a Vinci upper stage.
    *
    * <p><b>Every figure is a published one, for the vehicle in vacuum.</b> The masses are those of
@@ -221,7 +257,7 @@ public final class Launchers {
    * of the normalized stack, which at this height is 20.6 m against the 20 m of Ariane 6's long
    * fairing; the core's 0.0925 gives 5.83 m against the 5.40 m its own 22.9 m2 declares, the excess
    * being the bounding box of what hangs off it. The boosters of the mesh do <em>not</em> agree.
-   * The mass of the fairing is not modelled: none is published.
+   * The fairing is {@link #ARIANE_LONG_FAIRING}.
    */
   public static final LauncherModel ARIANE_64 =
       new LauncherModel(
@@ -254,6 +290,9 @@ public final class Launchers {
                   23_000,
                   // Of the 154 t loaded, what is left at lift-off: the Vulcain is lit 7 s earlier.
                   152_000,
+                  // Not published: deduced from flight VA267, whose core separates 463 s after
+                  // lift-off, 6 s after its cut-off. Burning the 152 t would take it 12 s longer.
+                  3_800,
                   // pi*1.05^2 for a nozzle 2.1 m across.
                   new PropulsionSystem(431, 1_371_000, 3.46),
                   new StageCapabilities(
@@ -263,7 +302,8 @@ public final class Launchers {
                       PropellantType.CRYOGENIC,
                       0.0,
                       StageRole.CORE),
-                  new AerodynamicProperties(22.9, 0.4)),
+                  new AerodynamicProperties(22.9, 0.4),
+                  1),
               new StageModel(
                   "S2 (ULPM, Vinci)",
                   7_000,
@@ -281,8 +321,16 @@ public final class Launchers {
                   new AerodynamicProperties(22.9, 2.2))),
           // The core is not throttled: burning twelve times slower than the boosters, it outlives
           // them by more than five minutes, and the block splits on its own.
-          new AscentProfile(6.0, 3.0, 5.0, 1.0, ARIANE_64_MAX_PRESSURE),
-          63.0);
+          new AscentProfile(
+              6.0,
+              3.0,
+              5.0,
+              CoreThrottle.FULL_THRUST,
+              ARIANE_64_MAX_PRESSURE,
+              ARIANE_64_MAX_SIDE_LOAD,
+              ThrottleProgram.FULL_THRUST),
+          63.0,
+          ARIANE_LONG_FAIRING);
 
   private static final List<LauncherModel> CATALOG = List.of(FALCON_HEAVY, ARIANE_64);
 

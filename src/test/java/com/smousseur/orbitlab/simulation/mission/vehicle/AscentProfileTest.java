@@ -3,14 +3,17 @@ package com.smousseur.orbitlab.simulation.mission.vehicle;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.CoreThrottle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import org.junit.jupiter.api.Test;
 
 class AscentProfileTest {
 
+  private static final CoreThrottle FULL_CORE = CoreThrottle.FULL_THRUST;
+
   @Test
   void aProfileReducesNoThrustUnlessItSaysSo() {
-    assertTrue(new AscentProfile(7.0, 3.0, 2.0, 1.0, 55_000.0).throttle().isFullThrust());
+    assertTrue(new AscentProfile(7.0, 3.0, 2.0, FULL_CORE, 55_000.0).throttle().isFullThrust());
   }
 
   /** The vertical ascent is flown at full thrust: a reduction starting inside it would be cut. */
@@ -25,7 +28,7 @@ class AscentProfileTest {
         7.0,
         3.0,
         2.0,
-        1.0,
+        FULL_CORE,
         55_000.0,
         new ThrottleProgram(0.7, seconds, 75.0, Double.POSITIVE_INFINITY));
   }
@@ -61,34 +64,53 @@ class AscentProfileTest {
   }
 
   @Test
-  void coreThrottle_defaultsToFullThrust() {
-    assertEquals(1.0, new AscentProfile(7.0, 3.0, 2.0).coreThrottle(), 1e-9);
+  void aProfileHoldsItsCoreBackOnlyWhenItSaysSo() {
+    AscentProfile full = new AscentProfile(7.0, 3.0, 2.0);
+    AscentProfile throttled = new AscentProfile(7.0, 3.0, 2.0, new CoreThrottle(0.51, 10.0));
+
+    assertEquals(CoreThrottle.FULL_THRUST, full.coreThrottle());
+    assertFalse(full.throttlesCore());
+    assertEquals(new CoreThrottle(0.51, 10.0), throttled.coreThrottle());
+    assertTrue(throttled.throttlesCore());
   }
 
   @Test
-  void coreThrottle_declaredValueIsKept() {
-    assertEquals(0.81, new AscentProfile(7.0, 3.0, 2.0, 0.81).coreThrottle(), 1e-9);
-  }
-
-  @Test
-  void coreThrottle_outOfRange_rejected() {
-    assertThrows(IllegalArgumentException.class, () -> new AscentProfile(7.0, 3.0, 2.0, 0.0));
-    assertThrows(IllegalArgumentException.class, () -> new AscentProfile(7.0, 3.0, 2.0, -0.1));
-    assertThrows(IllegalArgumentException.class, () -> new AscentProfile(7.0, 3.0, 2.0, 1.01));
-  }
-
-  @Test
-  void coreThrottle_throttled_isReportedAsSuch() {
-    assertFalse(new AscentProfile(7.0, 3.0, 2.0).throttlesCore());
-    assertTrue(new AscentProfile(7.0, 3.0, 2.0, 0.81).throttlesCore());
+  void aCoreHeldBackBeforeTheTurnIsRefused() {
+    assertDoesNotThrow(() -> new AscentProfile(7.0, 3.0, 2.0, new CoreThrottle(0.5, 7.0)));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new AscentProfile(7.0, 3.0, 2.0, new CoreThrottle(0.5, 6.9)));
   }
 
   @Test
   void maxDynamicPressure_isUnlimitedUnlessDeclared() {
     assertEquals(
-        Double.POSITIVE_INFINITY, new AscentProfile(7.0, 3.0, 2.0, 1.0).maxDynamicPressure());
+        Double.POSITIVE_INFINITY, new AscentProfile(7.0, 3.0, 2.0, FULL_CORE).maxDynamicPressure());
     assertEquals(
-        55_000.0, new AscentProfile(7.0, 3.0, 2.0, 1.0, 55_000.0).maxDynamicPressure(), 1e-9);
+        55_000.0, new AscentProfile(7.0, 3.0, 2.0, FULL_CORE, 55_000.0).maxDynamicPressure(), 1e-9);
+  }
+
+  @Test
+  void maxSideLoad_isUnlimitedUnlessDeclared() {
+    assertEquals(Double.POSITIVE_INFINITY, new AscentProfile(7.0, 3.0, 2.0).maxSideLoad());
+    assertEquals(
+        Double.POSITIVE_INFINITY,
+        new AscentProfile(7.0, 3.0, 2.0, FULL_CORE, 55_000.0, ThrottleProgram.FULL_THRUST)
+            .maxSideLoad());
+    assertEquals(2_000.0, limitedInSideLoad(2_000.0).maxSideLoad(), 1e-9);
+  }
+
+  @Test
+  void maxSideLoad_notPositive_rejected() {
+    for (double limit : new double[] {0.0, -1.0, Double.NaN}) {
+      assertThrows(
+          IllegalArgumentException.class, () -> limitedInSideLoad(limit), "limit " + limit);
+    }
+  }
+
+  private static AscentProfile limitedInSideLoad(double limit) {
+    return new AscentProfile(
+        7.0, 3.0, 2.0, FULL_CORE, 55_000.0, limit, ThrottleProgram.FULL_THRUST);
   }
 
   @Test
@@ -96,7 +118,7 @@ class AscentProfileTest {
     for (double limit : new double[] {0.0, -1.0, Double.NaN}) {
       assertThrows(
           IllegalArgumentException.class,
-          () -> new AscentProfile(7.0, 3.0, 2.0, 1.0, limit),
+          () -> new AscentProfile(7.0, 3.0, 2.0, FULL_CORE, limit),
           "limit " + limit);
     }
   }

@@ -32,10 +32,8 @@ import org.orekit.utils.PVCoordinates;
  * NRLMSISE now runs to a result.
  *
  * <p><b>Termination is the only assertion, and that is deliberate.</b> The achieved orbit is
- * <em>not</em> checked against the target: the catalog Isp still double-counts the drag it was a
- * proxy for (DT-13), so a drag-on ascent inserts low until {@code L2} re-calibrates it. What L1
- * closes is that the optimization bounds its cost and returns at all — which it could not do
- * before.
+ * <em>not</em> checked against the target here, but by the sibling test. What this one holds is
+ * that the optimization bounds its cost and returns at all — which it could not do before.
  *
  * <p><b>This is also the {@code a} vs {@code c} measurement.</b> This mission flies candidate
  * {@code a} — the optimizer mounts the mission's own model, NRLMSISE, with no substitution. Its
@@ -95,15 +93,12 @@ class AscentDragTerminationTest extends AbstractTrajectoryOptimizerTest {
   }
 
   /**
-   * <b>PHY-2 / L3 B-check</b>: now that the first-stage ISP is 298 s, a drag-on Falcon Heavy
-   * LEO-400 still inserts. The sibling above deliberately does <em>not</em> check the orbit because
-   * at 296 s the proxy double-counted the drag; L3 handed the ~51 m/s of drag back into the ISP, so
-   * a drag-on flight at 298 must reach the target the way drag-off at the old proxy did. Capacity
-   * preserved is the whole of decision B — the Falcon Heavy keeps its reach when the drag it used
-   * to hide becomes explicit.
+   * A Falcon Heavy flying through the air reaches the low orbit it is sent to, which the sibling
+   * above does not check. Its engines are given in vacuum, so the air takes its part twice: on the
+   * vehicle, and on the nozzles.
    */
   @Test
-  void falconHeavyLeo_dragOnAt298_preservesCapacity() {
+  void falconHeavyLeo_dragOn_reachesItsOrbit() {
     EarthOrbitMission mission =
         new EarthOrbitMission(
             "Falcon Heavy (drag-on B-check)",
@@ -132,7 +127,7 @@ class AscentDragTerminationTest extends AbstractTrajectoryOptimizerTest {
     double perigee = orbit.getA() * (1.0 - orbit.getE()) - earthRadius;
 
     logger.info(
-        "[PHY-2 L3 B-check] drag-on Falcon Heavy LEO-400 at ISP 298 achieved {} x {} km, "
+        "[PHY-2 L3 B-check] drag-on Falcon Heavy LEO-400 achieved {} x {} km, "
             + "final mass {} kg",
         String.format(java.util.Locale.ROOT, "%.1f", perigee / 1000.0),
         String.format(java.util.Locale.ROOT, "%.1f", apogee / 1000.0),

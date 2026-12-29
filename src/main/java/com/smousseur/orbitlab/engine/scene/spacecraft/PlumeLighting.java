@@ -22,7 +22,7 @@ public final class PlumeLighting {
    *
    * @param clusters the drawn mesh's clusters ({@link LauncherNozzles#clustersOf})
    * @param burnRole the role of the stage flying the burn, or {@code null} between burns
-   * @param coreThrottle the fraction of its thrust the core applies while the boosters burn
+   * @param coreThrottle the fraction of its thrust the core applies now, beside the boosters
    * @param ramp the ignition and cut-off ramp, in {@code [0, 1]}
    * @return one intensity per cluster, in the clusters' order
    */

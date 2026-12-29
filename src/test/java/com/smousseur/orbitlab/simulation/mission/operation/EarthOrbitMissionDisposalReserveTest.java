@@ -16,11 +16,10 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * PHY-10 / L1 — a disposal reserve is dead mass through ascent. It counts in {@code getMass()} but
- * not in {@code hasUsablePropellant()}, which is the single switch deciding whether the upper stage
- * is dropped and the payload flies its own trim ({@code EarthOrbitMission.buildStages}). So a
- * reserve must never change the stage chain — the guarantee that keeps the four zero-tolerance
- * gates safe when a mission carries one.
+ * A disposal reserve is dead mass through ascent. It counts in {@code getMass()} but not in {@code
+ * hasUsablePropellant()}, which is the single switch deciding whether the upper stage is dropped
+ * ({@code EarthOrbitMission.buildStages}). So a reserve must never change the stage chain — the
+ * guarantee that keeps the zero-tolerance gates safe when a mission carries one.
  */
 class EarthOrbitMissionDisposalReserveTest {
 
@@ -42,8 +41,8 @@ class EarthOrbitMissionDisposalReserveTest {
 
   @Test
   void aReserveDoesNotFlipTheUpperStageDropDecision() {
-    // Load 0 → the payload does not fly its own trim, so the upper stage stays. A reserve would
-    // flip this only if hasUsablePropellant leaked it; it must not, so the chains stay identical.
+    // Load 0 → the upper stage stays to the end. A reserve would flip this only if
+    // hasUsablePropellant leaked it; it must not, so the chains stay identical.
     assertEquals(
         chainFor(MODEL.toSpacecraft(DRY, 0, 0)),
         chainFor(MODEL.toSpacecraft(DRY, 0, 500)),
@@ -52,13 +51,13 @@ class EarthOrbitMissionDisposalReserveTest {
 
   @Test
   void aReserveDoesNotChangeThePropelledChain() {
-    // Load 77 → the payload flies its own final trim (upper stage dropped). The reserve rides as
-    // dead mass and changes nothing in the chain.
+    // Load 77 → the upper stage is dropped. The reserve rides as dead mass and changes nothing in
+    // the chain.
     assertEquals(
         chainFor(MODEL.toSpacecraft(DRY, 77, 0)), chainFor(MODEL.toSpacecraft(DRY, 77, 500)));
     assertTrue(
         MODEL.toSpacecraft(DRY, 77, 500).hasUsablePropellant(),
-        "the payload still flies its own trim with a reserve aboard");
+        "the upper stage is still dropped with a reserve aboard");
   }
 
   private static List<String> chainFor(Spacecraft payload) {

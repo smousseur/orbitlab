@@ -126,13 +126,12 @@ public final class DatasetEphemerisSource
 
     DecodedChunk chunk = f.getDecodedChunk(chunkId);
 
-    // Prefetch neighbor chunk in the "forward" direction by default; actual speed-aware prefetch
-    // can be added later (e.g. by exposing speed into the source or by a small prefetch API called
-    // by the worker).
-    f.prefetchDecodedChunk(chunkId + 1);
+    // Read whatever the offset, so that the next chunk is already in the cache when the time gets
+    // there; prefetch() is the speed-aware way to load further ahead.
+    DecodedChunk next = chunkId + 1 < f.chunkCount ? f.getDecodedChunk(chunkId + 1) : null;
 
-    PVCoordinates pv = chunk.samplePv(offsetSeconds);
-    Rotation rot = chunk.sampleRot(offsetSeconds);
+    PVCoordinates pv = chunk.samplePv(offsetSeconds, next);
+    Rotation rot = chunk.sampleRot(offsetSeconds, next);
 
     return new BodySample(date, pv, rot);
   }

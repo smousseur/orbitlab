@@ -63,6 +63,28 @@ class SimplexOptimizerTest {
     assertEquals(0.0, found.bestCost(), 0.02);
   }
 
+  /**
+   * The function McKinnon built to defeat this descent: from that first simplex, it folds onto the
+   * origin, which costs 0 and is no minimum. A new simplex of the first size leaves from there to
+   * the lowest point, at −0.25.
+   */
+  @Test
+  void aDescentThatFoldsBeforeTheBottom_startsAgain() {
+    double slant = Math.sqrt(33.0);
+    ToDoubleFunction<double[]> mcKinnon =
+        point -> {
+          double alongTheFirst = point[0] / STEPS[0];
+          double alongTheSecond = point[1] / STEPS[1];
+          double x = alongTheFirst + alongTheSecond * (1.0 + slant) / 8.0;
+          double y = alongTheFirst + alongTheSecond * (1.0 - slant) / 8.0;
+          return (x < 0.0 ? 360.0 : 6.0) * x * x + y + y * y;
+        };
+
+    OptimizationResult found = optimizer(new Problem(mcKinnon), starts(0.0), null).optimize();
+
+    assertEquals(-0.25, found.bestCost(), 0.01);
+  }
+
   @Test
   void theResultIsGivenInTheVariablesOfTheProblem() {
     Problem problem = new Problem(x -> Math.pow(x[0] - 4.0, 2) + Math.pow(x[1] - 9.0, 2));

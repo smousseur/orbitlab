@@ -37,6 +37,7 @@ import com.smousseur.orbitlab.simulation.mission.ephemeris.SeparationImpulse;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.TrajectoryArc;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.TrajectoryPolyline;
 import com.smousseur.orbitlab.simulation.mission.statistics.BurnTimeline;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.CoreThrottle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.LauncherModel;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import java.util.ArrayList;
@@ -195,10 +196,10 @@ public final class MissionRenderer {
   private final MissionBurnTimelines burnTimelines = new MissionBurnTimelines();
 
   /**
-   * The fraction of its thrust the launcher's core applies while the boosters burn, from the
-   * catalog's ascent profile; 1 for a launcher that does not throttle, or a mission with none.
+   * How the launcher holds its core back while the boosters burn, from the catalog's ascent
+   * profile; at full thrust for a launcher that does not throttle, or a mission with none.
    */
-  private float coreThrottle = 1f;
+  private CoreThrottle coreThrottle = CoreThrottle.FULL_THRUST;
 
   /** The primary's silhouette timeline, derived from the debris (PHY-5 / L3). */
   private PrimarySilhouette silhouette = PrimarySilhouette.from(List.of());
@@ -261,8 +262,8 @@ public final class MissionRenderer {
     coreThrottle =
         entry
             .spec()
-            .map(spec -> (float) spec.configuration().launcher().ascentProfile().coreThrottle())
-            .orElse(1f);
+            .map(spec -> spec.configuration().launcher().ascentProfile().coreThrottle())
+            .orElse(CoreThrottle.FULL_THRUST);
     payloadAsset =
         entry
             .spec()

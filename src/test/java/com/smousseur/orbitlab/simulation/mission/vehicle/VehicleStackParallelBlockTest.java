@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AerodynamicProperties;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.CoreThrottle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrottleProgram;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.ThrustCurve;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.*;
@@ -36,6 +37,18 @@ class VehicleStackParallelBlockTest {
 
   /** Core loaded at 100 t: it runs dry with the boosters, so one jettison drops both. */
   private static final VehicleStack GROUPED = stack(100_000);
+
+  /** Boosters reduced to 0.7 from 30 to 75 s, beside a core that comes down to half at 20 s. */
+  private static final VehicleStack HELD_BACK =
+      stack(
+          200_000,
+          new AscentProfile(
+              7.0,
+              3.0,
+              2.0,
+              new CoreThrottle(0.5, 20.0),
+              55_000.0,
+              new ThrottleProgram(0.7, 30.0, 75.0, Double.POSITIVE_INFINITY)));
 
   @Test
   void liftOff_theBlockIsActive_notItsBottomEntryAlone() {
@@ -142,12 +155,53 @@ class VehicleStackParallelBlockTest {
   void theBoostersAndTheCoreFollowTheThrottleProgramOfTheProfile() {
     ThrottleProgram program = new ThrottleProgram(0.7, 30.0, 75.0, 6.0);
     VehicleStack throttled =
-        stack(200_000, new AscentProfile(7.0, 3.0, 2.0, 1.0, 55_000.0, program));
+        stack(
+            200_000, new AscentProfile(7.0, 3.0, 2.0, CoreThrottle.FULL_THRUST, 55_000.0, program));
 
-    assertEquals(program, throttled.resolveActiveStage(695_000).throttle());
-    assertEquals(program, throttled.resolveActiveStage(175_000).throttle());
+    ActiveStageInfo block = throttled.resolveActiveStage(695_000);
+    assertEquals(program.besideCore(CoreThrottle.FULL_THRUST, 0.2), block.throttle());
+    assertEquals(program, throttled.resolveActiveStage(block.massAfterJettison()).throttle());
     assertEquals(ThrottleProgram.FULL_THRUST, throttled.resolveActiveStage(55_000).throttle());
     assertEquals(ThrottleProgram.FULL_THRUST, throttled.resolveActiveStage(1_000).throttle());
+  }
+
+  /** The engine of the block is the one of the pad; what each holds back comes off it in flight. */
+  @Test
+  void theBlockHoldsBackWhatItsBoostersAndItsCoreDo() {
+    ActiveStageInfo block = HELD_BACK.resolveActiveStage(695_000);
+
+    assertEquals(2_500_000, block.propulsion().thrust(), 1e-6);
+    assertEquals(1.0, block.thrustFraction(5.0, 695_000), 0.0);
+    assertEquals(0.8 * 0.7 + 0.2 * 0.5, block.thrustFraction(50.0, 695_000), 1e-12);
+    assertEquals(0.8 + 0.2 * 0.5, block.thrustFraction(100.0, 695_000), 1e-12);
+  }
+
+  /**
+   * 100 s in, the ramps counting for half: 41 s at 0.7 for the boosters, 78 at 0.5 for the core.
+   */
+  @Test
+  void theTwoTanksDrainAtTheLevelEachEngineIsHeldAt() {
+    double boosters = 2_000_000 / (300 * G0) * (100.0 - 0.3 * 41.0);
+    double core = 500_000 / (300 * G0) * (100.0 - 0.5 * 78.0);
+
+    List<StagePropellant> perStage = HELD_BACK.resolveStagePropellant(695_000 - boosters - core);
+
+    assertEquals(400_000 - boosters, perStage.get(0).residual(), 0.1);
+    assertEquals(200_000 - core, perStage.get(1).residual(), 0.1);
+  }
+
+  /** What the plan leaves in the core is what makes the block end with its boosters dry. */
+  @Test
+  void theBlockEndsWhenItsBoostersAreDry() {
+    ActiveStageInfo block = HELD_BACK.resolveActiveStage(695_000);
+    double boosterFlow = 2_000_000 / (300 * G0);
+
+    assertEquals(
+        400_000 / boosterFlow + 0.3 * 41.0,
+        block.burnDuration(0.0, 695_000, block.remainingFuel(695_000)),
+        1e-3);
+    assertEquals(
+        0.0, HELD_BACK.resolveStagePropellant(block.depletionFloor()).get(0).residual(), 0.1);
   }
 
   /**
@@ -253,7 +307,8 @@ class VehicleStackParallelBlockTest {
             stages.get(1).toVehicle(loads[1]),
             stages.get(2).toVehicle(loads[2]),
             PAYLOAD);
-    return new VehicleStack(vehicles, StagingPlan.forLauncher(stages, loads, profile));
+    double liftOffMass = vehicles.stream().mapToDouble(Vehicle::getMass).sum();
+    return new VehicleStack(vehicles, StagingPlan.forLauncher(stages, loads, profile, liftOffMass));
   }
 
   private static StageModel boosters(PropulsionSystem propulsion) {

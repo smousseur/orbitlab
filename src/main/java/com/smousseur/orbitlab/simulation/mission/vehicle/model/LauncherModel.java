@@ -6,7 +6,6 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.StagingPlan;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.IgnitionMode;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageModel;
-import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -23,13 +22,16 @@ import java.util.Objects;
  *     physical figure of the launcher and not a drawing parameter — which is why it lives here
  *     rather than beside the mesh in {@code LauncherAssets}: it stays true whether or not a mesh
  *     exists. The rendering layer converts it, the propagation ignores it.
+ * @param fairing the fairing and the stage it leaves with, or {@code null} when the launcher
+ *     declares none — see {@link #hasFairing()}
  */
 public record LauncherModel(
     String id,
     String displayName,
     List<StageModel> stages,
     AscentProfile ascentProfile,
-    double heightMeters) {
+    double heightMeters,
+    Fairing fairing) {
 
   /**
    * Height given to a launcher that declares none, which is the Falcon Heavy's.
@@ -41,10 +43,13 @@ public record LauncherModel(
    */
   public static final double DEFAULT_HEIGHT_METERS = 70.0;
 
-  /** A launcher stating no height, which is every hand-assembled fixture: none is ever drawn. */
+  /**
+   * A launcher stating neither height nor fairing, which is every hand-assembled fixture: none is
+   * ever drawn.
+   */
   public LauncherModel(
       String id, String displayName, List<StageModel> stages, AscentProfile ascentProfile) {
-    this(id, displayName, stages, ascentProfile, DEFAULT_HEIGHT_METERS);
+    this(id, displayName, stages, ascentProfile, DEFAULT_HEIGHT_METERS, null);
   }
 
   public LauncherModel {
@@ -60,47 +65,46 @@ public record LauncherModel(
     }
     stages = List.copyOf(stages);
     StagingPlan.checkStructure(stages, ascentProfile);
+    if (fairing != null
+        && stages.stream()
+            .noneMatch(stage -> stage.capabilities().role() == fairing.droppedWith())) {
+      throw new IllegalArgumentException(
+          "the fairing leaves with the "
+              + fairing.droppedWith()
+              + " stage, which the launcher does not have");
+    }
+  }
+
+  /** Whether this launcher declares the fairing it carries. */
+  public boolean hasFairing() {
+    return fairing != null;
   }
 
   /**
    * The thrust this launcher leaves the pad with: the sum over every ground-lit stage.
    *
    * <p>Reading the bottom stage alone was the same number until {@code PHY-8 / L2} split the Falcon
-   * Heavy's three cores into two entries; it would now report the two strap-ons, 15.2 MN instead of
-   * 22.8. Summing the ground-lit stages is the grandeur a reader actually compares between
+   * Heavy's three cores into two entries; it would now report the two strap-ons alone, two thirds
+   * of the thrust. Summing the ground-lit stages is the grandeur a reader actually compares between
    * launchers, and it stays right whatever the catalog does to its staging afterwards.
    *
-   * <p><b>A throttled core leaves the pad throttled.</b> The sum is taken at the thrust each stage
-   * actually applies, so a launcher holding its core at {@code f} during the shared phase reports
-   * what it produces rather than what it has installed — the field is named after an instant of
-   * flight, and it is the one figure of the wizard card a reader can check against the trajectory .
-   * The factor is 1 on every launcher that does not throttle.
-   *
-   * <p><b>Solids leave the pad at the start of their curve, and the air takes its part</b>, for the
-   * same reason: both are what the vehicle pushes with at that instant.
+   * <p><b>No throttle takes its part</b>: none may start before the vertical ascent ends. Solids
+   * leave the pad at the start of their curve, and the air takes its part, since both are what the
+   * vehicle pushes with at that instant.
    *
    * @return the lift-off thrust in newtons
    */
   public double liftOffThrust() {
     return stages.stream()
         .filter(stage -> stage.capabilities().ignition() == IgnitionMode.GROUND)
-        .mapToDouble(this::liftOffThrustOf)
+        .mapToDouble(LauncherModel::liftOffThrustOf)
         .sum();
   }
 
-  private double liftOffThrustOf(StageModel stage) {
+  private static double liftOffThrustOf(StageModel stage) {
     PropulsionSystem propulsion = stage.propulsion();
-    return propulsion.thrust() * throttleOf(stage) * propulsion.profile().thrustLevel(0.0)
+    return propulsion.thrust() * propulsion.profile().thrustLevel(0.0)
         - propulsion.nozzleExitArea() * StandardAtmosphere.pressure(0.0);
-  }
-
-  /**
-   * The fraction of its thrust a ground-lit stage applies at lift-off. Only the core is throttled,
-   * and a profile declaring a throttle without a booster stage to share the phase with is refused
-   * by the constructor — so the factor is 1 on a sequential launcher without testing for one.
-   */
-  private double throttleOf(StageModel stage) {
-    return stage.capabilities().role() == StageRole.CORE ? ascentProfile.coreThrottle() : 1.0;
   }
 
   /**
@@ -119,11 +123,19 @@ public record LauncherModel(
     }
     List<Vehicle> vehicles = new ArrayList<>(stages.size() + 1);
     for (int i = 0; i < stages.size(); i++) {
-      vehicles.add(stages.get(i).toVehicle(propellantLoads[i]));
+      StageModel stage = stages.get(i);
+      LaunchVehicle vehicle = stage.toVehicle(propellantLoads[i]);
+      vehicles.add(carriesTheFairing(stage) ? vehicle.carrying(fairing.mass()) : vehicle);
     }
     vehicles.add(payload);
+    double liftOffMass = vehicles.stream().mapToDouble(Vehicle::getMass).sum();
     return new VehicleStack(
-        List.copyOf(vehicles), StagingPlan.forLauncher(stages, propellantLoads, ascentProfile));
+        List.copyOf(vehicles),
+        StagingPlan.forLauncher(stages, propellantLoads, ascentProfile, liftOffMass));
+  }
+
+  private boolean carriesTheFairing(StageModel stage) {
+    return hasFairing() && stage.capabilities().role() == fairing.droppedWith();
   }
 
   /**

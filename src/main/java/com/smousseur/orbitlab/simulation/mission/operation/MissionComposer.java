@@ -194,10 +194,10 @@ public final class MissionComposer {
           String.format(
               Locale.ROOT,
               "The payload carries a disposal reserve, but %s carries no nominal propellant load"
-                  + " of its own to fly a final trim, so the upper stage is never dropped and the"
-                  + " deorbit burn would be flown by the upper stage instead of the payload. Fly a"
-                  + " payload that can fly its own final trim, or fly the payload without"
-                  + " deorbiting it at end of mission.",
+                  + " of its own, so the upper stage is never dropped and the deorbit burn would be"
+                  + " flown by the upper stage instead of the payload. Fly a payload that carries"
+                  + " propellant of its own, or fly the payload without deorbiting it at end of"
+                  + " mission.",
               payloadLabel(earthOrbit)));
     }
   }

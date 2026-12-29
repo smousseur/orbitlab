@@ -87,15 +87,15 @@ class MissionOrchestratorAppStateTest {
     assertTrue(mission.getEphemeris().isEmpty());
   }
 
-  /** The solutions carry one variable where the ascent has two: they are refused at once. */
+  /** The solutions end the ascent as it starts, its stages still aboard: it is refused at once. */
   @Test
   void aFailedLaunchLeavesNothingOfTheLastResultNorOfItsSolutions() throws InterruptedException {
     MissionEntry mission = computed();
     Map<String, double[]> vectors = new HashMap<>();
     mission.mission().getStages().stream()
         .filter(OptimizableMissionStage.class::isInstance)
-        .map(stage -> ((OptimizableMissionStage<?>) stage).optimizationKey())
-        .forEach(key -> vectors.put(key, new double[] {1}));
+        .map(stage -> (OptimizableMissionStage<?>) stage)
+        .forEach(stage -> vectors.put(stage.optimizationKey(), new double[stage.variableCount()]));
     mission.setPendingSolutions(new MissionSolutions(vectors));
 
     launch(mission);

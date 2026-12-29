@@ -216,37 +216,86 @@ class AscentBaselineN2Test extends AbstractTrajectoryOptimizerTest {
   //
   // The mass is again that of an earlier hand-off. The orbits hold: 332 m of perigee on LEO and
   // 0.6 m on GEO, inside ORBIT_RELATIVE_TOLERANCE.
+  // ── RE-RECORDED on the published engine of the Falcon Heavy (2026-12-28) ─
+  // 311 s and 8 227 kN a core in vacuum, the air pushing back on the nozzles, in place of a mean
+  // engine of 298 s and 7 600 kN; and 76 % of that thrust in the dense air. Both ascents changed on
+  // purpose. The tolerances below are UNTOUCHED.
+  //
+  //          transitionTime            MECO mass          final perigee
+  //   LEO    101.4918 → 173.8373   -21 231.5 kg      400 121.4 → 399 807.3 m
+  //   GEO    283.1009 → 240.0865   +11 101.6 kg   35 786 249.2 → 35 786 248.1 m
+  //
+  // The mass is that of a hand-off at another moment. The search is judged on what the upper stage
+  // keeps, and it keeps more on both: 490 kg on LEO, 2 269 kg on GEO. The perigees hold, 314 m on
+  // LEO and 1 m on GEO; the apogee of LEO moves by 643 m.
+  // ── RE-RECORDED when the thrust began to hold its angle (2026-12-28) ────
+  // The thrust turns until the boosters are empty, then keeps the angle it has reached, which the
+  // search chooses too. Both ascents changed on purpose. The tolerances below are UNTOUCHED.
+  //
+  //          transitionTime            MECO mass          final perigee
+  //   LEO    173.8373 → 277.9417   -29 925.3 kg      399 807.3 → 399 684.2 m
+  //   GEO    240.0865 → 344.2030   -29 928.8 kg   35 786 248.1 → 35 786 311.5 m
+  //
+  // The mass is that of a hand-off that comes 104 s later. The upper stage keeps more on both:
+  // 6 305 kg on LEO, 1 437 kg on GEO. The perigees hold, 123 m on LEO and 63 m on GEO.
+  // ── RE-RECORDED when the Falcon Heavy began to carry its fairing (2026-12-29) ──
+  // 1.7 t, dropped with the core. Both ascents changed on purpose. The tolerances below are
+  // UNTOUCHED.
+  //
+  //          transitionTime            MECO mass          final perigee
+  //   LEO    277.9417 → 314.8909   -10 675.9 kg      399 684.2 → 399 619.2 m
+  //   GEO    344.2030 → 331.6847    +3 563.7 kg   35 786 311.5 → 35 786 255.1 m
+  //
+  // The perigees hold, 65 m on LEO and 56 m on GEO. On GEO the upper stage is released with 439 kg
+  // more. On LEO it ends 4 462 kg lighter, and the fairing only explains 281 of them: the former
+  // variables still fly, within every limit, and keep 4.2 t more than the ascent the search settles
+  // on. It is a miss of the search on this vehicle, whose core and boosters leave half empty as no
+  // mission's do; the twenty-one missions flown with full tanks on the same day show none.
+  // ── RE-RECORDED when the core and the boosters each got their own thrust (2026-12-29) ──
+  // The core of the Falcon Heavy goes down to 51 % from 15 s on, its boosters to 70 % while the air
+  // is at its thickest. Both ascents changed on purpose. The tolerances below are UNTOUCHED.
+  //
+  //          transitionTime            MECO mass          final perigee
+  //   LEO    314.8909 → 340.8475    -3 475.2 kg      399 619.2 → 399 656.0 m
+  //   GEO    331.6847 → 375.3010    -2 737.2 kg   35 786 255.1 → 35 786 311.9 m
+  //
+  // The mass is that of a hand-off that comes later. The perigees hold, 37 m on LEO and 57 m on
+  // GEO.
+  // The LEO ends 6 150 kg heavier, and 1.5 t above what its variables of 277.9417 s keep on this
+  // vehicle: that miss of the search is gone. On GEO the upper stage is released with 401 kg less,
+  // and there the search misses: ascents with a smaller exponent and a smaller hold stay within
+  // every limit and keep up to 1.6 t more.
   private static final Baseline LEO_400_BASELINE =
       new Baseline(
-          101.491815,
+          340.847490,
           new MecoState(
-              108.491815,
-              104103.097,
-              new Vector3D(-4202996.481471, -4912397.173749, 598511.848273),
-              new Vector3D(1648.158084, -3516.614106, 132.395911)),
+              347.847490,
+              38795.211,
+              new Vector3D(-2996355.916941, -5732969.083462, 577204.066086),
+              new Vector3D(6981.208371, -3654.964888, -197.467413)),
           new MecoState(
-              108.491815,
-              104103.097,
-              new Vector3D(-4202996.481471, -4912397.173749, 598511.848273),
-              new Vector3D(1648.158084, -3516.614106, 132.395911)),
-          new OrbitShape(400121.4, 418681.7, 5.306228),
-          4.1);
+              347.847490,
+              38795.211,
+              new Vector3D(-2996355.916941, -5732969.083462, 577204.066086),
+              new Vector3D(6981.208371, -3654.964888, -197.467413)),
+          new OrbitShape(399656.0, 419219.9, 5.307671),
+          5.6);
 
   private static final Baseline GEO_BASELINE =
       new Baseline(
-          283.100939,
+          375.301019,
           new MecoState(
-              290.100939,
-              90501.607,
-              new Vector3D(-3505670.788596, -5427524.260275, 588775.082083),
-              new Vector3D(5425.934034, -3994.169071, -76.854683)),
+              382.301019,
+              72500.953,
+              new Vector3D(-2981858.977543, -5733448.626313, 575955.802928),
+              new Vector3D(6736.527708, -3966.670117, -162.601336)),
           new MecoState(
-              290.100939,
-              90501.607,
-              new Vector3D(-3505670.788596, -5427524.260275, 588775.082083),
-              new Vector3D(5425.934034, -3994.169071, -76.854683)),
-          new OrbitShape(35786249.2, 35791196.4, 0.000034),
-          5.3);
+              382.301019,
+              72500.953,
+              new Vector3D(-2981858.977543, -5733448.626313, 575955.802928),
+              new Vector3D(6736.527708, -3966.670117, -162.601336)),
+          new OrbitShape(35786311.9, 35791266.7, 0.000034),
+          3.9);
 
   @BeforeAll
   static void init() {
@@ -316,6 +365,7 @@ class AscentBaselineN2Test extends AbstractTrajectoryOptimizerTest {
             profile,
             variables[0],
             variables[1],
+            variables[2],
             gt.bestCost(),
             gt.evaluations(),
             mecoOptimize,
@@ -505,6 +555,7 @@ class AscentBaselineN2Test extends AbstractTrajectoryOptimizerTest {
         .append(")\n");
     sb.append("search transitionTime (s): ").append(fmt(s.transitionTime(), 6)).append('\n');
     sb.append("search exponent          : ").append(fmt(s.exponent(), 6)).append('\n');
+    sb.append("search hold              : ").append(fmt(s.hold(), 6)).append('\n');
     sb.append("search cost / evaluations: ")
         .append(fmt(s.gravityTurnCost(), 6))
         .append(" / ")
@@ -641,6 +692,7 @@ class AscentBaselineN2Test extends AbstractTrajectoryOptimizerTest {
       String profile,
       double transitionTime,
       double exponent,
+      double hold,
       double gravityTurnCost,
       int gravityTurnEvaluations,
       MecoState mecoOptimize,

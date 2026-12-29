@@ -4,6 +4,7 @@ import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
 import com.smousseur.orbitlab.simulation.flight.DragContext;
 import com.smousseur.orbitlab.simulation.flight.FlightContext;
+import com.smousseur.orbitlab.simulation.flight.ThreeHourSpaceWeather;
 import com.smousseur.orbitlab.simulation.gravity.GravitationalContext;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -11,6 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.hipparchus.CalculusFieldElement;
 import org.hipparchus.ode.nonstiff.DormandPrince853Integrator;
 import org.hipparchus.util.FastMath;
+import org.orekit.attitudes.FrameAlignedProvider;
 import org.orekit.bodies.CelestialBody;
 import org.orekit.bodies.CelestialBodyFactory;
 import org.orekit.bodies.OneAxisEllipsoid;
@@ -40,6 +42,7 @@ import org.orekit.orbits.OrbitType;
 import org.orekit.propagation.numerical.NumericalPropagator;
 import org.orekit.time.AbsoluteDate;
 import org.orekit.time.FieldAbsoluteDate;
+import org.orekit.time.TimeScalesFactory;
 import org.orekit.utils.Constants;
 import org.orekit.utils.IERSConventions;
 
@@ -532,11 +535,18 @@ public final class OrekitService {
         context.gravity().mu());
   }
 
-  /** The common part of the two production factories: everything but the choice of the step. */
+  /**
+   * The common part of the two production factories: everything but the choice of the step.
+   *
+   * <p>A vehicle nothing commands is aligned with the frame it is flown in. No force depends on it,
+   * but Orekit computes it at every state, detectors included: with its default law, aligned with
+   * EME2000, the transform between the two frames took 12 to 16 % of the search of an ascent.
+   */
   private NumericalPropagator mountForces(NumericalPropagator propagator, FlightContext context) {
     GravitationalContext gravity = context.gravity();
     propagator.setOrbitType(OrbitType.CARTESIAN);
     propagator.setMu(gravity.mu());
+    propagator.setAttitudeProvider(new FrameAlignedProvider(gcrf()));
     ForceModel nonCentralField = nonCentralField(gravity.body());
     if (nonCentralField != null) {
       propagator.addForceModel(nonCentralField);
@@ -655,12 +665,14 @@ public final class OrekitService {
 
   /**
    * The solar and geomagnetic indices {@link NRLMSISE00} is driven by, read from the CSSI space
-   * weather file carried by {@code orekit-data.zip}.
+   * weather file carried by {@code orekit-data.zip}, kept from one evaluation to the next.
    *
    * @return the input parameters for NRLMSISE-00
    */
   private NRLMSISE00InputParameters spaceWeather() {
-    return new CssiSpaceWeatherData(CssiSpaceWeatherData.DEFAULT_SUPPORTED_NAMES);
+    return new ThreeHourSpaceWeather(
+        new CssiSpaceWeatherData(CssiSpaceWeatherData.DEFAULT_SUPPORTED_NAMES),
+        TimeScalesFactory.getUTC());
   }
 
   /**

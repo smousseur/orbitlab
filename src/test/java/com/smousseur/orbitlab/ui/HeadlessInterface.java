@@ -41,7 +41,14 @@ public final class HeadlessInterface extends SimpleApplication {
 
   private HeadlessInterface() {}
 
-  /** Mounts the interface, and returns once it is ready. To be {@link #stop stopped} afterwards. */
+  /**
+   * Mounts the interface, and returns once its first image is done. To be {@link #stop stopped}
+   * afterwards.
+   *
+   * <p>jME claims the keys of its camera during that image, in a table two threads must not write
+   * at once. A test that claimed its own keys meanwhile could lose one of the camera's: jME then
+   * dies looking for it as it stops, and {@link #stop} waits for ever.
+   */
   public static HeadlessInterface mount() throws Exception {
     HeadlessInterface app = new HeadlessInterface();
     var settings = new AppSettings(true);
@@ -73,6 +80,10 @@ public final class HeadlessInterface extends SimpleApplication {
     popups.initialize(stateManager, this);
     give("popupState", popups);
     AppStyles.init(assetManager);
+  }
+
+  @Override
+  public void simpleUpdate(float tpf) {
     mounted.complete(null);
   }
 

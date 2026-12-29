@@ -7,6 +7,7 @@ import com.smousseur.orbitlab.engine.NozzlePlumeConfig;
 import com.smousseur.orbitlab.engine.scene.spacecraft.PlumeDrive;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.mission.statistics.BurnTimeline;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.CoreThrottle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -17,7 +18,7 @@ import org.orekit.time.TimeScalesFactory;
 class NozzlePlumeScheduleTest {
 
   private static final double RAMP = 0.3;
-  private static final float THROTTLE = 0.81f;
+  private static final CoreThrottle THROTTLE = new CoreThrottle(0.51, 10.0);
 
   private static AbsoluteDate epoch;
   private static BurnTimeline.Burn burn;
@@ -83,13 +84,25 @@ class NozzlePlumeScheduleTest {
     assertEquals(first, again);
   }
 
+  /** The boosters light at lift-off, so the date the core comes down is counted from there. */
+  @Test
+  void theCoreFlameComesDownWithItsThrust() {
+    assertEquals(1f, coreFlameAt(5.0), 0f);
+    assertEquals(0.755f, coreFlameAt(12.0), 1e-6f);
+    assertEquals(0.51f, coreFlameAt(30.0), 1e-6f);
+  }
+
+  private static float coreFlameAt(double seconds) {
+    return NozzlePlumeSchedule.driveAt(burn, epoch.shiftedBy(seconds), 0.0, 1.0, THROTTLE, config)
+        .coreThrottle();
+  }
+
   @Test
   void theDriveCarriesTheBurnAndTheAir() {
     PlumeDrive drive =
         NozzlePlumeSchedule.driveAt(burn, epoch.shiftedBy(30.0), 25_000.0, 2.0, THROTTLE, config);
 
     assertEquals(StageRole.BOOSTER, drive.role());
-    assertEquals(THROTTLE, drive.coreThrottle(), 0f);
     assertEquals(2.0, drive.clockRate(), 0.0);
     assertEquals(config.pressureFactor(25_000.0), drive.pressureFactor(), 0f);
   }

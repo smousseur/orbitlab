@@ -186,10 +186,10 @@ public record LaunchPlane(double targetInclination, NodeBranch nodeBranch) {
    * The launch azimuth reaching this plane from a site at the given latitude, measured <b>clockwise
    * from north</b> — 90° is due east.
    *
-   * <p>This is spherical trigonometry on a non-rotating Earth: {@code sin A = cos i / cos φ}. It
-   * takes no account of the Earth's rotation, which biases the true inertial heading; that bias is
-   * absorbed by the commanded-plane attitude, whose job is precisely to reach the plane whatever
-   * the entrainment does to the initial heading.
+   * <p>This is spherical trigonometry on a non-rotating Earth: {@code sin A = cos i / cos φ}. It is
+   * the heading of the <em>orbit</em> at the site, which is what a launch window compares planes
+   * with, and not the heading the thrust is held on: {@code GravityTurnManeuver} takes the speed
+   * the Earth's rotation already gives away from it.
    *
    * @param launchLatitude the launch site latitude in <b>radians</b>
    * @return the launch azimuth in radians, clockwise from north

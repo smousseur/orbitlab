@@ -3,6 +3,7 @@ package com.smousseur.orbitlab.states.mission;
 import com.smousseur.orbitlab.engine.NozzlePlumeConfig;
 import com.smousseur.orbitlab.engine.scene.spacecraft.PlumeDrive;
 import com.smousseur.orbitlab.simulation.mission.statistics.BurnTimeline;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.CoreThrottle;
 import org.orekit.time.AbsoluteDate;
 
 /**
@@ -21,7 +22,8 @@ final class NozzlePlumeSchedule {
    * @param altitudeM the object's altitude now, in metres
    * @param clockRate the simulated seconds per real second, negative when rewinding, zero when
    *     paused
-   * @param coreThrottle the fraction of its thrust the core applies while the boosters burn
+   * @param coreThrottle how the core is held back while the boosters burn, dated from their
+   *     ignition: they light at lift-off
    * @param config the plume tuning
    * @return the drive, {@link PlumeDrive#OFF} between burns
    */
@@ -30,18 +32,19 @@ final class NozzlePlumeSchedule {
       AbsoluteDate now,
       double altitudeM,
       double clockRate,
-      float coreThrottle,
+      CoreThrottle coreThrottle,
       NozzlePlumeConfig config) {
     if (burn == null) {
       return PlumeDrive.OFF;
     }
+    double sinceIgnition = now.durationFrom(burn.start());
     return new PlumeDrive(
         burn.role(),
         rampAt(burn, now, config.rampSeconds()),
-        (float) now.durationFrom(burn.start()),
+        (float) sinceIgnition,
         config.pressureFactor(altitudeM),
         clockRate,
-        coreThrottle);
+        (float) coreThrottle.fraction(sinceIgnition));
   }
 
   /**

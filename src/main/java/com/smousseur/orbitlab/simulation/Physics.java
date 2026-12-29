@@ -69,6 +69,24 @@ public final class Physics {
   }
 
   /**
+   * The angle between the thrust of a vehicle, its +X, and its velocity against the moving air.
+   *
+   * @param state the spacecraft state, with the attitude it is flown in
+   * @param atmosphere the atmosphere the mission is flown against; never {@code null}
+   * @return the angle (rad), zero when the vehicle is at rest in the air
+   */
+  public static double windAngle(SpacecraftState state, Atmosphere atmosphere) {
+    Vector3D airVelocity =
+        atmosphere.getVelocity(state.getDate(), state.getPosition(), state.getFrame());
+    Vector3D relativeVelocity = state.getPVCoordinates().getVelocity().subtract(airVelocity);
+    if (relativeVelocity.getNormSq() == 0.0) {
+      return 0.0;
+    }
+    Vector3D thrust = state.getAttitude().getRotation().applyInverseTo(Vector3D.PLUS_I);
+    return Vector3D.angle(thrust, relativeVelocity);
+  }
+
+  /**
    * Converts a delta-V to a burn duration using the Tsiolkovsky rocket equation.
    *
    * <p>The formula is: {@code dt = (m * Isp * g0 / F) * (1 - exp(-dv / (Isp * g0)))}

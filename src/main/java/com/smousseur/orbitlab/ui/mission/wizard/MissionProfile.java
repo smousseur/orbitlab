@@ -223,9 +223,8 @@ public enum MissionProfile {
 
   /**
    * How close an inclination must sit to 90° to read as a polar target rather than an ordinary one.
-   * Sized well above the ~3° ascent residual is <em>not</em> the question here — this reads a
-   * <em>requested</em> inclination back off a spec, not an achieved one, so it only has to absorb
-   * the rounding of a form field.
+   * This reads a <em>requested</em> inclination back off a spec, not an achieved one, so it only
+   * has to absorb the rounding of a form field.
    */
   private static final double POLAR_TOLERANCE_DEG = 0.05;
 

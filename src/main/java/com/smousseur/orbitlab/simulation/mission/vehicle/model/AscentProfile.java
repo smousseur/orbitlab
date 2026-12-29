@@ -10,33 +10,42 @@ import java.util.Objects;
  * @param verticalAscentDuration the duration of the purely vertical ascent after lift-off (s)
  * @param pitchKickAngleDeg the initial pitch kick angle starting the gravity turn (degrees)
  * @param interstageCoastDuration the unpowered coast between MECO and next-stage ignition (s)
- * @param coreThrottle the fraction of its thrust the core stage applies while the boosters burn
- *     alongside it, within (0, 1]; 1 means the core is not throttled. It lives here rather than on
- *     the stage because a throttle held during a shared phase is a flight program, not an engine
- *     property, and it is read by nothing but the parallel block: at booster jettison the core
- *     recovers full thrust without anything writing it.
+ * @param coreThrottle how the core is held back while the boosters burn alongside it, {@link
+ *     CoreThrottle#FULL_THRUST} when it is not. It lives here rather than on the stage because a
+ *     throttle held during a shared phase is a flight program, not an engine property.
  * @param maxDynamicPressure the dynamic pressure this launcher may climb through (Pa), {@link
  *     #NO_PRESSURE_LIMIT} when it declares none. The search of the ascent pays for exceeding it, so
  *     it is held to about one percent rather than exactly.
+ * @param maxSideLoad the dynamic pressure this launcher may climb through times the angle between
+ *     its thrust and the wind (Pa·rad), {@link #NO_SIDE_LOAD_LIMIT} when it declares none. Paid for
+ *     by the search like the pressure.
  * @param throttle how the lower stages reduce their thrust while they climb, {@link
- *     ThrottleProgram#FULL_THRUST} when they do not. A reduction may not start before the vertical
- *     ascent ends, which is flown at full thrust.
+ *     ThrottleProgram#FULL_THRUST} when they do not. Neither this reduction nor the one of the core
+ *     may start before the vertical ascent ends, which is flown at full thrust.
  */
 public record AscentProfile(
     double verticalAscentDuration,
     double pitchKickAngleDeg,
     double interstageCoastDuration,
-    double coreThrottle,
+    CoreThrottle coreThrottle,
     double maxDynamicPressure,
+    double maxSideLoad,
     ThrottleProgram throttle) {
 
   /** Dynamic pressure of a launcher whose ascent is not limited by it (Pa). */
   public static final double NO_PRESSURE_LIMIT = Double.POSITIVE_INFINITY;
 
+  /** Side load of a launcher whose ascent is not limited by it (Pa·rad). */
+  public static final double NO_SIDE_LOAD_LIMIT = Double.POSITIVE_INFINITY;
+
   /** A flight profile whose core is not throttled and whose ascent is not limited in pressure. */
   public AscentProfile(
       double verticalAscentDuration, double pitchKickAngleDeg, double interstageCoastDuration) {
-    this(verticalAscentDuration, pitchKickAngleDeg, interstageCoastDuration, 1.0);
+    this(
+        verticalAscentDuration,
+        pitchKickAngleDeg,
+        interstageCoastDuration,
+        CoreThrottle.FULL_THRUST);
   }
 
   /** A flight profile whose ascent is not limited in dynamic pressure. */
@@ -44,7 +53,7 @@ public record AscentProfile(
       double verticalAscentDuration,
       double pitchKickAngleDeg,
       double interstageCoastDuration,
-      double coreThrottle) {
+      CoreThrottle coreThrottle) {
     this(
         verticalAscentDuration,
         pitchKickAngleDeg,
@@ -58,7 +67,7 @@ public record AscentProfile(
       double verticalAscentDuration,
       double pitchKickAngleDeg,
       double interstageCoastDuration,
-      double coreThrottle,
+      CoreThrottle coreThrottle,
       double maxDynamicPressure) {
     this(
         verticalAscentDuration,
@@ -67,6 +76,24 @@ public record AscentProfile(
         coreThrottle,
         maxDynamicPressure,
         ThrottleProgram.FULL_THRUST);
+  }
+
+  /** A flight profile whose ascent is not limited in side load. */
+  public AscentProfile(
+      double verticalAscentDuration,
+      double pitchKickAngleDeg,
+      double interstageCoastDuration,
+      CoreThrottle coreThrottle,
+      double maxDynamicPressure,
+      ThrottleProgram throttle) {
+    this(
+        verticalAscentDuration,
+        pitchKickAngleDeg,
+        interstageCoastDuration,
+        coreThrottle,
+        maxDynamicPressure,
+        NO_SIDE_LOAD_LIMIT,
+        throttle);
   }
 
   public AscentProfile {
@@ -79,19 +106,24 @@ public record AscentProfile(
     if (!(interstageCoastDuration >= 0)) {
       throw new IllegalArgumentException("interstageCoastDuration cannot be negative");
     }
-    if (!(coreThrottle > 0 && coreThrottle <= 1)) {
-      throw new IllegalArgumentException("coreThrottle must be within (0, 1]: " + coreThrottle);
-    }
     if (!(maxDynamicPressure > 0)) {
       throw new IllegalArgumentException(
           "maxDynamicPressure must be positive: " + maxDynamicPressure);
     }
+    if (!(maxSideLoad > 0)) {
+      throw new IllegalArgumentException("maxSideLoad must be positive: " + maxSideLoad);
+    }
+    Objects.requireNonNull(coreThrottle, "coreThrottle");
     Objects.requireNonNull(throttle, "throttle");
     if (throttle.hasReduction() && throttle.reductionStart() < verticalAscentDuration) {
       throw new IllegalArgumentException(
           "the thrust reduction starts at "
               + throttle.reductionStart()
               + " s, inside the vertical ascent");
+    }
+    if (!coreThrottle.isFullThrust() && coreThrottle.start() < verticalAscentDuration) {
+      throw new IllegalArgumentException(
+          "the core is held back from " + coreThrottle.start() + " s, inside the vertical ascent");
     }
   }
 
@@ -103,7 +135,7 @@ public record AscentProfile(
    * @return {@code true} when the core flies below full thrust while the boosters burn
    */
   public boolean throttlesCore() {
-    return coreThrottle < 1.0;
+    return !coreThrottle.isFullThrust();
   }
 
   /** Flight profile of the historical default launcher (legacy vehicle path). */

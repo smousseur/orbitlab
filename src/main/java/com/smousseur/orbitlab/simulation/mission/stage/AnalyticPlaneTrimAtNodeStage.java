@@ -47,15 +47,14 @@ import org.orekit.time.AbsoluteDate;
  * eccentricity drops. This is a pure plane rotation <em>only at an apsis</em>, where the velocity
  * is already transverse.
  *
- * <p>In the regime this stage is written for — a residual of a few hundredths of a degree on the
- * near-circular orbit left by apogee circularization or by a transfer — the radial velocity is
- * negligible and so is the effect. Away from it the cost grows with the flight path angle, because
- * the burn also has to flatten it. The two ends of that, both measured: on the eccentric ascent
- * state a test once handed it (e = 0.21, 3.24° of plane error) it spent 1028 m/s where a pure
- * rotation costs 350-460 m/s, pulling the eccentricity from 0.206 to 0.137; on the orbit a polar
- * mission actually fires it on (e = 0.0025, 0.064° of plane error) it spends 10 m/s and 141 kg.
- * Nothing composes the first case — {@code EarthOrbitMission} inserts this stage after the orbital
- * phases, never before them.
+ * <p>In the regime this stage is written for — a small residual on the near-circular orbit left by
+ * apogee circularization or by a transfer — the radial velocity is negligible and so is the effect.
+ * Away from it the cost grows with the flight path angle, because the burn also has to flatten it.
+ * The two ends of that, both measured: on the eccentric ascent state a test once handed it (e =
+ * 0.21, 3.24° of plane error) it spent 1028 m/s where a pure rotation costs 350-460 m/s, pulling
+ * the eccentricity from 0.206 to 0.137; on the orbits inclined missions really fire it on, it
+ * spends 47 to 164 m/s, over ten flights to 400 to 700 km. Nothing composes the first case — {@code
+ * EarthOrbitMission} inserts this stage after the orbital phases, never before them.
  */
 public class AnalyticPlaneTrimAtNodeStage extends MissionStage {
   private static final Logger logger = LogManager.getLogger(AnalyticPlaneTrimAtNodeStage.class);

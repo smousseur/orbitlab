@@ -21,6 +21,10 @@ import org.orekit.propagation.SpacecraftState;
  * anything at random, so the same problem gives the same result to the bit, although the starts and
  * the corners of a simplex are flown side by side.
  *
+ * <p>A simplex may fold on itself before the bottom of the valley. So once a descent has settled,
+ * another one leaves from where it ended with a simplex of the first size, as long as that lowers
+ * the cost.
+ *
  * <p>It searches in coordinates of its own, turned into the variables of the problem before each
  * flight: a descent along the axes is short when the coordinates act on the cost independently, and
  * the variables of a problem seldom do.
@@ -37,6 +41,9 @@ public final class SimplexOptimizer implements TrajectoryOptimizer {
    * search stopped after nine flights, on an ascent that left 1.7 t less propellant than the best.
    */
   private static final double SETTLED_SIZE = 0.5;
+
+  /** How many times the descent starts again, at most. */
+  private static final int MAX_RESTARTS = 3;
 
   private static final Comparator<Candidate> BY_COST = Comparator.comparingDouble(Candidate::cost);
 
@@ -93,17 +100,40 @@ public final class SimplexOptimizer implements TrajectoryOptimizer {
     logger.info("Best of {} starts: cost={} at {}", starts.size(), start.cost(), start.flown());
 
     report(new MissionProgressEvent.StepStarted(OptimizationStep.REFINEMENT));
-    Candidate best = descendFrom(start);
+    Candidate best = descend(start);
     logger.info("Descent: cost={} at {}, {} flights", best.cost(), best.flown(), flights.get());
     return new OptimizationResult(best.flown(), best.cost(), best.state(), flights.get());
   }
 
-  private Candidate descendFrom(Candidate start) {
+  private Candidate descend(Candidate start) {
+    double[] signedSteps = steps.clone();
+    Candidate best = descendFrom(start, signedSteps);
+    for (int restart = 0; restart < MAX_RESTARTS && hasFlightsForAnotherSimplex(); restart++) {
+      // The other way round: the side the last descent left from is the one it has explored.
+      for (int i = 0; i < signedSteps.length; i++) {
+        signedSteps[i] = -signedSteps[i];
+      }
+      Candidate next = descendFrom(best, signedSteps);
+      double gain = best.cost() - next.cost();
+      best = next;
+      if (gain < tolerance) {
+        break;
+      }
+    }
+    return best;
+  }
+
+  /** Whether a new simplex can be flown, and moved once, within the limit. */
+  private boolean hasFlightsForAnotherSimplex() {
+    return flights.get() < maxFlights - steps.length - 1;
+  }
+
+  private Candidate descendFrom(Candidate start, double[] signedSteps) {
     int size = steps.length;
     double[][] corners = new double[size][];
     for (int i = 0; i < size; i++) {
       corners[i] = start.point().clone();
-      corners[i][i] += steps[i];
+      corners[i][i] += signedSteps[i];
     }
     Candidate[] simplex = new Candidate[size + 1];
     simplex[0] = start;

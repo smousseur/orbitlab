@@ -10,9 +10,9 @@ import org.orekit.propagation.sampling.OrekitFixedStepHandler;
 import org.orekit.utils.Constants;
 
 /**
- * Records the highest dynamic pressure met during a flight. One instance can be armed on several
- * propagators in turn: the peak is then the one of the whole flight, which is what an ascent split
- * into phases needs.
+ * Records the highest dynamic pressure met during a flight, and the highest side load. One instance
+ * can be armed on several propagators in turn: the peaks are then those of the whole flight, which
+ * is what an ascent split into phases needs.
  *
  * <p>It is a step handler rather than an event detector because it only reads the flight: a handler
  * is served from the integrator's interpolation, so arming it cannot move the trajectory.
@@ -33,6 +33,7 @@ public final class PeakDynamicPressureTracker implements OrekitFixedStepHandler 
 
   private final Atmosphere atmosphere;
   private double peak;
+  private double peakSideLoad;
 
   /**
    * Creates a tracker that has met no pressure yet.
@@ -56,7 +57,9 @@ public final class PeakDynamicPressureTracker implements OrekitFixedStepHandler 
   public void handleStep(SpacecraftState state) {
     double altitude = state.getPosition().getNorm() - Constants.WGS84_EARTH_EQUATORIAL_RADIUS;
     if (altitude < CEILING_METERS) {
-      peak = FastMath.max(peak, Physics.dynamicPressure(state, atmosphere));
+      double pressure = Physics.dynamicPressure(state, atmosphere);
+      peak = FastMath.max(peak, pressure);
+      peakSideLoad = FastMath.max(peakSideLoad, pressure * Physics.windAngle(state, atmosphere));
     }
   }
 
@@ -67,5 +70,16 @@ public final class PeakDynamicPressureTracker implements OrekitFixedStepHandler 
    */
   public double peak() {
     return peak;
+  }
+
+  /**
+   * The highest side load met so far: the pressure times the {@link Physics#windAngle angle}
+   * between the thrust and the wind. A launcher bends under it, where the pressure alone pushes on
+   * its nose. It is not met together with the peak of pressure.
+   *
+   * @return the side load (Pa·rad), zero before anything is flown
+   */
+  public double peakSideLoad() {
+    return peakSideLoad;
   }
 }

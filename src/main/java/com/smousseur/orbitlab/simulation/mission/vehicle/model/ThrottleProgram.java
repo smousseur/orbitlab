@@ -1,6 +1,7 @@
 package com.smousseur.orbitlab.simulation.mission.vehicle.model;
 
 import com.smousseur.orbitlab.simulation.mission.vehicle.PropulsionSystem;
+import java.util.Objects;
 import org.orekit.utils.Constants;
 
 /**
@@ -11,8 +12,10 @@ import org.orekit.utils.Constants;
  * to hold down. Every date of an ascent is known before it is flown, and a reduction depending on
  * the trajectory would make the flame-out dates depend on it too.
  *
- * <p>It lives beside {@link AscentProfile#coreThrottle()} and does not replace it: the core
- * throttle shares the thrust between the boosters and the core, this program scales their sum.
+ * <p><b>The reduction is the one of the boosters.</b> A core burning beside them holds a level of
+ * its own, {@link AscentProfile#coreThrottle()}, and {@link #besideCore} makes one program of the
+ * two; once alone, or on a launcher without boosters, the core follows the reduction itself. The
+ * ceiling on the load factor holds every engine back in the same proportion.
  *
  * @param reducedLevel the fraction of the thrust held during the reduction, within (0, 1]; 1 means
  *     there is none
@@ -21,9 +24,18 @@ import org.orekit.utils.Constants;
  * @param maxLoadFactor the thrust over weight the engines are throttled to stay under, in standard
  *     gravities, {@link Double#POSITIVE_INFINITY} for none; drag is not deducted, so the load felt
  *     in the air is a little lower
+ * @param core how the core burning beside the boosters is held back, {@link
+ *     CoreThrottle#FULL_THRUST} when there is none
+ * @param coreShare the part of that core in the full thrust of the block, within [0, 1), zero when
+ *     there is none
  */
 public record ThrottleProgram(
-    double reducedLevel, double reductionStart, double reductionEnd, double maxLoadFactor) {
+    double reducedLevel,
+    double reductionStart,
+    double reductionEnd,
+    double maxLoadFactor,
+    CoreThrottle core,
+    double coreShare) {
 
   /**
    * How long the thrust takes to go down, and to come back up (s). Both ramps are inside the
@@ -45,6 +57,12 @@ public record ThrottleProgram(
   public static final ThrottleProgram FULL_THRUST =
       new ThrottleProgram(1.0, 0.0, 0.0, Double.POSITIVE_INFINITY);
 
+  /** A program every engine of the stage follows. */
+  public ThrottleProgram(
+      double reducedLevel, double reductionStart, double reductionEnd, double maxLoadFactor) {
+    this(reducedLevel, reductionStart, reductionEnd, maxLoadFactor, CoreThrottle.FULL_THRUST, 0.0);
+  }
+
   public ThrottleProgram {
     if (!(reducedLevel > 0 && reducedLevel <= 1)) {
       throw new IllegalArgumentException("reducedLevel must be within (0, 1]: " + reducedLevel);
@@ -62,6 +80,22 @@ public record ThrottleProgram(
     if (!(maxLoadFactor > 0)) {
       throw new IllegalArgumentException("maxLoadFactor must be positive: " + maxLoadFactor);
     }
+    Objects.requireNonNull(core, "core");
+    if (!(coreShare >= 0 && coreShare < 1)) {
+      throw new IllegalArgumentException("coreShare must be within [0, 1): " + coreShare);
+    }
+  }
+
+  /**
+   * The program of a block whose boosters follow this one beside a core.
+   *
+   * @param core how that core is held back
+   * @param coreShare the part of the core in the full thrust of the block, within [0, 1)
+   * @return the program of the block
+   */
+  public ThrottleProgram besideCore(CoreThrottle core, double coreShare) {
+    return new ThrottleProgram(
+        reducedLevel, reductionStart, reductionEnd, maxLoadFactor, core, coreShare);
   }
 
   /**
@@ -74,12 +108,22 @@ public record ThrottleProgram(
   }
 
   /**
+   * Whether the core takes more of the thrust of its block at some instants than at others, so that
+   * how the block shares its propellant depends on when it burns it.
+   *
+   * @return {@code true} when the boosters or the core are held back without the other
+   */
+  public boolean sharesUnevenly() {
+    return coreShare > 0 && (hasReduction() || !core.isFullThrust());
+  }
+
+  /**
    * Whether this program never reduces anything.
    *
    * @return {@code true} at full thrust from lift-off to flame-out
    */
   public boolean isFullThrust() {
-    return !hasReduction() && maxLoadFactor == Double.POSITIVE_INFINITY;
+    return !hasReduction() && core.isFullThrust() && maxLoadFactor == Double.POSITIVE_INFINITY;
   }
 
   /**
@@ -91,8 +135,20 @@ public record ThrottleProgram(
    * @return the fraction, within (0, 1]
    */
   public double fraction(double secondsSinceLiftoff, double mass, double thrust) {
-    double scheduled = 1.0 - (1.0 - reducedLevel) * reductionShare(secondsSinceLiftoff);
-    return Math.min(scheduled, maxLoadFactor * Constants.G0_STANDARD_GRAVITY * mass / thrust);
+    return Math.min(
+        scheduled(secondsSinceLiftoff),
+        maxLoadFactor * Constants.G0_STANDARD_GRAVITY * mass / thrust);
+  }
+
+  /** The fraction of its thrust the stage applies as long as the load factor allows it. */
+  private double scheduled(double secondsSinceLiftoff) {
+    double boosters = (1.0 - reducedLevel) * reductionShare(secondsSinceLiftoff);
+    return 1.0 - (1.0 - coreShare) * boosters - coreShare * core.heldBack(secondsSinceLiftoff);
+  }
+
+  /** The part of the core in what the block burns at an instant, whatever the load factor. */
+  private double corePart(double secondsSinceLiftoff) {
+    return coreShare * core.fraction(secondsSinceLiftoff) / scheduled(secondsSinceLiftoff);
   }
 
   /** How far into the reduction the thrust is: 0 at full thrust, 1 at the reduced level. */
@@ -100,9 +156,12 @@ public record ThrottleProgram(
     if (!hasReduction()) {
       return 0.0;
     }
-    double down = (secondsSinceLiftoff - reductionStart) / RAMP_SECONDS;
-    double up = (reductionEnd - secondsSinceLiftoff) / RAMP_SECONDS;
-    double ramp = Math.clamp(Math.min(down, up), 0.0, 1.0);
+    return ramp(Math.min(secondsSinceLiftoff - reductionStart, reductionEnd - secondsSinceLiftoff));
+  }
+
+  /** How far a ramp has gone, from 0 to 1, a while after it opened (s). */
+  static double ramp(double seconds) {
+    double ramp = Math.clamp(seconds / RAMP_SECONDS, 0.0, 1.0);
     return ramp * ramp * ramp * (10.0 + ramp * (-15.0 + 6.0 * ramp));
   }
 
@@ -120,47 +179,103 @@ public record ThrottleProgram(
    */
   public double burnDuration(
       double secondsSinceLiftoff, double mass, double propellant, PropulsionSystem propulsion) {
-    double fullFlow = propulsion.thrust() / (propulsion.isp() * Constants.G0_STANDARD_GRAVITY);
     if (isFullThrust()) {
-      return propellant / fullFlow;
+      return propellant / propulsion.massFlow();
     }
-    double seconds = secondsSinceLiftoff;
-    double currentMass = mass;
-    double left = propellant;
-    while (true) {
-      double step = Math.min(STEP_SECONDS, nextCorner(seconds) - seconds);
-      double openingFlow = fullFlow * fraction(seconds, currentMass, propulsion.thrust());
-      double flow =
-          fullFlow
-              * fraction(
-                  seconds + 0.5 * step,
-                  currentMass - 0.5 * step * openingFlow,
-                  propulsion.thrust());
-      if (flow * step >= left) {
-        double closingFlow =
-            fullFlow
-                * fraction(
-                    seconds + 0.5 * left / flow, currentMass - 0.5 * left, propulsion.thrust());
-        return seconds - secondsSinceLiftoff + left / closingFlow;
-      }
-      seconds += step;
-      currentMass -= flow * step;
-      left -= flow * step;
+    return burn(secondsSinceLiftoff, mass, propellant, false, propulsion).seconds();
+  }
+
+  /**
+   * What the core of a block has burnt, from lift-off, by the time its boosters have burnt a given
+   * propellant.
+   *
+   * @param mass the mass of the whole vehicle at lift-off (kg)
+   * @param byTheBoosters the propellant burnt by the boosters (kg)
+   * @param block the engine of the block at full thrust, whose boosters and core burn at the same
+   *     specific impulse
+   * @return the propellant burnt by the core (kg)
+   */
+  public double burntByTheCore(double mass, double byTheBoosters, PropulsionSystem block) {
+    return burn(0.0, mass, byTheBoosters, true, block).byTheCore();
+  }
+
+  /**
+   * What the boosters of a block have burnt, from lift-off, out of what the whole block has.
+   *
+   * @param mass the mass of the whole vehicle at lift-off (kg)
+   * @param byTheBlock the propellant burnt by the boosters and the core together (kg)
+   * @param block the engine of the block at full thrust, whose boosters and core burn at the same
+   *     specific impulse
+   * @return the propellant burnt by the boosters (kg)
+   */
+  public double burntByTheBoosters(double mass, double byTheBlock, PropulsionSystem block) {
+    return burn(0.0, mass, byTheBlock, false, block).byTheBoosters();
+  }
+
+  /** What a burn has come to: how long it lasted (s), and what it and its core burnt (kg). */
+  private record Burnt(double seconds, double total, double byTheCore) {
+
+    private double byTheBoosters() {
+      return total - byTheCore;
     }
   }
 
-  /** The next instant a ramp of the reduction opens or ends, infinity when none is left. */
-  private double nextCorner(double seconds) {
-    if (hasReduction()) {
-      double[] corners = {
-        reductionStart, reductionStart + RAMP_SECONDS, reductionEnd - RAMP_SECONDS, reductionEnd
-      };
-      for (double corner : corners) {
-        if (corner > seconds + CORNER_EPSILON) {
-          return corner;
-        }
+  /** Follows a burn from an instant until it, or its boosters alone, have burnt a propellant. */
+  private Burnt burn(
+      double from,
+      double mass,
+      double propellant,
+      boolean byTheBoosters,
+      PropulsionSystem propulsion) {
+    double seconds = from;
+    double total = 0.0;
+    double core = 0.0;
+    while (true) {
+      double left = propellant - (byTheBoosters ? total - core : total);
+      double step = Math.min(STEP_SECONDS, nextCorner(seconds) - seconds);
+      double flow = flowOver(step, seconds, mass - total, propulsion);
+      double part = corePart(seconds + 0.5 * step);
+      double counted = byTheBoosters ? flow * (1.0 - part) : flow;
+      boolean last = counted * step >= left;
+      if (last) {
+        double estimate = left / counted;
+        flow = flowOver(estimate, seconds, mass - total, propulsion);
+        part = corePart(seconds + 0.5 * estimate);
+        step = left / (byTheBoosters ? flow * (1.0 - part) : flow);
+      }
+      seconds += step;
+      total += flow * step;
+      core += part * flow * step;
+      if (last) {
+        return new Burnt(seconds - from, total, core);
       }
     }
-    return Double.POSITIVE_INFINITY;
+  }
+
+  /** The mean flow over a step, taken at its middle (kg/s). */
+  private double flowOver(double step, double seconds, double mass, PropulsionSystem propulsion) {
+    double fullFlow = propulsion.massFlow();
+    double openingFlow = fullFlow * fraction(seconds, mass, propulsion.thrust());
+    return fullFlow
+        * fraction(seconds + 0.5 * step, mass - 0.5 * step * openingFlow, propulsion.thrust());
+  }
+
+  /** The next instant a ramp opens or ends, infinity when none is left. */
+  private double nextCorner(double seconds) {
+    double next = Double.POSITIVE_INFINITY;
+    if (hasReduction()) {
+      next = nextEnd(reductionStart, seconds, next);
+      next = nextEnd(reductionEnd - RAMP_SECONDS, seconds, next);
+    }
+    return core.isFullThrust() ? next : nextEnd(core.start(), seconds, next);
+  }
+
+  /** The first end still ahead of the ramp opening at an instant, unless another comes sooner. */
+  private static double nextEnd(double opening, double seconds, double sooner) {
+    if (opening > seconds + CORNER_EPSILON) {
+      return Math.min(sooner, opening);
+    }
+    double end = opening + RAMP_SECONDS;
+    return end > seconds + CORNER_EPSILON ? Math.min(sooner, end) : sooner;
   }
 }

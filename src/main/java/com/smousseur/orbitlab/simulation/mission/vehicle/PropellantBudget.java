@@ -56,8 +56,8 @@ public final class PropellantBudget {
   private static final double RM = Constants.MOON_EQUATORIAL_RADIUS;
 
   /**
-   * The load a payload leaves with when no large burn of the mission is entrusted to it: the ΔV
-   * budget its model declares, which it spends on the final trim of a direct chain.
+   * The load a payload leaves with when no burn of the mission is entrusted to it: the ΔV budget
+   * its model declares, which it still has once on orbit.
    *
    * @param payload the payload model
    * @param dryMass the dry mass entered at mission creation (kg)
@@ -296,8 +296,8 @@ public final class PropellantBudget {
    *
    * <p>The reentry perigee is only part of the answer in the reentry regime; a graveyard re-orbit
    * ignores it and raises by {@link #DISPOSAL_GRAVEYARD_RAISE_M}. The reserve pushes the payload's
-   * dry bus alone — by end of life its nominal load (LEO trim, GEO apogee kick) is spent — with the
-   * standard margin.
+   * dry bus alone, with the standard margin: by end of life its nominal load is spent, and one that
+   * is not only adds to what the burn may draw on.
    *
    * @param payload the payload model (provides the disposal engine's Isp)
    * @param payloadDryMass the payload dry mass the burn moves (kg)

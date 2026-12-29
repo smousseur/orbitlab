@@ -9,7 +9,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
-import org.orekit.utils.Constants;
 
 /**
  * What a {@link VehicleStack} knows about its own staging beyond the masses: the role of each
@@ -57,7 +56,7 @@ public record StagingPlan(
    * @param bottomIndex stack index of the booster entry
    * @param groupedJettison whether one separation drops both entries, which is the case exactly
    *     when the core runs dry with the boosters — there is then no core-only phase to fly
-   * @param coreThrottle the fraction of its thrust the core applies while the boosters burn
+   * @param throttle how the block reduces its thrust, its boosters and its core each at their level
    * @param coreLeftAtBoosterBurnout the propellant still in the core when the boosters run dry
    *     (kg), zero on a grouped jettison
    * @param boosterCount how many identical boosters the block aggregates — the multiplicity the
@@ -67,7 +66,7 @@ public record StagingPlan(
   public record ParallelBlock(
       int bottomIndex,
       boolean groupedJettison,
-      double coreThrottle,
+      ThrottleProgram throttle,
       double coreLeftAtBoosterBurnout,
       int boosterCount) {
 
@@ -100,15 +99,22 @@ public record StagingPlan(
    * @param stages the launcher stages, bottom to top
    * @param propellantLoads the propellant load of each stage (kg), same order
    * @param profile the launcher's flight profile, holding the throttles
+   * @param liftOffMass the mass of the whole vehicle on the pad, payload included (kg): it dates
+   *     the load factor the engines are throttled to stay under
    * @return the staging plan of the stack these stages will assemble
    * @throws OrbitlabException if the stack cannot be flown as described
    */
   public static StagingPlan forLauncher(
-      List<StageModel> stages, double[] propellantLoads, AscentProfile profile) {
+      List<StageModel> stages,
+      double[] propellantLoads,
+      AscentProfile profile,
+      double liftOffMass) {
     List<StageRole> roles = checkStructure(stages, profile);
     int boosterIndex = roles.indexOf(StageRole.BOOSTER);
     ParallelBlock block =
-        boosterIndex < 0 ? null : block(stages, propellantLoads, profile, boosterIndex);
+        boosterIndex < 0
+            ? null
+            : block(stages, propellantLoads, profile, liftOffMass, boosterIndex);
     return new StagingPlan(roles, block, profile.throttle());
   }
 
@@ -141,7 +147,7 @@ public record StagingPlan(
     if (boosterIndex < 0 && profile.throttlesCore()) {
       throw new OrbitlabException(
           "the ascent profile throttles the core to "
-              + profile.coreThrottle()
+              + profile.coreThrottle().level()
               + " but the launcher declares no booster stage: the throttle would be read by"
               + " nothing");
     }
@@ -151,6 +157,9 @@ public record StagingPlan(
           "the booster stage at index " + boosterIndex + " has no core stage directly above it");
     }
     checkThrustCurves(stages, profile);
+    if (boosterIndex >= 0) {
+      checkSharedEngine(stages.get(boosterIndex), stages.get(boosterIndex + 1), profile);
+    }
     return roles;
   }
 
@@ -167,44 +176,66 @@ public record StagingPlan(
         throw new OrbitlabException(
             "the stage '" + stage.name() + "' follows a thrust curve and is not a booster");
       }
-      if (!profile.throttle().isFullThrust()) {
+      if (!profile.throttle().isFullThrust() || profile.throttlesCore()) {
         throw new OrbitlabException(
-            "the boosters '" + stage.name() + "' follow a thrust curve: nothing throttles them");
+            "the boosters '"
+                + stage.name()
+                + "' follow a thrust curve: nothing throttles them, nor the core"
+                + " beside them");
       }
     }
   }
 
+  /**
+   * Refuses to hold back the boosters or the core without the other when they burn at two specific
+   * impulses: one engine stands for the block, and its own would move with the part each takes.
+   */
+  private static void checkSharedEngine(
+      StageModel boosters, StageModel core, AscentProfile profile) {
+    boolean unevenly = profile.throttlesCore() || profile.throttle().hasReduction();
+    if (unevenly && boosters.propulsion().isp() != core.propulsion().isp()) {
+      throw new OrbitlabException(
+          "the boosters and the core burn at "
+              + boosters.propulsion().isp()
+              + " and "
+              + core.propulsion().isp()
+              + " s of specific impulse: neither can be throttled without the other");
+    }
+  }
+
   private static ParallelBlock block(
-      List<StageModel> stages, double[] propellantLoads, AscentProfile profile, int boosterIndex) {
+      List<StageModel> stages,
+      double[] propellantLoads,
+      AscentProfile profile,
+      double liftOffMass,
+      int boosterIndex) {
     StageModel boosters = stages.get(boosterIndex);
     StageModel core = stages.get(boosterIndex + 1);
-    double boosterFlow = massFlow(boosters, 1.0);
-    double coreSharedFlow = massFlow(core, profile.coreThrottle());
-    double coreLeft =
-        propellantLoads[boosterIndex + 1]
-            - propellantLoads[boosterIndex] * coreSharedFlow / boosterFlow;
+    double coreThrust = core.propulsion().thrust();
+    double blockThrust = boosters.propulsion().thrust() + coreThrust;
+    ThrottleProgram throttle =
+        profile.throttle().besideCore(profile.coreThrottle(), coreThrust / blockThrust);
+    double byTheBoosters = boosters.burnable(propellantLoads[boosterIndex]);
+    double byTheCore =
+        throttle.sharesUnevenly()
+            ? throttle.burntByTheCore(
+                liftOffMass,
+                byTheBoosters,
+                new PropulsionSystem(core.propulsion().isp(), blockThrust))
+            : byTheBoosters * core.propulsion().massFlow() / boosters.propulsion().massFlow();
+    double coreLeft = core.burnable(propellantLoads[boosterIndex + 1]) - byTheCore;
 
-    double epsilon = massFlow(core, 1.0) * SETTLING_EPSILON;
+    double epsilon = core.propulsion().massFlow() * SETTLING_EPSILON;
     if (coreLeft < -epsilon) {
       throw new OrbitlabException(
           String.format(
               "the core runs dry %.0f kg before the boosters do: the shared phase would lose the"
-                  + " core's thrust halfway through, which no constant-thrust phase expresses",
+                  + " core's thrust halfway through, which no phase of the ascent expresses",
               -coreLeft));
     }
     boolean grouped = coreLeft <= epsilon;
     return new ParallelBlock(
-        boosterIndex,
-        grouped,
-        profile.coreThrottle(),
-        grouped ? 0.0 : coreLeft,
-        boosters.multiplicity());
-  }
-
-  private static double massFlow(StageModel stage, double throttle) {
-    return throttle
-        * stage.propulsion().thrust()
-        / (stage.propulsion().isp() * Constants.G0_STANDARD_GRAVITY);
+        boosterIndex, grouped, throttle, grouped ? 0.0 : coreLeft, boosters.multiplicity());
   }
 
   /** Whether the two bottom entries of the stack burn together. */
@@ -230,12 +261,15 @@ public record StagingPlan(
   /**
    * How the stage playing a role reduces its thrust. The program belongs to the climb, so only the
    * stages that lift the stack off follow it: an upper stage burns at full thrust, and so does a
-   * payload.
+   * payload. The boosters answer for the whole block they burn in, core included.
    *
    * @param role the role, or {@code null} on a stack that declares none
    * @return the program that stage follows
    */
   public ThrottleProgram throttleOf(StageRole role) {
+    if (role == StageRole.BOOSTER && hasParallelBlock()) {
+      return parallelBlock.throttle();
+    }
     return role == StageRole.BOOSTER || role == StageRole.CORE
         ? throttle
         : ThrottleProgram.FULL_THRUST;

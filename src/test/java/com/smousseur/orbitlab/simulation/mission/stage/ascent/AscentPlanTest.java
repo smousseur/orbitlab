@@ -56,6 +56,7 @@ class AscentPlanTest {
         AbsoluteDate.J2000_EPOCH,
         TRANSITION_TIME,
         0.32,
+        0.9,
         BURN1_DURATION,
         INTERSTAGE_COAST,
         TRANSITION_TIME - BURN1_DURATION - INTERSTAGE_COAST,

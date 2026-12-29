@@ -19,6 +19,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Payloads;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.AscentProfile;
+import com.smousseur.orbitlab.simulation.mission.vehicle.model.CoreThrottle;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.LauncherModel;
 import java.util.List;
 import org.apache.logging.log4j.LogManager;
@@ -84,6 +85,14 @@ class GravityTurnReplayConsistencyTest {
   private static final double PITCH_KICK_DEG = 3.0; // FALCON_HEAVY AscentProfile
   private static final double INTERSTAGE_COAST = 2.0;
 
+  private static final double TURN_EXPONENT = 0.32;
+
+  /**
+   * Where the thrust stood when the first stage of the recorded flight burnt out, on a turn that
+   * then went on to the horizontal at the exit: the first burn is the recorded one to the bit.
+   */
+  private static final double TURN_HOLD = Math.pow(145.364657 / 149.364657, TURN_EXPONENT);
+
   // ── Étape 0 baseline of the explicit-staging migration ─────
   // Recorded on the pre-split code (commit 1d53e83), fixed variables, no optimizer involved.
   //
@@ -124,14 +133,22 @@ class GravityTurnReplayConsistencyTest {
   // RE-RECORDED at PHY-2/L3 (2026-09-11): the Falcon Heavy first stage flies 298 s instead of 296,
   // so this fixed-variable ascent burns a longer first stage (149.98 → 151.04 s) and hands over a
   // different state. The tolerances below are UNTOUCHED; only the reference moves.
-  private static final double REF_BURN1_DURATION_S = 151.040326;
-  private static final double REF_STAGING_COMPLETE_S = 153.040326;
-  private static final double REF_EXIT_DT_S = 155.040326;
+  // RE-RECORDED on the published engine of the Falcon Heavy (2026-12-28): 311 s and 8 227 kN a core
+  // in vacuum, where an average of 298 s and 7 600 kN stood in for it. The first stage gives the
+  // same propellant faster (151.04 → 145.36 s) and hands over 10.7 km and 344 m/s further, at the
+  // same mass. The tolerances below are UNTOUCHED.
+  // RE-RECORDED when the thrust began to hold its angle past the end of the first stage
+  // (2026-12-28), where it turned on to the horizontal. The upper stage only burns for two seconds
+  // here: the exit moves by 0.5 m and 0.6 m/s, and neither the schedule nor the mass did. The
+  // tolerances below are UNTOUCHED.
+  private static final double REF_BURN1_DURATION_S = 145.364657;
+  private static final double REF_STAGING_COMPLETE_S = 147.364657;
+  private static final double REF_EXIT_DT_S = 149.364657;
   private static final double REF_EXIT_MASS_KG = 21113.827;
   private static final Vector3D REF_EXIT_POSITION =
-      new Vector3D(-3946811.750258, -5015678.338678, 589188.059682);
+      new Vector3D(-3953883.672404, -5023615.799677, 590180.334438);
   private static final Vector3D REF_EXIT_VELOCITY =
-      new Vector3D(6167.860484, -5095.914663, -48.657234);
+      new Vector3D(6326.555384, -5401.398912, -37.976092);
 
   @BeforeAll
   static void setup() {
@@ -168,7 +185,7 @@ class GravityTurnReplayConsistencyTest {
             profile.verticalAscentDuration(),
             profile.pitchKickAngleDeg(),
             profile.interstageCoastDuration(),
-            1.0,
+            CoreThrottle.FULL_THRUST,
             profile.maxDynamicPressure()));
   }
 
@@ -347,7 +364,7 @@ class GravityTurnReplayConsistencyTest {
             azimuth,
             INTERSTAGE_COAST,
             FlightContext.earth());
-    double[] variables = {maneuver.getStagingCompleteTime() + 2.0, 0.32};
+    double[] variables = {maneuver.getStagingCompleteTime() + 2.0, TURN_EXPONENT, TURN_HOLD};
 
     // Same maneuver, same config, same variables: the ONLY difference is the entry state.
     SpacecraftState fromEntry = maneuver.propagateForOptimization(entry, variables);
@@ -371,7 +388,7 @@ class GravityTurnReplayConsistencyTest {
   @Test
   void samePostAscentState_configDifferenceIsHarmless() {
     GtSetup gt = gravityTurnAtEntry();
-    double[] variables = {gt.maneuver().getStagingCompleteTime() + 2.0, 0.32};
+    double[] variables = {gt.maneuver().getStagingCompleteTime() + 2.0, TURN_EXPONENT, TURN_HOLD};
 
     // Same entry, staging happens — vary only the propagator config (optimize vs generator). It
     // agrees to the bit, ruling out the config (and detectors, and multiplexer) as the cause.
@@ -412,7 +429,7 @@ class GravityTurnReplayConsistencyTest {
   void gravityTurnExit_matchesTheRecordedPreSplitBaseline() {
     GtSetup gt = gravityTurnAtEntry();
     double transitionTime = gt.maneuver().getStagingCompleteTime() + 2.0;
-    double[] variables = {transitionTime, 0.32};
+    double[] variables = {transitionTime, TURN_EXPONENT, TURN_HOLD};
 
     SpacecraftState exit = gt.maneuver().propagateForOptimization(gt.entry(), variables);
     double dt = exit.getDate().durationFrom(gt.entry().getDate());
@@ -486,7 +503,7 @@ class GravityTurnReplayConsistencyTest {
   void threePhaseAscent_reproducesThePreSplitBaseline() {
     GtSetup gt = gravityTurnAtEntry();
     double transitionTime = gt.maneuver().getStagingCompleteTime() + 2.0;
-    double[] variables = {transitionTime, 0.32};
+    double[] variables = {transitionTime, TURN_EXPONENT, TURN_HOLD};
 
     SpacecraftState exit = replayThreePhaseAscent(geoMission(), gt.entry(), variables);
     double dt = exit.getDate().durationFrom(gt.entry().getDate());
@@ -521,7 +538,7 @@ class GravityTurnReplayConsistencyTest {
   @Test
   void threePhaseAscent_optimizeAndReplayFlyTheSameChain() {
     GtSetup gt = gravityTurnAtEntry();
-    double[] variables = {gt.maneuver().getStagingCompleteTime() + 2.0, 0.32};
+    double[] variables = {gt.maneuver().getStagingCompleteTime() + 2.0, TURN_EXPONENT, TURN_HOLD};
 
     GEOMission optimizeMission = geoMission();
     optimizeMission.setCurrentState(gt.entry());
@@ -571,7 +588,7 @@ class GravityTurnReplayConsistencyTest {
                     UpperStageInsertion.parking(PARKING_ALT),
                     LAT)
                 .getFirst();
-    double[] variables = {gt.maneuver().getStagingCompleteTime() + 2.0, 0.32};
+    double[] variables = {gt.maneuver().getStagingCompleteTime() + 2.0, TURN_EXPONENT, TURN_HOLD};
     SpacecraftState preKick = gt.entry();
     stage.applyOptimization(new OptimizationResult(variables, 0.0, preKick, 1, preKick));
 

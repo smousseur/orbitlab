@@ -133,7 +133,7 @@ tasks.register('optBench', JavaExec) {
 
 tasks.register('missionGrid', JavaExec) {
     group = 'orbitlab'
-    description = 'Flies 70 missions and judges their statistics (--args="missiongrid-out Kourou --against=before.csv", --variants for the 14 variants). Follow it in missiongrid-out/progress.log.'
+    description = 'Flies 77 missions and judges their statistics (--args="missiongrid-out Kourou --against=before.csv", --variants for the 14 variants). Follow it in missiongrid-out/progress.log.'
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'com.smousseur.orbitlab.tools.missiongrid.MissionGridMain'
 }

@@ -1,5 +1,6 @@
 package com.smousseur.orbitlab.simulation.mission.stage.ascent;
 
+import com.smousseur.orbitlab.simulation.mission.attitude.GravityTurnAttitudeProvider;
 import com.smousseur.orbitlab.simulation.mission.vehicle.ActiveStageInfo;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.orekit.time.AbsoluteDate;
@@ -26,8 +27,10 @@ import org.orekit.time.AbsoluteDate;
  * @param liftoffDate the lift-off date, which the throttle program of the lower stages is dated
  *     from
  * @param kickDate the pitch-kick date, anchor of the pitch law and origin of every date below
- * @param transitionTime total gravity turn duration up to MECO (s) — variable 0 of the search
+ * @param transitionTime time from the kick to MECO (s) — variable 0 of the search
  * @param exponent power-law exponent controlling the pitch-over profile — variable 1 of the search
+ * @param hold where the turn ends, from 0 for the vertical to 1 for the horizontal, and what the
+ *     thrust then holds up to MECO — variable 2 of the search
  * @param burn1Duration first-stage burn duration to propellant exhaustion (s) — of the parallel
  *     block, when the launcher flies one, and it ends at the <em>boosters'</em> flame-out
  * @param coreBurnDuration core-only burn duration after the boosters are dropped (s), {@code 0}
@@ -39,7 +42,7 @@ import org.orekit.time.AbsoluteDate;
  * @param coreStage the core burning alone after the boosters are dropped, or {@code null} when the
  *     ascent has no such phase; callers test {@link #hasCorePhase()} rather than the value
  * @param secondStage the vehicle stage active after the last launcher jettison
- * @param commandedPlaneNormal unit normal of the plane the ascent steers into, or {@code null} when
+ * @param commandedPlaneNormal unit normal of the plane the thrust is held in, or {@code null} when
  *     no plane is commanded and the turn follows whatever plane the kick left behind; callers test
  *     {@link #hasCommandedPlane()} rather than the value
  */
@@ -48,6 +51,7 @@ public record AscentPlan(
     AbsoluteDate kickDate,
     double transitionTime,
     double exponent,
+    double hold,
     double burn1Duration,
     double coreBurnDuration,
     double interstageCoast,
@@ -81,6 +85,7 @@ public record AscentPlan(
       AbsoluteDate kickDate,
       double transitionTime,
       double exponent,
+      double hold,
       double burn1Duration,
       double interstageCoast,
       double burn2Duration,
@@ -93,6 +98,7 @@ public record AscentPlan(
         kickDate,
         transitionTime,
         exponent,
+        hold,
         burn1Duration,
         0.0,
         interstageCoast,
@@ -102,6 +108,18 @@ public record AscentPlan(
         null,
         secondStage,
         commandedPlaneNormal);
+  }
+
+  /**
+   * The direction every burn of this ascent pushes in: it turns until the first of them ends, the
+   * boosters' when there are any, and holds its angle from there to MECO.
+   *
+   * <p>One law for all the phases, dated from the kick. A phase that dated it from its own start
+   * would push straight up again just after staging.
+   */
+  public GravityTurnAttitudeProvider attitudeProvider() {
+    return new GravityTurnAttitudeProvider(
+        kickDate, burn1Duration, exponent, hold, commandedPlaneNormal);
   }
 
   /** Ignition of the first-stage burn, a settling epsilon after the pitch kick. */

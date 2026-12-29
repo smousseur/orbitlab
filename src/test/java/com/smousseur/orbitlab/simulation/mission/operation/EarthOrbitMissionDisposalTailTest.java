@@ -34,7 +34,7 @@ class EarthOrbitMissionDisposalTailTest {
   private static final PayloadModel MODEL = Payloads.EARTH_OBSERVATION_SAT;
   private static final double DRY = 10_000;
 
-  /** An inert payload keeps the upper stage to the end; a propelled one flies its own trim. */
+  /** An inert payload keeps the upper stage to the end; a propelled one is released. */
   private static final double[] LOADS = {0, 77};
 
   private static final List<Function<Spacecraft, EarthOrbitMission>> VARIANTS =

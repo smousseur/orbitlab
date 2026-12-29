@@ -1,5 +1,6 @@
 package com.smousseur.orbitlab.simulation.mission.stage.ascent;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.smousseur.orbitlab.simulation.OrekitService;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.orekit.propagation.SpacecraftState;
 import org.orekit.time.AbsoluteDate;
 import org.orekit.time.TimeScalesFactory;
+import org.orekit.utils.Constants;
 
 /**
  * <b>MIS-7 / P1, test T1 — the commanded plane actually flies</b>.
@@ -38,10 +40,10 @@ import org.orekit.time.TimeScalesFactory;
  * cannot change a plane at all. Commanding due north instead of due east moved the achieved
  * inclination by 0.0007°.
  *
- * <p>With the commanded-plane attitude of §4.1, the horizontal target becomes the prograde
- * direction <em>in the target plane</em>, so the thrust leaves the current plane for as long as the
- * two differ. The fixtures below assert what that buys, at <b>fixed variables</b> — no search, the
- * commanded plane being the only difference between two runs.
+ * <p>With the commanded-plane attitude, the horizontal target becomes the prograde direction <em>in
+ * the plane the heading opens</em>, and that heading takes the speed the Earth's rotation already
+ * gives away from the orbital one. The fixtures below assert what that buys, at <b>fixed
+ * variables</b> — no search, the commanded plane being the only difference between two runs.
  *
  * <p><b>The node sign is asserted, not just the inclination</b>. An inclination is blind to a
  * mirrored plane: fly azimuth {@code −A} instead of {@code A} and the inclination is exactly right
@@ -59,36 +61,34 @@ class AscentPlaneControlTest {
   private static final double LAT_RAD = FastMath.toRadians(LAT_DEG);
   private static final double TARGET_ALT = 400_000.0;
 
-  /** Same fixed schedule the deleted T0 fixtures flew, so the two are directly comparable. */
+  /** The schedule every case below flies. */
   private static final double BURN2_SECONDS = 250.0;
 
-  private static final double TURN_EXPONENT = 0.32;
+  private static final double TURN_EXPONENT = 0.65;
+  private static final double TURN_HOLD = 0.9;
+
+  /** How much of the commanded plane change the ascent must actually deliver. */
+  private static final double MIN_AUTHORITY = 0.97;
 
   /**
-   * How much of the commanded plane change the ascent must actually deliver. Spec §9.2 asked for
-   * the achieved inclination within 1° of the commanded one; what the §4.1 law delivers is <b>94 to
-   * 96 %</b> of the swing, with a residual of 1.5° to 3.3° that {@link
-   * #RESIDUAL_MODEL_TOLERANCE_DEG} explains in closed form. Authority is the assertion that carries
-   * the claim of §4 — the pre-MIS-7 ascent scored 0.02 % on this very measurement.
+   * The largest inclination error the ascent may hand over to the burns that follow, in degrees.
    */
-  private static final double MIN_AUTHORITY = 0.90;
+  private static final double MAX_RESIDUAL_DEG = 2.0;
 
   /**
-   * The residual the ascent hands over to the trim, in degrees. <b>Measured, not chosen</b>. Worst
-   * case of the four targets is 3.27° at a polar command; 4° is that with room, and it is the
-   * figure {@code AnalyticPlaneTrimAtNodeStage} has to absorb — a plane change of 3.3° at 7.7 km/s
-   * costs about 440 m/s, far above the ~0.25° residual the stage was originally written for.
+   * The share of the ground speed across the target plane that may survive the ascent. A heading
+   * that ignores the Earth's rotation leaves the whole of it.
    */
-  private static final double MAX_RESIDUAL_DEG = 4.0;
+  private static final double MAX_GROUND_SPEED_LEFT = 0.5;
+
+  private static final Vector3D EARTH_ROTATION =
+      new Vector3D(0.0, 0.0, Constants.WGS84_EARTH_ANGULAR_VELOCITY);
 
   /**
-   * How closely the residual must follow its closed-form model, {@code asin(v_out / v_MECO)} (see
-   * {@link #predictedResidualDeg}). This is the assertion that makes the loose bound above
-   * respectable: the residual is not merely "small enough", it is <em>the quantity the physics
-   * predicts</em>, to a fraction of a degree. A steering law that quietly stopped working would
-   * still pass a 4° bound; it cannot pass this.
+   * How far the speed a plane costs may exceed what the budget charges for it (m/s): a twentieth of
+   * a percent of the 9 400 m/s of an ascent.
    */
-  private static final double RESIDUAL_MODEL_TOLERANCE_DEG = 0.3;
+  private static final double UNCHARGED_LOSS_MPS = 5.0;
 
   /** Eastward entrainment at the equator (m/s), the same constant {@code PropellantBudget} uses. */
   private static final double EQUATORIAL_ROTATION_MS = 465.0;
@@ -114,8 +114,8 @@ class AscentPlaneControlTest {
    * azimuth can go west of north.
    *
    * <p><b>Three assertions, and the middle one is the real gate.</b> Authority says the plane is
-   * controlled at all. The model check says the residual left over is the one the physics predicts,
-   * not an unexplained shortfall. The bound says the trim can absorb what is left.
+   * controlled at all. The speed left across the target plane says that the heading makes up for
+   * the Earth's rotation. The bound says the burns that follow can absorb what is left.
    */
   @Test
   void commandedInclinations_areReachedAtMeco() {
@@ -139,25 +139,27 @@ class AscentPlaneControlTest {
 
       double achievedDeg = Physics.inclinationDeg(meco);
       double residualDeg = FastMath.abs(achievedDeg - targetDeg);
-      double predictedDeg = predictedResidualDeg(plane, meco);
+      double groundSpeedAcross = groundSpeedAcross(plane);
+      double speedLeftAcross =
+          Vector3D.dotProduct(meco.getPVCoordinates().getVelocity(), commandedNormal(plane));
       double authority = (achievedDeg - dueEastInclination) / (targetDeg - dueEastInclination);
-      // Spec §7 and §10's "steering loss", the unknown they refuse to hard-code. It does NOT show
-      // up as mass: the schedule is fixed and the stages burn to the same depletion whatever the
-      // heading. It shows up as speed — the propellant is spent turning the plane instead of
-      // accelerating along track, and what the mission loses is the orbital energy at MECO.
+      // It does NOT show up as mass: the schedule is fixed and the stages burn to the same
+      // depletion whatever the heading. It shows up as speed, the orbital energy lost at MECO.
       double steeringLossMps =
           dueEast.getPVCoordinates().getVelocity().getNorm()
               - meco.getPVCoordinates().getVelocity().getNorm();
 
       logger.info(
           "  i = {}° (azimuth {}°) -> achieved {}°, {} % authority,"
-              + " residual {}° (model {}°), plane error {}°, steering loss {} m/s",
+              + " residual {}°, across the plane {} m/s of the ground's {} m/s, plane error {}°,"
+              + " steering loss {} m/s",
           fmt(targetDeg, 2),
           fmt(FastMath.toDegrees(plane.launchAzimuth(LAT_RAD)), 2),
           fmt(achievedDeg, 4),
           fmt(100.0 * authority, 1),
           fmt(residualDeg, 4),
-          fmt(predictedDeg, 4),
+          fmt(speedLeftAcross, 1),
+          fmt(groundSpeedAcross, 1),
           fmt(planeErrorDeg(meco, plane), 4),
           fmt(steeringLossMps, 1));
 
@@ -172,19 +174,18 @@ class AscentPlaneControlTest {
                   + fmt(achievedDeg, 4)
                   + "°, free plane "
                   + fmt(dueEastInclination, 4)
-                  + "°) — the commanded-plane attitude of spec §4 has lost its authority");
+                  + "°) — the commanded-plane attitude has lost its authority");
       assertTrue(
-          FastMath.abs(residualDeg - predictedDeg) < RESIDUAL_MODEL_TOLERANCE_DEG,
+          FastMath.abs(speedLeftAcross) < MAX_GROUND_SPEED_LEFT * FastMath.abs(groundSpeedAcross),
           () ->
-              "the residual at i = "
+              "at i = "
                   + fmt(targetDeg, 2)
-                  + "° is "
-                  + fmt(residualDeg, 4)
-                  + "° where the entrainment model predicts "
-                  + fmt(predictedDeg, 4)
-                  + "°. The residual is supposed to be exactly the out-of-plane velocity the"
-                  + " thrust never cancels; a departure means the steering is doing something"
-                  + " else than spec §4.1 describes");
+                  + "° the ascent still carries "
+                  + fmt(speedLeftAcross, 1)
+                  + " m/s across the target plane, out of the "
+                  + fmt(groundSpeedAcross, 1)
+                  + " m/s the ground gave it: the heading does not make up for the Earth's"
+                  + " rotation");
       assertTrue(
           residualDeg < MAX_RESIDUAL_DEG,
           () ->
@@ -197,56 +198,54 @@ class AscentPlaneControlTest {
   }
 
   /**
-   * The residual spec §4.1's law necessarily leaves, in closed form.
-   *
-   * <p>The commanded attitude aims the thrust at the prograde direction <b>in the target plane</b>,
-   * so the thrust is always inside that plane — which means it never removes the velocity component
-   * perpendicular to it. What that component is, is set at the kick and not afterwards: the Earth's
-   * entrainment {@code 465 · cos φ} points due east, and the part of it perpendicular to the target
-   * plane is {@code 465 · cos φ · |cos A|} (the plane normal is {@code −cos A · ê + sin A · n̂}, so
-   * east projects onto it as {@code −cos A}). That out-of-plane velocity survives the whole ascent
-   * untouched; the plane error only shrinks because the <em>total</em> speed grows around it:
-   *
-   * <pre>
-   *   residual = asin( 465 · cos φ · |cos A| / |v_MECO| )
-   * </pre>
-   *
-   * <p>Which is why the residual is <b>largest for a polar command</b> ({@code A = 0}, the whole
-   * entrainment is out of plane) and smallest for a near-equatorial one — the opposite of what a
-   * "bigger plane change is harder" intuition suggests, and a good reason to assert the model
-   * rather than a flat bound.
-   *
-   * @param plane the commanded plane
-   * @param meco the state the ascent ended at
-   * @return the predicted residual in degrees
+   * The rule the heading is built on: what the ascent pushes, added to the speed the ground already
+   * has, is an orbital velocity lying in the target plane. The two speeds are solved for here from
+   * the heading alone, so the test does not repeat the subtraction the production code makes.
    */
-  private static double predictedResidualDeg(LaunchPlane plane, SpacecraftState meco) {
-    double outOfPlane =
-        EQUATORIAL_ROTATION_MS
-            * FastMath.cos(LAT_RAD)
-            * FastMath.abs(FastMath.cos(plane.launchAzimuth(LAT_RAD)));
-    return FastMath.toDegrees(
-        FastMath.asin(outOfPlane / meco.getPVCoordinates().getVelocity().getNorm()));
+  @Test
+  void theHeading_addsUpWithTheGroundSpeedToAnOrbitInTheTargetPlane() {
+    SpacecraftState entry = postVerticalAscentState();
+    Vector3D site = entry.getPosition();
+    Vector3D ground = Vector3D.crossProduct(EARTH_ROTATION, site);
+    double circularSpeed = FastMath.sqrt(entry.getOrbit().getMu() / site.getNorm());
+
+    for (double targetDeg : new double[] {28.5, 51.6, 90.0, 98.19}) {
+      for (NodeBranch branch : NodeBranch.values()) {
+        LaunchPlane plane = LaunchPlane.ofDegrees(targetDeg, branch);
+        Vector3D wanted = Physics.localHorizontalDirection(site, plane.launchAzimuth(LAT_RAD));
+        Vector3D across = commandedNormal(plane);
+        Vector3D steered =
+            maneuver(mission(), entry, plane)
+                .plan(entry, new double[] {400.0, TURN_EXPONENT, TURN_HOLD})
+                .commandedPlaneNormal();
+        Vector3D heading = Vector3D.crossProduct(steered, site.normalize());
+
+        double pushed = -Vector3D.dotProduct(ground, across) / Vector3D.dotProduct(heading, across);
+        Vector3D reached = new Vector3D(pushed, heading).add(ground);
+
+        String label = targetDeg + "° " + branch;
+        assertEquals(circularSpeed, reached.getNorm(), 1.0e-6, label);
+        assertEquals(0.0, Vector3D.angle(reached, wanted), 1.0e-9, label);
+      }
+    }
+  }
+
+  /** The speed the ground gives the launcher across the target plane (m/s), signed. */
+  private static double groundSpeedAcross(LaunchPlane plane) {
+    return Vector3D.dotProduct(
+        Vector3D.crossProduct(EARTH_ROTATION, postVerticalAscentState().getPosition()),
+        commandedNormal(plane));
   }
 
   /**
-   * <b>The open question of spec §7 and §10, closed by measurement.</b> Turning the plane during
-   * the climb costs speed, and the spec deliberately refused to guess how much: it is not
-   * analytical, {@code SAFETY_MARGIN} was to absorb it in P1, and "if it exceeds the margin it
-   * becomes an explicit term". It does not need to.
-   *
-   * <p>What is measured here is that the whole MECO speed deficit of a commanded plane, against a
-   * due-east launch flying the same schedule, is <b>already covered</b> by the signed-assist
-   * correction the budget applies — {@code 465 · cos φ · (sin 90° − sin A)}, the entrainment a
-   * non-eastward heading gives up. Measured from Kourou, the deficit comes to 91 % to 92 % of that
-   * correction across the four targets, so §7's fix is not merely necessary but sufficient, and
-   * conservative by about 9 %.
-   *
-   * <p>Consequence for §7: <b>no explicit steering-loss term is added.</b> Adding one on top would
-   * double-count the same physics and oversize every inclined mission.
+   * What reaching a plane costs the climb, against what the budget charges for it. The budget
+   * charges the part of the Earth's rotation a heading gives up against due east, {@code 465 · cos
+   * φ · (1 − sin A)}; the climb loses that, plus the few metres per second of pushing slightly off
+   * the target plane to cancel what the rotation gives across it. Measured from Kourou, the loss is
+   * 96 % to 101 % of the charge over the four targets, so no term of its own is owed.
    */
   @Test
-  void theSteeringLoss_isCoveredByTheSignedAssistCorrection() {
+  void theSpeedAPlaneCosts_isWhatTheBudgetCharges() {
     SpacecraftState entry = postVerticalAscentState();
     double dueEastSpeed =
         flyCommanded(entry, LaunchPlane.dueEast(LAT_DEG))
@@ -254,7 +253,7 @@ class AscentPlaneControlTest {
             .getVelocity()
             .getNorm();
 
-    logger.info("T1 steering loss vs the assist correction the budget already applies:");
+    logger.info("T1 speed a plane costs vs the assist correction the budget applies:");
 
     for (double targetDeg : new double[] {28.5, 51.6, 90.0, 98.19}) {
       LaunchPlane plane = LaunchPlane.ofDegrees(targetDeg);
@@ -273,7 +272,7 @@ class AscentPlaneControlTest {
           fmt(100.0 * loss / assistCorrection, 1));
 
       assertTrue(
-          loss <= assistCorrection,
+          loss <= assistCorrection + UNCHARGED_LOSS_MPS,
           () ->
               "steering to i = "
                   + fmt(targetDeg, 2)
@@ -281,8 +280,7 @@ class AscentPlaneControlTest {
                   + fmt(loss, 1)
                   + " m/s but the budget only charges "
                   + fmt(assistCorrection, 1)
-                  + " m/s for it — the loss has outgrown the signed assist and spec §7's explicit"
-                  + " steering term is now owed");
+                  + " m/s for it: the ascent budget now underestimates the plane");
     }
   }
 
@@ -395,17 +393,10 @@ class AscentPlaneControlTest {
             plane,
             LAT_DEG);
 
-    GravityTurnManeuver reference =
-        new GravityTurnManeuver(
-            mission.getVehicle(),
-            entry.getMass(),
-            profile.verticalAscentDuration(),
-            FastMath.toRadians(profile.pitchKickAngleDeg()),
-            plane.launchAzimuth(LAT_RAD),
-            profile.interstageCoastDuration(),
-            plane.commands(LAT_RAD),
-            FlightContext.earth());
-    double[] variables = {reference.getStagingCompleteTime() + BURN2_SECONDS, TURN_EXPONENT};
+    GravityTurnManeuver reference = maneuver(mission, entry, plane);
+    double[] variables = {
+      reference.getStagingCompleteTime() + BURN2_SECONDS, TURN_EXPONENT, TURN_HOLD
+    };
     ((GravityTurnFirstBurnStage) ascent.getFirst())
         .applyOptimization(new OptimizationResult(variables, 0.0, entry, 1, entry));
 
@@ -415,6 +406,20 @@ class AscentPlaneControlTest {
         meco.getMass() < entry.getMass() - 1.0,
         () -> "the ascent must actually fly at inclination " + plane.targetInclinationDeg() + "°");
     return meco;
+  }
+
+  private static GravityTurnManeuver maneuver(
+      EarthOrbitMission mission, SpacecraftState entry, LaunchPlane plane) {
+    AscentProfile profile = Launchers.FALCON_HEAVY.ascentProfile();
+    return new GravityTurnManeuver(
+        mission.getVehicle(),
+        entry.getMass(),
+        profile.verticalAscentDuration(),
+        FastMath.toRadians(profile.pitchKickAngleDeg()),
+        plane.launchAzimuth(LAT_RAD),
+        profile.interstageCoastDuration(),
+        plane.commands(LAT_RAD),
+        FlightContext.earth());
   }
 
   /**
@@ -431,7 +436,7 @@ class AscentPlaneControlTest {
         .normalize();
   }
 
-  /** The plane normal §4.1 builds at the kick, rebuilt here from the same two inputs. */
+  /** The normal of the target plane at the launch site, before any allowance for the rotation. */
   private static Vector3D commandedNormal(LaunchPlane plane) {
     Vector3D site = postVerticalAscentState().getPosition();
     return Vector3D.crossProduct(
