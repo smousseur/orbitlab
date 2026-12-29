@@ -1,4 +1,7 @@
 #import "Common/ShaderLib/GLSLCompat.glsllib"
+#ifdef HAS_GLOBE
+#import "MatDefs/Fx/GlobeCover.glsllib"
+#endif
 
 // Camera-facing ribbon, expanded on the GPU (spec docs/graphics-effects/ribbon-lines.md §4.2).
 //
@@ -30,6 +33,9 @@ uniform float m_HaloAlpha;
 
 varying float vSide;
 varying float vArc;
+#ifdef HAS_GLOBE
+varying vec3 vPlace;
+#endif
 
 void main() {
     vec4 posView = g_WorldViewMatrix * vec4(inPosition, 1.0);
@@ -73,6 +79,10 @@ void main() {
     // is the version found most often and the one that explodes when w <= 0.
     posView.xyz += side * (inTexCoord.x * halfWorld);
     gl_Position  = g_ProjectionMatrix * posView;
+#ifdef HAS_GLOBE
+    gl_Position = inFrontOfTheGlobe(gl_Position);
+    vPlace = posView.xyz;
+#endif
 
     vSide = inTexCoord.x;
     vArc  = inTexCoord.y;

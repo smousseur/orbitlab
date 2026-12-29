@@ -25,6 +25,10 @@ import org.junit.jupiter.api.Test;
  * is competing for depth: the near viewport draws exactly one globe, on the origin, where the step
  * is ~27 km. The far end of the trajectory disputes depth only with itself. What was actually
  * broken was the far <em>clip</em> plane, and that is one constant.
+ *
+ * <p><b>Beside a satellite, the globe itself is out there</b>, and the traces that turn low about
+ * it do compete with it. No near plane helps, the satellite being forty metres away in the same
+ * image: the traces work out what the globe hides by themselves.
  */
 class NearFrustumDepthTest {
 
@@ -73,6 +77,21 @@ class NearFrustumDepthTest {
     assertEquals(0.030f, NearCameraSyncAppState.nearPlaneToASatellite(0.040f), 1e-6f);
     assertEquals(0.070f, NearCameraSyncAppState.nearPlaneToASatellite(0.350f), 1e-6f);
     assertEquals(1f, NearCameraSyncAppState.nearPlaneToASatellite(5_000f), 1e-6f);
+  }
+
+  /**
+   * Why a trace is told which globe hides it rather than left to the depth test, whatever the near
+   * plane: even one laid against the satellite leaves a step wider than a low orbit is high.
+   */
+  @Test
+  void besideAGeostationarySatellite_noNearPlaneTellsALowOrbitFromTheGround() {
+    double earthSurface = 42_164.0 - EARTH_SURFACE_DISTANCE_KM;
+    double lowOrbitAltitudeKm = 400.0;
+
+    for (double near : new double[] {NearCameraSyncAppState.nearPlaneToASatellite(0.040f), 0.040}) {
+      double step = depthStepKm(earthSurface, near, NearCameraSyncAppState.FAR_MIN);
+      assertTrue(step > lowOrbitAltitudeKm, "one step is " + step + " km with near " + near);
+    }
   }
 
   @Test

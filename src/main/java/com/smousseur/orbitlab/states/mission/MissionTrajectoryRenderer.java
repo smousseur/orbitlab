@@ -12,6 +12,7 @@ import com.smousseur.orbitlab.app.view.RenderTransform;
 import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.engine.AssetFactory;
 import com.smousseur.orbitlab.engine.HoverConfig;
+import com.smousseur.orbitlab.engine.scene.GlobeShape;
 import com.smousseur.orbitlab.engine.scene.RibbonMeshBuilder;
 import com.smousseur.orbitlab.engine.scene.hover.OrbitHalo;
 import com.smousseur.orbitlab.engine.scene.planet.GroundCorrection;
@@ -114,7 +115,7 @@ public final class MissionTrajectoryRenderer {
     lineGeometry = new Geometry("MissionTrajectory-" + id, mesh);
     lineGeometry.setMaterial(mat);
     // The edge fade is an alpha ramp, so the trace belongs in the transparent bucket — where it is
-    // still depth-tested, and therefore still disappears behind the central body.
+    // still depth-tested, and therefore still disappears behind a spacecraft.
     lineGeometry.setQueueBucket(RenderQueue.Bucket.Transparent);
     nearOrbitsNode.attachChild(lineGeometry);
     halo = new OrbitHalo(mat, hover);
@@ -286,6 +287,7 @@ public final class MissionTrajectoryRenderer {
 
     lineGeometry.setLocalTranslation(
         JmeVectorAdapter.toJmeBodyRelativePosition(origin, renderContext));
+    hideBehindGlobe(lineGeometry, renderBody);
 
     // The line's own local translation, not a second computation of it: reusing the value that was
     // just set is what makes it impossible for the two geometries to disagree about the origin.
@@ -298,6 +300,18 @@ public final class MissionTrajectoryRenderer {
         renderContext,
         renderBody,
         shiftOfVertex);
+  }
+
+  /**
+   * Has the body a trace is drawn about hide it, or its markers. That body's globe stands on the
+   * origin of the node they hang under, so its centre is told from their own translation.
+   *
+   * @param drawn the ribbon or its markers, already placed for this frame
+   * @param renderBody the body its coordinates are about
+   */
+  static void hideBehindGlobe(Geometry drawn, SolarSystemBody renderBody) {
+    AssetFactory.hideBehindGlobe(
+        drawn.getMaterial(), GlobeShape.of(renderBody), drawn.getLocalTranslation().negate());
   }
 
   /**

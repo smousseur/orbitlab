@@ -1,0 +1,54 @@
+// What the globe at the centre of the near view hides of a mission's trace, worked out from its
+// shape. The depth buffer cannot tell: beside a satellite the near plane stands thirty metres from
+// the camera, and one step of depth is then 2 500 km wide at the Earth's distance from a
+// geostationary orbit, where a low orbit is a few hundred kilometres over the ground.
+//
+// The same shape and the same sum as GlobeCover.java, which says where a trace can be hovered: a
+// trace is hovered where it is drawn. Everything is relative to the eye, in the axes of the view.
+//
+// Used by the vertex and the fragment shaders of the trace and its markers, under HAS_GLOBE.
+
+// The globe's centre, in the model space of the trace.
+uniform vec3  m_GlobeCentre;
+// GlobeShape.coverRadius() and GlobeShape.stretch().
+uniform float m_GlobeRadius;
+uniform float m_GlobeStretch;
+
+// How far a trace is moved towards the camera for the depth test, in the depth range of -1 to 1:
+// sixteen steps of the 24-bit buffer. The rounding of the depths of a trace and of the globe behind
+// it takes up to four, measured on low orbits seen from a geostationary satellite: past that, the
+// globe never hides what is in front of it, and what is behind it is left to globeHides. Being a
+// share of the depth range and not a length, it is nothing up close: 0.05 mm at a satellite forty
+// metres from the camera, which goes on hiding the traces behind it.
+const float DEPTH_LEAD = 16.0 / 8388608.0;
+
+vec4 inFrontOfTheGlobe(vec4 clip) {
+    return vec4(clip.xy, clip.z - DEPTH_LEAD * clip.w, clip.w);
+}
+
+// Along the pole, until the globe is a sphere.
+vec3 globeStretched(vec3 v, vec3 pole) {
+    return v + pole * (dot(v, pole) * m_GlobeStretch);
+}
+
+// Whether the globe is between the eye and a place of the view.
+bool globeHides(vec3 place, mat4 worldView) {
+    // The Earth's pole is taken where the inertial frame has it, up in the scene: the two are a
+    // fraction of a degree apart, some fifty metres on the flattening.
+    vec3 pole = normalize((worldView * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+    vec3 centre = globeStretched((worldView * vec4(m_GlobeCentre, 1.0)).xyz, pole);
+    vec3 sight = globeStretched(place, pole);
+    float reach = length(sight);
+    sight /= reach;
+
+    // From where the sight passes closest to the centre rather than by the usual discriminant: the
+    // squares of 42 000 km are too large for a float to leave the limb where it is.
+    float approach = dot(centre, sight);
+    vec3 miss = centre - approach * sight;
+    float radiusSquared = m_GlobeRadius * m_GlobeRadius;
+    float halfChordSquared = radiusSquared - dot(miss, miss);
+    return approach > 0.0
+        && halfChordSquared > 0.0
+        && dot(centre, centre) > radiusSquared
+        && reach > approach - sqrt(halfChordSquared);
+}

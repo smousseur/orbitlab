@@ -102,6 +102,11 @@ public final class NearCameraSyncAppState extends BaseAppState {
    * <p>The launchers are framed from 350 m, a satellite from 40 m: a fifth of that is a plane at 8
    * m, where a depth step at the Earth's distance from a geostationary orbit is wider than the
    * Earth is deep, and its far side shows through the near one.
+   *
+   * <p>Thirty metres is enough for the globe and not for what turns low about it: the step is still
+   * 2 500 km there. No plane that leaves the satellite in the image can do better, so the missions'
+   * traces do not rely on it to know what the globe hides, see {@code
+   * AssetFactory.hideBehindGlobe}.
    */
   private static final float SATELLITE_NEAR = 0.030f;
 

@@ -30,6 +30,14 @@ MaterialDef Ribbon {
         // How far toward white the ribbon's core is blended, in [0,1]. Kept apart from Color, whose
         // alpha already carries other fades.
         Float CoreWhite : 0.0
+
+        // The globe that hides the ribbon (GlobeCover.glsllib): its centre in the ribbon's model
+        // space, the radius of its cover, and what its pole is stretched by to make it a sphere.
+        // Setting the radius is what compiles that in (HAS_GLOBE). No default on purpose: the
+        // planets' orbits are drawn in the far view, which holds no globe.
+        Vector3 GlobeCentre
+        Float GlobeRadius
+        Float GlobeStretch
     }
 
     // Deliberately no Glow technique, for the reason Corona.j3md gives: PostFxAppState runs the
@@ -53,6 +61,7 @@ MaterialDef Ribbon {
         Defines {
             HAS_VERTEXCOLOR : VertexColor
             HAS_HALO : HaloPx
+            HAS_GLOBE : GlobeRadius
         }
     }
 }
