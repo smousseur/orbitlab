@@ -6,6 +6,7 @@ import com.smousseur.orbitlab.simulation.flight.StandardAtmosphere;
 import com.smousseur.orbitlab.simulation.gravity.GravitationalContext;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
+import com.smousseur.orbitlab.simulation.mission.stage.StageNames;
 import com.smousseur.orbitlab.simulation.mission.vehicle.ActiveStageInfo;
 import com.smousseur.orbitlab.simulation.mission.vehicle.StagePropellant;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Vehicle;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Objects;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.hipparchus.util.FastMath;
+import org.hipparchus.util.MathUtils;
 import org.orekit.models.earth.atmosphere.Atmosphere;
 import org.orekit.time.AbsoluteDate;
 import org.orekit.utils.Constants;
@@ -54,6 +56,14 @@ final class FlightReader {
    */
   private record Span(int firstPair, int lastPair, ActiveStageInfo stage) {}
 
+  /**
+   * The samples of a coast, from the end of one burn to the start of the next.
+   *
+   * @param first the index of its first sample
+   * @param last the index of its last sample
+   */
+  private record Coast(int first, int last) {}
+
   private final MissionEphemeris ephemeris;
   private final Vehicle vehicle;
   private final Atmosphere atmosphere;
@@ -87,6 +97,8 @@ final class FlightReader {
 
   FlightStatistics read() {
     List<FlightJettison> jettisons = jettisons();
+    Coast finalCoast = finalCoast();
+    FlownOrbit finalOrbit = firstRevolution(finalCoast);
     return new FlightStatistics(
         seconds[seconds.length - 1],
         ephemeris.isComplete(),
@@ -96,7 +108,8 @@ final class FlightReader {
         jettisons,
         tanks(),
         ascent(),
-        finalOrbit(),
+        finalOrbit,
+        finalOrbit == null ? orbitedBody(finalCoast) : null,
         closestApproach());
   }
 
@@ -409,27 +422,45 @@ final class FlightReader {
   }
 
   /**
-   * The first revolution of the last coast that holds one. Two things step over the disposal and
-   * lead the search back to the orbit the mission was flown for: its coasts run from one apogee
-   * burn to the next, which is less than a revolution, and its fall is on no orbit at all.
+   * The coast the mission was flown for: the one its disposal ends, or the last one of a mission
+   * without a disposal. No earlier coast stands in for it when it is short: that would measure the
+   * parking orbit in place of the one asked for.
    */
-  private FlownOrbit finalOrbit() {
-    for (int next = spans.size(); next >= 0; next--) {
-      int first = next == 0 ? 0 : spans.get(next - 1).lastPair() + 1;
-      int last = next == spans.size() ? points.size() - 1 : spans.get(next).firstPair();
-      FlownOrbit orbit = firstRevolution(first, last);
-      if (orbit != null) {
-        return orbit;
-      }
+  private Coast finalCoast() {
+    int next = 0;
+    while (next < spans.size() && !isDisposal(spans.get(next))) {
+      next++;
     }
-    return null;
+    return new Coast(
+        next == 0 ? 0 : spans.get(next - 1).lastPair() + 1,
+        next == spans.size() ? points.size() - 1 : spans.get(next).firstPair());
+  }
+
+  private boolean isDisposal(Span span) {
+    return StageNames.DEORBIT_BURN.equals(points.get(span.firstPair()).stageName());
+  }
+
+  /**
+   * The body a coast orbits, or {@code null} when it orbits none: it starts on a trajectory that is
+   * open or meets the ground, or it goes from one body to another.
+   */
+  private SolarSystemBody orbitedBody(Coast coast) {
+    MissionEphemerisPoint start = points.get(coast.first());
+    SolarSystemBody body = start.arc().body();
+    boolean closed = Double.isFinite(orbitalPeriod(start, BurnTimeline.contextOf(body)));
+    boolean stays =
+        points.subList(coast.first(), coast.last() + 1).stream()
+            .allMatch(point -> point.arc().body() == body);
+    return closed && stays ? body : null;
   }
 
   /**
    * The first revolution of a coast, or {@code null} when the coast is shorter, changes body over
    * it, or starts on a trajectory that meets the ground.
    */
-  private FlownOrbit firstRevolution(int first, int last) {
+  private FlownOrbit firstRevolution(Coast coast) {
+    int first = coast.first();
+    int last = coast.last();
     MissionEphemerisPoint start = points.get(first);
     GravitationalContext context = BurnTimeline.contextOf(start.arc().body());
     double period = orbitalPeriod(start, context);
@@ -440,12 +471,18 @@ final class FlightReader {
     double highestRadius = Double.NEGATIVE_INFINITY;
     double lowestAltitude = Double.POSITIVE_INFINITY;
     double highestAltitude = Double.NEGATIVE_INFINITY;
+    double inclination = 0.0;
+    Vector3D node = Vector3D.ZERO;
     double end = seconds[first] + period;
     for (int i = first; i <= last && seconds[i] <= end; i++) {
       MissionEphemerisPoint point = points.get(i);
       if (point.arc().body() != start.arc().body()) {
         return null;
       }
+      double share = i == last ? 0.0 : (FastMath.min(seconds[i + 1], end) - seconds[i]) / period;
+      Vector3D momentum = Vector3D.crossProduct(point.position(), point.velocity());
+      inclination += share * Vector3D.angle(Vector3D.PLUS_K, momentum);
+      node = node.add(share, Vector3D.crossProduct(Vector3D.PLUS_K, momentum.normalize()));
       double radius = point.position().getNorm();
       lowestRadius = FastMath.min(lowestRadius, radius);
       highestRadius = FastMath.max(highestRadius, radius);
@@ -460,7 +497,9 @@ final class FlightReader {
         lowestRadius - equator,
         highestRadius - equator,
         lowestAltitude,
-        highestAltitude);
+        highestAltitude,
+        FastMath.toDegrees(inclination),
+        FastMath.toDegrees(MathUtils.normalizeAngle(node.getAlpha(), FastMath.PI)));
   }
 
   /**

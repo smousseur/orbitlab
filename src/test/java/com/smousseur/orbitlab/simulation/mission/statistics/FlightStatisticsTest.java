@@ -441,6 +441,105 @@ class FlightStatisticsTest {
     assertFalse(flight.hasClosestApproach());
   }
 
+  /**
+   * The plane tilts by 0.4° halfway through the revolution, whose first half is sampled ten times
+   * more finely than the second.
+   */
+  @Test
+  void theInclinationOfTheFinalOrbitIsItsMeanOverTime() {
+    FlownOrbit orbit = tiltingHalfway(51.4, 51.8, 30.0, 30.0).finalOrbit();
+
+    assertEquals(51.6, orbit.inclinationDeg(), 1e-9);
+  }
+
+  @Test
+  void theNodeOfTheFinalOrbitIsAveragedAcrossTheZeroOfItsAngle() {
+    FlownOrbit orbit = tiltingHalfway(51.6, 51.6, 350.0, 4.0).finalOrbit();
+
+    assertEquals(357.0, orbit.raanDeg(), 1e-9);
+  }
+
+  @Test
+  void aClosedOrbitLeftBeforeAFullRevolutionIsCut() {
+    FlightStatistics flight =
+        read(at(0, "Coasting", false, 6_000), at(600, "Coasting", false, 6_000));
+
+    assertTrue(flight.cutsOrbitAround(SolarSystemBody.EARTH));
+    assertFalse(flight.cutsOrbitAround(SolarSystemBody.MOON));
+  }
+
+  @Test
+  void aTrajectoryThatMeetsTheGroundCutsNoOrbit() {
+    FlightStatistics flight = read(falling(0), falling(600));
+
+    assertFalse(flight.hasFinalOrbit());
+    assertFalse(flight.cutsOrbitAround(SolarSystemBody.EARTH));
+  }
+
+  @Test
+  void aFullRevolutionCutsNoOrbit() {
+    assertFalse(tiltingHalfway(51.6, 51.6, 30.0, 30.0).cutsOrbitAround(SolarSystemBody.EARTH));
+  }
+
+  @Test
+  void aFlightThatLeavesForAnotherBodyCutsNoOrbit() {
+    TrajectoryArc moon = new TrajectoryArc(SolarSystemBody.MOON, FramesFactory.getGCRF());
+    MissionEphemerisPoint near = at(600, "Coasting", false, 6_000);
+    FlightStatistics flight =
+        read(
+            at(0, "Coasting", false, 6_000),
+            new MissionEphemerisPoint(
+                near.time(),
+                near.position(),
+                near.velocity(),
+                near.stageName(),
+                near.propulsive(),
+                near.mass(),
+                near.altitudeMeters(),
+                moon));
+
+    assertFalse(flight.cutsOrbitAround(SolarSystemBody.EARTH));
+  }
+
+  /** Two revolutions at 300 km, a burn, then a tenth of one at 550 km. */
+  @Test
+  void aCutOrbitIsNotReplacedByTheParkingOneFlownBeforeIt() {
+    double parking = Constants.WGS84_EARTH_EQUATORIAL_RADIUS + 300_000.0;
+    double radius = Constants.WGS84_EARTH_EQUATORIAL_RADIUS + 550_000.0;
+    double ignition = 2.0 * circularPeriod(parking);
+    double cutoff = ignition + 10.0;
+    double end = cutoff + 0.1 * circularPeriod(radius);
+    FlightStatistics flight =
+        read(
+            circling(parking, 0.0, 0.0, "Parking", false, 6_000),
+            circling(parking, 0.0, ignition, "Transfer", true, 6_000),
+            circling(radius, 0.0, cutoff, "Coasting", false, 5_900),
+            circling(radius, 0.2 * Math.PI, end, "Coasting", false, 5_900));
+
+    assertFalse(flight.hasFinalOrbit());
+    assertTrue(flight.cutsOrbitAround(SolarSystemBody.EARTH));
+  }
+
+  @Test
+  void anOrbitCutByItsDisposalIsCut() {
+    double radius = Constants.WGS84_EARTH_EQUATORIAL_RADIUS + 550_000.0;
+    double ignition = 0.4 * circularPeriod(radius);
+    FlightStatistics flight =
+        read(
+            circling(radius, 0.0, 0.0, "Coasting", false, 6_000),
+            circling(radius, 0.8 * Math.PI, ignition, "Deorbit burn", true, 6_000),
+            falling(ignition + 10.0),
+            falling(ignition + 600.0));
+
+    assertFalse(flight.hasFinalOrbit());
+    assertTrue(flight.cutsOrbitAround(SolarSystemBody.EARTH));
+  }
+
+  @Test
+  void theFlightEndsAtTheAltitudeOfItsLastSample() {
+    assertEquals(45_000.0, climb(null).endAltitude(), 1e-9);
+  }
+
   /** A straight pass, whose lowest point falls between two samples taken 60 s apart. */
   @Test
   void theClosestApproachIsFoundBetweenTwoSamples() {
@@ -471,6 +570,59 @@ class FlightStatisticsTest {
     assertEquals(SolarSystemBody.MOON, approach.body());
     assertEquals(150.0, approach.seconds(), 1e-6);
     assertEquals(100_000.0, approach.altitude(), 1e-3);
+  }
+
+  /** One revolution at 550 km, on one plane for its first half and on another for the second. */
+  private static FlightStatistics tiltingHalfway(
+      double firstInclination, double secondInclination, double firstNode, double secondNode) {
+    double radius = Constants.WGS84_EARTH_EQUATORIAL_RADIUS + 550_000.0;
+    double period = circularPeriod(radius);
+    List<MissionEphemerisPoint> points = new ArrayList<>();
+    for (int i = 0; i < 100; i++) {
+      points.add(onPlane(firstInclination, firstNode, radius, 0.5 * period * i / 100));
+    }
+    for (int i = 0; i <= 10; i++) {
+      points.add(
+          onPlane(secondInclination, secondNode, radius, 0.5 * period + 0.51 * period * i / 10));
+    }
+    return FlightStatistics.of(new MissionEphemeris(points), STACK, null);
+  }
+
+  /** A sample of a circular orbit, from the angles of its plane. */
+  private static MissionEphemerisPoint onPlane(
+      double inclinationDeg, double nodeDeg, double radius, double seconds) {
+    double inclination = Math.toRadians(inclinationDeg);
+    double node = Math.toRadians(nodeDeg);
+    double angle = 2.0 * Math.PI * seconds / circularPeriod(radius);
+    double speed = Math.sqrt(GravitationalContext.earth().mu() / radius);
+    Vector3D ascending = new Vector3D(Math.cos(node), Math.sin(node), 0.0);
+    Vector3D ahead =
+        new Vector3D(
+            -Math.sin(node) * Math.cos(inclination),
+            Math.cos(node) * Math.cos(inclination),
+            Math.sin(inclination));
+    return new MissionEphemerisPoint(
+        epoch.shiftedBy(seconds),
+        new Vector3D(radius * Math.cos(angle), ascending, radius * Math.sin(angle), ahead),
+        new Vector3D(-speed * Math.sin(angle), ascending, speed * Math.cos(angle), ahead),
+        "Coasting",
+        false,
+        6_000.0,
+        550_000.0,
+        TrajectoryArc.earth());
+  }
+
+  /** A sample too slow to stay above the ground. */
+  private static MissionEphemerisPoint falling(double seconds) {
+    return new MissionEphemerisPoint(
+        epoch.shiftedBy(seconds),
+        POSITION,
+        new Vector3D(0.0, 5_000.0, 0.0),
+        "Reentry",
+        false,
+        5_900.0,
+        400_000.0,
+        TrajectoryArc.earth());
   }
 
   private static FlightStatistics climb(Atmosphere atmosphere) {

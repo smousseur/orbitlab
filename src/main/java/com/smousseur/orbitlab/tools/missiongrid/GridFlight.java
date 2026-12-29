@@ -101,7 +101,8 @@ public final class GridFlight {
         cell,
         entry
             .getFlightStatistics()
-            .orElseThrow(() -> new IllegalStateException("le vol est illisible")));
+            .orElseThrow(() -> new IllegalStateException("le vol est illisible")),
+        entry.verdict().orElseThrow());
   }
 
   /**

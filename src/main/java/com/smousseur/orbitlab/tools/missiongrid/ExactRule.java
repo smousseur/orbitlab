@@ -1,11 +1,10 @@
 package com.smousseur.orbitlab.tools.missiongrid;
 
-import com.smousseur.orbitlab.simulation.mission.statistics.ClosestApproach;
 import com.smousseur.orbitlab.simulation.mission.statistics.FlightJettison;
 import com.smousseur.orbitlab.simulation.mission.statistics.FlightPhase;
 import com.smousseur.orbitlab.simulation.mission.statistics.FlightStatistics;
-import com.smousseur.orbitlab.simulation.mission.statistics.FlownOrbit;
 import com.smousseur.orbitlab.simulation.mission.statistics.StageTank;
+import com.smousseur.orbitlab.simulation.mission.verdict.Criterion;
 import com.smousseur.orbitlab.ui.mission.detail.StageLine;
 import java.util.ArrayList;
 import java.util.List;
@@ -53,38 +52,54 @@ public enum ExactRule {
     }
   },
 
-  /** The trajectory is complete, and passes at the altitude that was asked for. */
-  TARGET("La trajectoire est complète et passe à l'altitude demandée", "7,5 km") {
+  /**
+   * The application holds the objective for reached. A mission it cannot judge breaks the rule too:
+   * the grid gives every one the time it needs.
+   */
+  TARGET("La mission atteint son objectif", "7,5 km, 0,12°") {
     @Override
     public Optional<String> breach(FlownCell flown) {
-      if (!flown.flight().complete()) {
-        return Optional.of("trajectoire incomplète");
-      }
-      double target = flown.cell().targetAltitudeMeters();
-      if (!flown.cell().endsInOrbit()) {
-        return approachBreach(flown.flight().closestApproach(), target);
-      }
-      return orbitBreach(flown.flight().finalOrbit(), target);
+      List<String> faults =
+          flown.verdict().criteria().stream()
+              .map(this::fault)
+              .flatMap(Optional::stream)
+              .distinct()
+              .toList();
+      return faults.isEmpty() ? Optional.empty() : Optional.of(String.join(", ", faults));
     }
 
-    private Optional<String> approachBreach(ClosestApproach approach, double target) {
-      return approach == null
-          ? Optional.of("la Lune n'est pas atteinte")
-          : breachWhen(
-              Math.abs(approach.altitude() - target) > ALTITUDE_TOLERANCE_M,
-              "passe à %.1f km",
-              approach.altitude() / 1_000.0);
+    private Optional<String> fault(Criterion criterion) {
+      return switch (criterion.result()) {
+        case MET, SHOWN -> Optional.empty();
+        case UNMEASURED -> Optional.of("vol trop court pour juger l'orbite");
+        case MISSED -> Optional.of(criterion.hasFlown() ? gap(criterion) : absence(criterion));
+      };
     }
 
-    private Optional<String> orbitBreach(FlownOrbit orbit, double target) {
-      return orbit == null
-          ? Optional.of("aucune révolution complète")
-          : breachWhen(
-              Math.abs(orbit.lowestHeight() - target) > ALTITUDE_TOLERANCE_M
-                  || Math.abs(orbit.highestHeight() - target) > ALTITUDE_TOLERANCE_M,
-              "vole de %.1f à %.1f km",
-              orbit.lowestHeight() / 1_000.0,
-              orbit.highestHeight() / 1_000.0);
+    private String absence(Criterion criterion) {
+      return switch (criterion.kind()) {
+        case TRAJECTORY -> "trajectoire incomplète";
+        case PERILUNE -> "la Lune n'est pas atteinte";
+        case LOWEST_ALTITUDE, HIGHEST_ALTITUDE, INCLINATION, RAAN, REENTRY ->
+            "aucune orbite atteinte";
+      };
+    }
+
+    private String gap(Criterion criterion) {
+      double flown = criterion.flown();
+      return switch (criterion.kind()) {
+        case LOWEST_ALTITUDE -> kilometers("descend à", flown);
+        case HIGHEST_ALTITUDE -> kilometers("monte à", flown);
+        case PERILUNE -> kilometers("passe à", flown);
+        case TRAJECTORY, REENTRY -> kilometers("finit à", flown);
+        case INCLINATION, RAAN ->
+            String.format(
+                Locale.ROOT, "vole à %.3f° pour %.3f° demandés", flown, criterion.asked());
+      };
+    }
+
+    private String kilometers(String motion, double meters) {
+      return String.format(Locale.ROOT, "%s %.1f km", motion, meters / 1_000.0);
     }
   },
 
@@ -123,9 +138,6 @@ public enum ExactRule {
   private static final double MASS_TOLERANCE_KG = 1.0;
   private static final double DURATION_TOLERANCE_S = 1.0;
   private static final double SPEED_TOLERANCE_MS = 1.0;
-
-  /** Three standard deviations of the altitude the Ariane 6 user's manual gives at 800 km. */
-  private static final double ALTITUDE_TOLERANCE_M = 7_500.0;
 
   private final String statement;
   private final String tolerance;

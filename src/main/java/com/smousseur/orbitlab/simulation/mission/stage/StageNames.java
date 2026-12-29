@@ -26,7 +26,8 @@ public final class StageNames {
 
   /**
    * Name of each burn of the disposal tail. The stage table of a mission matches it, with {@link
-   * #DEORBIT_COAST}, to show the whole tail on one line.
+   * #DEORBIT_COAST}, to show the whole tail on one line, and the statistics of a flight match it to
+   * measure the orbit the tail ends.
    */
   public static final String DEORBIT_BURN = "Deorbit burn";
 

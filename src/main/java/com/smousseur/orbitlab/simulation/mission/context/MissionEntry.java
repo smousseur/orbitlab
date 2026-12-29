@@ -15,6 +15,7 @@ import com.smousseur.orbitlab.simulation.mission.runtime.MissionComputeResult;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionOptimizerResult;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionSolutions;
 import com.smousseur.orbitlab.simulation.mission.statistics.FlightStatistics;
+import com.smousseur.orbitlab.simulation.mission.verdict.MissionVerdict;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -272,6 +273,18 @@ public final class MissionEntry {
    */
   public void setFlightStatistics(FlightStatistics flightStatistics) {
     this.flightStatistics = flightStatistics;
+  }
+
+  /**
+   * Judges the last flight computed against the spec it was computed from. Nothing is stored: the
+   * verdict goes with the statistics it is read from.
+   *
+   * @return an optional containing the verdict, or empty when there are no statistics to judge, or
+   *     no spec that says what was asked for
+   */
+  public Optional<MissionVerdict> verdict() {
+    FlightStatistics flown = flightStatistics;
+    return flown == null ? Optional.empty() : spec().map(asked -> MissionVerdict.of(asked, flown));
   }
 
   /**

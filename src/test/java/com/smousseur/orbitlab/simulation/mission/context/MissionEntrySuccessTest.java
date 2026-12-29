@@ -19,6 +19,7 @@ import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.VehicleStack;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
+import com.smousseur.orbitlab.simulation.mission.verdict.MissionVerdict;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -73,6 +74,46 @@ class MissionEntrySuccessTest {
     assertEquals(MissionStatus.READY, entry.mission().getStatus());
     assertTrue(entry.getEphemeris().isPresent());
     assertTrue(entry.getFlightStatistics().isEmpty());
+    assertTrue(entry.verdict().isEmpty());
+  }
+
+  @Test
+  void aComputedMissionIsJudgedOnItsSpecAndItsFigures() {
+    MissionSpec spec = leoSpec();
+    MissionEntry entry = new MissionEntry(spec);
+
+    entry.computationSucceeded(resultOf(entry.mission()));
+
+    assertEquals(
+        MissionVerdict.of(spec, entry.getFlightStatistics().orElseThrow()),
+        entry.verdict().orElseThrow());
+  }
+
+  @Test
+  void anEditedMissionLosesItsVerdict() {
+    MissionEntry entry = new MissionEntry(leoSpec());
+    entry.computationSucceeded(resultOf(entry.mission()));
+
+    entry.applySpec(leoSpec());
+
+    assertTrue(entry.verdict().isEmpty());
+  }
+
+  @Test
+  void aMissionBuiltWithoutASpecHasFiguresButNoVerdict() {
+    Mission built =
+        new Mission("Flown", new VehicleStack(List.of(Spacecraft.LEGACY)), List.of(), null) {
+          @Override
+          public SpacecraftState getInitialState(AbsoluteDate initialDate) {
+            return null;
+          }
+        };
+    MissionEntry entry = new MissionEntry(built);
+
+    entry.computationSucceeded(resultOf(built));
+
+    assertTrue(entry.getFlightStatistics().isPresent());
+    assertTrue(entry.verdict().isEmpty());
   }
 
   /** A mission that writes down what its entry holds at each change of its status. */

@@ -20,6 +20,10 @@ import java.util.Objects;
  * orbit. The <b>altitude</b> is counted from the ground below, which on an inclined orbit moves by
  * up to 21 km, since the poles lie that much closer to the centre than the equator does.
  *
+ * <p>The two angles of the plane are averaged over the revolution, because on a low orbit they
+ * swing during each one. They are read against the equator of GCRF, the frame a target inclination
+ * is stated in, around the Moon as well: the frames of both bodies share their axes.
+ *
  * @param body the body it is flown around
  * @param startSeconds when the revolution starts, counted from lift-off (s)
  * @param seconds how long it lasts (s)
@@ -27,6 +31,8 @@ import java.util.Objects;
  * @param highestHeight the highest one (m)
  * @param lowestAltitude the lowest altitude above the ground (m)
  * @param highestAltitude the highest one (m)
+ * @param inclinationDeg the mean inclination (°)
+ * @param raanDeg the mean right ascension of the ascending node, from 0 to 360 (°)
  */
 public record FlownOrbit(
     SolarSystemBody body,
@@ -35,7 +41,9 @@ public record FlownOrbit(
     double lowestHeight,
     double highestHeight,
     double lowestAltitude,
-    double highestAltitude) {
+    double highestAltitude,
+    double inclinationDeg,
+    double raanDeg) {
 
   public FlownOrbit {
     Objects.requireNonNull(body, "body");
