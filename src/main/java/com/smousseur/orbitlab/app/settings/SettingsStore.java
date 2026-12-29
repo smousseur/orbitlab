@@ -1,10 +1,10 @@
 package com.smousseur.orbitlab.app.settings;
 
 import com.smousseur.orbitlab.core.OrbitlabPath;
+import com.smousseur.orbitlab.core.SafeFiles;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.Objects;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -85,12 +85,8 @@ public final class SettingsStore {
    * @param settings the settings to keep
    */
   public void write(SettingsFile settings) {
-    Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
     try {
-      Files.createDirectories(file.getParent());
-      Files.writeString(temporary, MAPPER.writeValueAsString(settings));
-      Files.move(
-          temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+      SafeFiles.replace(file, MAPPER.writeValueAsString(settings));
     } catch (IOException | JacksonException e) {
       LOGGER.warn("The settings could not be written in {}: {}", file, e.toString());
     }

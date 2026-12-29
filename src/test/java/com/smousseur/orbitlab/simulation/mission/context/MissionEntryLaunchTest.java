@@ -12,7 +12,6 @@ import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.SyntheticFlight;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
-import com.smousseur.orbitlab.simulation.mission.runtime.AchievedOrbit;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionOptimizerResult;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionSolutions;
 import com.smousseur.orbitlab.simulation.mission.statistics.MadeUpStatistics;
@@ -193,7 +192,6 @@ class MissionEntryLaunchTest {
     assertTrue(entry.getEphemeris().isEmpty());
     assertTrue(entry.getOptimizerResult().isEmpty());
     assertTrue(entry.getDebris().isEmpty());
-    assertTrue(entry.getAchievedOrbit().isEmpty());
     assertTrue(entry.getFlightStatistics().isEmpty());
   }
 
@@ -208,7 +206,6 @@ class MissionEntryLaunchTest {
     MissionEntry entry = new MissionEntry(spec(MissionType.LEO));
     entry.setEphemeris(SyntheticFlight.overOneMinute());
     entry.setOptimizerResult(new MissionOptimizerResult(Map.of()));
-    entry.setAchievedOrbit(AchievedOrbit.UNAVAILABLE);
     entry.setFlightStatistics(MadeUpStatistics.of(List.of(), 0.0, 0.0));
     entry.mission().setStatus(MissionStatus.READY);
     return entry;

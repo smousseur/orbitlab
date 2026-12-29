@@ -22,6 +22,7 @@ import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.SyntheticFlight;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
+import com.smousseur.orbitlab.simulation.mission.runtime.MadeUpComputation;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
 import com.smousseur.orbitlab.ui.SimulatedPointer;
 import com.smousseur.orbitlab.ui.form.FormStyles;
@@ -357,6 +358,21 @@ class MissionPanelWidgetTest {
     frame();
 
     assertTrue(buttonOf(root(), "Watch").isEnabled());
+  }
+
+  @Test
+  void theDetailsAskForTheReportOfTheirMission() {
+    mission("Relay");
+    MissionEntry reported = mission("Coastal imager");
+    reported.computationSucceeded(MadeUpComputation.of(reported.mission()));
+    click("Coastal imager");
+    SimulatedPointer.click(buttonOf(root(), "Details >"));
+    frame();
+
+    SimulatedPointer.click(buttonOf(root(), "Report"));
+
+    assertEquals(reported.id(), context.eventBus().pollOpenReport().missionId());
+    assertNull(context.eventBus().pollOpenReport());
   }
 
   @Test

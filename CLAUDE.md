@@ -117,6 +117,7 @@ src/
 │   │       ├── runtime/              # MissionOptimizer + compute/optimizer/performance results
 │   │       ├── statistics/           # Figures of a flown trajectory (FlightStatistics: phases, burns,
 │   │       │                         #   jettisons, tanks, ascent, final orbit) + BurnTimeline
+│   │       ├── verdict/              # Whether a mission reached its objective (MissionVerdict)
 │   │       ├── workspace/            # Workspace save/load (codec, store, mapper, session)
 │   │       ├── stage/                # Mission phase implementations (coasting, stage separation,
 │   │       │   │                     #   analytic GTO injection/apogee circularization/Hohmann
@@ -137,7 +138,7 @@ src/
 │   │   ├── menu/                     # Top-left application menu (AppMenu, AppMenuItem)
 │   │   ├── mission/
 │   │   │   ├── component/            # Shared mission-UI widgets (PaginationBar)
-│   │   │   ├── detail/               # Mission detail view (stage table)
+│   │   │   ├── detail/               # Mission detail view (verdict, criteria, main figures)
 │   │   │   ├── display/              # Mission trajectory display panel (rows, header/footer)
 │   │   │   ├── panel/                # Mission list panel (rows, header/footer, triggers)
 │   │   │   ├── workspace/            # Workspace browser widget
@@ -171,6 +172,7 @@ src/
     │   │   │   └── problems/         # Per-problem optimizer tests (gravity-turn)
     │   │   ├── stage/                # Mission stage tests
     │   │   ├── statistics/           # Flight statistics and burn timeline tests
+    │   │   ├── verdict/              # Mission verdict tests
     │   │   └── vehicle/              # Vehicle/propulsion/catalog tests (launchers, payloads,
     │   │                             #   propellant budget, launch configuration)
     │   ├── orbit/                    # Orbit path, cache, policy, snapshot, runtime slot tests

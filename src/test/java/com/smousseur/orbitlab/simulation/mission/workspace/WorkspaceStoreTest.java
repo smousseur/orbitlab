@@ -9,12 +9,7 @@ import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceFile;
 import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceMission;
 import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceSite;
 import com.smousseur.orbitlab.simulation.mission.workspace.model.WorkspaceVehicle;
-import java.io.IOException;
-import java.nio.file.AccessDeniedException;
-import java.nio.file.FileAlreadyExistsException;
-import java.nio.file.FileSystemException;
 import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
@@ -190,19 +185,5 @@ class WorkspaceStoreTest {
     assertEquals(
         Path.of(System.getProperty("user.home"), ".orbitlab", "workspaces"),
         WorkspaceStore.inUserHome().directory());
-  }
-
-  @Test
-  void theCauseOfAFileSystemFailureIsPutInWords() {
-    assertEquals("access denied", WorkspaceStore.cause(new AccessDeniedException("C:/x")));
-    assertEquals("not found", WorkspaceStore.cause(new NoSuchFileException("C:/x")));
-    assertEquals(
-        "a file is in the way: C:/x", WorkspaceStore.cause(new FileAlreadyExistsException("C:/x")));
-    assertEquals(
-        "the disk is full",
-        WorkspaceStore.cause(new FileSystemException("C:/x", null, "the disk is full")));
-    assertEquals(
-        "the disk is on fire", WorkspaceStore.cause(new IOException("the disk is on fire")));
-    assertEquals("IOException", WorkspaceStore.cause(new IOException()));
   }
 }

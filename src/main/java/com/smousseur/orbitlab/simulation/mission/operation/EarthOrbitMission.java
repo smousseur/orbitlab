@@ -211,7 +211,7 @@ public class EarthOrbitMission extends EarthMission {
         latitude,
         payload,
         new AnalyticHohmannTransferStage(
-            "Transfert", perigeeAltitude, apogeeAltitude, launchPlane.targetInclination()),
+            "Transfer", perigeeAltitude, apogeeAltitude, launchPlane.targetInclination()),
         new AnalyticTrimBurnStage(
             "Trim", perigeeAltitude, apogeeAltitude, launchPlane.targetInclination()));
   }

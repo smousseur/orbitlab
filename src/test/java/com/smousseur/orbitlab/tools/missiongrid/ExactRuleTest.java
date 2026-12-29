@@ -79,6 +79,49 @@ class ExactRuleTest {
 
     flight.approach = null;
     assertEquals(Set.of(ExactRule.TARGET), broken(FlownCells.FLYBY));
+    assertEquals("la Lune n'est pas atteinte", targetBreach(FlownCells.FLYBY));
+  }
+
+  @Test
+  void aMissedOrbitNamesEachFigureThatIsOff() {
+    flight.lowestHeight = 540_000.0;
+    flight.highestHeight = 558_000.0;
+
+    assertEquals("descend à 540.0 km, monte à 558.0 km", targetBreach(FlownCells.LOW_ORBIT));
+  }
+
+  @Test
+  void anInclinationOffItsTargetBreaksTheTargetRule() {
+    flight.lowestHeight = 35_785_000.0;
+    flight.highestHeight = 35_787_000.0;
+    flight.inclinationDeg = 0.2;
+
+    assertEquals("vole à 0.200° pour 0.000° demandés", targetBreach(FlownCells.GEOSTATIONARY));
+  }
+
+  @Test
+  void aDisposalThatStaysAboveTheAirBreaksTheTargetRule() {
+    assertEquals("finit à 550.0 km", targetBreach(FlownCells.LOW_ORBIT_WITH_DISPOSAL));
+
+    flight.endAltitude = 0.0;
+
+    assertEquals(Set.of(), broken(FlownCells.LOW_ORBIT_WITH_DISPOSAL));
+  }
+
+  @Test
+  void aFlightThatReachesNoOrbitSaysItOnce() {
+    flight.revolving = false;
+
+    assertEquals("aucune orbite atteinte", targetBreach(FlownCells.LOW_ORBIT));
+  }
+
+  /** The grid gives every mission the time it needs: one that cannot be judged is a fault too. */
+  @Test
+  void aFlightTooShortToBeJudgedBreaksTheTargetRule() {
+    flight.revolving = false;
+    flight.cutOrbitBody = SolarSystemBody.EARTH;
+
+    assertEquals("vol trop court pour juger l'orbite", targetBreach(FlownCells.LOW_ORBIT));
   }
 
   @Test
@@ -99,6 +142,10 @@ class ExactRuleTest {
     assertEquals(
         "+40.0 kg d'ergol sans emploi",
         ExactRule.REPORT.breach(flight.on(FlownCells.LOW_ORBIT)).orElseThrow());
+  }
+
+  private String targetBreach(GridCell cell) {
+    return ExactRule.TARGET.breach(flight.on(cell)).orElseThrow();
   }
 
   private Set<ExactRule> broken(GridCell cell) {

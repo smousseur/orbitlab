@@ -52,7 +52,7 @@ class PhaseTransitionListTest {
   @BeforeEach
   void openIt() {
     list.open(
-        List.of(row("S1 separation", "T+3 min 01 s", 181.0), row("Transfert", "T+3 min 03 s", 183)),
+        List.of(row("S1 separation", "T+3 min 01 s", 181.0), row("Transfer", "T+3 min 03 s", 183)),
         400f,
         WINDOW,
         SCREEN);
@@ -61,7 +61,7 @@ class PhaseTransitionListTest {
   @Test
   void saysEachTransitionInOrder() {
     assertEquals(
-        List.of("S1 separation", "T+3 min 01 s", "Transfert", "T+3 min 03 s"),
+        List.of("S1 separation", "T+3 min 01 s", "Transfer", "T+3 min 03 s"),
         gui.descendantMatches(Label.class).stream().map(Label::getText).toList());
   }
 

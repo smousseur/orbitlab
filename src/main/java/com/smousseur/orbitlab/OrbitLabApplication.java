@@ -46,6 +46,7 @@ import com.smousseur.orbitlab.states.mission.MissionPanelWidgetAppState;
 import com.smousseur.orbitlab.states.mission.MissionWatchAppState;
 import com.smousseur.orbitlab.states.mission.MissionWizardAppState;
 import com.smousseur.orbitlab.states.mission.NoticeAppState;
+import com.smousseur.orbitlab.states.mission.ReportAppState;
 import com.smousseur.orbitlab.states.mission.TelemetryWidgetAppState;
 import com.smousseur.orbitlab.states.mission.WorkspaceAppState;
 import com.smousseur.orbitlab.states.orbits.OrbitInitAppState;
@@ -221,6 +222,7 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     stateManager.attach(new AppMenuBarAppState(applicationContext));
     stateManager.attach(new MissionDisplayPanelAppState(applicationContext));
     stateManager.attach(new MissionPanelWidgetAppState(applicationContext));
+    stateManager.attach(new ReportAppState(applicationContext));
     stateManager.attach(
         new WorkspaceAppState(applicationContext, WorkspaceStore.inUserHome(), settingsStore));
     stateManager.attach(new LightningAppState(applicationContext));

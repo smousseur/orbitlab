@@ -1,6 +1,5 @@
 package com.smousseur.orbitlab.tools.missiongrid;
 
-import com.smousseur.orbitlab.simulation.mission.operation.GEOMission;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Launchers;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Payloads;
 import com.smousseur.orbitlab.ui.mission.wizard.MissionProfile;
@@ -288,25 +287,6 @@ public record GridCell(
    */
   public boolean isRealFlight() {
     return realFlight != null;
-  }
-
-  /**
-   * Whether the mission ends in orbit, rather than flying by its target.
-   *
-   * @return {@code false} for a lunar flyby
-   */
-  public boolean endsInOrbit() {
-    return profile != MissionProfile.LUNAR;
-  }
-
-  /**
-   * The altitude the mission is judged on (m): the geostationary one for a geostationary mission,
-   * whose own altitude is that of its parking orbit.
-   *
-   * @return the target altitude
-   */
-  public double targetAltitudeMeters() {
-    return profile == MissionProfile.GEO ? GEOMission.GEO_ALTITUDE : altitudeKm * 1_000.0;
   }
 
   /**

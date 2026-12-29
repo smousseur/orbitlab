@@ -1,5 +1,6 @@
 package com.smousseur.orbitlab.simulation.mission.statistics;
 
+import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.simulation.OrekitService;
 import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
 import com.smousseur.orbitlab.simulation.gravity.GravitationalContext;
@@ -27,7 +28,8 @@ import org.orekit.models.earth.atmosphere.Atmosphere;
  * <p>It measures and does not judge: no expected range, no verdict.
  *
  * <p>{@code ascent}, {@code finalOrbit} and {@code closestApproach} are {@code null} when the
- * flight has none; the {@code has…} methods tell.
+ * flight has none; the {@code has…} methods tell. A flight without a final orbit either was cut
+ * before its first full revolution, or reached no orbit: {@link #cutsOrbitAround} tells which.
  *
  * @param flightSeconds how long the flight lasts, from lift-off to its last sample (s)
  * @param complete whether the trajectory was flown to its planned end
@@ -37,8 +39,10 @@ import org.orekit.models.earth.atmosphere.Atmosphere;
  * @param jettisons the jettisons, in flight order
  * @param tanks the propellant of each stack entry, in stack order
  * @param ascent the ascent, or {@code null} when no upper stage burn ends one
- * @param finalOrbit the orbit the flight was left on, or {@code null} when no revolution was flown
- *     without a burn
+ * @param finalOrbit the orbit the flight was left on, or {@code null} when no full revolution of it
+ *     was flown
+ * @param cutOrbitBody the body the flight was left in orbit around, when it ends before a full
+ *     revolution, or {@code null} otherwise
  * @param closestApproach the lowest point above another body, or {@code null} when the flight
  *     stayed around the one it left
  */
@@ -52,6 +56,7 @@ public record FlightStatistics(
     List<StageTank> tanks,
     AscentStatistics ascent,
     FlownOrbit finalOrbit,
+    SolarSystemBody cutOrbitBody,
     ClosestApproach closestApproach) {
 
   public FlightStatistics {
@@ -70,12 +75,15 @@ public record FlightStatistics(
    * @return its statistics
    */
   public static FlightStatistics of(Mission mission, MissionEphemeris ephemeris) {
+    return of(ephemeris, mission.getVehicle(), atmosphereOf(mission));
+  }
+
+  /** The atmosphere a mission is flown in, or {@code null} when it is flown without one. */
+  static Atmosphere atmosphereOf(Mission mission) {
     AtmosphereModel model = mission.getAtmosphere();
-    Atmosphere atmosphere =
-        model == AtmosphereModel.NONE
-            ? null
-            : OrekitService.get().atmosphere(model, GravitationalContext.earth());
-    return of(ephemeris, mission.getVehicle(), atmosphere);
+    return model == AtmosphereModel.NONE
+        ? null
+        : OrekitService.get().atmosphere(model, GravitationalContext.earth());
   }
 
   /**
@@ -100,12 +108,33 @@ public record FlightStatistics(
   }
 
   /**
-   * Whether the flight completed a revolution without a burn.
+   * Whether the flight completed a revolution of the orbit it was left on.
    *
    * @return {@code false} when {@link #finalOrbit()} is {@code null}
    */
   public boolean hasFinalOrbit() {
     return finalOrbit != null;
+  }
+
+  /**
+   * Whether the flight was left in orbit around a body, and ends before a full revolution of it.
+   * Its orbit then cannot be measured, which does not say it is wrong.
+   *
+   * @param body the body
+   * @return {@code false} when a full revolution was flown, or when the flight reached no orbit
+   *     around that body
+   */
+  public boolean cutsOrbitAround(SolarSystemBody body) {
+    return cutOrbitBody == body;
+  }
+
+  /**
+   * The altitude the flight ends at (m).
+   *
+   * @return the altitude of its last sample, above the body it is flown around
+   */
+  public double endAltitude() {
+    return phases.getLast().endAltitude();
   }
 
   /**

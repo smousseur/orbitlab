@@ -73,6 +73,7 @@ public final class EventBus {
           UiNavigationEvent.OpenMissionDisplay,
           UiNavigationEvent.OpenMissionManagement,
           UiNavigationEvent.OpenMissionWizard,
+          UiNavigationEvent.OpenReport,
           UiNavigationEvent.OpenWorkspaceBrowser,
           UiNavigationEvent.QuitApplication,
           UiNavigationEvent.SaveWorkspace,
@@ -181,6 +182,17 @@ public final class EventBus {
         Objects.requireNonNull(missionId, "missionId");
       }
     }
+
+    /**
+     * Request to write the flight report of a computed mission and to open it in the browser.
+     *
+     * @param missionId the mission to report
+     */
+    record OpenReport(MissionId missionId) implements UiNavigationEvent {
+      public OpenReport {
+        Objects.requireNonNull(missionId, "missionId");
+      }
+    }
   }
 
   private final Queue<UiNavigationEvent.OpenMissionWizard> openWizardQueue =
@@ -197,6 +209,7 @@ public final class EventBus {
       new ConcurrentLinkedQueue<>();
   private final Queue<UiNavigationEvent.WatchMission> watchMissionQueue =
       new ConcurrentLinkedQueue<>();
+  private final Queue<UiNavigationEvent.OpenReport> openReportQueue = new ConcurrentLinkedQueue<>();
   private final Queue<UiNavigationEvent.OpenMissionDisplay> openMissionDisplayQueue =
       new ConcurrentLinkedQueue<>();
   private final Queue<UiNavigationEvent.QuitApplication> quitQueue = new ConcurrentLinkedQueue<>();
@@ -217,6 +230,7 @@ public final class EventBus {
       case UiNavigationEvent.OpenWorkspaceBrowser s -> openWorkspaceQueue.add(s);
       case UiNavigationEvent.SaveWorkspace s -> saveWorkspaceQueue.add(s);
       case UiNavigationEvent.WatchMission w -> watchMissionQueue.add(w);
+      case UiNavigationEvent.OpenReport r -> openReportQueue.add(r);
       case UiNavigationEvent.OpenMissionDisplay d -> openMissionDisplayQueue.add(d);
       case UiNavigationEvent.QuitApplication q -> quitQueue.add(q);
       case UiNavigationEvent.OpenAbout a -> openAboutQueue.add(a);
@@ -256,6 +270,11 @@ public final class EventBus {
   /** Poll one watch-mission request; returns null if none. */
   public UiNavigationEvent.WatchMission pollWatchMission() {
     return watchMissionQueue.poll();
+  }
+
+  /** Poll one open-report request; returns null if none. */
+  public UiNavigationEvent.OpenReport pollOpenReport() {
+    return openReportQueue.poll();
   }
 
   /** Poll one open-mission-display request; returns null if none. */

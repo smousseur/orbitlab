@@ -13,12 +13,10 @@ import com.simsilica.lemur.VAlignment;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.InsetsComponent;
 import com.smousseur.orbitlab.app.converters.TimeConverter;
-import com.smousseur.orbitlab.simulation.OrbitElements;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
 import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
-import com.smousseur.orbitlab.simulation.mission.runtime.AchievedOrbit;
 import com.smousseur.orbitlab.ui.UiKit;
 import com.smousseur.orbitlab.ui.component.ActionButton;
 import com.smousseur.orbitlab.ui.component.ActionButton.Look;
@@ -26,10 +24,10 @@ import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.mission.MissionProgressText;
 import com.smousseur.orbitlab.ui.mission.MissionResultText;
 import com.smousseur.orbitlab.ui.mission.MissionStatusColor;
-import com.smousseur.orbitlab.ui.mission.MissionTargetOrbit;
+import com.smousseur.orbitlab.ui.mission.MissionToneColor;
 import com.smousseur.orbitlab.ui.mission.component.SpinnerIcon;
+import com.smousseur.orbitlab.ui.mission.report.MissionOutcome;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
@@ -90,11 +88,11 @@ public class PanelFooter {
   private static final String DETAILS_LABEL = "Details >";
 
   /**
-   * Width the result line is pinned to while something runs. {@code centerOnButtonHeight} otherwise
-   * sizes the label from its own glyphs, which would make the row reflow every time the evaluation
-   * counter gained a digit.
+   * The least width of the result line, whose own glyphs would otherwise size it: the details would
+   * be offered in another place for each mission, and the row would move every time the counter of
+   * a running computation gained a digit.
    */
-  private static final float RESULT_RUNNING_W = 470f;
+  private static final float RESULT_MIN_W = 470f;
 
   /** Same reason as {@code MissionRow}: rewriting a label's text remeasures its glyphs. */
   private static final float TEXT_REFRESH_SECONDS = 0.25f;
@@ -260,11 +258,8 @@ public class PanelFooter {
   }
 
   /**
-   * The one line of result the footer can hold: what the mission achieved, or why it failed. The
-   * osculating convention is the one shown here - it is the launcher accuracy convention, the one
-   * that demonstrates targeting quality. The mean orbit differs from it by kilometres through J2
-   * short-period terms alone, so a single line showing the mean orbit would make a perfect
-   * insertion look like a miss; both conventions live side by side in the detail view instead.
+   * The one line of result the footer can hold: whether the mission reached its objective, or why
+   * it failed. The details give the reasons and the figures.
    */
   private void addResultLine(MissionEntry entry) {
     Container row = summary.addChild(newRow());
@@ -280,12 +275,11 @@ public class PanelFooter {
 
     Label text = row.addChild(new Label(resultText(entry), FormStyles.STYLE));
     text.setFont(UiKit.ibmPlexMono(11));
-    text.setColor(status == MissionStatus.FAILED ? FormStyles.DANGER : FormStyles.TEXT_SECONDARY);
+    text.setColor(resultColor(entry));
     centerOnButtonHeight(text, DETAILS_BTN_H);
     if (running) {
       resultLabel = text;
       resultTextValue = text.getText();
-      text.setPreferredSize(new Vector3f(RESULT_RUNNING_W, DETAILS_BTN_H, 0));
     }
 
     if (hasDetailsToShow(entry)) {
@@ -324,7 +318,8 @@ public class PanelFooter {
 
   private static void centerOnButtonHeight(Label label, float buttonHeight) {
     // Read after the font is set: the preferred width is measured from the glyphs.
-    label.setPreferredSize(new Vector3f(label.getPreferredSize().x, buttonHeight, 0));
+    float width = Math.max(RESULT_MIN_W, label.getPreferredSize().x);
+    label.setPreferredSize(new Vector3f(width, buttonHeight, 0));
     label.setTextVAlignment(VAlignment.Center);
   }
 
@@ -342,32 +337,26 @@ public class PanelFooter {
           .map(MissionProgressText::searchLine)
           .orElse(MissionProgressText.SEARCHING);
     }
-    return achievedSummary(entry).orElse(NO_RESULT);
+    if (entry.mission().getStatus() == MissionStatus.READY) {
+      return MissionOutcome.of(entry)
+          .map(MissionOutcome::summary)
+          .orElse(MissionOutcome.UNREADABLE);
+    }
+    return NO_RESULT;
   }
 
-  /** {@code "ORBIT 400000 x 400114 m i=51.60 deg MISS +0 / +114 m +0.0012 deg"}. */
-  private static Optional<String> achievedSummary(MissionEntry entry) {
-    Optional<AchievedOrbit> achieved = entry.getAchievedOrbit();
-    if (achieved.isEmpty() || !achieved.get().hasOsculating()) {
-      return Optional.empty();
+  private static ColorRGBA resultColor(MissionEntry entry) {
+    if (entry.mission().getStatus() == MissionStatus.FAILED) {
+      return FormStyles.DANGER;
     }
-    OrbitElements osculating = achieved.get().osculating();
-    StringBuilder line =
-        new StringBuilder("ORBIT ")
-            .append(MissionResultText.formatAltitudes(osculating))
-            .append(' ')
-            .append(MissionResultText.formatInclination(osculating.inclination()));
-    MissionTargetOrbit.forEntry(entry)
-        .ifPresent(
-            target -> line.append("   ").append(MissionResultText.formatMiss(osculating, target)));
-    return Optional.of(MissionResultText.truncate(line.toString(), RESULT_MAX_CHARS));
+    return MissionOutcome.of(entry)
+        .map(outcome -> MissionToneColor.of(outcome.verdict().tone()))
+        .orElse(FormStyles.TEXT_SECONDARY);
   }
 
   /** Whether the detail view would have anything to show beyond what this line already says. */
   private static boolean hasDetailsToShow(MissionEntry entry) {
-    return entry.getAchievedOrbit().isPresent()
-        || entry.getFlightStatistics().isPresent()
-        || entry.getLastError().isPresent();
+    return entry.mission().getStatus() == MissionStatus.READY || entry.getLastError().isPresent();
   }
 
   private void showMainStep(MissionEntry entry) {

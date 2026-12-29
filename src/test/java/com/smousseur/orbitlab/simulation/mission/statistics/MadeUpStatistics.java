@@ -44,6 +44,7 @@ public final class MadeUpStatistics {
             new StageTank(1, StageRole.KICK, aboard, aboard, 0.0)),
         null,
         null,
+        null,
         null);
   }
 

@@ -1,7 +1,6 @@
 package com.smousseur.orbitlab.measure;
 
 import com.smousseur.orbitlab.app.ApplicationContext;
-import com.smousseur.orbitlab.simulation.OrbitElements;
 import com.smousseur.orbitlab.simulation.mission.Mission;
 import com.smousseur.orbitlab.simulation.mission.MissionStage;
 import com.smousseur.orbitlab.simulation.mission.MissionStatus;
@@ -12,7 +11,6 @@ import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint
 import com.smousseur.orbitlab.simulation.mission.ephemeris.TrajectoryArc;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
-import com.smousseur.orbitlab.simulation.mission.runtime.AchievedOrbit;
 import com.smousseur.orbitlab.simulation.mission.statistics.FlightPhase;
 import com.smousseur.orbitlab.simulation.mission.statistics.MadeUpStatistics;
 import java.util.ArrayList;
@@ -102,8 +100,6 @@ final class SyntheticMissions {
    */
   static void compute(MissionEntry entry, AbsoluteDate launch) {
     Mission mission = entry.mission();
-    OrbitElements orbit = new OrbitElements(6_778_137.0, 0.001, 0.0913, 393_000.0, 407_000.0);
-    entry.setAchievedOrbit(new AchievedOrbit(orbit, orbit));
     List<FlightPhase> phases =
         mission.getStages().stream()
             .map(stage -> MadeUpStatistics.phase(stage.getName(), 420, 850, 10_000))
