@@ -9,10 +9,15 @@ import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Cell;
 import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Row;
 import com.smousseur.orbitlab.ui.mission.report.ReportPage.Tone;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.hipparchus.util.FastMath;
 
 /** Puts the verdict of a mission in words: the answer, its reasons, and one row per criterion. */
 final class VerdictText {
+
+  /** The titles of the columns {@link #rowOf} fills. */
+  static final List<String> COLUMNS =
+      List.of("Criterion", "Flown", "Target", "Deviation", "Allowed", "");
 
   private VerdictText() {}
 
@@ -65,6 +70,34 @@ final class VerdictText {
         + " the target, "
         + tolerance(criterion)
         + " allowed.";
+  }
+
+  /**
+   * The heights the mission is judged on: the two of its orbit, or its perilune.
+   *
+   * @return them in kilometers, or an empty text when none was measured
+   */
+  static String reached(MissionVerdict verdict) {
+    List<Criterion> flown =
+        verdict.criteria().stream()
+            .filter(VerdictText::isHeight)
+            .filter(Criterion::hasFlown)
+            .toList();
+    if (flown.isEmpty()) {
+      return "";
+    }
+    return (flown.getFirst().kind() == Kind.PERILUNE ? "perilune " : "")
+        + flown.stream()
+            .map(criterion -> ReportText.number(criterion.flown() / 1_000.0, 1))
+            .collect(Collectors.joining(" \u00d7 "))
+        + " km";
+  }
+
+  private static boolean isHeight(Criterion criterion) {
+    return switch (criterion.kind()) {
+      case LOWEST_ALTITUDE, HIGHEST_ALTITUDE, PERILUNE -> true;
+      case TRAJECTORY, INCLINATION, RAAN, REENTRY -> false;
+    };
   }
 
   static Row rowOf(Criterion criterion) {

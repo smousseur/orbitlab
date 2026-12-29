@@ -55,11 +55,9 @@ public class MissionPanelWidget implements AutoCloseable {
   private static final Logger logger = LogManager.getLogger(MissionPanelWidget.class);
 
   private static final float WINDOW_WIDTH = 720f;
-  // Set by the detail screen, which has to hold the longest stage chain, a GEO mission's on a
-  // three-core launcher: with its 14 stages the screen draws 429 px under its 20 px top margin,
-  // against the 452 this height leaves between the header and the footer. BoxLayout in
-  // FillMode.None neither shrinks nor clips its children, so a content area too short does not
-  // scroll — it draws over the footer.
+  // Set by the mission list, whose page of seven rows takes 433 of the 452 px this height leaves
+  // between the header and the footer. BoxLayout in FillMode.None neither shrinks nor clips its
+  // children, so a content area too short does not scroll — it draws over the footer.
   private static final float WINDOW_HEIGHT = 588f;
   private static final float CONTENT_HEIGHT =
       WINDOW_HEIGHT - WindowHeader.HEIGHT - PanelFooter.HEIGHT;
@@ -408,9 +406,9 @@ public class MissionPanelWidget implements AutoCloseable {
       // message changes what the footer and the detail view must say without changing the status.
       //
       // The composition revision stands for everything a wizard edit rewrites at once — the name in
-      // the row, the type and the site in the footer, the stage chain in the detail view — none of
-      // which moves the status or the result markers. Listing those fields here instead would go
-      // stale the next time one of the three surfaces renders one more of them.
+      // the row, the type and the site in the footer — none of which moves the status or the result
+      // markers. Listing those fields here instead would go stale the next time one of the surfaces
+      // renders one more of them.
       snapshot.add(
           entry.id()
               + ":"
@@ -418,7 +416,7 @@ public class MissionPanelWidget implements AutoCloseable {
               + ":"
               + entry.isVisible()
               + ":"
-              + entry.getAchievedOrbit().isPresent()
+              + entry.getFlightStatistics().isPresent()
               + ":"
               + entry.getLastError().orElse("")
               + ":"

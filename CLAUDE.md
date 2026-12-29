@@ -138,7 +138,7 @@ src/
 │   │   ├── menu/                     # Top-left application menu (AppMenu, AppMenuItem)
 │   │   ├── mission/
 │   │   │   ├── component/            # Shared mission-UI widgets (PaginationBar)
-│   │   │   ├── detail/               # Mission detail view (stage table)
+│   │   │   ├── detail/               # Mission detail view (verdict, criteria, main figures)
 │   │   │   ├── display/              # Mission trajectory display panel (rows, header/footer)
 │   │   │   ├── panel/                # Mission list panel (rows, header/footer, triggers)
 │   │   │   ├── workspace/            # Workspace browser widget

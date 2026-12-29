@@ -46,7 +46,7 @@ class MissionEntrySuccessTest {
 
     entry.computationSucceeded(MadeUpComputation.of(flown));
 
-    assertEquals(List.of("READY with result trajectory debris orbit statistics date"), seen);
+    assertEquals(List.of("READY with result trajectory debris statistics date"), seen);
     assertSame(flown, entry.mission());
     assertEquals(MissionStatus.READY, entry.mission().getStatus());
     assertEquals(60.0, entry.getFlightStatistics().orElseThrow().flightSeconds(), 1e-9);
@@ -144,7 +144,6 @@ class MissionEntrySuccessTest {
                 + (entry.getOptimizerResult().isPresent() ? " result" : "")
                 + (entry.getEphemeris().isPresent() ? " trajectory" : "")
                 + (entry.getDebris().isEmpty() ? "" : " debris")
-                + (entry.getAchievedOrbit().isPresent() ? " orbit" : "")
                 + (entry.getFlightStatistics().isPresent() ? " statistics" : "")
                 + (entry.computedAt().isPresent() ? " date" : ""));
       }

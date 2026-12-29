@@ -1,16 +1,12 @@
 package com.smousseur.orbitlab.ui.mission.report;
 
 import com.smousseur.orbitlab.simulation.flight.AtmosphereModel;
-import com.smousseur.orbitlab.simulation.mission.MissionType;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
-import com.smousseur.orbitlab.simulation.mission.statistics.ClosestApproach;
 import com.smousseur.orbitlab.simulation.mission.statistics.FlightBurn;
 import com.smousseur.orbitlab.simulation.mission.statistics.FlightStatistics;
-import com.smousseur.orbitlab.simulation.mission.statistics.StageTank;
 import com.smousseur.orbitlab.simulation.mission.vehicle.LaunchConfiguration;
 import com.smousseur.orbitlab.simulation.mission.vehicle.Spacecraft;
 import com.smousseur.orbitlab.simulation.mission.vehicle.catalog.Payloads;
-import com.smousseur.orbitlab.simulation.mission.vehicle.model.stage.StageRole;
 import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Cell;
 import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Column;
 import com.smousseur.orbitlab.ui.mission.report.ReportBlock.Parameter;
@@ -37,7 +33,11 @@ final class OverviewTab {
     List<List<ReportBlock>> rows = new ArrayList<>();
     rows.add(
         List.of(
-            new Column(List.of(objective(figures), tiles(figures))), Trajectory.of(figures, legs)));
+            new Column(
+                List.of(
+                    objective(figures),
+                    new Tiles(MainFigures.of(figures.flight(), figures.spec().type())))),
+            Trajectory.of(figures, legs)));
     if (figures.flight().hasAscent()) {
       rows.add(List.of(FlightBar.of(figures.flight(), legs)));
     }
@@ -49,46 +49,9 @@ final class OverviewTab {
   private static Table objective(ReportFigures figures) {
     return new Table(
         "Objective: " + MissionProfile.of(figures.spec()).subtitle(),
-        List.of("Criterion", "Flown", "Target", "Deviation", "Allowed", ""),
+        VerdictText.COLUMNS,
         figures.verdict().criteria().stream().map(VerdictText::rowOf).toList(),
         null);
-  }
-
-  private static Tiles tiles(ReportFigures figures) {
-    FlightStatistics flight = figures.flight();
-    List<Tile> tiles = new ArrayList<>();
-    tiles.add(tile("TOTAL \u0394V", ReportText.deltaV(flight.deltaV()), null));
-    if (figures.spec().type() == MissionType.LUNAR_FLYBY) {
-      if (flight.hasClosestApproach()) {
-        ClosestApproach closest = flight.closestApproach();
-        tiles.add(
-            tile(
-                "PERILUNE",
-                ReportText.altitude(closest.altitude()),
-                "at " + ReportText.at(closest.seconds())));
-      }
-    } else if (flight.hasFinalOrbit()) {
-      String reached = ReportText.at(flight.finalOrbit().startSeconds());
-      tiles.add(new Tile("ORBIT REACHED", reached, null, null));
-    }
-    flight.tanks().stream()
-        .filter(tank -> tank.role() == StageRole.UPPER && tank.loaded() > 0.0)
-        .map(
-            tank ->
-                tile(
-                    "UPPER STAGE LEFT",
-                    ReportText.mass(tank.left()),
-                    ReportText.number(100.0 * tank.left() / tank.loaded(), 1) + " % of its load"))
-        .forEach(tiles::add);
-    StageTank payload = flight.tanks().getLast();
-    if (payload.role() == StageRole.KICK && payload.loaded() > 0.0) {
-      tiles.add(
-          tile(
-              "PAYLOAD LEFT",
-              ReportText.mass(payload.left()),
-              "of " + ReportText.mass(payload.loaded()).text()));
-    }
-    return new Tiles(tiles);
   }
 
   static Tile tile(String label, Quantity quantity, String note) {

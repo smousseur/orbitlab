@@ -5,7 +5,6 @@ import com.smousseur.orbitlab.simulation.mission.statistics.FlightPhase;
 import com.smousseur.orbitlab.simulation.mission.statistics.FlightStatistics;
 import com.smousseur.orbitlab.simulation.mission.statistics.StageTank;
 import com.smousseur.orbitlab.simulation.mission.verdict.Criterion;
-import com.smousseur.orbitlab.ui.mission.detail.StageLine;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -104,19 +103,19 @@ public enum ExactRule {
   },
 
   /**
-   * The lines and the totals the application displays account for the whole flight: every second,
-   * every burn, and every kilogram of propellant, burnt, dropped or still aboard.
+   * The phases the report displays account for the whole flight: every second, every burn, and
+   * every kilogram of propellant, burnt, dropped or still aboard.
    */
   REPORT("Le bilan affiché égale le vol", "1 m/s, 1 kg, 1 s") {
     @Override
     public Optional<String> breach(FlownCell flown) {
       FlightStatistics flight = flown.flight();
-      List<StageLine> shown = StageLine.of(flight);
-      double deltaV = shown.stream().mapToDouble(StageLine::deltaV).sum() - flight.deltaV();
-      double burnt = shown.stream().mapToDouble(StageLine::propellant).sum();
+      List<FlightPhase> shown = flight.phases();
+      double deltaV = shown.stream().mapToDouble(FlightPhase::deltaV).sum() - flight.deltaV();
+      double burnt = shown.stream().mapToDouble(FlightPhase::propellant).sum();
       double propellant = burnt - flight.mass().burnt();
       double seconds =
-          shown.stream().mapToDouble(StageLine::seconds).sum() - flight.flightSeconds();
+          shown.stream().mapToDouble(FlightPhase::seconds).sum() - flight.flightSeconds();
       double astray =
           flight.propellantLoaded()
               - flight.mass().burnt()

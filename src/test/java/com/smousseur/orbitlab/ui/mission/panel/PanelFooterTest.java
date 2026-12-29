@@ -17,9 +17,12 @@ import com.smousseur.orbitlab.simulation.mission.operation.MissionFactory;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
 import com.smousseur.orbitlab.ui.component.ActionButton;
+import com.smousseur.orbitlab.ui.form.FormStyles;
+import com.smousseur.orbitlab.ui.mission.report.MadeUpMissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -166,6 +169,75 @@ class PanelFooterTest {
     footer.setSelectedMission(mission);
 
     assertTrue(texts().contains("Kourou - French Guiana"), () -> "shown: " + texts());
+  }
+
+  @Test
+  void aComputedMissionSaysWhetherItsObjectiveIsReached() {
+    footer.setSelectedMission(MadeUpMissions.lowOrbit());
+    assertEquals(FormStyles.SUCCESS, label("OBJECTIVE REACHED   399.7 x 400.3 km").getColor());
+
+    footer.setSelectedMission(MadeUpMissions.flyby());
+    assertEquals(FormStyles.SUCCESS, label("OBJECTIVE REACHED   perilune 100.9 km").getColor());
+
+    footer.setSelectedMission(MadeUpMissions.lostFlyby());
+    assertEquals(FormStyles.DANGER, label("OBJECTIVE MISSED").getColor());
+
+    footer.setSelectedMission(MadeUpMissions.cutTooSoon());
+    assertEquals(FormStyles.WARNING, label("NOT JUDGED").getColor());
+  }
+
+  @Test
+  void aFlightThatCouldNotBeReadIsNotAMissedObjective() {
+    footer.setSelectedMission(MadeUpMissions.unreadable());
+
+    assertEquals(
+        FormStyles.TEXT_SECONDARY,
+        label("The flight could not be read: there is no verdict to give.").getColor());
+    assertTrue(details().isPresent());
+  }
+
+  @Test
+  void theDetailsAreOfferedInTheSamePlaceForEveryVerdict() {
+    List<Float> places = new ArrayList<>();
+    for (MissionEntry computed :
+        List.of(
+            MadeUpMissions.cutTooSoon(),
+            MadeUpMissions.wrongInEveryWay(),
+            MadeUpMissions.unreadable())) {
+      footer.setSelectedMission(computed);
+      footer.getNode().updateLogicalState(0.016f);
+      footer.getNode().updateGeometricState();
+      Button details = details().orElseThrow();
+      places.add(details.getWorldTranslation().x);
+      assertTrue(places.getLast() + details.getSize().x <= WIDTH - PADDING);
+    }
+
+    assertEquals(1, places.stream().distinct().count(), () -> "at " + places);
+  }
+
+  @Test
+  void aMissionWithoutAResultOffersNoDetails() {
+    footer.setSelectedMission(mission);
+
+    assertTrue(texts().contains("No result yet - run Compute"), () -> "shown: " + texts());
+    assertTrue(details().isEmpty());
+  }
+
+  @Test
+  void aFailureGivesItsReasonAndItsDetails() {
+    mission.setLastError("the upper stage is dry");
+    mission.mission().setStatus(MissionStatus.FAILED);
+
+    footer.setSelectedMission(mission);
+
+    assertEquals(FormStyles.DANGER, label("ERROR  the upper stage is dry").getColor());
+    assertTrue(details().isPresent());
+  }
+
+  private Optional<Button> details() {
+    return footer.getNode().descendantMatches(Button.class).stream()
+        .filter(button -> "Details >".equals(button.getText()))
+        .findFirst();
   }
 
   @Test

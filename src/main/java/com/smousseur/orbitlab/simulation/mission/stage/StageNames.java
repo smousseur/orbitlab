@@ -25,9 +25,8 @@ public final class StageNames {
   public static final String UPPER_SEPARATION = "S2 separation";
 
   /**
-   * Name of each burn of the disposal tail. The stage table of a mission matches it, with {@link
-   * #DEORBIT_COAST}, to show the whole tail on one line, and the statistics of a flight match it to
-   * measure the orbit the tail ends.
+   * Name of each burn of the disposal tail. The statistics of a flight match it to measure the
+   * orbit the tail ends, and its report to tell the tail in a tab of its own.
    */
   public static final String DEORBIT_BURN = "Deorbit burn";
 

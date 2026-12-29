@@ -10,7 +10,6 @@ import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionComposer;
 import com.smousseur.orbitlab.simulation.mission.operation.MissionSpec;
 import com.smousseur.orbitlab.simulation.mission.progress.MissionProgress;
-import com.smousseur.orbitlab.simulation.mission.runtime.AchievedOrbit;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionComputeResult;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionOptimizerResult;
 import com.smousseur.orbitlab.simulation.mission.runtime.MissionSolutions;
@@ -57,7 +56,6 @@ public final class MissionEntry {
    */
   private volatile List<DebrisTrack> debris = List.of();
 
-  private volatile AchievedOrbit achievedOrbit;
   private volatile FlightStatistics flightStatistics;
   private volatile Instant computedAt;
   private volatile String lastError;
@@ -238,24 +236,6 @@ public final class MissionEntry {
               .findFirst()
               .map(DebrisTrack::ephemeris);
     };
-  }
-
-  /**
-   * Returns the orbit the last computation achieved, in both conventions.
-   *
-   * @return an optional containing the achieved orbit, or empty when nothing was computed
-   */
-  public Optional<AchievedOrbit> getAchievedOrbit() {
-    return Optional.ofNullable(achievedOrbit);
-  }
-
-  /**
-   * Stores the orbit reported by the computation.
-   *
-   * @param achievedOrbit the achieved orbit
-   */
-  public void setAchievedOrbit(AchievedOrbit achievedOrbit) {
-    this.achievedOrbit = achievedOrbit;
   }
 
   /**
@@ -492,7 +472,6 @@ public final class MissionEntry {
     setOptimizerResult(result.optimizerResult());
     setEphemeris(result.ephemeris());
     setDebris(result.debris());
-    setAchievedOrbit(result.achievedOrbit());
     setFlightStatistics(statistics);
     this.computedAt = Instant.now();
     mission.setStatus(MissionStatus.READY);
@@ -629,8 +608,8 @@ public final class MissionEntry {
   /**
    * Adopts a freshly composed mission and invalidates everything the previous one produced. The
    * recomposed mission starts in {@code DRAFT}, so status-gated consumers stop rendering it until a
-   * fresh {@code OPTIMIZE} recomputes it — and the detail view must not keep reporting an orbit
-   * that is no longer flown, nor an error from a composition that no longer exists.
+   * fresh {@code OPTIMIZE} recomputes it — and the detail view must not keep judging a flight that
+   * is no longer the one asked for, nor an error from a composition that no longer exists.
    */
   private void publish(Mission recomposed) {
     this.mission = recomposed;
@@ -647,7 +626,6 @@ public final class MissionEntry {
     this.optimizerResult = null;
     this.ephemeris = null;
     this.debris = List.of();
-    this.achievedOrbit = null;
     this.flightStatistics = null;
     this.computedAt = null;
     this.lastError = null;
