@@ -153,6 +153,35 @@ class EarthSurfaceTest {
     assertTrue(dusk.y > 0f && dusk.y < surface.<Float>getParamValue("FallOffFactor"), "" + dusk.y);
   }
 
+  /** Read otherwise than they were written, the slopes would tilt the sea as well. */
+  @Test
+  void theSlopesAreReadAsTheyWereWritten() {
+    EarthSurface.dress(earth, new DesktopAssetManager(true), LARGE, BRIGHTNESS);
+
+    Material surface = globe.getMaterial();
+    assertEquals(EarthTextures.SLOPE_RANGE, surface.<Float>getParamValue("SlopeRange"));
+    assertEquals(EarthTextures.FLAT / 255f, surface.<Float>getParamValue("SlopeFlat"));
+  }
+
+  /** Exaggerated as they are, the mountains would shine well into the night. */
+  @Test
+  void noMountainCatchesASunThatHasLongSet() {
+    var surface = new Material(new DesktopAssetManager(true), "MatDefs/Light/EarthSurface.j3md");
+
+    Vector2f dusk = surface.getParamValue("ReliefDusk");
+    assertTrue(dusk.x < dusk.y, dusk::toString);
+    assertTrue(dusk.x > surface.<Vector2f>getParamValue("CityDusk").x, dusk::toString);
+  }
+
+  /** At 0 the sea would divide by zero, and from 1 on it would mirror nothing in particular. */
+  @Test
+  void theSeaIsARoughMirror() {
+    var surface = new Material(new DesktopAssetManager(true), "MatDefs/Light/EarthSurface.j3md");
+
+    float width = surface.getParamValue("GlintWidth");
+    assertTrue(width > 0f && width < 1f, () -> "" + width);
+  }
+
   @Test
   void aCardThatRefusesTheGroundDrawsItCoarser() {
     EarthSurface.Card small = new EarthSurface.Card(READS_THE_TEXTURES, 8_192);

@@ -49,6 +49,7 @@ import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
 import com.smousseur.orbitlab.states.camera.CameraOrientation;
+import com.smousseur.orbitlab.states.fx.LightningAppState;
 import com.smousseur.orbitlab.states.mission.MissionRenderer;
 import com.smousseur.orbitlab.states.mission.NoticeAppState;
 import com.smousseur.orbitlab.states.scene.MeshCalibrationAppState;
@@ -97,7 +98,8 @@ import org.orekit.utils.Constants;
  * names of the views to take, and {@code RND14_TIMES=no}, to leave the card's times out. A third,
  * {@code RND14_GRID=yes}, adds the Earth and the Moon under the calibration grid of the G key; a
  * fourth, {@code RND14_CLOUDS=yes}, the pictures the place of the clouds' shadow is read from; a
- * fifth, {@code RND14_NIGHT=yes}, those the light of the cities is read from.
+ * fifth, {@code RND14_NIGHT=yes}, those the light of the cities is read from; a sixth, {@code
+ * RND14_RELIEF=yes}, those the light on the slopes and on the sea is read from.
  */
 @EnabledIfSystemProperty(named = "orbitlab.probe", matches = "true")
 class Rnd14BaselineProbe {
@@ -107,6 +109,7 @@ class Rnd14BaselineProbe {
   private static final boolean GRID = "yes".equals(System.getenv("RND14_GRID"));
   private static final boolean CLOUDS = "yes".equals(System.getenv("RND14_CLOUDS"));
   private static final boolean NIGHT = "yes".equals(System.getenv("RND14_NIGHT"));
+  private static final boolean RELIEF = "yes".equals(System.getenv("RND14_RELIEF"));
 
   private static final int WIDTH = 1280;
   private static final int HEIGHT = 720;
@@ -316,6 +319,10 @@ class Rnd14BaselineProbe {
             new Shot(WITH_GRID + "lune", launch, new Subject.Globe(SolarSystemBody.MOON, 40f)));
       }
 
+      if (RELIEF) {
+        shots.add(new Shot("globe-jour-nu", launch, new Subject.Globe(earth, 30f)));
+      }
+
       above("pacifique-nuit", 5, -150, 19_000, sinkingTo(-70, 5, -150, launch));
       above("europe-crepuscule", 45, 12, 10_900, sinkingTo(0, 45, 12, launch));
       above("nil-nuit", 27, 31, 7_900, sinkingTo(-40, 27, 31, launch));
@@ -355,6 +362,20 @@ class Rnd14BaselineProbe {
         above("nuit-jointure-nord", 66, 180, 7_900, sinkingTo(-15, 66, 180, launch));
         above("nuit-pole-nord", 88, 0, 8_500, sinkingTo(-22, 88, 0, date(WINTER)));
         above("nuit-pole-sud", -88, 0, 8_500, sinkingTo(-22, -88, 0, date(SUMMER)));
+      }
+      if (RELIEF) {
+        above("himalaya-soleil-bas-nu", 29, 86, 7_900, sinkingTo(12, 29, 86, launch));
+        for (String look : List.of("", "-nu", "-sans-soleil")) {
+          above("relief-andes" + look, -22, -68, 7_300, sinkingTo(35, -22, -68, launch));
+          above("relief-tibet" + look, 33, 92, 7_300, sinkingTo(35, 33, 92, launch));
+          above("mer-crete" + look, 34.5, 25, 7_900, sinkingTo(60, 34.5, 25, date(SUMMER)));
+          above("mer-pacifique" + look, 10, -135, 7_900, sinkingTo(60, 10, -135, launch));
+        }
+        above("cote-libye", 32.5, 22, 7_000, sinkingTo(78, 32.5, 22, date(SUMMER)));
+        above("cote-bahamas", 24.5, -77.5, 7_000, sinkingTo(80, 24.5, -77.5, date(SUMMER)));
+        above("cote-grands-lacs", 45, -84, 7_300, sinkingTo(65, 45, -84, date(SUMMER)));
+        above("alpes-soir", 46, 9, 7_000, sinkingTo(10, 46, 9, launch));
+        above("andes-couchant", -22, -68, 7_900, sinkingTo(1, -22, -68, launch));
       }
       above("antilles-reflet", 14, -62, 7_900, sinkingTo(74, 14, -62, noonAfter(14, -62, launch)));
       above("bahamas-jour", 25, -77, 7_900, sinkingTo(50, 25, -77, noonAfter(25, -77, launch)));
@@ -524,6 +545,12 @@ class Rnd14BaselineProbe {
                   "CityLight",
                   name.endsWith("-eteintes") ? new Vector3f() : new Vector3f(1f, 0.74f, 0.42f));
           part.getMaterial().setFloat("CloudOverCities", name.endsWith("-sans-voile") ? 0f : 0.85f);
+          part.getMaterial().setFloat("ReliefGain", name.endsWith("-nu") ? 0f : 3f);
+          part.getMaterial().setFloat("GlintWidth", name.endsWith("-nu") ? 1e8f : 0.05f);
+          part.getMaterial()
+              .setFloat(
+                  "SunBrightness",
+                  name.endsWith("-sans-soleil") ? 0f : LightningAppState.SUN_BRIGHTNESS);
         }
       }
     }

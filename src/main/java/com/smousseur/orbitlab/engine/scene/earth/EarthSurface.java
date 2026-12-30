@@ -13,9 +13,9 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 /**
- * The surface of the Earth: its ground, its ocean, the clouds over them with their shadow, and the
- * lights of the cities at night, drawn by {@code MatDefs/Light/EarthSurface.j3md} from the {@link
- * EarthTextures}.
+ * The surface of the Earth: its ground and its mountains, its ocean and the Sun it mirrors, the
+ * clouds over them with their shadow, and the lights of the cities at night, drawn by {@code
+ * MatDefs/Light/EarthSurface.j3md} from the {@link EarthTextures}.
  *
  * <p><b>The Earth never goes without one.</b> Its model comes with a small picture of its own, the
  * ground and the clouds together, under the material every globe wears: any graphics card draws it,
@@ -96,6 +96,8 @@ public final class EarthSurface {
     material.setTexture("GroundMap", textures.ground());
     material.setTexture("CloudsAndWaterMap", textures.cloudsAndWater());
     material.setTexture("ReliefMap", textures.relief());
+    material.setFloat("SlopeRange", EarthTextures.SLOPE_RANGE);
+    material.setFloat("SlopeFlat", EarthTextures.FLAT / 255f);
     material.setTexture("CitiesMap", textures.cities());
     material.setFloat("SunBrightness", sunBrightness);
     return material;

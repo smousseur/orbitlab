@@ -9,6 +9,10 @@ MaterialDef Earth Surface {
         Texture2D CloudsAndWaterMap -LINEAR
         // Red and green: the slopes to the east and to the north.
         Texture2D ReliefMap -LINEAR
+        // How they are written, given by EarthSurface.java: the slope of a full value, and the value
+        // of a level ground.
+        Float SlopeRange
+        Float SlopeFlat
         // How bright the lights of the ground are at night, as the picture is published.
         Texture2D CitiesMap -LINEAR
 
@@ -42,6 +46,18 @@ MaterialDef Earth Surface {
         // How much of the Sun the thickest cloud takes from the ground in its shadow. Chosen by eye:
         // the rest is what the sky and the cloud itself send down.
         Float CloudShadow : 0.65
+
+        // How many times steeper than it is the ground is lit. Chosen by eye: the true slopes, some
+        // 3 degrees in the great ranges at the size of a texel, do not show; at 6 times they look
+        // engraved. The globe itself stays smooth, as the flights know it.
+        Float ReliefGain : 3.0
+        // The sines of the heights of the Sun the slopes appear between: level at 1 degree under the
+        // horizon, whole at 3 degrees over it.
+        Vector2 ReliefDusk : -0.02 0.05
+
+        // How wide the sea spreads the image of the Sun: the square of the roughness of the GGX law.
+        // Chosen by eye, wide and faint.
+        Float GlintWidth : 0.05
 
         // What may hide the Sun, written by Sunlight.java. The same names as in WrapLighting.j3md:
         // see Eclipse.glsllib for each. No occulter, a radius of 0, hides nothing.
