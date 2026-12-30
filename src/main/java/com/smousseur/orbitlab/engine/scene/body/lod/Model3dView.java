@@ -323,6 +323,15 @@ public class Model3dView {
   }
 
   /**
+   * The light this body is under.
+   *
+   * @return what {@link #setOccluder} last gave it, or empty before that
+   */
+  public Optional<Sunlight> sunlight() {
+    return Optional.ofNullable(sunlight);
+  }
+
+  /**
    * Draws this body's globe through its air. Walks the bucket every call, as {@link #setOccluder}
    * does: the globe arrives when it is loaded.
    *

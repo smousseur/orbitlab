@@ -160,6 +160,23 @@ public interface BodyView {
       float sunApparentRadiusRadians) {}
 
   /**
+   * The light this body is under, as {@link #setOccluder} last gave it.
+   *
+   * @return that light, or empty for a body nothing may hide the Sun from
+   */
+  default Optional<Sunlight> sunlight() {
+    return Optional.empty();
+  }
+
+  /**
+   * Says whether a disc of this body's real apparent size is drawn where its icon is, for the ring
+   * of the icon to go around it. Default implementation is a no-op, for views without an icon.
+   *
+   * @param drawn {@code true} from the frame the disc is drawn, {@code false} once it is not
+   */
+  default void setDiscDrawn(boolean drawn) {}
+
+  /**
    * Draws this body's globe through its air, from this frame on, and says under which light it is
    * drawn: that of the sky around it.
    *

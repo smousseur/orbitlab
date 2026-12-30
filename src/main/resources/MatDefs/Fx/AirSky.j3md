@@ -17,6 +17,9 @@ MaterialDef AirSky {
         Texture2D AirSunlight -LINEAR
         Texture2D AirBounced -LINEAR
 
+        // Toward the Sun from the eye, set every frame.
+        Vector3 SunSight
+
         // The Sun, and what may hide it: those of the globe under this sky, set every frame.
         Vector3 OccluderPosition : 0.0 0.0 0.0
         Float OccluderRadius : 0.0

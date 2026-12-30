@@ -30,6 +30,7 @@ public final class LodView implements BodyView {
   private final Consumer<Boolean> onLodChanged;
   private boolean lastShow3d = false;
   private boolean iconFallbackEnabled = true;
+  private boolean discDrawn;
 
   /**
    * Creates a new LOD view for a body, setting up both the 3D model view and the icon view.
@@ -166,6 +167,7 @@ public final class LodView implements BodyView {
     } else if (iconFallbackEnabled) {
       model3dView.setVisible(false);
       iconView.setVisible(true);
+      iconView.goAround(discDrawn ? projectedRadiusPx : 0f);
       iconView.updateScreenPosition(cam, farAnchor);
     } else {
       // No icon fallback: a decluttered debris shows its 3D mesh up close and nothing when it is
@@ -214,6 +216,16 @@ public final class LodView implements BodyView {
       float sunApparentRadiusRadians) {
     model3dView.setOccluder(
         occluderPositionWorld, occluderRadiusWorld, sunDirectionWorld, sunApparentRadiusRadians);
+  }
+
+  @Override
+  public Optional<Sunlight> sunlight() {
+    return model3dView.sunlight();
+  }
+
+  @Override
+  public void setDiscDrawn(boolean drawn) {
+    discDrawn = drawn;
   }
 
   @Override

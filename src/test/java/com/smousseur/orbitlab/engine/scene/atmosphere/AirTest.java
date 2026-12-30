@@ -106,11 +106,21 @@ class AirTest {
 
     Sunlight light = globe.wearAir(air, EYE).orElseThrow();
     Node nearRoot = new Node("near");
-    new AirView(nearRoot).show(air, globe.getModelBucket().getWorldTranslation(), light, EYE);
+    new AirView(nearRoot)
+        .show(
+            air,
+            globe.getModelBucket().getWorldTranslation(),
+            light,
+            EYE,
+            new Vector3f(0f, 1f, 0f));
     Material sky = ((Geometry) nearRoot.getChild("AirSky")).getMaterial();
 
     for (var parameter : sky.getMaterialDef().getMaterialParams()) {
       assertNotNull(sky.getParam(parameter.getName()), parameter.getName());
+      if ("SunSight".equals(parameter.getName())) {
+        // Where the sky draws the Sun, which the globe does not.
+        continue;
+      }
       assertEquals(
           sky.getParamValue(parameter.getName()),
           (Object) ground.getMaterial().getParamValue(parameter.getName()),

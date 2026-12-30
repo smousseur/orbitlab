@@ -39,6 +39,12 @@ import java.util.function.Consumer;
  */
 public class BillboardIconView {
 
+  /** The hole of the ring against its whole picture, read off white-dot.png: 54 pixels of 64. */
+  private static final float RING_HOLE = 54f / 64f;
+
+  /** The sky left between a disc and the ring that goes around it, in pixels. */
+  private static final float RING_CLEARANCE = 2f;
+
   private final Container container;
   private boolean visible = true;
 
@@ -53,6 +59,7 @@ public class BillboardIconView {
   private final IconEdge edge;
   private float hoverIntensity;
   private float hoverDim = 1f;
+  private float ringRestPx;
 
   /**
    * Creates a new billboard icon view and attaches it to the GUI node.
@@ -85,8 +92,8 @@ public class BillboardIconView {
     labelIcon.setTextHAlignment(HAlignment.Center);
     dotIcon = new IconComponent("textures/white-dot.png");
     dotIcon.setHAlignment(HAlignment.Center);
-    float restPx = hoverConfig.iconRestPx();
-    dotIcon.setIconSize(new Vector2f(restPx, restPx));
+    ringRestPx = hoverConfig.iconRestPx();
+    dotIcon.setIconSize(new Vector2f(ringRestPx, ringRestPx));
     dotIcon.setColor(dotIconColor);
 
     Texture tex = dotIcon.getImageTexture();
@@ -126,16 +133,21 @@ public class BillboardIconView {
     }
     hoverIntensity = intensity;
     showName();
-    IconHoverLook look = look();
+    resize();
+    recolor(look());
+  }
+
+  /** Gives the ring the size of the moment: that of the hover, on top of the one it rests at. */
+  private void resize() {
+    float px = ringRestPx + look().iconPx() - hoverConfig.iconRestPx();
     // Lemur 1.16.0's IconComponent builds a new quad on every resize and attaches it without
     // detaching the previous one: resized in place, each frame of a fade would leave a ring drawn
     // behind. Detached from its label first, the icon takes its current quad away with it, and
     // only the new one is attached back.
     labelIcon.setIcon(null);
-    dotIcon.setIconSize(new Vector2f(look.iconPx(), look.iconPx()));
+    dotIcon.setIconSize(new Vector2f(px, px));
     labelIcon.setIcon(dotIcon);
     edge.redraw();
-    recolor(look);
   }
 
   /**
@@ -171,6 +183,29 @@ public class BillboardIconView {
     }
     labelShownAtRest = shown;
     showName();
+  }
+
+  /**
+   * Makes the ring wide enough to go around a disc drawn at the body's place, and no narrower than
+   * it is without one. To be called before {@link #updateScreenPosition}, which places the icon
+   * from its size.
+   *
+   * <p>To the whole pixel, so that a camera moving closer does not have the ring built anew on
+   * every frame.
+   *
+   * @param discRadiusPx the radius of the disc, in pixels, or 0 for none
+   */
+  public void goAround(float discRadiusPx) {
+    float around =
+        discRadiusPx > 0f
+            ? (float) Math.ceil(2f * (discRadiusPx + RING_CLEARANCE) / RING_HOLE)
+            : 0f;
+    float wanted = Math.max(hoverConfig.iconRestPx(), around);
+    if (wanted == ringRestPx) {
+      return;
+    }
+    ringRestPx = wanted;
+    resize();
   }
 
   private void showName() {
@@ -215,9 +250,9 @@ public class BillboardIconView {
     show(true);
     Vector3f size = container.getPreferredSize();
     float x = screen.x - (size.x * 0.5f);
-    // The rest size, not the current one: as the icon grows, the dot stays in place and the name
-    // above it rises by half the growth.
-    float y = screen.y + (hoverConfig.iconRestPx() + size.y) * 0.5f;
+    // The ring is the lower part of the icon, and it is what goes on the body: as it grows it stays
+    // in place, and the name above it rises by half the growth.
+    float y = screen.y + size.y - labelIcon.getPreferredSize().y * 0.5f;
 
     container.setLocalTranslation(x, y, 0f);
   }

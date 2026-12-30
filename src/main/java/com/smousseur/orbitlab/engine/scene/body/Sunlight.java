@@ -22,6 +22,17 @@ public record Sunlight(
   }
 
   /**
+   * The light on a body that nothing comes between the Sun and.
+   *
+   * @param direction unit vector toward the Sun
+   * @param apparentRadius the Sun's angular radius, in radians
+   * @return that light
+   */
+  public static Sunlight unhidden(Vector3f direction, float apparentRadius) {
+    return new Sunlight(new Vector3f(), 0f, direction, apparentRadius);
+  }
+
+  /**
    * Lights a material that tests for eclipses.
    *
    * @param material the material

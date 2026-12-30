@@ -95,7 +95,8 @@ import org.orekit.utils.Constants;
  *
  * <p>Three environment variables shorten a run: {@code FX7_VIEWS}, a regular expression on the
  * names of the views to take; {@code FX7_TIMES=no}, to leave the card's times out; {@code
- * FX7_AIR=no}, to start without the state that draws the air.
+ * FX7_AIR=no}, to start without the state that draws the air. A fourth, {@code
+ * FX7_SITE=latitude,longitude}, launches from somewhere else: from under a total eclipse.
  */
 @EnabledIfSystemProperty(named = "orbitlab.probe", matches = "true")
 class Fx7BaselineProbe {
@@ -103,6 +104,9 @@ class Fx7BaselineProbe {
   private static final String VIEWS = System.getenv().getOrDefault("FX7_VIEWS", ".*");
   private static final boolean TIMES = !"no".equals(System.getenv("FX7_TIMES"));
   private static final boolean AIR = !"no".equals(System.getenv("FX7_AIR"));
+
+  private static final String[] SITE =
+      System.getenv().getOrDefault("FX7_SITE", "28.562,-80.577").split(",");
 
   private static final int WIDTH = 1280;
   private static final int HEIGHT = 720;
@@ -176,6 +180,13 @@ class Fx7BaselineProbe {
     record Globe(SolarSystemBody body, float phaseDeg) implements Subject {}
 
     /**
+     * The Sun, seen from behind a body.
+     *
+     * @param asideDeg how far from the centre of the body, or {@code NaN} for its very edge
+     */
+    record SunBehind(SolarSystemBody body, float asideDeg) implements Subject {}
+
+    /**
      * A place of the Earth, seen from straight above.
      *
      * @param distanceKm from the centre of the Earth
@@ -215,8 +226,8 @@ class Fx7BaselineProbe {
     /** The same eclipse, partial over the pad, and the day before at the same hour. */
     private static final String ECLIPSE_AT_THE_PAD = "2024-04-08 19:03:00";
 
-    private static final double LATITUDE = 28.562;
-    private static final double LONGITUDE = -80.577;
+    private static final double LATITUDE = Double.parseDouble(SITE[0]);
+    private static final double LONGITUDE = Double.parseDouble(SITE[1]);
     private static final float ARRIVAL = Float.NaN;
     private static final float UPWARDS = -3.5f;
 
@@ -229,6 +240,11 @@ class Fx7BaselineProbe {
     private static final String TOO_CLOSE = "plasma-satellite";
 
     private static final float STEP_BACK = 4f;
+
+    /** From where the Earth is hardly more than an icon, and the Sun half its width aside. */
+    private static final String FROM_AFAR = "disque-de-loin";
+
+    private static final double AFAR_KM = 800_000;
     private static final double MANY_TURNS_DAYS = 3;
 
     private static final Map<String, Float> STEPS_BACK =
@@ -368,6 +384,7 @@ class Fx7BaselineProbe {
       }
       describe(flight);
       addTheFalls(entry, flight, rocket);
+      addTheSun(flight, rocket, afternoon);
       AbsoluteDate eclipse = date(ECLIPSE_AT_THE_PAD);
       add("pas-eclipse", eclipse, rocket, 150f, UPWARDS, false);
       add("pas-eclipse-veille", eclipse.shiftedBy(-86_400), rocket, 150f, UPWARDS, false);
@@ -389,6 +406,53 @@ class Fx7BaselineProbe {
       AbsoluteDate turned = launch.shiftedBy(MANY_TURNS_DAYS * 86_400 - 60);
       shots.add(new Shot("tours-jour", turned, new Subject.Globe(earth, 30f), false));
       shots.add(new Shot("tours-nuit", turned, new Subject.Globe(earth, 180f), false));
+    }
+
+    /** The Sun's disc: over every body, at every height over the pad, in orbit, and eclipsed. */
+    private void addTheSun(MissionEphemeris flight, FollowedObject rocket, AbsoluteDate afternoon) {
+      AbsoluteDate launch = date(LAUNCH);
+      for (SolarSystemBody body : SolarSystemBody.values()) {
+        if (body != SolarSystemBody.SUN) {
+          String name = body.name().toLowerCase(Locale.ROOT);
+          shots.add(new Shot("disque-" + name, launch, new Subject.SunBehind(body, 24f), false));
+        }
+      }
+      for (SolarSystemBody body : List.of(SolarSystemBody.MOON, SolarSystemBody.EARTH)) {
+        String name = body.name().toLowerCase(Locale.ROOT);
+        Subject edge = new Subject.SunBehind(body, Float.NaN);
+        shots.add(new Shot("disque-bord-" + name, launch, edge, false));
+        Subject behind = new Subject.SunBehind(body, 1f);
+        shots.add(new Shot("disque-cache-" + name, launch, behind, false));
+      }
+      Subject farFromTheEarth = new Subject.SunBehind(SolarSystemBody.EARTH, 10f);
+      shots.add(new Shot(FROM_AFAR, launch, farFromTheEarth, false));
+      AbsoluteDate shadowed = date("2025-03-14 06:58:00");
+      Subject moon = new Subject.SunBehind(SolarSystemBody.MOON, 24f);
+      shots.add(new Shot("disque-moon-eclipse", shadowed, moon, false));
+      for (int height : new int[] {30, 10, 5, 2, 1, 0}) {
+        AbsoluteDate then = height == 30 ? thirtyBefore(afternoon) : sinkingTo(height, afternoon);
+        String name = String.format(Locale.ROOT, "disque-sol%+03d", height);
+        add(name, then, rocket, 3f, (float) -sunHeightAtThePad(then), false);
+      }
+      AbsoluteDate inOrbit = inOrbitAt(flight);
+      add("disque-orbite", inOrbitWith(flight, inOrbit, 40), rocket, 3f, -40f, false);
+      add("disque-fusee", inOrbitWith(flight, inOrbit, 40), rocket, 0f, -40f, false);
+      add("disque-aube", inOrbitWith(flight, inOrbit, -19.3), rocket, 3f, 19.3f, false);
+      // Total over the north of Spain, the Sun ten degrees high: any higher, it is out of the
+      // picture, the camera hardly looking up from the pad. To be seen with FX7_SITE=42.6,-5.57.
+      for (String time : new String[] {"18:00:00", "18:20:00", "18:28:20", "18:29:20"}) {
+        AbsoluteDate then = date("2026-08-12 " + time);
+        String name = "disque-eclipse-" + time.substring(0, 5).replace(":", "h");
+        add(name, then, rocket, 3f, (float) -sunHeightAtThePad(then), false);
+      }
+    }
+
+    private static AbsoluteDate sinkingTo(int height, AbsoluteDate afternoon) {
+      return padWhenTheSunSinksTo(height, afternoon);
+    }
+
+    private static AbsoluteDate thirtyBefore(AbsoluteDate afternoon) {
+      return padWhenTheSunSinksTo(30, afternoon.shiftedBy(-3 * 3_600));
     }
 
     /** Some forty turns of a low orbit whose plane drifts, drawn side by side a pixel apart. */
@@ -653,6 +717,13 @@ class Fx7BaselineProbe {
           }
           yield mode == ViewMode.SOLAR;
         }
+        case Subject.SunBehind behind -> {
+          boolean there = context.focusView().isFocused(behind.body());
+          if (!there) {
+            context.cameraTransition().requestPlanet(behind.body());
+          }
+          yield there;
+        }
         case Subject.Above above -> {
           boolean there = context.focusView().isFocused(SolarSystemBody.EARTH);
           if (!there) {
@@ -724,10 +795,45 @@ class Fx7BaselineProbe {
           switch (to.subject()) {
             case Subject.Globe globe when globe.body() == null -> CameraOrientation.defaults();
             case Subject.Globe globe -> aroundTheGlobe(globe);
+            case Subject.SunBehind behind -> behind(behind);
             case Subject.Above above -> over(above);
             case Subject.Flight flight -> besideTheFlight(flight);
           };
       context.orbitCamera().setOrientation(wanted);
+    }
+
+    private CameraOrientation behind(Subject.SunBehind behind) {
+      Vector3f towardsTheSun = toTheSunFrom(behind.body());
+      Vector3f aside = level(Vector3f.UNIT_Y.cross(towardsTheSun), towardsTheSun);
+      float distance = context.nearCamera().getLocation().length();
+      double radius = PlanetRadius.radiusFor(behind.body()) / 1_000;
+      float turn =
+          Float.isNaN(behind.asideDeg())
+              ? (float) Math.asin(radius / distance)
+              : behind.asideDeg() * FastMath.DEG_TO_RAD;
+      return CameraOrientation.fromOffsetDirection(
+          towardsTheSun.mult(-FastMath.cos(turn)).add(aside.mult(FastMath.sin(turn))));
+    }
+
+    /** Where the Sun is to be drawn, from the far scene and its camera: how wide, and where. */
+    private String whereTheSunIs() {
+      Vector3f sun =
+          context.getPlanets().get(SolarSystemBody.SUN).view().spatial().getWorldTranslation();
+      Camera camera = getApplication().getCamera();
+      Vector3f sight = sun.subtract(camera.getLocation());
+      double apparent =
+          EclipseGeometry.sunApparentRadius(sight.length() * RenderContext.SOLAR_METERS_PER_UNIT);
+      double halfField = camera.getFrustumTop() / camera.getFrustumNear();
+      Vector3f place = camera.getScreenCoordinates(sun);
+      return String.format(
+          Locale.ROOT,
+          "Soleil en %.1f, %.1f, large de %.2f px, a %.3f deg du centre, camera a %.1f km",
+          place.x,
+          HEIGHT - place.y,
+          2 * Math.tan(apparent) * HEIGHT / 2 / halfField,
+          Math.toDegrees(
+              Math.acos(Math.clamp(sight.normalize().dot(camera.getDirection()), -1f, 1f))),
+          context.nearCamera().getLocation().length());
     }
 
     private CameraOrientation over(Subject.Above above) {
@@ -849,6 +955,11 @@ class Fx7BaselineProbe {
             FocusView view = context.focusView();
             view.setCameraDistance(STEP_BACK * view.getCameraDistance());
           }
+          if (frames == 1 && FROM_AFAR.equals(shots.get(shot).name())) {
+            context
+                .focusView()
+                .setCameraDistance((float) (AFAR_KM * 1_000 / RenderContext.SOLAR_METERS_PER_UNIT));
+          }
           stepBackToTheTrace(shots.get(shot).name());
           hover(shots.get(shot).name());
           aim(shots.get(shot));
@@ -948,9 +1059,9 @@ class Fx7BaselineProbe {
           notes.append(
               String.format(
                   Locale.ROOT,
-                  "%-20s sans l'etat du ciel : %d px differents%n",
+                  "%-20s sans l'etat du ciel : %s%n",
                   shots.get(shot).name(),
-                  different(scene, read())));
+                  whereItMoves(scene, read())));
           air().setEnabled(true);
           gui().setCullHint(CullHint.Never);
           enter(Phase.SCREEN);
@@ -1030,7 +1141,10 @@ class Fx7BaselineProbe {
       moving.setLength(0);
       scene = now;
       album.add(name, now);
-      if (AIR && name.startsWith("temoin-")) {
+      if (name.startsWith("disque-")) {
+        notes.append(String.format(Locale.ROOT, "%-20s %s%n", name, whereTheSunIs()));
+      }
+      if (AIR && (name.startsWith("temoin-") || name.startsWith("disque-"))) {
         air().setEnabled(false);
         enter(Phase.AIRLESS);
       } else if (shots.get(shot).flame()) {

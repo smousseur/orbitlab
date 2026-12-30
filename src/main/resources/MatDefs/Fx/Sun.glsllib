@@ -1,0 +1,45 @@
+// The Sun in the sky of a near view: a disc of its real apparent size, and what hides it, which is
+// the globe under that sky and the body that may pass in front of the Sun. The rest of what is
+// nearer hides it by the depth test. Used where there is air (AirSky.frag) and where there is none
+// (SunDisc.frag). Needs Eclipse.glsllib, imported before it.
+
+// Toward the Sun from the eye, of length one. m_SunDirection is the one from the centre of the
+// globe, which lights it: from 800 000 km back from the Earth, the two may differ by 0.3 degrees,
+// more than half the width of the Sun.
+uniform vec3 m_SunSight;
+
+// The narrowest the disc is drawn, in pixels from its centre. From Jupiter on the Sun is less than
+// two pixels wide, down to a quarter of one from Pluto: at that size it would go on and off as the
+// camera turns, with where the pixels fall.
+const float SUN_LEAST_RADIUS = 1.0;
+
+// Whether the globe is in front of the sky, where the depth test does not tell: followed from a
+// satellite, the plane of the camera is metres away, and past 150 000 km the globe is as deep as
+// the sky. The pixels of its edge are left to the depth test, the globe covering only a part of
+// them.
+//
+// from, along: the line of sight from the globe's centre, in a space where the globe is a sphere.
+bool behindTheGlobe(vec3 from, vec3 along, float radius) {
+    float miss = length(from + along * max(0.0, -dot(from, along) / dot(along, along)));
+    return miss < radius - 0.5 * fwidth(miss);
+}
+
+// How much of a pixel the disc fills. Angles are taken for the chords between unit vectors: they
+// are of a few hundredths of a radian at most, and the acos of a dot product is too coarse there.
+//
+// eye, sight: the line of sight, in world space.
+float sunDisc(vec3 eye, vec3 sight) {
+    float pixel = 0.5 * (length(dFdx(sight)) + length(dFdy(sight)));
+    float radius = max(m_SunApparentRadius, SUN_LEAST_RADIUS * pixel);
+    float filled = clamp((radius - length(sight - m_SunSight)) / pixel + 0.5, 0.0, 1.0);
+    if (filled <= 0.0 || m_OccluderRadius <= 0.0) {
+        return filled;
+    }
+    vec3 toOccluder = m_OccluderPosition - eye;
+    float far = length(toOccluder);
+    float away = length(toOccluder / far - sight);
+    float covered = clamp((m_OccluderRadius / far - away) / pixel + 0.5, 0.0, 1.0);
+    // Taken off rather than multiplied, or a thin ring would be left of a Sun just covered: the
+    // pixels of its edge are partly filled by the one and partly covered by the other.
+    return max(0.0, filled - covered);
+}

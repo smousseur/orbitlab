@@ -506,7 +506,20 @@ public class AssetFactory {
    * @return the material
    */
   public Material createAirSky() {
-    Material material = new Material(assetManager, "MatDefs/Fx/AirSky.j3md");
+    return createSky("MatDefs/Fx/AirSky.j3md");
+  }
+
+  /**
+   * Creates the material of the Sun's disc where there is no air to draw it.
+   *
+   * @return the material, whose parameters {@code SunDiscView} sets
+   */
+  public Material createSunDisc() {
+    return createSky("MatDefs/Fx/SunDisc.j3md");
+  }
+
+  private Material createSky(String definition) {
+    Material material = new Material(assetManager, definition);
     RenderState state = material.getAdditionalRenderState();
     state.setBlendMode(RenderState.BlendMode.PremultAlpha);
     state.setDepthWrite(false);

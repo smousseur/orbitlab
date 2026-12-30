@@ -5,13 +5,16 @@ import com.jme3.app.state.BaseAppState;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Spatial;
 import com.smousseur.orbitlab.app.ApplicationContext;
+import com.smousseur.orbitlab.app.view.RenderContext;
 import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.engine.AssetFactory;
 import com.smousseur.orbitlab.engine.scene.GlobeShape;
 import com.smousseur.orbitlab.engine.scene.atmosphere.Air;
 import com.smousseur.orbitlab.engine.scene.atmosphere.AirModel;
 import com.smousseur.orbitlab.engine.scene.atmosphere.AirView;
+import com.smousseur.orbitlab.engine.scene.atmosphere.SunDiscView;
 import com.smousseur.orbitlab.engine.scene.body.BodyView;
+import com.smousseur.orbitlab.engine.scene.body.EclipseGeometry;
 import com.smousseur.orbitlab.engine.scene.body.Sunlight;
 import com.smousseur.orbitlab.engine.scene.planet.PlanetPresenter;
 import java.util.EnumMap;
@@ -23,16 +26,21 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 /**
- * Draws the air of the planet the near view is centred on: the sky around its globe, and the veil
- * over it. The Earth is the only one to have any, see {@link AirModel#of}.
+ * Draws the sky of the globe the near view is centred on: its air, if it has any, and the Sun.
  *
- * <p><b>The two come together.</b> The globe says under which light it is drawn once it wears its
- * air, and the sky is drawn under that one; while there is no globe, still loading or too small to
- * be more than an icon, there is no sky either.
+ * <p>The air is the sky around the globe and the veil over it. The Earth is the only one to have
+ * any, see {@link AirModel#of}. The Sun is seen from every globe but its own, as wide as it really
+ * is from there: drawn by the sky of the Earth, which reddens it, and by itself elsewhere. The ring
+ * of its marker is told to go around it.
+ *
+ * <p><b>The globe and its sky come together.</b> The globe says under which light it is drawn once
+ * it wears its air, and the sky is drawn under that one; while there is no globe, still loading or
+ * too small to be more than an icon, there is no sky either, only the Sun if the globe is just
+ * loading.
  *
  * <p>To be attached after the states that place the globe and the near camera: the sky is worked
  * out from where both are on the same frame. Never attached, the scene is drawn as if there were no
- * air at all. Disabled, it takes only the sky away: a globe keeps the air it wears.
+ * air at all, nor Sun. Disabled, it takes only the sky away: a globe keeps the air it wears.
  */
 public final class AtmosphereAppState extends BaseAppState {
 
@@ -42,6 +50,7 @@ public final class AtmosphereAppState extends BaseAppState {
   private final Map<SolarSystemBody, CompletableFuture<Air>> airs =
       new EnumMap<>(SolarSystemBody.class);
   private AirView sky;
+  private SunDiscView disc;
 
   /**
    * Creates the state.
@@ -55,6 +64,7 @@ public final class AtmosphereAppState extends BaseAppState {
   @Override
   protected void initialize(Application app) {
     sky = new AirView(context.sceneGraph().getNearRoot());
+    disc = new SunDiscView(context.sceneGraph().getNearRoot());
     for (SolarSystemBody body : SolarSystemBody.values()) {
       AirModel.of(body).ifPresent(model -> airs.put(body, prepare(body, model)));
     }
@@ -75,46 +85,87 @@ public final class AtmosphereAppState extends BaseAppState {
   @Override
   public void update(float tpf) {
     SolarSystemBody body = context.focusView().renderCentreBody();
-    CompletableFuture<Air> prepared = body == null ? null : airs.get(body);
     PlanetPresenter planet = body == null ? null : context.getPlanets().get(body);
-    if (planet == null
-        || prepared == null
-        || !prepared.isDone()
-        || prepared.isCompletedExceptionally()) {
-      sky.hide();
+    PlanetPresenter sun = context.getPlanets().get(SolarSystemBody.SUN);
+    if (planet == null || sun == null || planet == sun || !isDrawn(planet.view())) {
+      hideAll();
       return;
     }
-    Air air = prepared.join();
     BodyView globe = planet.view();
-    if (globe.nearSpatial().getLocalCullHint() == Spatial.CullHint.Always) {
-      // A flight to a spacecraft that has just gone round another body: the frame already shows
-      // that body's globe, and the view still names the one it left.
-      sky.hide();
-      return;
-    }
     Vector3f centre = globe.nearSpatial().getWorldTranslation();
     Vector3f eye = context.nearCamera().getLocation();
-    Optional<Sunlight> sunlight = globe.wearAir(air, eye);
-    if (sunlight.isPresent()) {
-      sky.show(air, centre, sunlight.get(), eye);
+    Vector3f sunSight = sunFrom(eye, sun.view());
+    Air air = airOf(body);
+    Optional<Sunlight> worn = air == null ? Optional.empty() : globe.wearAir(air, eye);
+    if (worn.isPresent()) {
+      sky.show(air, centre, worn.get(), eye, sunSight);
+      disc.hide();
     } else {
       sky.hide();
+      disc.show(
+          GlobeShape.of(body),
+          centre,
+          globe.sunlight().orElseGet(() -> sunlightOn(globe, sun.view())),
+          sunSight);
+    }
+    sun.view().setDiscDrawn(true);
+  }
+
+  private static boolean isDrawn(BodyView globe) {
+    // Shown by its view and culled by the frame, in a flight to a spacecraft that has just gone
+    // round another body: the frame already shows that body's globe, and the view still names the
+    // one it left.
+    return globe.isShowing3d() && globe.nearSpatial().getLocalCullHint() != Spatial.CullHint.Always;
+  }
+
+  private Air airOf(SolarSystemBody body) {
+    CompletableFuture<Air> prepared = airs.get(body);
+    return prepared == null || !prepared.isDone() || prepared.isCompletedExceptionally()
+        ? null
+        : prepared.join();
+  }
+
+  /**
+   * Toward the Sun from the eye. Taken in the far scene, seen by a camera that stands where the
+   * near one does: the Sun's marker is placed from there, and the disc is drawn in it.
+   */
+  private static Vector3f sunFrom(Vector3f eye, BodyView sun) {
+    Vector3f farEye = eye.divide((float) RenderContext.ratioSolarToPlanetPerUnit());
+    return sun.spatial().getWorldTranslation().subtract(farEye).normalizeLocal();
+  }
+
+  /** From where the two are in the far scene, as the light of the scene. */
+  private static Sunlight sunlightOn(BodyView globe, BodyView sun) {
+    Vector3f toTheSun =
+        sun.spatial().getWorldTranslation().subtract(globe.spatial().getWorldTranslation());
+    double metres = toTheSun.length() * RenderContext.SOLAR_METERS_PER_UNIT;
+    return Sunlight.unhidden(
+        toTheSun.normalize(), (float) EclipseGeometry.sunApparentRadius(metres));
+  }
+
+  private void hideAll() {
+    sky.hide();
+    disc.hide();
+    PlanetPresenter sun = context.getPlanets().get(SolarSystemBody.SUN);
+    if (sun != null) {
+      sun.view().setDiscDrawn(false);
     }
   }
 
   @Override
   protected void onEnable() {
-    // The next update shows the sky.
+    // The next update shows the sky and the Sun.
   }
 
   @Override
   protected void onDisable() {
-    sky.hide();
+    hideAll();
   }
 
   @Override
   protected void cleanup(Application app) {
     sky.detach();
+    disc.detach();
     airs.values().forEach(air -> air.cancel(true));
     airs.clear();
   }

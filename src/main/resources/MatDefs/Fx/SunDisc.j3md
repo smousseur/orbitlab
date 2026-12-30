@@ -1,0 +1,31 @@
+MaterialDef SunDisc {
+
+    MaterialParameters {
+        // The globe the Sun is seen from: its centre, and GlobeShape.coverRadius().
+        Vector3 GlobeCentre
+        Float GlobeRadius
+
+        // Toward the Sun from the eye, set every frame.
+        Vector3 SunSight
+
+        // The Sun, and what may hide it: Sunlight.java, set every frame.
+        Vector3 OccluderPosition : 0.0 0.0 0.0
+        Float OccluderRadius : 0.0
+        Vector3 SunDirection : 0.0 0.0 1.0
+        Float SunApparentRadius : 0.0
+    }
+
+    // Deliberately no Glow technique: the disc has no halo of its own, only the one the air gives it.
+    Technique {
+        VertexShader   GLSL150: MatDefs/Fx/AirSky.vert
+        FragmentShader GLSL150: MatDefs/Fx/SunDisc.frag
+
+        WorldParameters {
+            ProjectionMatrix
+            CameraPosition
+            CameraLeft
+            CameraUp
+            CameraDirection
+        }
+    }
+}
