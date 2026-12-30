@@ -1,6 +1,6 @@
 // The light of a planet's air: what it scatters towards the eye, and what it lets through of what
-// lies behind it. Used by the sky (AirSky.frag) and by the globe (WrapLighting.frag, under AIR),
-// which therefore meet at the horizon. Needs Eclipse.glsllib, imported before it.
+// lies behind it. Used by the sky (AirSky.frag) and by the globe (EarthSurface.frag, and
+// WrapLighting.frag for its stand-in, under AIR), which therefore meet at the horizon. Needs Eclipse.glsllib, imported before it.
 //
 // After S. Hillaire, "A Scalable and Production Ready Sky and Atmosphere Rendering Technique"
 // (2020): the two tables of AirTables.java, then a few steps along each ray.

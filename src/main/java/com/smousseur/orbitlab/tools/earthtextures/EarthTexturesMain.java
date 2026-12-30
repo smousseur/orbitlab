@@ -33,9 +33,6 @@ public final class EarthTexturesMain {
 
   private static final Logger LOGGER = LogManager.getLogger(EarthTexturesMain.class);
 
-  /** The finest ground a texture can hold on nearly every graphics card. */
-  private static final int GROUND_WIDTH = 16384;
-
   private static final int LAYER_WIDTH = 8192;
   private static final int FALLBACK_WIDTH = 2048;
   private static final float FALLBACK_QUALITY = 0.88f;
@@ -67,6 +64,7 @@ public final class EarthTexturesMain {
 
     Raster elevation = Raster.readNorthFirst(originals.get(Original.ELEVATION), 1);
     Raster fine = Raster.readNorthFirst(originals.get(Original.GROUND), 3);
+    SurfaceRecipe.openTheArctic(fine);
     Raster fineWater = SurfaceRecipe.water(fine, elevation);
     SurfaceRecipe.paint(fine, fineWater);
     LOGGER.info("Ground painted at {}x{}", fine.width(), fine.height());
@@ -81,7 +79,8 @@ public final class EarthTexturesMain {
         EarthTextures.CITIES,
         layer(Raster.readNorthFirst(originals.get(Original.CITIES), 1)));
 
-    Raster ground = Resampling.SHARP.reduce(fine, GROUND_WIDTH, GROUND_WIDTH / 2);
+    Raster ground =
+        Resampling.SHARP.reduce(fine, EarthTextures.GROUND_WIDTH, EarthTextures.GROUND_WIDTH / 2);
     write(output, EarthTextures.GROUND, ground);
     Path fallback = output.resolve(FALLBACK);
     writeJpeg(

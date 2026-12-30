@@ -73,7 +73,7 @@ src/
 │   │   │   │                         #   CoronaView — geometric star glow)
 │   │   │   │   └── lod/              # LOD implementations (BillboardIconView, Model3dView)
 │   │   │   ├── calibration/          # Globe calibration aids (graticule, texture painting)
-│   │   │   ├── earth/                # The Earth's textures: DDS packed with zstd, read as a stream
+│   │   │   ├── earth/                # The Earth's own surface and its textures: DDS packed with zstd, read as a stream
 │   │   │   ├── graph/                # SceneGraph and GuiGraph roots
 │   │   │   ├── mesh/                 # Planet mesh conformance and calibration, ring alignment, atmosphere shell
 │   │   │   ├── planet/               # Planet presenter (MVC)

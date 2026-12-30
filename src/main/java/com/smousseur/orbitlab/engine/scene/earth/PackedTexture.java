@@ -27,6 +27,9 @@ final class PackedTexture {
   private static final int MAGIC = 0x20534444;
   private static final int MAX_LEVELS = 16;
 
+  /** The longest side whose reduced sizes, down to one texel, are {@link #MAX_LEVELS}. */
+  private static final int MAX_SIDE = 1 << (MAX_LEVELS - 1);
+
   private PackedTexture() {}
 
   /**
@@ -54,7 +57,11 @@ final class PackedTexture {
     int width = header.getInt(16);
     int levels = header.getInt(28);
     Image.Format format = format(header.getInt(84));
-    if (width <= 0 || height <= 0 || levels <= 0 || levels > MAX_LEVELS) {
+    if (width <= 0
+        || height <= 0
+        || Math.max(width, height) > MAX_SIDE
+        || levels <= 0
+        || levels > MAX_LEVELS) {
       throw new IOException(
           "Not a size a picture can have: " + width + "x" + height + ", " + levels + " levels");
     }

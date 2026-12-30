@@ -82,6 +82,9 @@ class EarthTexturesTest {
     "North Atlantic, 45, -35",
     "Indian Ocean, -30, 80",
     "Arctic Ocean, 75, -5",
+    "Date line far north, 86, 179.98",
+    "Date line farther north, 88, 179.98",
+    "North Pole, 89.99, 120",
     "Mediterranean, 34, 20",
     "Lake Superior, 47.7, -87.5",
     "Lake Michigan, 43.5, -87",
@@ -121,13 +124,19 @@ class EarthTexturesTest {
   }
 
   /** The blue that was chosen for it, to the unit. */
-  @Test
-  void theOpenOceanHasOneColour() {
-    int[] pacific = BlockReading.at(textures.ground().getImage(), 0, -150);
+  @ParameterizedTest(name = "{0}")
+  @CsvSource({
+    "Pacific, 0, -150",
+    "Date line far north, 86, 179.98",
+    "Date line farther north, 88, 179.98",
+    "North Pole, 89.99, 120"
+  })
+  void theOpenOceanHasOneColour(String place, double latitude, double longitude) {
+    int[] ocean = BlockReading.at(textures.ground().getImage(), latitude, longitude);
 
     int[] chosen = {13, 47, 82};
     for (int band = 0; band < 3; band++) {
-      assertEquals(chosen[band], pacific[band], 1.0, "band " + band);
+      assertEquals(chosen[band], ocean[band], 1.0, place + ", band " + band);
     }
   }
 

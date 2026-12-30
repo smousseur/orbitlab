@@ -51,6 +51,7 @@ import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint
 import com.smousseur.orbitlab.states.camera.CameraOrientation;
 import com.smousseur.orbitlab.states.mission.MissionRenderer;
 import com.smousseur.orbitlab.states.mission.NoticeAppState;
+import com.smousseur.orbitlab.states.scene.MeshCalibrationAppState;
 import com.smousseur.orbitlab.ui.component.NoticeCard;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
@@ -93,13 +94,17 @@ import org.orekit.utils.Constants;
  * only the dataset is read from the real one.
  *
  * <p>Two environment variables shorten a run: {@code RND14_VIEWS}, a regular expression on the
- * names of the views to take, and {@code RND14_TIMES=no}, to leave the card's times out.
+ * names of the views to take, and {@code RND14_TIMES=no}, to leave the card's times out. A third,
+ * {@code RND14_GRID=yes}, adds the Earth and the Moon under the calibration grid of the G key; a
+ * fourth, {@code RND14_CLOUDS=yes}, the pictures the place of the clouds' shadow is read from.
  */
 @EnabledIfSystemProperty(named = "orbitlab.probe", matches = "true")
 class Rnd14BaselineProbe {
 
   private static final String VIEWS = System.getenv().getOrDefault("RND14_VIEWS", ".*");
   private static final boolean TIMES = !"no".equals(System.getenv("RND14_TIMES"));
+  private static final boolean GRID = "yes".equals(System.getenv("RND14_GRID"));
+  private static final boolean CLOUDS = "yes".equals(System.getenv("RND14_CLOUDS"));
 
   private static final int WIDTH = 1280;
   private static final int HEIGHT = 720;
@@ -107,6 +112,9 @@ class Rnd14BaselineProbe {
   @Test
   void lookAtTheEarth() throws Exception {
     useAFolderOfItsOwn();
+    if (GRID) {
+      System.setProperty("developer.keys", "true");
+    }
     assertTrue(DatasetChecker.forThisBuild().check().ready(), "the dataset is not installed");
     ProbeAlbum album = ProbeAlbum.open("rnd14-l0", "vues");
     CompletableFuture<String> done = new CompletableFuture<>();
@@ -203,11 +211,14 @@ class Rnd14BaselineProbe {
   private static final class Script extends BaseAppState {
     private static final String LAUNCH = "2027-03-20 16:00:00";
     private static final String ECLIPSE = "2024-04-08 18:17:00";
+    private static final String WINTER = "2026-12-21 00:00:00";
+    private static final String SUMMER = "2027-06-21 00:00:00";
 
     private static final double LATITUDE = 28.562;
     private static final double LONGITUDE = -80.577;
     private static final float ARRIVAL = Float.NaN;
     private static final float UPWARDS = -3.5f;
+    private static final String WITH_GRID = "grille-";
 
     private static final double LOADING_SECONDS = 4;
     private static final double GOING_SECONDS = 30;
@@ -247,6 +258,7 @@ class Rnd14BaselineProbe {
     private final Map<String, Long> asked = new ConcurrentHashMap<>();
     private final long started = System.nanoTime();
     private boolean earthSeen;
+    private boolean gridShown;
     private int round;
     private int freeBefore;
     private int freeWithout;
@@ -296,11 +308,31 @@ class Rnd14BaselineProbe {
       shots.add(new Shot("globe-croissant", launch, new Subject.Globe(earth, 130f)));
       shots.add(new Shot("globe-nuit", launch, new Subject.Globe(earth, 180f)));
       shots.add(new Shot("globe-eclipse", date(ECLIPSE), new Subject.Globe(earth, 0f)));
+      if (GRID) {
+        shots.add(new Shot(WITH_GRID + "terre", launch, new Subject.Globe(earth, 30f)));
+        shots.add(
+            new Shot(WITH_GRID + "lune", launch, new Subject.Globe(SolarSystemBody.MOON, 40f)));
+      }
 
       above("pacifique-nuit", 5, -150, 19_000, sinkingTo(-70, 5, -150, launch));
       above("europe-crepuscule", 45, 12, 10_900, sinkingTo(0, 45, 12, launch));
       above("nil-nuit", 27, 31, 7_900, sinkingTo(-40, 27, 31, launch));
       above("himalaya-soleil-bas", 29, 86, 7_900, sinkingTo(12, 29, 86, launch));
+      if (CLOUDS) {
+        above("jointure-180", 5, 180, 9_000, noonAfter(5, 180, launch));
+        above("jointure-pole-nord", 88, 0, 8_500, noonAfter(88, 0, date(SUMMER)));
+        above("jointure-pole-sud", -88, 0, 8_500, noonAfter(-88, 0, date(WINTER)));
+        for (String place : List.of("matin", "soir", "midi-sud")) {
+          for (String look : List.of("", "-sans-ombre", "-gris")) {
+            String name = "nuages-" + place + look;
+            switch (place) {
+              case "matin" -> above(name, 0, -30, 7_100, sinkingTo(25, 0, -30, launch, -1));
+              case "soir" -> above(name, 0, -30, 7_100, sinkingTo(25, 0, -30, launch, 1));
+              default -> above(name, 48, -30, 7_100, noonAfter(48, -30, date(WINTER)));
+            }
+          }
+        }
+      }
       above("antilles-reflet", 14, -62, 7_900, sinkingTo(74, 14, -62, noonAfter(14, -62, launch)));
       above("bahamas-jour", 25, -77, 7_900, sinkingTo(50, 25, -77, noonAfter(25, -77, launch)));
       above("ombre-lune", 25.128, -104.487, 8_100, date("2024-04-08 18:17:13"));
@@ -331,9 +363,15 @@ class Rnd14BaselineProbe {
     /** The first time after a date the Sun, seen from a place, goes down through a height. */
     private static AbsoluteDate sinkingTo(
         double heightDeg, double lat, double lon, AbsoluteDate from) {
+      return sinkingTo(heightDeg, lat, lon, from, 1);
+    }
+
+    /** With -1, the last time before the date the Sun was rising through the height. */
+    private static AbsoluteDate sinkingTo(
+        double heightDeg, double lat, double lon, AbsoluteDate from, int way) {
       double before = sunHeightAt(lat, lon, from);
       for (int minute = 1; minute < 48 * 60; minute++) {
-        AbsoluteDate at = from.shiftedBy(minute * 60.0);
+        AbsoluteDate at = from.shiftedBy(way * minute * 60.0);
         double height = sunHeightAt(lat, lon, at);
         if (before > heightDeg && height <= heightDeg) {
           return at;
@@ -452,7 +490,24 @@ class Rnd14BaselineProbe {
       return context.missionContext().getMissions().iterator().next();
     }
 
+    private void look(String name) {
+      for (Geometry part : globe()) {
+        if (part.getMaterial().getMaterialDef().getMaterialParam("CloudShadow") != null) {
+          part.getMaterial()
+              .setFloat("CloudShadow", name.matches("nuages-.*(ombre|gris)") ? 0f : 0.65f);
+          part.getMaterial().setFloat("CloudWhite", name.endsWith("-gris") ? 0.44f : 0.88f);
+        }
+      }
+    }
+
     private void go(Shot to) {
+      look(to.name());
+      if (to.name().startsWith(WITH_GRID) != gridShown) {
+        getStateManager()
+            .getState(MeshCalibrationAppState.class)
+            .onAction("meshCalibration.toggle", true, 0f);
+        gridShown = !gridShown;
+      }
       context.clock().pause();
       context.clock().seek(to.date());
       if (to.subject() instanceof Subject.Flight flight) {
@@ -785,7 +840,9 @@ class Rnd14BaselineProbe {
             @Override
             public void assetLoaded(AssetKey key) {
               Long from = asked.get(key.getName());
-              if (from != null && key.getName().contains("models/planets/earth/")) {
+              if (from != null
+                  && (key.getName().contains("models/planets/earth/")
+                      || key.getName().contains("textures/earth/"))) {
                 long now = System.nanoTime();
                 synchronized (loading) {
                   loading.append(

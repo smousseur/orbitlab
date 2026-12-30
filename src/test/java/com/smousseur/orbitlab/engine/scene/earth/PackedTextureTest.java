@@ -3,6 +3,7 @@ package com.smousseur.orbitlab.engine.scene.earth;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.github.luben.zstd.ZstdCompressCtx;
 import com.jme3.texture.Image;
@@ -90,6 +91,16 @@ class PackedTextureTest {
     assertRefused(packed(picture("DXT5", 16)));
     byte[] longer = picture("DXT1", 8);
     assertRefused(packed(Arrays.copyOf(longer, longer.length + 8)));
+  }
+
+  /** The width stands at the seventeenth byte: this one is of two thousand million texels. */
+  @Test
+  void aSizeNoPictureHasIsRefusedBeforeRoomIsMadeForIt() {
+    byte[] damaged = picture("DXT1", 8);
+    damaged[19] = 0x7f;
+
+    IOException refused = assertThrows(IOException.class, () -> read(packed(damaged), WIDTH));
+    assertTrue(refused.getMessage().startsWith("Not a size"), refused::getMessage);
   }
 
   private static void assertRefused(byte[] file) {

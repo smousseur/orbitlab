@@ -27,7 +27,7 @@ public class LightningAppState extends BaseAppState {
   private static final float MIN_SUNLIGHT_BASELINE = 1e-6f;
 
   /** How bright a white surface facing the Sun is drawn. */
-  static final float SUN_BRIGHTNESS = 1.2f;
+  public static final float SUN_BRIGHTNESS = 1.2f;
 
   private final ApplicationContext context;
   private Node rootNode;

@@ -44,6 +44,25 @@ class SurfaceRecipeTest {
     assertEquals(0, SurfaceRecipe.waterOf(red, green, blue, elevation));
   }
 
+  /** The published picture has a pale edge there, and the last land just south of it. */
+  @Test
+  void onlyTheOceanLiesNorthOfTheLastLand() {
+    Raster ground = Raster.blank(4, 1800, 3);
+    Arrays.fill(ground.data(), (byte) 125);
+
+    SurfaceRecipe.openTheArctic(ground);
+
+    int row = (int) ((90 + 83.65) * 10);
+    assertArrayEquals(new int[] {2, 5, 20}, colour(ground, 3, row), "north of it");
+    assertArrayEquals(new int[] {2, 5, 20}, colour(ground, 0, 1799), "at the pole");
+    assertArrayEquals(new int[] {125, 125, 125}, colour(ground, 3, row - 1), "the last land");
+    assertArrayEquals(new int[] {125, 125, 125}, colour(ground, 0, 0), "at the other pole");
+  }
+
+  private static int[] colour(Raster ground, int x, int y) {
+    return new int[] {ground.at(x, y, 0), ground.at(x, y, 1), ground.at(x, y, 2)};
+  }
+
   /** The published ocean is nearly black: a coast must not keep a line of it. */
   @Test
   void theBlueReachesOneTexelPastTheWater() {

@@ -29,7 +29,7 @@ public final class EllipsoidGlobe {
 
   /**
    * Bands of the Earth grid, for a 1° step: its deepest facet runs 484 m below the ellipsoid, at
-   * the centre of an equatorial cell, against 4.9 km for one texel of the 8192-wide map.
+   * the centre of an equatorial cell, against 2.4 km for one texel of the 16384-wide map.
    */
   public static final int EARTH_BANDS = 180;
 

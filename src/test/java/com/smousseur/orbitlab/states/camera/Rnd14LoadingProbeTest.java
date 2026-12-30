@@ -20,7 +20,7 @@ import org.lwjgl.opengl.GL11;
 
 /**
  * Throwaway probe (RND-14): what the Earth's textures cost to read and to send to the graphics
- * card, the delivered ones against the one they replace.
+ * card, the delivered ones against the picture that stands in for them.
  */
 @EnabledIfSystemProperty(named = "orbitlab.probe", matches = "true")
 class Rnd14LoadingProbeTest {
@@ -45,11 +45,9 @@ class Rnd14LoadingProbeTest {
             for (int round = 1; round <= 5; round++) {
               assetManager.clearCache();
               long start = System.nanoTime();
-              Texture today =
-                  assetManager.loadTexture(
-                      new TextureKey(
-                          "models/planets/earth/textures/Material_002_diffuse.jpg", false));
-              send(round, "actuelle", start, List.of(today));
+              Texture standIn =
+                  assetManager.loadTexture(new TextureKey("textures/earth/fallback.jpg", false));
+              send(round, "secours", start, List.of(standIn));
               start = System.nanoTime();
               send(round, "nouvelles 16K", start, all(maxSide));
               start = System.nanoTime();

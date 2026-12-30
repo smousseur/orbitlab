@@ -39,8 +39,8 @@ class EllipsoidGlobeTest {
   private static final double F = Constants.WGS84_EARTH_FLATTENING;
 
   /**
-   * One manager for the class: it caches the asset and hands out clones, so the 8192 × 4096 map —
-   * over 100 MB of direct memory per load — is read once instead of once per test.
+   * One manager for the class: it caches the asset and hands out clones, so it is read once instead
+   * of once per test.
    */
   private static final AssetManager ASSETS = new DesktopAssetManager(true);
 

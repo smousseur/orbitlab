@@ -204,7 +204,7 @@ public final class PlanetMeshCorrection {
       new EnumMap<>(
           Map.ofEntries(
               // Reference assets, frozen: the convention is what these two carry.
-              Map.entry(SolarSystemBody.EARTH, calibration(referenceFrame(), 8192, 4096)),
+              Map.entry(SolarSystemBody.EARTH, calibration(referenceFrame(), 2048, 1024)),
               Map.entry(SolarSystemBody.MOON, calibration(referenceFrame(), 8192, 4096)),
               // Measured identical to the reference; not observed on screen, see §2.6.
               Map.entry(SolarSystemBody.MARS, calibration(referenceFrame(), 8192, 4096)),

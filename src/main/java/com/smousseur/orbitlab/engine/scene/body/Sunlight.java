@@ -16,6 +16,8 @@ import java.util.Objects;
 public record Sunlight(
     Vector3f occluderPosition, float occluderRadius, Vector3f direction, float apparentRadius) {
 
+  private static final String OCCLUDER_POSITION = "OccluderPosition";
+
   public Sunlight {
     Objects.requireNonNull(occluderPosition, "occluderPosition");
     Objects.requireNonNull(direction, "direction");
@@ -33,12 +35,23 @@ public record Sunlight(
   }
 
   /**
-   * Lights a material that tests for eclipses.
+   * Whether a material tests for eclipses. Not all that hangs on a globe does: the calibration grid
+   * is laid on it with a material of its own.
    *
    * @param material the material
+   * @return {@code true} when {@link #shineOn} can be called on it
+   */
+  public static boolean fits(Material material) {
+    return material.getMaterialDef().getMaterialParam(OCCLUDER_POSITION) != null;
+  }
+
+  /**
+   * Lights a material that tests for eclipses.
+   *
+   * @param material a material that {@link #fits}
    */
   public void shineOn(Material material) {
-    material.setVector3("OccluderPosition", occluderPosition);
+    material.setVector3(OCCLUDER_POSITION, occluderPosition);
     material.setFloat("OccluderRadius", occluderRadius);
     material.setVector3("SunDirection", direction);
     material.setFloat("SunApparentRadius", apparentRadius);

@@ -17,6 +17,16 @@ final class SurfaceRecipe {
   /** How much brighter the ground is made: the published picture is dark for a lit globe. */
   private static final double GROUND_EXPOSURE = 1.9;
 
+  /** The one colour the published picture paints the open ocean in. */
+  private static final int[] PUBLISHED_OCEAN = {2, 5, 20};
+
+  /**
+   * North of this there is only the ocean. Measured on the published picture: its first land, in
+   * Greenland, is at 83.57 degrees, and the pale edge {@link #openTheArctic} takes away ends at
+   * 83.62.
+   */
+  private static final double LAST_LAND_DEG = 83.6;
+
   /** The blue no water is darker than, in linear red, green and blue. */
   private static final double[] WATER_BLUE = {0.004, 0.028, 0.085};
 
@@ -39,13 +49,27 @@ final class SurfaceRecipe {
   private SurfaceRecipe() {}
 
   /**
+   * Paints the ocean over the north of the published picture, in place. Along the date line it has
+   * a pale edge there, a few texels wide, which the globe shows as a line drawn to the pole.
+   */
+  static void openTheArctic(Raster ground) {
+    for (int y = 0; y < ground.height(); y++) {
+      if (latitude(y, ground.height()) > LAST_LAND_DEG) {
+        for (int i = y * ground.width() * 3; i < (y + 1) * ground.width() * 3; i++) {
+          ground.data()[i] = (byte) PUBLISHED_OCEAN[i % 3];
+        }
+      }
+    }
+  }
+
+  /**
    * How much of each texel is water, 0 to 255.
    *
    * <p>Three signs, the strongest wins. The published picture paints the open ocean in one colour,
-   * (2, 5, 20). A deep lake, at any altitude, is nearly black: its brightest colour stays under 14
-   * where the darkest forests start at 25, measured on twelve lakes and fourteen lands. And at sea
-   * level, shallows are bluer than they are red, or hold next to no red at all, as over beds of
-   * weed: the forests of twelve low coasts all hold 12 and more.
+   * {@link #PUBLISHED_OCEAN}. A deep lake, at any altitude, is nearly black: its brightest colour
+   * stays under 14 where the darkest forests start at 25, measured on twelve lakes and fourteen
+   * lands. And at sea level, shallows are bluer than they are red, or hold next to no red at all,
+   * as over beds of weed: the forests of twelve low coasts all hold 12 and more.
    */
   static Raster water(Raster ground, Raster elevation) {
     Raster water = Raster.blank(ground.width(), ground.height(), 1);
@@ -68,7 +92,10 @@ final class SurfaceRecipe {
   }
 
   static int waterOf(int red, int green, int blue, int elevation) {
-    int offOcean = Math.max(Math.abs(red - 2), Math.max(Math.abs(green - 5), Math.abs(blue - 20)));
+    int offOcean =
+        Math.max(
+            Math.abs(red - PUBLISHED_OCEAN[0]),
+            Math.max(Math.abs(green - PUBLISHED_OCEAN[1]), Math.abs(blue - PUBLISHED_OCEAN[2])));
     double share = ramp(13 - offOcean, 10);
     share = Math.max(share, ramp(22 - Math.max(red, Math.max(green, blue)), 8));
     if (elevation <= 1) {

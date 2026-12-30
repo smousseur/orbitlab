@@ -1,0 +1,72 @@
+MaterialDef Earth Surface {
+
+    // The Earth by itself: the other globes and the rockets wear WrapLighting. Given by
+    // EarthSurface.java, but for the settings, which are all here.
+    MaterialParameters {
+        // The four pictures of EarthTextures.java, all with the unwrap of the globe.
+        Texture2D GroundMap
+        // Red: how much of the ground a cloud hides. Green: how much of the place is water.
+        Texture2D CloudsAndWaterMap -LINEAR
+        // Red and green: the slopes to the east and to the north.
+        Texture2D ReliefMap -LINEAR
+        Texture2D CitiesMap -LINEAR
+
+        // How bright a white surface facing the Sun is drawn: LightningAppState.SUN_BRIGHTNESS.
+        Float SunBrightness
+
+        // The twilight of every other globe: see FallOffFactor in WrapLighting.j3md.
+        Float FallOffFactor : 0.3
+
+        // What is left to see on the night side: the share the other globes are drawn with, their
+        // Ambient, 0.1, under the ambient light of the scene, 0.3.
+        Float NightAmbient : 0.03
+
+        // The white of the thickest cloud, chosen by eye on pictures of the whole globe.
+        Float CloudWhite : 0.88
+        // How high over the ground the clouds cast their shadow from, in kilometres. Real ones lie
+        // anywhere up to some fifteen, which the picture does not tell: one height for them all.
+        Float CloudHeight : 8.0
+        // How much of the Sun the thickest cloud takes from the ground in its shadow. Chosen by eye:
+        // the rest is what the sky and the cloud itself send down.
+        Float CloudShadow : 0.65
+
+        // What may hide the Sun, written by Sunlight.java. The same names as in WrapLighting.j3md:
+        // see Eclipse.glsllib for each. No occulter, a radius of 0, hides nothing.
+        Vector3 OccluderPosition : 0.0 0.0 0.0
+        Float OccluderRadius : 0.0
+        Vector3 SunDirection : 0.0 0.0 1.0
+        Float SunApparentRadius : 0.0
+
+        // The air the ground is seen through, written by Air.java. The same names as in
+        // WrapLighting.j3md and AirSky.j3md: see Air.glsllib for each.
+        Vector3 AirCentre
+        Float AirStretch
+        Vector3 AirRadii
+        Vector4 AirMolecules
+        Vector4 AirHaze
+        Vector3 AirOzone
+        Vector2 AirOzoneLayer
+        Vector3 AirNoonGain
+        Float AirSunBrightness
+        Float AirExposure
+        Int AirSteps
+        Texture2D AirSunlight -LINEAR
+        Texture2D AirBounced -LINEAR
+    }
+
+    Technique {
+        VertexShader   GLSL150: MatDefs/Light/EarthSurface.vert
+        FragmentShader GLSL150: MatDefs/Light/EarthSurface.frag
+
+        WorldParameters {
+            WorldMatrix
+            WorldViewProjectionMatrix
+            CameraPosition
+        }
+
+        Defines {
+            AIR : AirSunlight
+            AIR_STEPS : AirSteps
+        }
+    }
+}

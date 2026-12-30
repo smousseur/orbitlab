@@ -32,8 +32,11 @@ public record EarthTextures(
   /** Where the pictures live among the assets. */
   public static final String DIRECTORY = "textures/earth/";
 
-  /** File of {@link #ground}, 16384 texels wide. */
+  /** File of {@link #ground}, {@value #GROUND_WIDTH} texels wide. */
   public static final String GROUND = "ground.dds.zst";
+
+  /** Width of {@link #ground}, the most a texture can have on nearly every graphics card. */
+  public static final int GROUND_WIDTH = 16_384;
 
   /** File of {@link #cloudsAndWater}, 8192 texels wide. */
   public static final String CLOUDS_AND_WATER = "clouds-water.dds.zst";
