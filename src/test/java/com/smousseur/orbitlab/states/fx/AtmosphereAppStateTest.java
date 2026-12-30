@@ -42,15 +42,19 @@ class AtmosphereAppStateTest {
   private ApplicationContext context;
   private AtmosphereAppState state;
 
-  /** A planet whose globe is there or not, and that remembers the air it was given. */
+  /**
+   * A planet whose globe is there or not, and that remembers the air it was given and from where.
+   */
   private static final class Globe implements BodyView {
     private final Node anchor = new Node();
     private boolean drawn = true;
     private Air worn;
+    private Vector3f seenFrom;
 
     @Override
-    public Optional<Sunlight> wearAir(Air air) {
+    public Optional<Sunlight> wearAir(Air air, Vector3f eye) {
       worn = air;
+      seenFrom = eye.clone();
       return drawn ? Optional.of(LIGHT) : Optional.empty();
     }
 
@@ -95,6 +99,7 @@ class AtmosphereAppStateTest {
     context = new ApplicationContext((bucket, model) -> {}, new Node("root"), new Node("gui"));
     context.addPlanet(SolarSystemBody.EARTH, new PlanetPresenter(SolarSystemBody.EARTH, earth));
     context.addPlanet(SolarSystemBody.MARS, new PlanetPresenter(SolarSystemBody.MARS, mars));
+    context.setNearCamera(new Camera(1_280, 720));
     context.focusView().viewPlanet(SolarSystemBody.EARTH);
     app = new LegacyApplication();
     state = new AtmosphereAppState(context);
@@ -122,6 +127,18 @@ class AtmosphereAppStateTest {
     assertEquals(CullHint.Never, sky().getLocalCullHint());
     assertSame(LIGHT.occluderPosition(), sky().getMaterial().getParamValue("OccluderPosition"));
     assertEquals(new Vector3f(0f, -6_778f, 0f), sky().getMaterial().getParamValue("AirCentre"));
+  }
+
+  @Test
+  void theSkyIsAsBrightAsItIsWhereTheNearCameraStands() {
+    context.nearCamera().setLocation(new Vector3f(6_378.137f, 0f, 0f));
+    frame();
+    assertEquals(new Vector3f(6_378.137f, 0f, 0f), earth.seenFrom);
+    assertEquals(2.5f, (float) sky().getMaterial().getParamValue("AirExposure"), 1e-3f);
+
+    context.nearCamera().setLocation(new Vector3f(20_000f, 0f, 0f));
+    frame();
+    assertEquals(1f, (float) sky().getMaterial().getParamValue("AirExposure"), 1e-3f);
   }
 
   @Test

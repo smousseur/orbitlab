@@ -68,7 +68,7 @@ void main() {
     }
 
 #ifdef AIR
-    color = airOver(g_CameraPosition, vPosWorld, unlit, color);
+    color = airDithered(airOver(g_CameraPosition, vPosWorld, unlit, color));
 #endif
 
     gl_FragColor = vec4(color, DiffuseSum.a * diffuseColor.a);

@@ -61,11 +61,11 @@ class TraceBehindGlobeTest {
   }
 
   @Test
-  void theTraceAndItsMarkersAreHiddenByTheGlobeTheyAreDrawnAbout() {
+  void theTraceItsEdgeAndItsMarkersAreHiddenByTheGlobeTheyAreDrawnAbout() {
     draw(TrajectoryArc.earth(), SolarSystemBody.EARTH);
 
     GlobeShape earth = GlobeShape.of(SolarSystemBody.EARTH);
-    assertEquals(2, orbits.getQuantity());
+    assertEquals(3, orbits.getQuantity());
     for (Spatial drawn : orbits.getChildren()) {
       Material material = ((Geometry) drawn).getMaterial();
       assertEquals(

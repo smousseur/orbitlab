@@ -23,7 +23,7 @@ uniform vec3 m_AirOzone;
 uniform vec2 m_AirOzoneLayer;
 // By how much the Sun is brighter over the air than on the ground at noon: AirModel.noonGain().
 uniform vec3 m_AirNoonGain;
-// The brightness of the Sun on the ground at noon, and that of the picture.
+// The brightness of the Sun on the ground at noon, and that of the picture: AirExposure.java.
 uniform float m_AirSunBrightness;
 uniform float m_AirExposure;
 // AirTables: across for the length of the ray to the Sun, up for the height.
@@ -152,6 +152,21 @@ vec3 airScattered(
 // Light as the picture shows it, which never goes past white: the scene has no tone mapping.
 vec3 airExposed(vec3 light) {
     return 1.0 - exp(-light * m_AirExposure);
+}
+
+// A colour with the noise that hides the steps it is about to be cut into: the buffer it is drawn
+// to keeps 6 bits of red and of green under their leading one, and 5 of blue, which shows as bands
+// in a sky, and the screen has 255 levels. The noise is as wide as the wider of the two steps.
+//
+// It stays put on the screen, for a date to give the same picture twice. The pattern is that of
+// J. Jimenez, "Next Generation Post Processing in Call of Duty: Advanced Warfare" (2014).
+vec3 airDithered(vec3 shown) {
+    float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    vec3 seen = max(shown, vec3(1e-6));
+    vec3 inTheBuffer = exp2(floor(log2(seen))) / vec3(64.0, 64.0, 32.0);
+    // The screen's levels stand on a curve close to a square root.
+    vec3 onTheScreen = 2.0 * sqrt(seen) / 255.0;
+    return max(vec3(0.0), shown + (noise - 0.5) * max(inTheBuffer, onTheScreen));
 }
 
 // What the Sun's light is on the ground, against the white it is at noon.

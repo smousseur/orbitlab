@@ -6,6 +6,7 @@ import com.jme3.math.Vector3f;
 import com.jme3.math.Vector4f;
 import com.jme3.texture.Texture2D;
 import com.smousseur.orbitlab.engine.scene.GlobeShape;
+import com.smousseur.orbitlab.engine.scene.body.Sunlight;
 import java.util.Objects;
 
 /**
@@ -19,9 +20,6 @@ public final class Air {
    * the whole globe, 16 are at most 12 levels out of 255 away, 0.8 on average; 8 are up to 39 away.
    */
   private static final int STEPS = 16;
-
-  /** How bright the picture of the air is. */
-  private static final float EXPOSURE = 2f;
 
   /** The parameter that gives a globe its air: WrapLighting draws none without it. */
   private static final String SUNLIGHT = "AirSunlight";
@@ -65,9 +63,12 @@ public final class Air {
    *
    * @param material a material that {@link #fits}
    * @param centre the centre of the planet, in world space
+   * @param light the light the planet is under
+   * @param eye where it is seen from, in world space
    */
-  public void wear(Material material, Vector3f centre) {
+  public void wear(Material material, Vector3f centre, Sunlight light, Vector3f eye) {
     material.setVector3("AirCentre", centre);
+    material.setFloat("AirExposure", exposure(eye.subtract(centre), light.direction()));
     if (material.getParam(SUNLIGHT) != null) {
       return;
     }
@@ -89,10 +90,17 @@ public final class Air {
     material.setVector3("AirNoonGain", vector(model.noonGain()));
     // A white ground lit by L is drawn at L, where physics has L / pi leaving it.
     material.setFloat("AirSunBrightness", (float) (Math.PI * sunBrightness));
-    material.setFloat("AirExposure", EXPOSURE);
     material.setInt("AirSteps", STEPS);
     material.setTexture("AirBounced", bounced);
     material.setTexture(SUNLIGHT, sunlight);
+  }
+
+  private float exposure(Vector3f eye, Vector3f towardsTheSun) {
+    // Stretched along the pole as the shaders do, for the ground to be a sphere.
+    Vector3f place = eye.mult(new Vector3f(1f, 1f + stretch, 1f));
+    double radius = place.length();
+    double sunHeight = Math.asin(Math.clamp(place.dot(towardsTheSun) / radius, -1.0, 1.0));
+    return (float) AirExposure.seenFrom(radius - model.groundRadius(), Math.toDegrees(sunHeight));
   }
 
   private static Vector3f vector(AirModel.Rgb colour) {

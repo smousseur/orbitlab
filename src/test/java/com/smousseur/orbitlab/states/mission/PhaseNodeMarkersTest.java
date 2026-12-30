@@ -83,7 +83,7 @@ class PhaseNodeMarkersTest {
   }
 
   private Geometry markers() {
-    return (Geometry) nearOrbitsNode.getChild(1);
+    return (Geometry) nearOrbitsNode.getChild("MissionPhaseNodes-test-mission");
   }
 
   @Test

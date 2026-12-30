@@ -46,10 +46,11 @@ public final class AirView {
    * @param air its air
    * @param centre its centre, in world space
    * @param sunlight the light its globe is drawn under
+   * @param eye where it is seen from, in world space
    */
-  public void show(Air air, Vector3f centre, Sunlight sunlight) {
+  public void show(Air air, Vector3f centre, Sunlight sunlight, Vector3f eye) {
     Material material = sky.getMaterial();
-    air.wear(material, centre);
+    air.wear(material, centre, sunlight, eye);
     sunlight.shineOn(material);
     // Never culled: its corners are those of the picture, not places of the scene.
     sky.setCullHint(Spatial.CullHint.Never);

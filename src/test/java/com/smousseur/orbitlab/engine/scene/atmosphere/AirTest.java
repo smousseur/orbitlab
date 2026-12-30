@@ -37,6 +37,7 @@ class AirTest {
 
   private static final Vector3f MOON = new Vector3f(384_000f, 0f, 0f);
   private static final Vector3f TOWARDS_THE_SUN = Vector3f.UNIT_X;
+  private static final Vector3f EYE = new Vector3f(3f, 1f, -2f);
 
   private static DesktopAssetManager assets;
   private static Air air;
@@ -86,14 +87,14 @@ class AirTest {
   void aGlobeStillLoadingHasNoSky() {
     lightTheGlobe();
 
-    assertTrue(globe.wearAir(air).isEmpty());
+    assertTrue(globe.wearAir(air, EYE).isEmpty());
   }
 
   @Test
   void aGlobeWithoutLightHasNoSkyAndNoVeil() {
     globe.onModelLoaded(ground);
 
-    assertTrue(globe.wearAir(air).isEmpty());
+    assertTrue(globe.wearAir(air, EYE).isEmpty());
     assertNull(ground.getMaterial().getParam("AirSunlight"));
   }
 
@@ -103,9 +104,9 @@ class AirTest {
     anchor.setLocalTranslation(0f, -6_778f, 0f);
     lightTheGlobe();
 
-    Sunlight light = globe.wearAir(air).orElseThrow();
+    Sunlight light = globe.wearAir(air, EYE).orElseThrow();
     Node nearRoot = new Node("near");
-    new AirView(nearRoot).show(air, globe.getModelBucket().getWorldTranslation(), light);
+    new AirView(nearRoot).show(air, globe.getModelBucket().getWorldTranslation(), light, EYE);
     Material sky = ((Geometry) nearRoot.getChild("AirSky")).getMaterial();
 
     for (var parameter : sky.getMaterialDef().getMaterialParams()) {
@@ -146,6 +147,25 @@ class AirTest {
     assertEquals(new Vector3f(0f, -6_778f, 0f), wornBy(ground, "AirCentre"));
   }
 
+  /** Over the pole, where a globe taken for a sphere would be 21 km too high. */
+  @Test
+  void theBrightnessFollowsTheHeightOfTheCameraAndTheSunThere() {
+    globe.onModelLoaded(ground);
+    anchor.setLocalTranslation(0f, -6_778f, 0f);
+    lightTheGlobe();
+    double pole = GlobeShape.of(SolarSystemBody.EARTH).polarRadius();
+
+    for (double height : new double[] {0.0, 25.0, 400.0}) {
+      Vector3f eye = new Vector3f(0f, (float) (pole + height) - 6_778f, 0f);
+      globe.wearAir(air, eye);
+      assertEquals(
+          AirExposure.seenFrom(height, 0.0),
+          (float) ground.getMaterial().getParamValue("AirExposure"),
+          0.05,
+          "at " + height + " km");
+    }
+  }
+
   @Test
   void aGlobeWithoutAirIsDrawnByTheShaderItHad() {
     Material plain = ground.getMaterial();
@@ -181,7 +201,7 @@ class AirTest {
   }
 
   private Object wornBy(Geometry geometry, String parameter) {
-    globe.wearAir(air);
+    globe.wearAir(air, EYE);
     return geometry.getMaterial().getParamValue(parameter);
   }
 

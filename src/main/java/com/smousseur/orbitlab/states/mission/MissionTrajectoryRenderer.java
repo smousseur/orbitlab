@@ -83,6 +83,7 @@ public final class MissionTrajectoryRenderer {
 
   private ColorRGBA[] runColors;
   private PhaseNodeMarkers markers;
+  private TraceEdge edge;
 
   /** The ribbon's halo, which owns the opacity of the whole ribbon. */
   private OrbitHalo halo;
@@ -117,6 +118,7 @@ public final class MissionTrajectoryRenderer {
     // The edge fade is an alpha ramp, so the trace belongs in the transparent bucket — where it is
     // still depth-tested, and therefore still disappears behind a spacecraft.
     lineGeometry.setQueueBucket(RenderQueue.Bucket.Transparent);
+    edge = new TraceEdge(nearOrbitsNode, id, lineGeometry);
     nearOrbitsNode.attachChild(lineGeometry);
     halo = new OrbitHalo(mat, hover);
 
@@ -132,6 +134,7 @@ public final class MissionTrajectoryRenderer {
   public void setVisible(boolean visible) {
     if (lineGeometry != null) {
       lineGeometry.setCullHint(visible ? Spatial.CullHint.Inherit : Spatial.CullHint.Always);
+      edge.setVisible(visible);
     }
     if (markers != null) {
       markers.setVisible(visible);
@@ -148,6 +151,7 @@ public final class MissionTrajectoryRenderer {
   void setHoverLook(float intensity, float dim) {
     halo.setIntensity(intensity);
     halo.setDim(dim);
+    edge.matchLook();
     markers.setDim(dim);
   }
 
@@ -168,6 +172,7 @@ public final class MissionTrajectoryRenderer {
   public void setOpacity(float opacity) {
     if (halo != null) {
       halo.setOpacity(opacity);
+      edge.matchLook();
     }
   }
 
@@ -288,6 +293,8 @@ public final class MissionTrajectoryRenderer {
     lineGeometry.setLocalTranslation(
         JmeVectorAdapter.toJmeBodyRelativePosition(origin, renderContext));
     hideBehindGlobe(lineGeometry, renderBody);
+    edge.follow();
+    hideBehindGlobe(edge.geometry(), renderBody);
 
     // The line's own local translation, not a second computation of it: reusing the value that was
     // just set is what makes it impossible for the two geometries to disagree about the origin.
@@ -303,10 +310,10 @@ public final class MissionTrajectoryRenderer {
   }
 
   /**
-   * Has the body a trace is drawn about hide it, or its markers. That body's globe stands on the
-   * origin of the node they hang under, so its centre is told from their own translation.
+   * Has the body a trace is drawn about hide it, its edge or its markers. That body's globe stands
+   * on the origin of the node they hang under, so its centre is told from their own translation.
    *
-   * @param drawn the ribbon or its markers, already placed for this frame
+   * @param drawn the ribbon, its edge or its markers, already placed for this frame
    * @param renderBody the body its coordinates are about
    */
   static void hideBehindGlobe(Geometry drawn, SolarSystemBody renderBody) {
@@ -397,6 +404,7 @@ public final class MissionTrajectoryRenderer {
   public void cleanup() {
     if (lineGeometry != null) {
       lineGeometry.removeFromParent();
+      edge.cleanup();
     }
     if (markers != null) {
       markers.cleanup();

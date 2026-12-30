@@ -164,10 +164,11 @@ public interface BodyView {
    * drawn: that of the sky around it.
    *
    * @param air the air, that of this body
+   * @param eye where the globe is seen from, in world space
    * @return the light of the globe, or empty while there is no globe to be drawn — which is the
    *     default, for views without one
    */
-  default Optional<Sunlight> wearAir(Air air) {
+  default Optional<Sunlight> wearAir(Air air, Vector3f eye) {
     return Optional.empty();
   }
 }

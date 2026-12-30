@@ -327,9 +327,10 @@ public class Model3dView {
    * does: the globe arrives when it is loaded.
    *
    * @param air the air
+   * @param eye where the globe is seen from, in world space
    * @return the light the globe is drawn under, or empty while there is no globe or no light yet
    */
-  public Optional<Sunlight> wearAir(Air air) {
+  public Optional<Sunlight> wearAir(Air air, Vector3f eye) {
     if (sunlight == null) {
       return Optional.empty();
     }
@@ -340,7 +341,7 @@ public class Model3dView {
           @Override
           public void visit(Geometry geom) {
             if (Air.fits(geom.getMaterial())) {
-              air.wear(geom.getMaterial(), centre);
+              air.wear(geom.getMaterial(), centre, sunlight, eye);
               worn.set(true);
             }
           }

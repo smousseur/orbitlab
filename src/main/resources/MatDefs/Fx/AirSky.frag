@@ -6,6 +6,10 @@ uniform vec3 g_CameraPosition;
 
 varying vec3 vSight;
 
+// How fast the stars and the orbits go out behind a brighter sky: a quarter of them is left behind
+// a tenth of white, nothing to be seen behind the blue of day. The night and space keep them all.
+const float GLARE = 14.0;
+
 void main() {
     vec3 sight = normalize(vSight);
     vec3 from = airStretched(g_CameraPosition - m_AirCentre);
@@ -22,6 +26,8 @@ void main() {
     }
     vec3 through;
     vec3 light = airScattered(g_CameraPosition, sight, from, along, enters, leaves, through);
-    // Premultiplied: the light is added, and what lies behind keeps the share that gets through.
-    gl_FragColor = vec4(airExposed(light), 1.0 - dot(through, vec3(1.0 / 3.0)));
+    vec3 shown = airExposed(light);
+    float left = dot(through, vec3(1.0 / 3.0)) * exp(-GLARE * dot(shown, vec3(0.2126, 0.7152, 0.0722)));
+    // Premultiplied: the light is added, and what lies behind keeps the share that is left of it.
+    gl_FragColor = vec4(airDithered(shown), 1.0 - left);
 }

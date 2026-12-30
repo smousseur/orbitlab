@@ -35,6 +35,7 @@ import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.engine.events.EventBus;
 import com.smousseur.orbitlab.engine.scene.PlanetRadius;
 import com.smousseur.orbitlab.engine.scene.body.EclipseGeometry;
+import com.smousseur.orbitlab.engine.scene.hover.HoverSubject;
 import com.smousseur.orbitlab.engine.view.JmeVectorAdapter;
 import com.smousseur.orbitlab.measure.InterfaceProbeApp.Rect;
 import com.smousseur.orbitlab.simulation.OrekitService;
@@ -45,6 +46,7 @@ import com.smousseur.orbitlab.simulation.mission.context.MissionEntry;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.DebrisTrack;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemeris;
 import com.smousseur.orbitlab.simulation.mission.ephemeris.MissionEphemerisPoint;
+import com.smousseur.orbitlab.simulation.mission.ephemeris.TrajectoryArc;
 import com.smousseur.orbitlab.states.camera.CameraOrientation;
 import com.smousseur.orbitlab.states.fx.AtmosphereAppState;
 import com.smousseur.orbitlab.states.mission.MissionRenderer;
@@ -68,6 +70,9 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import org.hipparchus.geometry.euclidean.threed.Rotation;
+import org.hipparchus.geometry.euclidean.threed.RotationConvention;
+import org.hipparchus.geometry.euclidean.threed.RotationOrder;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -224,6 +229,22 @@ class Fx7BaselineProbe {
     private static final String TOO_CLOSE = "plasma-satellite";
 
     private static final float STEP_BACK = 4f;
+    private static final double MANY_TURNS_DAYS = 3;
+
+    private static final Map<String, Float> STEPS_BACK =
+        Map.of(
+            "trace-ciel",
+            300f,
+            "trace-ciel-survol",
+            300f,
+            "trace-ciel-efface",
+            300f,
+            "trace-mer",
+            4_000f,
+            "trace-orbite",
+            12_000f,
+            "trace-orbite-survol",
+            12_000f);
 
     private static final double LOADING_SECONDS = 4;
     private static final double GOING_SECONDS = 30;
@@ -254,6 +275,7 @@ class Fx7BaselineProbe {
     private final StringBuilder readable = new StringBuilder();
     private final List<Shot> shots = new ArrayList<>();
     private final Map<Geometry, CullHint> hidden = new HashMap<>();
+    private float besideTheRocket = Float.NaN;
     private GpuClock clock;
     private ApplicationContext context;
     private Phase phase = Phase.LOAD;
@@ -311,6 +333,12 @@ class Fx7BaselineProbe {
       add("pas-couchant", sunset, rocket, 4f, UPWARDS, false);
       add("pas-crepuscule", dusk, rocket, 4f, UPWARDS, false);
       add("pas-nuit", night, rocket, 4f, UPWARDS, false);
+      for (int height : new int[] {12, 8, 6, 4, 2, 0, -2, -4, -5, -7, -8, -9, -11, -13, -16, -20}) {
+        AbsoluteDate then = padWhenTheSunSinksTo(height, afternoon);
+        String evening = String.format(Locale.ROOT, "%+03d", height);
+        add("soir" + evening, then, rocket, 4f, UPWARDS, false);
+        add("dos" + evening, then, rocket, 170f, UPWARDS, false);
+      }
 
       AbsoluteDate low = climbingThrough(flight, 1_500);
       add("panache-ciel-001km", low, rocket, 100f, FROM_BELOW, true);
@@ -318,6 +346,14 @@ class Fx7BaselineProbe {
       add("panache-ciel-010km", high, rocket, 100f, FROM_BELOW, true);
       AbsoluteDate higher = climbingThrough(flight, 45_000);
       add("panache-ciel-045km", higher, rocket, 100f, FROM_BELOW, true);
+      add("trace-ciel", climbingThrough(flight, 10_000), rocket, 100f, -15f, false);
+      add("trace-ciel-survol", climbingThrough(flight, 10_000), rocket, 100f, -15f, false);
+      add("trace-ciel-efface", climbingThrough(flight, 10_000), rocket, 100f, -15f, false);
+      add("trace-mer", climbingThrough(flight, 100_000), rocket, 100f, 35f, false);
+      add("trace-orbite", inOrbitWith(flight, inOrbitAt(flight), -60), rocket, 100f, 4f, false);
+      AbsoluteDate dark = inOrbitWith(flight, inOrbitAt(flight), -60);
+      add("trace-orbite-survol", dark, rocket, 100f, 4f, false);
+      add("noms-midi", noon, rocket, 0f, -45f, false);
       add("vol-010km-soleil", high, rocket, 0f, -50f, true);
       add("vol-010km", climbingThrough(flight, 10_000), rocket, 100f, ARRIVAL, true);
       add("vol-050km", climbingThrough(flight, 50_000), rocket, 100f, ARRIVAL, true);
@@ -326,6 +362,10 @@ class Fx7BaselineProbe {
       add("vol-400km-jour", inOrbitWith(flight, inOrbit, 40), rocket, 100f, ARRIVAL, false);
       add("vol-400km-aube", inOrbitWith(flight, inOrbit, -14), rocket, 2f, ARRIVAL, false);
       add("vol-400km-nuit", inOrbitWith(flight, inOrbit, -60), rocket, 100f, ARRIVAL, false);
+      for (int km : new int[] {2, 5, 15, 20, 25, 30, 40, 60, 70, 80, 90}) {
+        AbsoluteDate then = climbingThrough(flight, km * 1_000.0);
+        add(String.format(Locale.ROOT, "montee-%03dkm", km), then, rocket, 100f, ARRIVAL, true);
+      }
       describe(flight);
       addTheFalls(entry, flight, rocket);
       AbsoluteDate eclipse = date(ECLIPSE_AT_THE_PAD);
@@ -346,6 +386,37 @@ class Fx7BaselineProbe {
               date("2024-04-07 18:17:13"),
               new Subject.Above(25.128, -104.487, 8_100),
               false));
+      AbsoluteDate turned = launch.shiftedBy(MANY_TURNS_DAYS * 86_400 - 60);
+      shots.add(new Shot("tours-jour", turned, new Subject.Globe(earth, 30f), false));
+      shots.add(new Shot("tours-nuit", turned, new Subject.Globe(earth, 180f), false));
+    }
+
+    /** Some forty turns of a low orbit whose plane drifts, drawn side by side a pixel apart. */
+    private static MissionEphemeris manyTurns(AbsoluteDate launch) {
+      double radius = 6_778_137.0;
+      double rate = Math.sqrt(3.986004418e14 / (radius * radius * radius));
+      double drift = Math.toRadians(-7.5) / 86_400;
+      List<MissionEphemerisPoint> points = new ArrayList<>();
+      for (double t = 0; t < MANY_TURNS_DAYS * 86_400; t += 120) {
+        Rotation plane =
+            new Rotation(
+                RotationOrder.ZXZ,
+                RotationConvention.VECTOR_OPERATOR,
+                drift * t,
+                Math.toRadians(28.5),
+                rate * t);
+        points.add(
+            new MissionEphemerisPoint(
+                launch.shiftedBy(t),
+                plane.applyTo(new Vector3D(radius, 0, 0)),
+                plane.applyTo(new Vector3D(0, radius * rate, 0)),
+                "Coasting",
+                false,
+                10_000.0,
+                400_000.0,
+                TrajectoryArc.earth()));
+      }
+      return new MissionEphemeris(points);
     }
 
     private void add(
@@ -435,6 +506,10 @@ class Fx7BaselineProbe {
               "  T%+7.0f s fin a %.1f km%n",
               flight.endDate().durationFrom(flight.startDate()),
               flight.lastPoint().altitudeMeters() / 1_000));
+    }
+
+    private static AbsoluteDate inOrbitAt(MissionEphemeris flight) {
+      return climbingThrough(flight, 390_000);
     }
 
     private static AbsoluteDate climbingThrough(MissionEphemeris flight, double altitude) {
@@ -556,6 +631,9 @@ class Fx7BaselineProbe {
     private void go(Shot to) {
       context.clock().pause();
       context.clock().seek(to.date());
+      if (to.name().startsWith("tours")) {
+        mission().setEphemeris(manyTurns(date(LAUNCH)));
+      }
       if (to.subject() instanceof Subject.Flight flight) {
         context
             .displaySettings()
@@ -602,6 +680,43 @@ class Fx7BaselineProbe {
           yield there;
         }
       };
+    }
+
+    /**
+     * As the cursor on an icon does: the one of the rocket, or another, which dims the rocket's.
+     */
+    private void hover(String name) {
+      if (frames != 1) {
+        return;
+      }
+      context.hoverState().iconUnderCursor().ifPresent(context.hoverState()::iconExited);
+      if (name.endsWith("-survol")) {
+        context
+            .hoverState()
+            .iconEntered(new HoverSubject.Craft(new FollowedObject.Primary(mission().id())));
+      } else if (name.endsWith("-efface")) {
+        context.hoverState().iconEntered(new HoverSubject.Body(SolarSystemBody.MARS));
+      }
+    }
+
+    /**
+     * The trajectory is only drawn from where the rocket is no more than an icon. The distance
+     * stays from one view to the next, hence the way back.
+     */
+    private void stepBackToTheTrace(String name) {
+      if (frames != 1) {
+        return;
+      }
+      FocusView view = context.focusView();
+      if (name.startsWith("trace") && Float.isNaN(besideTheRocket)) {
+        besideTheRocket = view.getCameraDistance();
+      }
+      if (name.startsWith("trace")) {
+        view.setCameraDistance(STEPS_BACK.get(name) * besideTheRocket);
+      } else if (!Float.isNaN(besideTheRocket)) {
+        view.setCameraDistance(besideTheRocket);
+        besideTheRocket = Float.NaN;
+      }
     }
 
     private void aim(Shot to) {
@@ -734,6 +849,8 @@ class Fx7BaselineProbe {
             FocusView view = context.focusView();
             view.setCameraDistance(STEP_BACK * view.getCameraDistance());
           }
+          stepBackToTheTrace(shots.get(shot).name());
+          hover(shots.get(shot).name());
           aim(shots.get(shot));
           if (elapsed() > AIMING_SECONDS) {
             last = null;

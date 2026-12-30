@@ -88,15 +88,15 @@ public final class AtmosphereAppState extends BaseAppState {
     BodyView globe = planet.view();
     if (globe.nearSpatial().getLocalCullHint() == Spatial.CullHint.Always) {
       // A flight to a spacecraft that has just gone round another body: the frame already shows
-      // that
-      // body's globe, and the view still names the one it left.
+      // that body's globe, and the view still names the one it left.
       sky.hide();
       return;
     }
     Vector3f centre = globe.nearSpatial().getWorldTranslation();
-    Optional<Sunlight> sunlight = globe.wearAir(air);
+    Vector3f eye = context.nearCamera().getLocation();
+    Optional<Sunlight> sunlight = globe.wearAir(air, eye);
     if (sunlight.isPresent()) {
-      sky.show(air, centre, sunlight.get());
+      sky.show(air, centre, sunlight.get(), eye);
     } else {
       sky.hide();
     }

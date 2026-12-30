@@ -217,7 +217,7 @@ public final class LodView implements BodyView {
   }
 
   @Override
-  public Optional<Sunlight> wearAir(Air air) {
-    return lastShow3d ? model3dView.wearAir(air) : Optional.empty();
+  public Optional<Sunlight> wearAir(Air air, Vector3f eye) {
+    return lastShow3d ? model3dView.wearAir(air, eye) : Optional.empty();
   }
 }

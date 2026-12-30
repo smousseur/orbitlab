@@ -175,7 +175,9 @@ class BillboardIconLabelTest {
     List<Geometry> dots = new ArrayList<>();
     guiNode.depthFirstTraversal(
         spatial -> {
-          if (spatial instanceof Geometry geometry && drawsTheDot(geometry)) {
+          if (spatial instanceof Geometry geometry
+              && !geometry.getName().startsWith(IconEdge.NAME)
+              && drawsTheDot(geometry)) {
             dots.add(geometry);
           }
         });

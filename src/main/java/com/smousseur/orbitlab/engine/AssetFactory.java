@@ -21,6 +21,7 @@ import com.jme3.texture.image.ColorSpace;
 import com.jme3.util.BufferUtils;
 import com.jme3.util.SkyFactory;
 import com.smousseur.orbitlab.core.OrbitlabException;
+import com.smousseur.orbitlab.engine.scene.DarkEdge;
 import com.smousseur.orbitlab.engine.scene.GlobeShape;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -389,15 +390,17 @@ public class AssetFactory {
 
   /**
    * Creates the material of the markers on a mission's trace: flat squares, each in its vertex
-   * colour, hidden by the globe the way the trace is ({@link #hideBehindGlobe}).
+   * colour within a dark edge, hidden by the globe the way the trace is ({@link #hideBehindGlobe}).
    *
-   * @param sizePx the side of a marker, in screen pixels
+   * @param sizePx the side of a marker without its edge, in screen pixels
    * @return the material, opaque
    */
   public Material createTraceMarkers(float sizePx) {
     Material material = new Material(assetManager, "MatDefs/Fx/TraceMarker.j3md");
     material.setColor(COLOR, ColorRGBA.White.clone());
     material.setFloat("PointSize", sizePx);
+    material.setFloat("EdgePx", DarkEdge.TRACE_PX);
+    material.setColor("EdgeColor", DarkEdge.color(1f));
     return material;
   }
 
