@@ -721,7 +721,11 @@ class HoverAppStateTest {
     return new Vector2f(rings.get(0).x, rings.get(0).y);
   }
 
+  /** The dark edge of the icon is made of copies of the ring, and is no ring. */
   private static boolean isARing(Geometry quad) {
+    if (quad.getName().startsWith("icon-edge")) {
+      return false;
+    }
     MatParamTexture drawing = quad.getMaterial().getTextureParam("ColorMap");
     return drawing != null
         && "white-dot".equals(HeadlessInterface.drawing(drawing.getTextureValue()));

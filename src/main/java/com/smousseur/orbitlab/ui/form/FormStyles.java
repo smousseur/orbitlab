@@ -112,6 +112,13 @@ public final class FormStyles {
   /** Inside of a tooltip: dark, so that its card stands out from the window it is drawn over. */
   public static final ColorRGBA TOOLTIP_FILL = srgb(0x0d1d30);
 
+  /**
+   * The band behind the menus and the breadcrumb: the colour of the windows, and just enough of the
+   * scene showing through for it not to read as a title bar. The bright sky of the Earth by day is
+   * what sets its opacity: any lower, and the breadcrumb can no longer be read over it.
+   */
+  public static final ColorRGBA BAND_FILL = withAlpha(srgb(0x0d1d30), 0.85f);
+
   /** Hides the white skin it tints. */
   public static final ColorRGBA NO_FILL = new ColorRGBA(1f, 1f, 1f, 0f);
 

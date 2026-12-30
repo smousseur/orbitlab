@@ -31,6 +31,9 @@ import java.util.function.Consumer;
  * <p>A hidden icon is neither hoverable nor clickable, although Lemur still picks it — see {@link
  * IconHoverGuard}.
  *
+ * <p>A thin dark edge runs around the name and the dot, see {@link IconEdge}: the sky of the Earth
+ * by day is as bright as they are.
+ *
  * <p>The name can be hidden on its own, see {@link #setLabelShownAtRest}: the dot stays where it is
  * and answers the mouse, and the name comes back while the icon is lit by a hover.
  */
@@ -47,6 +50,7 @@ public class BillboardIconView {
   private final ColorRGBA dotIconColor;
   private final HoverConfig hoverConfig;
   private final IconHoverGuard hoverGuard;
+  private final IconEdge edge;
   private float hoverIntensity;
   private float hoverDim = 1f;
 
@@ -90,6 +94,8 @@ public class BillboardIconView {
     tex.setMinFilter(Texture.MinFilter.Trilinear);
     labelIcon.setIcon(dotIcon);
 
+    edge = IconEdge.around(container);
+    edge.setOpacity(dotIconColor.a);
     guiNode.attachChild(container);
     hoverGuard = new IconHoverGuard(container, onHover);
     if (onClick != null || onHover != null) {
@@ -128,6 +134,7 @@ public class BillboardIconView {
     labelIcon.setIcon(null);
     dotIcon.setIconSize(new Vector2f(look.iconPx(), look.iconPx()));
     labelIcon.setIcon(dotIcon);
+    edge.redraw();
     recolor(look);
   }
 
@@ -170,6 +177,7 @@ public class BillboardIconView {
     String text = labelShownAtRest || hoverIntensity > 0f ? name : "";
     if (!text.equals(label.getText())) {
       label.setText(text);
+      edge.redraw();
     }
   }
 
@@ -180,6 +188,7 @@ public class BillboardIconView {
   private void recolor(IconHoverLook look) {
     dotIcon.setColor(look.ring());
     label.setColor(look.label());
+    edge.setOpacity(look.label().a);
   }
 
   /**
@@ -206,9 +215,9 @@ public class BillboardIconView {
     show(true);
     Vector3f size = container.getPreferredSize();
     float x = screen.x - (size.x * 0.5f);
-    // The rest size, not the current one: as the icon grows, the dot stays in place and the name
-    // above it rises by half the growth.
-    float y = screen.y + (hoverConfig.iconRestPx() + size.y) * 0.5f;
+    // The ring is the lower part of the icon, and it is what goes on the body: as it grows it stays
+    // in place, and the name above it rises by half the growth.
+    float y = screen.y + size.y - labelIcon.getPreferredSize().y * 0.5f;
 
     container.setLocalTranslation(x, y, 0f);
   }

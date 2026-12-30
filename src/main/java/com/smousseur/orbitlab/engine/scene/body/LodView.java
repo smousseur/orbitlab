@@ -6,10 +6,12 @@ import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.smousseur.orbitlab.engine.HoverConfig;
+import com.smousseur.orbitlab.engine.scene.atmosphere.Air;
 import com.smousseur.orbitlab.engine.scene.body.lod.BillboardIconView;
 import com.smousseur.orbitlab.engine.scene.body.lod.Model3dAttacher;
 import com.smousseur.orbitlab.engine.scene.body.lod.Model3dView;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
@@ -17,7 +19,8 @@ import java.util.function.Consumer;
  * icon based on the camera distance relative to the body's radius.
  *
  * <p>When the camera is close enough (within {@code radius * lodMultiplier}), the full 3D model is
- * displayed. When farther away, a simple colored icon with a label is shown instead.
+ * displayed. When farther away, a simple colored icon with a label is shown instead, unless the
+ * body is drawn there as a disc, see {@link #setDiscDrawn}.
  */
 public final class LodView implements BodyView {
   private final Node farAnchor;
@@ -28,6 +31,7 @@ public final class LodView implements BodyView {
   private final Consumer<Boolean> onLodChanged;
   private boolean lastShow3d = false;
   private boolean iconFallbackEnabled = true;
+  private boolean discDrawn;
 
   /**
    * Creates a new LOD view for a body, setting up both the 3D model view and the icon view.
@@ -163,7 +167,7 @@ public final class LodView implements BodyView {
       iconView.setVisible(false);
     } else if (iconFallbackEnabled) {
       model3dView.setVisible(false);
-      iconView.setVisible(true);
+      iconView.setVisible(!discDrawn);
       iconView.updateScreenPosition(cam, farAnchor);
     } else {
       // No icon fallback: a decluttered debris shows its 3D mesh up close and nothing when it is
@@ -212,5 +216,25 @@ public final class LodView implements BodyView {
       float sunApparentRadiusRadians) {
     model3dView.setOccluder(
         occluderPositionWorld, occluderRadiusWorld, sunDirectionWorld, sunApparentRadiusRadians);
+  }
+
+  @Override
+  public void setSunColour(Vector3f colour) {
+    model3dView.setSunColour(colour);
+  }
+
+  @Override
+  public Optional<Sunlight> sunlight() {
+    return model3dView.sunlight();
+  }
+
+  @Override
+  public void setDiscDrawn(boolean drawn) {
+    discDrawn = drawn;
+  }
+
+  @Override
+  public Optional<Sunlight> wearAir(Air air, Vector3f eye) {
+    return lastShow3d ? model3dView.wearAir(air, eye) : Optional.empty();
   }
 }

@@ -11,10 +11,14 @@ import com.jme3.scene.SceneGraphVisitorAdapter;
 import com.jme3.scene.Spatial;
 import com.smousseur.orbitlab.app.view.RenderContext;
 import com.smousseur.orbitlab.engine.AssetFactory;
+import com.smousseur.orbitlab.engine.scene.atmosphere.Air;
 import com.smousseur.orbitlab.engine.scene.body.BodyRenderConfig;
 import com.smousseur.orbitlab.engine.scene.body.ShellSpin;
+import com.smousseur.orbitlab.engine.scene.body.Sunlight;
 import com.smousseur.orbitlab.engine.scene.mesh.ModelNodes;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -44,6 +48,9 @@ public class Model3dView {
   private volatile List<Geometry> ringGeometries = List.of();
 
   private volatile float groundClearanceUnits;
+
+  /** The light of the frame, null until an occulter is first pushed. */
+  private Sunlight sunlight;
 
   /**
    * Creates a new 3D view for a body and attaches a model bucket node to the given anchor.
@@ -274,7 +281,7 @@ public class Model3dView {
 
   /**
    * Pushes the current occulter onto every geometry's material, for the per-fragment eclipse test
-   * in {@code WrapLighting.frag}. Walks the bucket every call rather than caching materials: the
+   * in {@code Eclipse.glsllib}. Walks the bucket every call rather than caching materials: the
    * bucket is empty until the async load completes, so the walk is a no-op until then, and is
    * otherwise a handful of geometries per body.
    *
@@ -283,7 +290,12 @@ public class Model3dView {
    * this application is both eclipsed and ringed today, so nothing currently collides; the guard is
    * what keeps the two mechanisms from silently overwriting each other the day one does.
    *
-   * @param occluderPositionWorld the occulting body's centre, in this body's world space
+   * <p><b>The occulter comes relative to this body and is pushed in the scene's world space</b>,
+   * where the shader has its fragments. The two are the same only while the body sits on the
+   * origin. Followed from a spacecraft, the Earth's globe stands a whole Earth radius away from it:
+   * left as it came, the Moon's shadow would fall as far from its place on the ground.
+   *
+   * @param occluderPositionWorld the occulting body's centre, relative to this body's own anchor
    * @param occluderRadiusWorld the occulting body's radius, in world units
    * @param sunDirectionWorld unit vector toward the Sun, in this body's world space
    * @param sunApparentRadiusRadians the Sun's angular radius as seen from this body, in radians
@@ -293,19 +305,72 @@ public class Model3dView {
       float occluderRadiusWorld,
       Vector3f sunDirectionWorld,
       float sunApparentRadiusRadians) {
+    sunlight =
+        new Sunlight(
+            occluderPositionWorld.add(modelBucket.getWorldTranslation()),
+            occluderRadiusWorld,
+            sunDirectionWorld,
+            sunApparentRadiusRadians);
     modelBucket.depthFirstTraversal(
         new SceneGraphVisitorAdapter() {
           @Override
           public void visit(Geometry geom) {
-            if (ringGeometries.contains(geom)) {
-              return;
+            if (!ringGeometries.contains(geom)) {
+              sunlight.shineOn(geom.getMaterial());
             }
-            Material material = geom.getMaterial();
-            material.setVector3("OccluderPosition", occluderPositionWorld);
-            material.setFloat("OccluderRadius", occluderRadiusWorld);
-            material.setVector3("SunDirection", sunDirectionWorld);
-            material.setFloat("SunApparentRadius", sunApparentRadiusRadians);
           }
         });
+  }
+
+  /**
+   * Gives every geometry the colour of the Sun where this body is. Walks the bucket every call, as
+   * {@link #setOccluder} does.
+   *
+   * @param colour that colour, 1 for white
+   */
+  public void setSunColour(Vector3f colour) {
+    modelBucket.depthFirstTraversal(
+        new SceneGraphVisitorAdapter() {
+          @Override
+          public void visit(Geometry geom) {
+            geom.getMaterial().setVector3("SunColour", colour);
+          }
+        });
+  }
+
+  /**
+   * The light this body is under.
+   *
+   * @return what {@link #setOccluder} last gave it, or empty before that
+   */
+  public Optional<Sunlight> sunlight() {
+    return Optional.ofNullable(sunlight);
+  }
+
+  /**
+   * Draws this body's globe through its air. Walks the bucket every call, as {@link #setOccluder}
+   * does: the globe arrives when it is loaded.
+   *
+   * @param air the air
+   * @param eye where the globe is seen from, in world space
+   * @return the light the globe is drawn under, or empty while there is no globe or no light yet
+   */
+  public Optional<Sunlight> wearAir(Air air, Vector3f eye) {
+    if (sunlight == null) {
+      return Optional.empty();
+    }
+    Vector3f centre = modelBucket.getWorldTranslation();
+    AtomicBoolean worn = new AtomicBoolean();
+    modelBucket.depthFirstTraversal(
+        new SceneGraphVisitorAdapter() {
+          @Override
+          public void visit(Geometry geom) {
+            if (Air.fits(geom.getMaterial())) {
+              air.wear(geom.getMaterial(), centre, sunlight, eye);
+              worn.set(true);
+            }
+          }
+        });
+    return worn.get() ? Optional.of(sunlight) : Optional.empty();
   }
 }

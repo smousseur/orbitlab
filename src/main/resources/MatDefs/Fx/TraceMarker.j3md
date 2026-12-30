@@ -7,6 +7,11 @@ MaterialDef TraceMarker {
         // Side of the square a marker is drawn as, in screen pixels.
         Float PointSize : 1.0
 
+        // How far the dark edge goes beyond the square on each side, in screen pixels, and its
+        // colour. The opacity of that colour is not read: the edge is as opaque as its marker.
+        Float EdgePx : 0.0
+        Color EdgeColor : 0.0 0.0 0.0 1.0
+
         // The globe the markers are drawn about, as Ribbon.j3md has it for the trace they sit on.
         Vector3 GlobeCentre
         Float GlobeRadius

@@ -21,6 +21,7 @@ import com.jme3.texture.image.ColorSpace;
 import com.jme3.util.BufferUtils;
 import com.jme3.util.SkyFactory;
 import com.smousseur.orbitlab.core.OrbitlabException;
+import com.smousseur.orbitlab.engine.scene.DarkEdge;
 import com.smousseur.orbitlab.engine.scene.GlobeShape;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -389,15 +390,17 @@ public class AssetFactory {
 
   /**
    * Creates the material of the markers on a mission's trace: flat squares, each in its vertex
-   * colour, hidden by the globe the way the trace is ({@link #hideBehindGlobe}).
+   * colour within a dark edge, hidden by the globe the way the trace is ({@link #hideBehindGlobe}).
    *
-   * @param sizePx the side of a marker, in screen pixels
+   * @param sizePx the side of a marker without its edge, in screen pixels
    * @return the material, opaque
    */
   public Material createTraceMarkers(float sizePx) {
     Material material = new Material(assetManager, "MatDefs/Fx/TraceMarker.j3md");
     material.setColor(COLOR, ColorRGBA.White.clone());
     material.setFloat("PointSize", sizePx);
+    material.setFloat("EdgePx", DarkEdge.TRACE_PX);
+    material.setColor("EdgeColor", DarkEdge.color(1f));
     return material;
   }
 
@@ -490,6 +493,37 @@ public class AssetFactory {
     state.setDepthTest(true);
     state.setDepthWrite(false);
     state.setFaceCullMode(RenderState.FaceCullMode.Back);
+    return material;
+  }
+
+  /**
+   * Creates the material of the sky, to be given an air and a light before it is drawn.
+   *
+   * <p><b>{@link RenderState.BlendMode#PremultAlpha}</b>: the shader writes the light of the air
+   * and, as alpha, the share of the stars and of the orbits behind it that does not get through.
+   * Depth tested, for the globe and the rocket to spare it their pixels, and not written.
+   *
+   * @return the material
+   */
+  public Material createAirSky() {
+    return createSky("MatDefs/Fx/AirSky.j3md");
+  }
+
+  /**
+   * Creates the material of the Sun's disc where there is no air to draw it.
+   *
+   * @return the material, whose parameters {@code SunDiscView} sets
+   */
+  public Material createSunDisc() {
+    return createSky("MatDefs/Fx/SunDisc.j3md");
+  }
+
+  private Material createSky(String definition) {
+    Material material = new Material(assetManager, definition);
+    RenderState state = material.getAdditionalRenderState();
+    state.setBlendMode(RenderState.BlendMode.PremultAlpha);
+    state.setDepthWrite(false);
+    state.setFaceCullMode(RenderState.FaceCullMode.Off);
     return material;
   }
 

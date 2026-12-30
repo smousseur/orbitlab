@@ -52,16 +52,6 @@ public final class BreadcrumbStyles {
   private static final float SEPARATOR_PAD_X = 2f;
 
   /**
-   * Flat tint of the band. Deliberately dark and mostly transparent: the band is permanent chrome
-   * over a scene that is nearly black in places and washed out in others, and the segments have to
-   * stay readable in both without the strip itself reading as a title bar.
-   *
-   * <p>This is the one value the spec left to the mock-up. It is a single line here precisely so
-   * that settling it later costs nothing.
-   */
-  private static final ColorRGBA BAND_TINT = new ColorRGBA(0.024f, 0.055f, 0.094f, 0.1f);
-
-  /**
    * Skin of a clickable segment: no paint, but geometry. An element with a null background has no
    * quad, and something with no quad cannot be picked — the mouse would only find the letters of
    * the label, so the hover would come and go between two glyphs. Same reasoning, and same trick,
@@ -76,7 +66,7 @@ public final class BreadcrumbStyles {
     Styles styles = GuiGlobals.getInstance().getStyles();
 
     Attributes band = styles.getSelector(BAND, FormStyles.STYLE);
-    band.set("background", new QuadBackgroundComponent(BAND_TINT));
+    band.set("background", new QuadBackgroundComponent(FormStyles.BAND_FILL));
 
     Attributes segment = styles.getSelector(SEGMENT, FormStyles.STYLE);
     segment.set("background", new QuadBackgroundComponent(SEGMENT_HIT_AREA));

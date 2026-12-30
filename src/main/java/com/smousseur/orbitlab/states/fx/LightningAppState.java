@@ -26,6 +26,9 @@ public class LightningAppState extends BaseAppState {
    */
   private static final float MIN_SUNLIGHT_BASELINE = 1e-6f;
 
+  /** How bright a white surface facing the Sun is drawn. */
+  static final float SUN_BRIGHTNESS = 1.2f;
+
   private final ApplicationContext context;
   private Node rootNode;
   private AmbientLight ambientLight;
@@ -47,7 +50,7 @@ public class LightningAppState extends BaseAppState {
     ambientLight.setColor(ColorRGBA.White.mult(0.3f)); // light intensity
 
     sunLight = new DirectionalLight();
-    sunLight.setColor(ColorRGBA.White.mult(1.2f));
+    sunLight.setColor(ColorRGBA.White.mult(SUN_BRIGHTNESS));
   }
 
   /**

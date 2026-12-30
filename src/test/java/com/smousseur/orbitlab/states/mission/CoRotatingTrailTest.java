@@ -173,7 +173,10 @@ class CoRotatingTrailTest {
 
     FloatBuffer drawn =
         (FloatBuffer)
-            ((Geometry) node.getChild(1)).getMesh().getBuffer(VertexBuffer.Type.Position).getData();
+            ((Geometry) node.getChild("MissionPhaseNodes-m"))
+                .getMesh()
+                .getBuffer(VertexBuffer.Type.Position)
+                .getData();
     FloatBuffer expected = FloatBuffer.allocate(3);
     MissionTrajectoryRenderer.putVertex(expected, terrestrialAt(10_000.0, now).subtract(tip), ctx);
     for (int axis = 0; axis < 3; axis++) {

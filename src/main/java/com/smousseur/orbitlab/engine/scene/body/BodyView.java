@@ -4,6 +4,8 @@ import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Spatial;
+import com.smousseur.orbitlab.engine.scene.atmosphere.Air;
+import java.util.Optional;
 
 /**
  * Interface for rendering a body (planet or spacecraft) in the 3D scene. Implementations manage the
@@ -156,4 +158,42 @@ public interface BodyView {
       float occluderRadiusWorld,
       Vector3f sunDirectionWorld,
       float sunApparentRadiusRadians) {}
+
+  /**
+   * Sets the colour of the Sun where this body is, for a craft lit through a planet's air. Default
+   * implementation is a no-op, for bodies the Sun always lights white.
+   *
+   * @param colour that colour, 1 for white
+   */
+  default void setSunColour(Vector3f colour) {}
+
+  /**
+   * The light this body is under, as {@link #setOccluder} last gave it.
+   *
+   * @return that light, or empty for a body nothing may hide the Sun from
+   */
+  default Optional<Sunlight> sunlight() {
+    return Optional.empty();
+  }
+
+  /**
+   * Says whether a disc of this body's real apparent size is drawn where its icon is, for the icon
+   * to step aside. Default implementation is a no-op, for views without an icon.
+   *
+   * @param drawn {@code true} from the frame the disc is drawn, {@code false} once it is not
+   */
+  default void setDiscDrawn(boolean drawn) {}
+
+  /**
+   * Draws this body's globe through its air, from this frame on, and says under which light it is
+   * drawn: that of the sky around it.
+   *
+   * @param air the air, that of this body
+   * @param eye where the globe is seen from, in world space
+   * @return the light of the globe, or empty while there is no globe to be drawn — which is the
+   *     default, for views without one
+   */
+  default Optional<Sunlight> wearAir(Air air, Vector3f eye) {
+    return Optional.empty();
+  }
 }

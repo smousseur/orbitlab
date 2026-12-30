@@ -526,7 +526,7 @@ public final class MissionRenderer {
     // stack seat, baked into the point rather than carried as a separate model offset (SEL-1 / L2).
     // The mesh, its ribbon, the debris reference and the floating origin all key on this one point,
     // so the near frame frames the drawn silhouette — down to a bare payload — instead of the empty
-    // centre of mass the seat lifts it off. The eclipse occluder stays on the raw point, which is
+    // centre of mass the seat lifts it off. The light of the Sun stays on the raw point, which is
     // already co-rotated once landed, so a payload on the ground is shaded where it lies.
     MissionEphemerisPoint drawnPrimary = renderedPrimaryPoint(ephemeris, point, now);
     boolean landed = hasLanded(ephemeris, now);
@@ -562,7 +562,7 @@ public final class MissionRenderer {
         tpf,
         focus,
         now);
-    pushEclipseOccluder(point, focus);
+    pushSunlight(point, focus);
     updatePrimarySilhouette(now);
     updateDebris(drawnPrimary, now, cam, tpf, focus, trajectoriesVisible);
   }
@@ -1502,13 +1502,14 @@ public final class MissionRenderer {
   }
 
   /**
-   * Pushes the arc's own central body as the primary spacecraft's eclipse occulter — the render
-   * body follows physics, not the camera. The three quantities derived here — the render body, the
-   * converted position, and the context — are pure functions of the sample and the focus, so
-   * recomputing them beside {@link TrackedObjectView#updateFromPoint} cannot disagree with it.
-   * Debris push no occluder.
+   * Pushes what the arc's own central body does to the light of the Sun on the primary spacecraft:
+   * it may hide it, and its air colours it — the render body follows physics, not the camera. The
+   * three quantities derived here — the render body, the converted position, and the context — are
+   * pure functions of the sample and the focus, so recomputing them beside {@link
+   * TrackedObjectView#updateFromPoint} cannot disagree with it. Debris push neither: they are lit
+   * white and by the whole Sun.
    */
-  private void pushEclipseOccluder(MissionEphemerisPoint point, FocusView focus) {
+  private void pushSunlight(MissionEphemerisPoint point, FocusView focus) {
     SolarSystemBody renderBody = renderBodyOf(point, focus);
     RenderContext ctx = RenderContext.planet(renderBody);
     Vector3D position = renderPositionOf(point, renderBody);
@@ -1541,6 +1542,16 @@ public final class MissionRenderer {
                       occluderRadiusRender,
                       sunDirectionRender,
                       sunApparentRadius);
+              primary
+                  .view()
+                  .setSunColour(
+                      context
+                          .air(occluderBody)
+                          .map(
+                              air ->
+                                  air.sunColour(
+                                      occluderPositionRender.negate(), sunDirectionRender))
+                          .orElse(Vector3f.UNIT_XYZ));
             });
   }
 
