@@ -202,7 +202,7 @@ class AtmosphereAppStateTest {
   @Test
   void theSkyDrawsTheSunItself() {
     assertEquals(CullHint.Always, disc().getLocalCullHint());
-    assertTrue(sun.discDrawn, "the marker's ring goes around the disc");
+    assertTrue(sun.discDrawn, "the marker does not step aside for the disc");
   }
 
   @Test
@@ -307,6 +307,29 @@ class AtmosphereAppStateTest {
 
     assertEquals(CullHint.Always, sky().getLocalCullHint());
     assertThereIsNoSun();
+  }
+
+  /** The rockets take the colour of the Sun from it: without the state, they are white. */
+  @Test
+  void theAirIsThereForTheRocketsAsLongAsTheStateIsAtWork() {
+    assertSame(earth.worn, context.air(SolarSystemBody.EARTH).orElseThrow());
+    assertTrue(context.air(SolarSystemBody.MARS).isEmpty());
+
+    context.focusView().viewPlanet(SolarSystemBody.SUN);
+    frame();
+    assertTrue(context.air(SolarSystemBody.EARTH).isPresent(), "wherever one looks");
+
+    state.setEnabled(false);
+    frame();
+    assertTrue(context.air(SolarSystemBody.EARTH).isEmpty());
+
+    state.setEnabled(true);
+    frame();
+    assertTrue(context.air(SolarSystemBody.EARTH).isPresent());
+
+    app.getStateManager().detach(state);
+    frame();
+    assertTrue(context.air(SolarSystemBody.EARTH).isEmpty());
   }
 
   @Test

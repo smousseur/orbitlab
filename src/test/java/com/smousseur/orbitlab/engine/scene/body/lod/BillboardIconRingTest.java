@@ -22,13 +22,10 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** The ring of an icon: centred on the body, and wide enough for the disc drawn under it. */
+/** The ring of an icon: centred on the body, with its name above it and its edge around it. */
 class BillboardIconRingTest {
 
   private static final float HALF_A_PIXEL = 0.5f;
-
-  /** The hole of the ring against the whole of its picture: 54 pixels of the 64 of white-dot. */
-  private static final float HOLE = 54f / 64f;
 
   private static HeadlessInterface app;
 
@@ -87,67 +84,8 @@ class BillboardIconRingTest {
   }
 
   @Test
-  void theRingGoesAroundADiscThatIsWiderThanItself() {
-    icon.goAround(9.2f);
-    nextFrame();
-
-    float hole = boxOf(ring()).getXExtent() * HOLE;
-    assertTrue(hole >= 9.2f + 1.5f, "the ring touches the disc: " + hole);
-    assertTrue(hole <= 9.2f + 3f, "the ring is lost around the disc: " + hole);
-    assertRingIsOnTheBody();
-  }
-
-  @Test
-  void theRingKeepsItsSizeAroundASmallDiscAndTakesItBackOnceThereIsNone() {
-    float atRest = boxOf(ring()).getXExtent();
-
-    icon.goAround(3.5f);
-    nextFrame();
-    assertEquals(atRest, boxOf(ring()).getXExtent());
-
-    icon.goAround(9.2f);
-    nextFrame();
-    icon.goAround(0f);
-    nextFrame();
-    assertEquals(atRest, boxOf(ring()).getXExtent());
-  }
-
-  @Test
-  void theRingGrowsUnderThePointerByAsMuchAroundADisc() {
-    float atRest = boxOf(ring()).getXExtent();
+  void theNameAndTheEdgeFollowTheRingAsItGrows() {
     icon.setHoverIntensity(1f);
-    nextFrame();
-    float growth = boxOf(ring()).getXExtent() - atRest;
-
-    icon.goAround(9.2f);
-    nextFrame();
-    float lit = boxOf(ring()).getXExtent();
-    icon.setHoverIntensity(0f);
-    nextFrame();
-
-    assertTrue(growth > 1f, "the ring grows to begin with");
-    assertEquals(growth, lit - boxOf(ring()).getXExtent(), 1e-3f);
-  }
-
-  @Test
-  void theRingKeepsItsColorWhenItGrows() {
-    icon.setHoverDim(0.4f);
-    nextFrame();
-    ColorRGBA before = colorOf(ring());
-
-    icon.goAround(9.2f);
-    nextFrame();
-
-    assertEquals(before, colorOf(ring()));
-  }
-
-  private static ColorRGBA colorOf(Geometry geometry) {
-    return geometry.getMaterial().<ColorRGBA>getParamValue("Color").clone();
-  }
-
-  @Test
-  void theNameAndTheEdgeFollowTheRing() {
-    icon.goAround(9.2f);
     nextFrame();
 
     BoundingBox ring = boxOf(ring());

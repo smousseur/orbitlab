@@ -25,6 +25,7 @@ public final class Air {
   private static final String SUNLIGHT = "AirSunlight";
 
   private final AirModel model;
+  private final AirTables tables;
   private final float stretch;
   private final float coverRadius;
   private final float sunBrightness;
@@ -43,7 +44,7 @@ public final class Air {
     this.stretch = (float) globe.stretch();
     this.coverRadius = (float) globe.coverRadius();
     this.sunBrightness = sunBrightness;
-    AirTables tables = new AirTables(model);
+    this.tables = new AirTables(model);
     this.sunlight = tables.sunlightTexture();
     this.bounced = tables.bouncedTexture();
   }
@@ -95,12 +96,56 @@ public final class Air {
     material.setTexture(SUNLIGHT, sunlight);
   }
 
+  /**
+   * The colour of the Sun where a craft is, against the white it has on the ground at noon: golden
+   * then red as it comes down to the horizon, and less and less so with the height. What the ground
+   * hides of the Sun is not in it: that is the shadow of the planet, which the craft has already.
+   *
+   * <p>Never bluer than it is green, unlike the light itself: with three colours for the whole
+   * spectrum, the ozone takes far more green than blue from a ray that grazes it, and a satellite
+   * would be pink for the few seconds of each of its sunrises.
+   *
+   * @param place where the craft is, from the centre of the planet, in the axes and the units of
+   *     the near view
+   * @param towardsTheSun unit vector toward the Sun
+   * @return that colour, never brighter than white: the scene draws a craft in space as it would on
+   *     the ground at noon
+   */
+  public Vector3f sunColour(Vector3f place, Vector3f towardsTheSun) {
+    Vector3f stretched = stretched(place);
+    double radius = stretched.length();
+    double sunCosine = sunCosine(stretched, towardsTheSun);
+    double top = model.topRadius();
+    if (radius > top) {
+      double closest = radius * Math.sqrt(1.0 - sunCosine * sunCosine);
+      if (sunCosine >= 0.0 || closest >= top) {
+        return new Vector3f(1f, 1f, 1f);
+      }
+      radius = top;
+      sunCosine = -Math.sqrt(1.0 - closest * closest / (top * top));
+    }
+    double[] left = tables.leftByTheAir(radius, sunCosine);
+    AirModel.Rgb gain = model.noonGain();
+    double red = Math.min(1.0, left[0] * gain.red());
+    double green = Math.min(red, left[1] * gain.green());
+    double blue = Math.min(green, left[2] * gain.blue());
+    return new Vector3f((float) red, (float) green, (float) blue);
+  }
+
   private float exposure(Vector3f eye, Vector3f towardsTheSun) {
-    // Stretched along the pole as the shaders do, for the ground to be a sphere.
-    Vector3f place = eye.mult(new Vector3f(1f, 1f + stretch, 1f));
-    double radius = place.length();
-    double sunHeight = Math.asin(Math.clamp(place.dot(towardsTheSun) / radius, -1.0, 1.0));
-    return (float) AirExposure.seenFrom(radius - model.groundRadius(), Math.toDegrees(sunHeight));
+    Vector3f place = stretched(eye);
+    double height = place.length() - model.groundRadius();
+    double sunHeight = Math.toDegrees(Math.asin(sunCosine(place, towardsTheSun)));
+    return (float) AirExposure.seenFrom(height, sunHeight);
+  }
+
+  /** A place as the shaders have it: stretched along the pole, for the ground to be a sphere. */
+  private Vector3f stretched(Vector3f place) {
+    return place.mult(new Vector3f(1f, 1f + stretch, 1f));
+  }
+
+  private static double sunCosine(Vector3f place, Vector3f towardsTheSun) {
+    return Math.clamp((double) place.dot(towardsTheSun) / place.length(), -1.0, 1.0);
   }
 
   private static Vector3f vector(AirModel.Rgb colour) {

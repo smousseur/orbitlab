@@ -323,6 +323,22 @@ public class Model3dView {
   }
 
   /**
+   * Gives every geometry the colour of the Sun where this body is. Walks the bucket every call, as
+   * {@link #setOccluder} does.
+   *
+   * @param colour that colour, 1 for white
+   */
+  public void setSunColour(Vector3f colour) {
+    modelBucket.depthFirstTraversal(
+        new SceneGraphVisitorAdapter() {
+          @Override
+          public void visit(Geometry geom) {
+            geom.getMaterial().setVector3("SunColour", colour);
+          }
+        });
+  }
+
+  /**
    * The light this body is under.
    *
    * @return what {@link #setOccluder} last gave it, or empty before that

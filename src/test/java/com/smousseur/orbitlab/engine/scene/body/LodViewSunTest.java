@@ -1,22 +1,20 @@
 package com.smousseur.orbitlab.engine.scene.body;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.jme3.bounding.BoundingBox;
-import com.jme3.font.BitmapText;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
-import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
+import com.simsilica.lemur.event.MouseEventControl;
 import com.smousseur.orbitlab.app.view.RenderContext;
 import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.engine.HoverConfig;
 import com.smousseur.orbitlab.engine.scene.PlanetRadius;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
-import java.util.ArrayList;
-import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,7 +57,7 @@ class LodViewSunTest {
                 RenderContext.solar()),
             HoverConfig.defaults(),
             (bucket, model) -> {},
-            null,
+            () -> {},
             null,
             null);
     camera = new Camera(1_280, 720);
@@ -71,19 +69,27 @@ class LodViewSunTest {
   }
 
   @Test
-  void theRingGoesAroundTheDiscWhileOneIsDrawn() {
-    float without = ringRadius();
+  void theMarkerIsNotDrawnWhileTheDiscIs() {
+    assertTrue(markerIsDrawn(), "without a disc, the marker is all there is of the Sun");
 
     sun.setDiscDrawn(true);
     nextFrame();
-    float around = ringRadius();
+    assertFalse(markerIsDrawn());
 
     sun.setDiscDrawn(false);
     nextFrame();
+    assertTrue(markerIsDrawn());
+  }
 
-    assertTrue(without < 9.2f, "no disc is drawn, the ring is at rest: " + 2 * without);
-    assertTrue(around > 9.2f + 2f, "the disc is 18 pixels wide, the ring " + 2 * around);
-    assertEquals(without, ringRadius());
+  @Test
+  void theDiscLeavesNoPlaceToClickWhereTheMarkerWas() {
+    MouseEventControl mouse = guiNode.getChild(0).getControl(MouseEventControl.class);
+    assertTrue(mouse.isEnabled());
+
+    sun.setDiscDrawn(true);
+    nextFrame();
+
+    assertFalse(mouse.isEnabled());
   }
 
   @Test
@@ -105,18 +111,7 @@ class LodViewSunTest {
     guiNode.updateGeometricState();
   }
 
-  private float ringRadius() {
-    List<Geometry> rings = new ArrayList<>();
-    guiNode.depthFirstTraversal(
-        spatial -> {
-          if (spatial instanceof Geometry geometry
-              && geometry.getTriangleCount() > 0
-              && !(geometry.getParent() instanceof BitmapText)
-              && !geometry.getName().startsWith("icon-edge")) {
-            rings.add(geometry);
-          }
-        });
-    assertEquals(1, rings.size());
-    return ((BoundingBox) rings.getFirst().getWorldBound()).getXExtent();
+  private boolean markerIsDrawn() {
+    return guiNode.getChild(0).getCullHint() != Spatial.CullHint.Always;
   }
 }

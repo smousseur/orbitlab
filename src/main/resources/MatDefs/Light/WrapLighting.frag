@@ -9,6 +9,7 @@ uniform vec3 g_CameraPosition;
 uniform vec4 g_LightData[NB_LIGHTS];
 
 uniform float m_FallOffFactor;
+uniform vec3 m_SunColour;
 
 #ifdef DIFFUSEMAP
 uniform sampler2D m_DiffuseMap;
@@ -52,7 +53,7 @@ void main() {
     vec3 unlit = color;
     vec3 sunlight = eclipseIllumination(vPosWorld) * airOnTheGround(vPosWorld);
 #else
-    float sunlight = eclipseIllumination(vPosWorld);
+    vec3 sunlight = eclipseIllumination(vPosWorld) * m_SunColour;
 #endif
 
     for (int i = 0; i < NB_LIGHTS; i += 3) {

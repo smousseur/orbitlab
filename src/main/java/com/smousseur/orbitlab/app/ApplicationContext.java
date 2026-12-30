@@ -7,6 +7,7 @@ import com.smousseur.orbitlab.app.view.FocusView;
 import com.smousseur.orbitlab.core.SolarSystemBody;
 import com.smousseur.orbitlab.engine.EngineConfig;
 import com.smousseur.orbitlab.engine.events.EventBus;
+import com.smousseur.orbitlab.engine.scene.atmosphere.Air;
 import com.smousseur.orbitlab.engine.scene.body.BodyView;
 import com.smousseur.orbitlab.engine.scene.body.lod.Model3dAttacher;
 import com.smousseur.orbitlab.engine.scene.graph.GuiGraph;
@@ -21,6 +22,7 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Central dependency container for the OrbitLab application.
@@ -39,6 +41,7 @@ public class ApplicationContext {
   private final GuiGraph guiGraph;
   private final Map<SolarSystemBody, PlanetPresenter> planets =
       new EnumMap<>(SolarSystemBody.class);
+  private final Map<SolarSystemBody, Air> airs = new EnumMap<>(SolarSystemBody.class);
   private final Map<MissionId, MissionRenderer> missionRenderers = new LinkedHashMap<>();
 
   private final FocusView focusView;
@@ -206,6 +209,33 @@ public class ApplicationContext {
    */
   public Map<SolarSystemBody, PlanetPresenter> getPlanets() {
     return planets;
+  }
+
+  /**
+   * Publishes the air of a body, for whatever is lit through it. The state that draws the sky owns
+   * these: it is the only one to add or remove any. Render thread only.
+   *
+   * @param body the body
+   * @param air its air, ready to be drawn
+   */
+  public void setAir(SolarSystemBody body, Air air) {
+    airs.put(body, air);
+  }
+
+  /** Withdraws every air: from here on, all is lit as if there were none. */
+  public void clearAirs() {
+    airs.clear();
+  }
+
+  /**
+   * Returns the air of a body.
+   *
+   * @param body the body
+   * @return its air, or empty for a body without any, while it is being prepared, and while no
+   *     state draws the sky
+   */
+  public Optional<Air> air(SolarSystemBody body) {
+    return Optional.ofNullable(airs.get(body));
   }
 
   /**

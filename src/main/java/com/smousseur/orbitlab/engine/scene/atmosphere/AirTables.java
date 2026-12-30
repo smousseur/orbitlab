@@ -88,6 +88,18 @@ public final class AirTables {
     if (sunCosine < -Math.sqrt(Math.max(0.0, 1.0 - ground * ground))) {
       return new double[AirModel.CHANNELS];
     }
+    return leftByTheAir(radius, sunCosine);
+  }
+
+  /**
+   * The share of sunlight the air alone lets through to a place, whether the ground hides the Sun
+   * or not: behind the horizon, what comes from the horizon.
+   *
+   * @param radius how far the place is from the centre, inside the air
+   * @param sunCosine the cosine of the angle between the vertical there and the Sun
+   * @return that share for each colour
+   */
+  double[] leftByTheAir(double radius, double sunCosine) {
     double tangent = tangentLength(radius);
     double shortest = air.topRadius() - radius;
     double length = lengthToTheTop(radius, sunCosine);

@@ -3,12 +3,22 @@
 //
 // All in the world space of what is lit, never the camera's, so no conversion is needed CPU-side.
 // OccluderRadius defaults to 0, which the branch structure below always resolves to full
-// illumination without ever reaching the partial-overlap division (see EclipseGeometry.java, whose
-// Java implementation this mirrors and is tested against Orekit's own EclipseDetector).
+// illumination without ever reaching the partial-overlap division. The area is the one
+// EclipseGeometry.java works out, which is tested against Orekit's own EclipseDetector; it is
+// arranged differently here, for single precision.
 uniform vec3 m_OccluderPosition;
 uniform float m_OccluderRadius;
 uniform vec3 m_SunDirection;
 uniform float m_SunApparentRadius;
+
+// The area between a chord of a circle of radius 1 and its arc, from half the angle it is seen
+// under. The two terms are all but equal for a small angle, hence the first terms of the series.
+float eclipseSegment(in float halfAngle) {
+    float squared = halfAngle * halfAngle;
+    return halfAngle < 0.1
+        ? 2.0 / 3.0 * halfAngle * squared * (1.0 - 0.2 * squared)
+        : halfAngle - 0.5 * sin(2.0 * halfAngle);
+}
 
 // Fraction of the Sun's disk still visible past the occulter, from the area of intersection of two
 // circles (the occulter's apparent disk and the Sun's) separated by the angle between them as seen
@@ -33,14 +43,16 @@ float eclipseIllumination(in vec3 placeWorld) {
         return ro >= rs ? 0.0 : 1.0 - (ro * ro) / (rs * rs);
     }
 
-    float d2 = d * d;
-    float rs2 = rs * rs;
-    float ro2 = ro * ro;
-    float part1 = rs2 * acos(clamp((d2 + rs2 - ro2) / (2.0 * d * rs), -1.0, 1.0));
-    float part2 = ro2 * acos(clamp((d2 + ro2 - rs2) / (2.0 * d * ro), -1.0, 1.0));
-    float part3 = 0.5 * sqrt(max(0.0, (-d + rs + ro) * (d + rs - ro) * (d - rs + ro) * (d + rs + ro)));
-    float overlapArea = part1 + part2 - part3;
-    float occludedFraction = overlapArea / (3.14159265359 * rs2);
+    // From how far the edge of the occulter is from the centre of the Sun, and never from the
+    // difference of the squares of the angles. The Earth under a rocket is three hundred times as
+    // wide as the Sun: that difference is then lost in rounding, and the rocket comes out speckled
+    // at sunset.
+    float edge = d - ro;
+    float sunHalf = acos(clamp((edge * (d + ro) + rs * rs) / (2.0 * d * rs), -1.0, 1.0));
+    float occluderHalf = 2.0 * asin(sqrt(clamp((rs - edge) * (rs + edge) / (4.0 * d * ro), 0.0, 1.0)));
+    float wider = ro / rs;
+    float occludedFraction =
+        (eclipseSegment(sunHalf) + wider * wider * eclipseSegment(occluderHalf)) / 3.14159265359;
 
     return clamp(1.0 - occludedFraction, 0.0, 1.0);
 }

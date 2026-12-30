@@ -19,7 +19,8 @@ import java.util.function.Consumer;
  * icon based on the camera distance relative to the body's radius.
  *
  * <p>When the camera is close enough (within {@code radius * lodMultiplier}), the full 3D model is
- * displayed. When farther away, a simple colored icon with a label is shown instead.
+ * displayed. When farther away, a simple colored icon with a label is shown instead, unless the
+ * body is drawn there as a disc, see {@link #setDiscDrawn}.
  */
 public final class LodView implements BodyView {
   private final Node farAnchor;
@@ -166,8 +167,7 @@ public final class LodView implements BodyView {
       iconView.setVisible(false);
     } else if (iconFallbackEnabled) {
       model3dView.setVisible(false);
-      iconView.setVisible(true);
-      iconView.goAround(discDrawn ? projectedRadiusPx : 0f);
+      iconView.setVisible(!discDrawn);
       iconView.updateScreenPosition(cam, farAnchor);
     } else {
       // No icon fallback: a decluttered debris shows its 3D mesh up close and nothing when it is
@@ -216,6 +216,11 @@ public final class LodView implements BodyView {
       float sunApparentRadiusRadians) {
     model3dView.setOccluder(
         occluderPositionWorld, occluderRadiusWorld, sunDirectionWorld, sunApparentRadiusRadians);
+  }
+
+  @Override
+  public void setSunColour(Vector3f colour) {
+    model3dView.setSunColour(colour);
   }
 
   @Override

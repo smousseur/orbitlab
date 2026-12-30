@@ -160,6 +160,14 @@ public interface BodyView {
       float sunApparentRadiusRadians) {}
 
   /**
+   * Sets the colour of the Sun where this body is, for a craft lit through a planet's air. Default
+   * implementation is a no-op, for bodies the Sun always lights white.
+   *
+   * @param colour that colour, 1 for white
+   */
+  default void setSunColour(Vector3f colour) {}
+
+  /**
    * The light this body is under, as {@link #setOccluder} last gave it.
    *
    * @return that light, or empty for a body nothing may hide the Sun from
@@ -169,8 +177,8 @@ public interface BodyView {
   }
 
   /**
-   * Says whether a disc of this body's real apparent size is drawn where its icon is, for the ring
-   * of the icon to go around it. Default implementation is a no-op, for views without an icon.
+   * Says whether a disc of this body's real apparent size is drawn where its icon is, for the icon
+   * to step aside. Default implementation is a no-op, for views without an icon.
    *
    * @param drawn {@code true} from the frame the disc is drawn, {@code false} once it is not
    */
