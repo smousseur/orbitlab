@@ -7,12 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.jme3.font.BitmapFont;
 import com.jme3.math.Vector3f;
+import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.simsilica.lemur.Label;
 import com.simsilica.lemur.TextField;
+import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.converters.TimeConverter;
 import com.smousseur.orbitlab.simulation.OrekitService;
-import com.smousseur.orbitlab.simulation.mission.context.MissionContext;
 import com.smousseur.orbitlab.simulation.mission.window.LaunchWindow;
 import com.smousseur.orbitlab.simulation.mission.window.LaunchWindowCandidate;
 import com.smousseur.orbitlab.ui.HeadlessInterface;
@@ -67,7 +68,7 @@ class StepParametersTest {
    */
   private static final String MEASURED_DATE = "2026-12-20 10:00:00";
 
-  private final MissionContext missions = new MissionContext();
+  private final ApplicationContext context = new ApplicationContext(null, new Node(), new Node());
   private double latitude = 28.5624;
   private double longitude = -80.577;
   private StepParameters step;
@@ -87,7 +88,7 @@ class StepParametersTest {
   void buildTheStep() {
     step =
         new StepParameters(
-            missions,
+            context,
             () -> latitude,
             () -> Optional.of(new SiteCoordinates(latitude, longitude, 3.0)),
             Runnable::run);
@@ -138,7 +139,7 @@ class StepParametersTest {
     List<Runnable> searches = new ArrayList<>();
     step =
         new StepParameters(
-            missions,
+            context,
             () -> latitude,
             () -> Optional.of(new SiteCoordinates(latitude, longitude, 3.0)),
             searches::add);
@@ -219,6 +220,17 @@ class StepParametersTest {
 
     assertTrue(
         departure(LEAVES).filter(day -> day.contains(" Jan ")).isPresent(), texts().toString());
+  }
+
+  /** Years away from the machine's date, which is where the clock of a new context starts. */
+  @Test
+  void theDateOpensOnTheSimulationClock() {
+    String simulated = "2035-06-15 08:30:00";
+    context.clock().seek(TimeConverter.parseUtcDate(simulated).orElseThrow());
+
+    buildTheStep();
+
+    assertEquals(simulated, step.getValues().get(FormField.LAUNCH_DATE.key()));
   }
 
   @Test
@@ -562,7 +574,7 @@ class StepParametersTest {
   }
 
   private void show(MissionProfile profile) {
-    missions.setSelectedMissionType(profile.missionType());
+    context.missionContext().setSelectedMissionType(profile.missionType());
     step.setProfile(profile);
     frame();
   }

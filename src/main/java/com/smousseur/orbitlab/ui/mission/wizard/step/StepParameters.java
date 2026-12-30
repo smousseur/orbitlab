@@ -9,7 +9,7 @@ import com.simsilica.lemur.*;
 import com.simsilica.lemur.component.BoxLayout;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import com.simsilica.lemur.event.*;
-import com.smousseur.orbitlab.app.OrekitTime;
+import com.smousseur.orbitlab.app.ApplicationContext;
 import com.smousseur.orbitlab.app.converters.TimeConverter;
 import com.smousseur.orbitlab.core.OrbitlabException;
 import com.smousseur.orbitlab.simulation.mission.MissionHorizon;
@@ -179,7 +179,7 @@ public class StepParameters implements StepValues {
   /**
    * Builds the parameters step.
    *
-   * @param missionContext the context carrying the selected mission type
+   * @param applicationContext the application context
    * @param launchLatitudeDeg the live launch latitude, for the inclination field's bounds
    * @param launchSite the live pad coordinates, for the launch window — empty while any of the
    *     three fields is unreadable, which is what keeps a window from being computed on a
@@ -188,11 +188,11 @@ public class StepParameters implements StepValues {
    *     Runnable::run} searches them on the caller's
    */
   public StepParameters(
-      MissionContext missionContext,
+      ApplicationContext applicationContext,
       DoubleSupplier launchLatitudeDeg,
       Supplier<Optional<SiteCoordinates>> launchSite,
       Executor windowSearch) {
-    this.missionContext = missionContext;
+    this.missionContext = applicationContext.missionContext();
     this.launchSite = launchSite;
     this.planning = new PlanningModel(windowSearch);
     root = new Container(new BoxLayout(Axis.Y, FillMode.None));
@@ -251,7 +251,7 @@ public class StepParameters implements StepValues {
     // Two columns rather than two stacked blocks: the root is pinned to FormStyles.CONTENT_HEIGHT
     // and nothing clips, so what overflows lands on the footer.
     launchDateField = new ValueField(DATE_FIELD_W, "UTC", "");
-    launchDateField.setText(TimeConverter.formatDate(OrekitTime.utcNow()));
+    launchDateField.setText(TimeConverter.formatDate(applicationContext.clock().now()));
 
     windowList = new PopupList(WINDOW_LIST_W, List.of(), WINDOW_LIST_LABEL);
     windowList.fixLabel(WINDOW_LIST_LABEL);

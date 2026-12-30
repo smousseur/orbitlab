@@ -135,10 +135,7 @@ public class MissionWizardWidget implements AutoCloseable {
     // follow them.
     stepParameters =
         new StepParameters(
-            missionContext,
-            stepLaunchSite::currentLatitude,
-            stepLaunchSite::currentSite,
-            windowSearch);
+            context, stepLaunchSite::currentLatitude, stepLaunchSite::currentSite, windowSearch);
     stepPanels.put(MissionWizardStep.PARAMETERS, stepParameters.getNode());
     stepMissionType =
         new StepMissionType(
