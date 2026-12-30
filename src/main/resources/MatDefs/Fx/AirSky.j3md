@@ -1,0 +1,44 @@
+MaterialDef AirSky {
+
+    MaterialParameters {
+        // The planet and its air. Set once, from AirModel, AirTables and GlobeShape; the centre
+        // every frame. The same names as in WrapLighting.j3md: see Air.glsllib for each.
+        Vector3 AirCentre
+        Float AirStretch
+        Vector3 AirRadii
+        Vector4 AirMolecules
+        Vector4 AirHaze
+        Vector3 AirOzone
+        Vector2 AirOzoneLayer
+        Vector3 AirNoonGain
+        Float AirSunBrightness
+        Float AirExposure
+        Int AirSteps
+        Texture2D AirSunlight -LINEAR
+        Texture2D AirBounced -LINEAR
+
+        // The Sun, and what may hide it: those of the globe under this sky, set every frame.
+        Vector3 OccluderPosition : 0.0 0.0 0.0
+        Float OccluderRadius : 0.0
+        Vector3 SunDirection : 0.0 0.0 1.0
+        Float SunApparentRadius : 0.0
+    }
+
+    // Deliberately no Glow technique: the bloom only takes what shines by itself.
+    Technique {
+        VertexShader   GLSL150: MatDefs/Fx/AirSky.vert
+        FragmentShader GLSL150: MatDefs/Fx/AirSky.frag
+
+        WorldParameters {
+            ProjectionMatrix
+            CameraPosition
+            CameraLeft
+            CameraUp
+            CameraDirection
+        }
+
+        Defines {
+            AIR_STEPS : AirSteps
+        }
+    }
+}

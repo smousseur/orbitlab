@@ -10,10 +10,10 @@ import org.junit.jupiter.api.Test;
  * that the shadow the Moon casts on the Earth is <em>localised</em> — a point under the Moon's
  * shadow darkens, a point elsewhere on the same lit hemisphere does not. {@link
  * EclipseGeometry#illuminationFraction} is what the shader evaluates per fragment
- * (`WrapLighting.frag`'s {@code eclipseIllumination}, same formula) — this test evaluates it
- * directly at several points on the Earth's surface instead of once at the Earth's centre, since
- * the centre is never a meaningful eclipse point (it sits under thousands of km of rock, never in
- * anyone's shadow) and the whole point of L3 is spatial variation across the surface.
+ * (`Eclipse.glsllib`'s {@code eclipseIllumination}, same formula) — this test evaluates it directly
+ * at several points on the Earth's surface instead of once at the Earth's centre, since the centre
+ * is never a meaningful eclipse point (it sits under thousands of km of rock, never in anyone's
+ * shadow) and the whole point of L3 is spatial variation across the surface.
  */
 class EarthEclipseSpotTest {
 
@@ -58,7 +58,7 @@ class EarthEclipseSpotTest {
     assertTrue(illumination > 0.99, "a point 90 degrees away must be unaffected: " + illumination);
   }
 
-  /** Mirrors what {@code WrapLighting.frag}'s {@code eclipseIllumination(vPosWorld)} computes. */
+  /** Mirrors what {@code Eclipse.glsllib}'s {@code eclipseIllumination(vPosWorld)} computes. */
   private static double illuminationAt(
       Vector3D surfacePoint, Vector3D moonPosition, Vector3D sunPosition) {
     Vector3D toMoon = moonPosition.subtract(surfacePoint);

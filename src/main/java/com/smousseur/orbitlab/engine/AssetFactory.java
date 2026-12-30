@@ -494,6 +494,24 @@ public class AssetFactory {
   }
 
   /**
+   * Creates the material of the sky, to be given an air and a light before it is drawn.
+   *
+   * <p><b>{@link RenderState.BlendMode#PremultAlpha}</b>: the shader writes the light of the air
+   * and, as alpha, the share of the stars and of the orbits behind it that does not get through.
+   * Depth tested, for the globe and the rocket to spare it their pixels, and not written.
+   *
+   * @return the material
+   */
+  public Material createAirSky() {
+    Material material = new Material(assetManager, "MatDefs/Fx/AirSky.j3md");
+    RenderState state = material.getAdditionalRenderState();
+    state.setBlendMode(RenderState.BlendMode.PremultAlpha);
+    state.setDepthWrite(false);
+    state.setFaceCullMode(RenderState.FaceCullMode.Off);
+    return material;
+  }
+
+  /**
    * The value noise every plasma volume's turbulence is read from, built once and shared.
    *
    * <p>The prototype hashed eight lattice corners per noise lookup, 48 per sample, and that hashing

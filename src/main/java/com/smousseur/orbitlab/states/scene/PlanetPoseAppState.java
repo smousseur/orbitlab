@@ -358,16 +358,10 @@ public final class PlanetPoseAppState extends BaseAppState {
    * <p>Reuses {@link EclipseGeometry#sunApparentRadius}, the L1 vessel case's shared static utility
    * — no duplicated formula.
    *
-   * <p><b>Scoped to a body shown by its own focus, not a lunar mission's viewpoint.</b> The near
-   * viewport's single globe sits at whatever offset {@code FloatingOriginAppState} gives {@code
-   * nearFrame} that frame — zero when a planet is focused, but the negated spacecraft position when
-   * a mission is followed. Computing the Earth-Moon delta directly (as done here) is exact for the
-   * first case and carries a small, undocumented-until-now error in the second — a spacecraft near
-   * either body offsets its assumed centre by its own orbital radius, a fraction of a degree
-   * against the ~384 000 km Earth-Moon baseline. Reading {@code nearFrame}'s actual offset would
-   * fix it, but that is a cross-state read {@code FloatingOriginAppState}'s own docstring warns is
-   * order- sensitive (the RND-1 lesson); not worth it for an effect that only matters while the
-   * eclipsed body happens to also be the backdrop of an active lunar mission.
+   * <p><b>The occulter is given relative to the eclipsed body</b>, whose view adds where its globe
+   * stands. While a mission is followed that is where the last frame left it, {@code
+   * FloatingOriginAppState} running after this state: the shadow is one frame behind, 130 m on the
+   * ground for a low orbit in real time.
    *
    * @param presenter the eclipsed body's presenter, whose view receives the occluder
    * @param occluderBody the body doing the occulting

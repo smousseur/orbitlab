@@ -11,7 +11,8 @@ import org.orekit.utils.Constants;
  * <p>Space is stretched along the pole until the globe is a sphere, where a line of sight meets it
  * by the usual quadratic. Both the hover ({@code GlobeCover}) and the shaders of a mission's trace
  * ({@code MatDefs/Fx/GlobeCover.glsllib}) read it from here: a trace is designated where it is
- * drawn, and nowhere else.
+ * drawn, and nowhere else. So does the sky of a planet ({@code MatDefs/Fx/AirSky.frag}), which
+ * stops where the globe starts.
  *
  * @param equatorialRadius the radius at the equator, in the units of the view it is drawn in
  * @param polarRadius the radius at the poles, in the same units

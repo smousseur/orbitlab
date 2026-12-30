@@ -4,6 +4,8 @@ import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Spatial;
+import com.smousseur.orbitlab.engine.scene.atmosphere.Air;
+import java.util.Optional;
 
 /**
  * Interface for rendering a body (planet or spacecraft) in the 3D scene. Implementations manage the
@@ -156,4 +158,16 @@ public interface BodyView {
       float occluderRadiusWorld,
       Vector3f sunDirectionWorld,
       float sunApparentRadiusRadians) {}
+
+  /**
+   * Draws this body's globe through its air, from this frame on, and says under which light it is
+   * drawn: that of the sky around it.
+   *
+   * @param air the air, that of this body
+   * @return the light of the globe, or empty while there is no globe to be drawn — which is the
+   *     default, for views without one
+   */
+  default Optional<Sunlight> wearAir(Air air) {
+    return Optional.empty();
+  }
 }

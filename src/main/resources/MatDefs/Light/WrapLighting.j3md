@@ -28,6 +28,22 @@ MaterialDef Wrap Lighting {
         // The Sun's angular radius as seen from this body, in radians — needed to turn a hard
         // eclipse boundary into the real penumbra gradient.
         Float SunApparentRadius : 0.0
+
+        // The air the ground is seen through, on a globe that has some: given by Air.java, absent
+        // from every other material. The same names as in AirSky.j3md: see Air.glsllib for each.
+        Vector3 AirCentre
+        Float AirStretch
+        Vector3 AirRadii
+        Vector4 AirMolecules
+        Vector4 AirHaze
+        Vector3 AirOzone
+        Vector2 AirOzoneLayer
+        Vector3 AirNoonGain
+        Float AirSunBrightness
+        Float AirExposure
+        Int AirSteps
+        Texture2D AirSunlight -LINEAR
+        Texture2D AirBounced -LINEAR
     }
 
     Technique {
@@ -41,11 +57,14 @@ MaterialDef Wrap Lighting {
             WorldViewProjectionMatrix
             WorldViewMatrix
             NormalMatrix
+            CameraPosition
         }
 
         Defines {
             DIFFUSEMAP : DiffuseMap
             MATERIAL_COLORS : UseMaterialColors
+            AIR : AirSunlight
+            AIR_STEPS : AirSteps
         }
     }
 }

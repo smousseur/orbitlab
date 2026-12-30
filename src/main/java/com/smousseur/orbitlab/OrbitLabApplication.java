@@ -35,6 +35,7 @@ import com.smousseur.orbitlab.states.camera.NearCameraSyncAppState;
 import com.smousseur.orbitlab.states.camera.OrbitCameraAppState;
 import com.smousseur.orbitlab.states.camera.ViewModeAppState;
 import com.smousseur.orbitlab.states.ephemeris.EphemerisAppState;
+import com.smousseur.orbitlab.states.fx.AtmosphereAppState;
 import com.smousseur.orbitlab.states.fx.LightningAppState;
 import com.smousseur.orbitlab.states.fx.PostFxAppState;
 import com.smousseur.orbitlab.states.help.AboutAppState;
@@ -165,8 +166,8 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
   }
 
   /**
-   * Attaches the states, in the order they are initialised and closed. The two that hang on a view
-   * are attached with it, by {@link #openViews}.
+   * Attaches the states, in the order they are initialised and closed. The three that hang on a
+   * view are attached with it, by {@link #openViews}.
    */
   void attachStates(ApplicationContext applicationContext, SettingsStore settingsStore) {
     simulation = applicationContext;
@@ -296,6 +297,7 @@ public class OrbitLabApplication extends SimpleApplication implements Model3dAtt
     getStateManager().getState(PickState.class).addCollisionRoot(guiPost, PickState.PICK_LAYER_GUI);
 
     stateManager.attach(new NearCameraSyncAppState(applicationContext, nearCam));
+    stateManager.attach(new AtmosphereAppState(applicationContext));
 
     stateManager.attach(
         new PostFxAppState(applicationContext, nearViewport, skyViewport, farViewport));

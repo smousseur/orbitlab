@@ -10,7 +10,7 @@ import org.hipparchus.util.FastMath;
  * occulted disk (the Sun) that stays lit behind an occulder — ombre and pénombre together, from the
  * classic circle-circle intersection area, not a hard step.
  *
- * <p>This is the CPU-side reference for {@code MatDefs/Light/WrapLighting.frag}'s per-fragment
+ * <p>This is the CPU-side reference for {@code MatDefs/Light/Eclipse.glsllib}'s per-fragment
  * occlusion test: the shader evaluates the same formula per fragment, this class evaluates it once
  * for a single point and is what the unit tests — including the agreement check against Orekit's
  * own {@code EclipseDetector} — exercise directly.

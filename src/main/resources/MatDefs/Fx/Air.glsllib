@@ -1,0 +1,180 @@
+// The light of a planet's air: what it scatters towards the eye, and what it lets through of what
+// lies behind it. Used by the sky (AirSky.frag) and by the globe (WrapLighting.frag, under AIR),
+// which therefore meet at the horizon. Needs Eclipse.glsllib, imported before it.
+//
+// After S. Hillaire, "A Scalable and Production Ready Sky and Atmosphere Rendering Technique"
+// (2020): the two tables of AirTables.java, then a few steps along each ray.
+//
+// Places are relative to the planet's centre, in kilometres, in a space stretched along the pole
+// until the ground is a sphere (GlobeShape.stretch()). Lengths along a ray are the real ones.
+
+// The planet's centre, in world space.
+uniform vec3 m_AirCentre;
+uniform float m_AirStretch;
+// The radii of the ground, of the top of the air, and of what hides the sky, a little under the
+// ground: GlobeShape.coverRadius().
+uniform vec3 m_AirRadii;
+// AirModel: what the molecules scatter per kilometre, and the height they thin out over...
+uniform vec4 m_AirMolecules;
+// ...what the haze scatters and takes, the height it thins out over, how much it scatters ahead...
+uniform vec4 m_AirHaze;
+// ...what the ozone takes, and the height and half width of its layer.
+uniform vec3 m_AirOzone;
+uniform vec2 m_AirOzoneLayer;
+// By how much the Sun is brighter over the air than on the ground at noon: AirModel.noonGain().
+uniform vec3 m_AirNoonGain;
+// The brightness of the Sun on the ground at noon, and that of the picture.
+uniform float m_AirSunBrightness;
+uniform float m_AirExposure;
+// AirTables: across for the length of the ray to the Sun, up for the height.
+uniform sampler2D m_AirSunlight;
+// AirTables: across for the height of the Sun, up for that of the place.
+uniform sampler2D m_AirBounced;
+
+const float AIR_PI = 3.14159265359;
+// Sizes of the two tables, AirTables.SUNLIGHT_WIDTH, SUNLIGHT_HEIGHT and BOUNCED_SIZE.
+const vec2 AIR_SUNLIGHT_SIZE = vec2(256.0, 64.0);
+const vec2 AIR_BOUNCED_SIZE = vec2(32.0, 32.0);
+// Nothing is looked up lower than a metre over the ground. The facets of the globe run up to half a
+// kilometre under it: what is drawn there is lit and veiled as the ground above it.
+const float AIR_LOWEST = 0.001;
+// Half the width of the Sun, in radians: the time it takes to go behind the horizon.
+const float AIR_SUN_RADIUS = 0.0047;
+
+vec3 airStretched(vec3 v) {
+    // The pole is taken where the inertial frame has it, up in the scene, as in GlobeCover.glsllib.
+    return vec3(v.x, v.y * (1.0 + m_AirStretch), v.z);
+}
+
+// Texel centres, for the first and the last values of a table to be read at 0 and at 1.
+//
+// The level is given rather than left to the card. Left to it, the card works it out from the
+// neighbouring pixels at each step, on tables that have no other level: the night side of the globe
+// then costs twice the lit side, measured.
+vec3 airRead(sampler2D table, vec2 uv, vec2 size) {
+    return textureLod(table, (clamp(uv, 0.0, 1.0) * (size - 1.0) + 0.5) / size, 0.0).rgb;
+}
+
+// The part of a ray inside a sphere, from where it passes closest to the centre rather than by the
+// usual discriminant: the squares of these lengths are too large for a float.
+bool airCrossing(vec3 from, vec3 along, float radius, out float enters, out float leaves) {
+    float scale = dot(along, along);
+    float closest = -dot(from, along) / scale;
+    float miss = length(from + along * closest);
+    float halfChordSquared = (radius - miss) * (radius + miss) / scale;
+    enters = 0.0;
+    leaves = 0.0;
+    if (halfChordSquared <= 0.0) {
+        return false;
+    }
+    float halfChord = sqrt(halfChordSquared);
+    enters = max(0.0, closest - halfChord);
+    leaves = closest + halfChord;
+    return leaves > 0.0;
+}
+
+// The share of sunlight that reaches a place through the air, the ground hiding the Sun.
+vec3 airSunlight(float radius, float sunCosine) {
+    float ground = m_AirRadii.x;
+    float top = m_AirRadii.y;
+    float sunk = sunCosine + sqrt(max(0.0, 1.0 - (ground / radius) * (ground / radius)));
+    float visible = smoothstep(-AIR_SUN_RADIUS, AIR_SUN_RADIUS, sunk);
+
+    float horizon = sqrt((top - ground) * (top + ground));
+    float tangent = sqrt(max(0.0, (radius - ground) * (radius + ground)));
+    float reach = -radius * sunCosine
+        + sqrt(max(0.0, radius * radius * (sunCosine * sunCosine - 1.0) + top * top));
+    float shortest = top - radius;
+    vec2 uv = vec2((reach - shortest) / (tangent + horizon - shortest), tangent / horizon);
+    return airRead(m_AirSunlight, uv, AIR_SUNLIGHT_SIZE) * visible;
+}
+
+// The light the air sends towards the eye between two lengths along a ray, and what it lets through.
+//
+// The steps are drawn together around the lowest point of the ray, where the air is thickest.
+//
+// eye, sight: the ray, in world space. from, along: the same, relative to the centre and stretched.
+vec3 airScattered(
+        vec3 eye, vec3 sight, vec3 from, vec3 along, float begins, float ends, out vec3 through) {
+    float ground = m_AirRadii.x;
+    float cosine = dot(sight, m_SunDirection);
+    float ahead = m_AirHaze.w;
+    float moleculesPhase = 3.0 / (16.0 * AIR_PI) * (1.0 + cosine * cosine);
+    float hazePhase = 3.0 / (8.0 * AIR_PI) * ((1.0 - ahead * ahead) * (1.0 + cosine * cosine))
+        / ((2.0 + ahead * ahead) * pow(1.0 + ahead * ahead - 2.0 * ahead * cosine, 1.5));
+
+    float lowest = clamp(-dot(from, along) / dot(along, along), begins, ends);
+    float before = lowest - begins;
+    float after = ends - lowest;
+    float split = before / max(1e-6, before + after);
+
+    vec3 light = vec3(0.0);
+    through = vec3(1.0);
+    float done = begins;
+    for (int i = 1; i <= AIR_STEPS; i++) {
+        float share = float(i) / float(AIR_STEPS);
+        float next;
+        if (share <= split) {
+            float left = (split - share) / max(1e-6, split);
+            next = lowest - before * left * left;
+        } else {
+            float past = (share - split) / max(1e-6, 1.0 - split);
+            next = lowest + after * past * past;
+        }
+        float way = 0.5 * (done + next);
+        float stretch = next - done;
+        done = next;
+
+        vec3 place = from + along * way;
+        float radius = max(length(place), ground + AIR_LOWEST);
+        float height = radius - ground;
+        float sunCosine = dot(place, m_SunDirection) / radius;
+
+        vec3 molecules = m_AirMolecules.rgb * exp(-height / m_AirMolecules.a);
+        float haze = exp(-height / m_AirHaze.z);
+        float ozone = max(0.0, 1.0 - abs(height - m_AirOzoneLayer.x) / m_AirOzoneLayer.y);
+        vec3 taken = molecules + m_AirHaze.y * haze + m_AirOzone * ozone;
+
+        vec2 bouncedAt = vec2(0.5 + 0.5 * sunCosine, height / (m_AirRadii.y - ground));
+        vec3 source = (molecules * moleculesPhase + m_AirHaze.x * haze * hazePhase)
+                * airSunlight(radius, sunCosine)
+            + (molecules + m_AirHaze.x * haze)
+                * airRead(m_AirBounced, bouncedAt, AIR_BOUNCED_SIZE);
+        source *= eclipseIllumination(eye + sight * way);
+
+        vec3 kept = exp(-taken * stretch);
+        light += through * source * (1.0 - kept) / max(taken, vec3(1e-9));
+        through *= kept;
+    }
+    return light * m_AirSunBrightness * m_AirNoonGain;
+}
+
+// Light as the picture shows it, which never goes past white: the scene has no tone mapping.
+vec3 airExposed(vec3 light) {
+    return 1.0 - exp(-light * m_AirExposure);
+}
+
+// What the Sun's light is on the ground, against the white it is at noon.
+vec3 airOnTheGround(vec3 groundWorld) {
+    float radius = m_AirRadii.x + AIR_LOWEST;
+    float sunCosine = dot(normalize(airStretched(groundWorld - m_AirCentre)), m_SunDirection);
+    return airSunlight(radius, sunCosine) * m_AirNoonGain;
+}
+
+// The ground seen through the air. The share of its colour that no light explains, the faint one
+// the night side is drawn with, is left as it is: it stands for no light the air could take.
+vec3 airOver(vec3 eye, vec3 groundWorld, vec3 unlit, vec3 lit) {
+    vec3 toGround = groundWorld - eye;
+    float reach = length(toGround);
+    vec3 sight = toGround / reach;
+    vec3 from = airStretched(eye - m_AirCentre);
+    vec3 along = airStretched(sight);
+    float enters;
+    float leaves;
+    if (!airCrossing(from, along, m_AirRadii.y, enters, leaves) || enters >= reach) {
+        return lit;
+    }
+    vec3 through;
+    vec3 light = airScattered(eye, sight, from, along, enters, min(leaves, reach), through);
+    return unlit + (lit - unlit) * through + airExposed(light);
+}

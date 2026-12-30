@@ -1,0 +1,172 @@
+package com.smousseur.orbitlab.states.fx;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+
+import com.jme3.app.LegacyApplication;
+import com.jme3.asset.DesktopAssetManager;
+import com.jme3.math.Quaternion;
+import com.jme3.math.Vector3f;
+import com.jme3.renderer.Camera;
+import com.jme3.scene.Geometry;
+import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
+import com.jme3.scene.Spatial.CullHint;
+import com.smousseur.orbitlab.app.ApplicationContext;
+import com.smousseur.orbitlab.core.OrbitlabException;
+import com.smousseur.orbitlab.core.SolarSystemBody;
+import com.smousseur.orbitlab.engine.AssetFactory;
+import com.smousseur.orbitlab.engine.scene.atmosphere.Air;
+import com.smousseur.orbitlab.engine.scene.body.BodyView;
+import com.smousseur.orbitlab.engine.scene.body.Sunlight;
+import com.smousseur.orbitlab.engine.scene.planet.PlanetPresenter;
+import com.smousseur.orbitlab.simulation.OrekitService;
+import java.time.Duration;
+import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** When the sky is drawn: around the Earth's globe, and never without it. */
+class AtmosphereAppStateTest {
+
+  private static final Sunlight LIGHT =
+      new Sunlight(new Vector3f(384_000f, 0f, 0f), 1_737f, Vector3f.UNIT_X, 0.00465f);
+
+  private final Globe earth = new Globe();
+  private final Globe mars = new Globe();
+  private LegacyApplication app;
+  private ApplicationContext context;
+  private AtmosphereAppState state;
+
+  /** A planet whose globe is there or not, and that remembers the air it was given. */
+  private static final class Globe implements BodyView {
+    private final Node anchor = new Node();
+    private boolean drawn = true;
+    private Air worn;
+
+    @Override
+    public Optional<Sunlight> wearAir(Air air) {
+      worn = air;
+      return drawn ? Optional.of(LIGHT) : Optional.empty();
+    }
+
+    @Override
+    public Spatial spatial() {
+      return anchor;
+    }
+
+    @Override
+    public Spatial nearSpatial() {
+      return anchor;
+    }
+
+    @Override
+    public void setPositionWorld(Vector3f position) {}
+
+    @Override
+    public void setRotationWorld(Quaternion rotation) {}
+
+    @Override
+    public void updateScreen(Camera cam, boolean allow3d) {}
+
+    @Override
+    public void setVisible(boolean visible) {}
+
+    @Override
+    public void detach() {}
+  }
+
+  @BeforeAll
+  static void prepareTheAssets() {
+    OrekitService.get().initialize();
+    try {
+      AssetFactory.init(new DesktopAssetManager(true));
+    } catch (OrbitlabException alreadyInitialized) {
+      // Another test class got there first: its asset manager serves just as well.
+    }
+  }
+
+  @BeforeEach
+  void lookAtTheEarth() {
+    context = new ApplicationContext((bucket, model) -> {}, new Node("root"), new Node("gui"));
+    context.addPlanet(SolarSystemBody.EARTH, new PlanetPresenter(SolarSystemBody.EARTH, earth));
+    context.addPlanet(SolarSystemBody.MARS, new PlanetPresenter(SolarSystemBody.MARS, mars));
+    context.focusView().viewPlanet(SolarSystemBody.EARTH);
+    app = new LegacyApplication();
+    state = new AtmosphereAppState(context);
+    app.getStateManager().attach(state);
+    Assertions.assertTimeoutPreemptively(Duration.ofSeconds(20), this::waitForTheAir);
+  }
+
+  private void waitForTheAir() throws InterruptedException {
+    while (earth.worn == null) {
+      frame();
+      Thread.sleep(20);
+    }
+  }
+
+  @AfterEach
+  void leave() {
+    app.getStateManager().cleanup();
+  }
+
+  @Test
+  void theSkyIsDrawnAroundTheEarthUnderTheLightOfItsGlobe() {
+    earth.anchor.setLocalTranslation(0f, -6_778f, 0f);
+    frame();
+
+    assertEquals(CullHint.Never, sky().getLocalCullHint());
+    assertSame(LIGHT.occluderPosition(), sky().getMaterial().getParamValue("OccluderPosition"));
+    assertEquals(new Vector3f(0f, -6_778f, 0f), sky().getMaterial().getParamValue("AirCentre"));
+  }
+
+  @Test
+  void thereIsNoSkyWithoutTheGlobe() {
+    earth.drawn = false;
+    frame();
+
+    assertEquals(CullHint.Always, sky().getLocalCullHint());
+  }
+
+  /** As in a flight to a spacecraft, which can go round another body than the view's by then. */
+  @Test
+  void thereIsNoSkyWhileTheFrameShowsAnotherGlobe() {
+    earth.anchor.setCullHint(CullHint.Always);
+    frame();
+
+    assertEquals(CullHint.Always, sky().getLocalCullHint());
+  }
+
+  @Test
+  void thereIsNoSkyAroundAnotherPlanet() {
+    context.focusView().viewPlanet(SolarSystemBody.MARS);
+    frame();
+
+    assertEquals(CullHint.Always, sky().getLocalCullHint());
+    assertNull(mars.worn);
+
+    context.focusView().viewPlanet(SolarSystemBody.EARTH);
+    frame();
+    assertEquals(CullHint.Never, sky().getLocalCullHint());
+  }
+
+  @Test
+  void theStateTakesItsSkyAway() {
+    app.getStateManager().detach(state);
+    frame();
+
+    assertNull(sky());
+  }
+
+  private void frame() {
+    app.getStateManager().update(1f / 60f);
+  }
+
+  private Geometry sky() {
+    return (Geometry) context.sceneGraph().getNearRoot().getChild("AirSky");
+  }
+}

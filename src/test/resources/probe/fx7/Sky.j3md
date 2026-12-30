@@ -1,0 +1,31 @@
+MaterialDef Fx7ProbeSky {
+    MaterialParameters {
+        Vector3 PlanetCentre
+        Vector3 Pole
+        Float Stretch
+        Vector3 SunDir
+        Float SunLight
+        Float Exposure
+        Float StarVeil
+        Int Steps
+        Int LightSteps
+        Texture2D TransmittanceLut -LINEAR
+        Texture2D MultiLut -LINEAR
+    }
+    Technique {
+        VertexShader   GLSL150: probe/fx7/Sky.vert
+        FragmentShader GLSL150: probe/fx7/Sky.frag
+        WorldParameters {
+            ProjectionMatrix
+            CameraPosition
+            CameraLeft
+            CameraUp
+            CameraDirection
+        }
+        Defines {
+            STEPS : Steps
+            LIGHT_STEPS : LightSteps
+            TABLES : TransmittanceLut
+        }
+    }
+}

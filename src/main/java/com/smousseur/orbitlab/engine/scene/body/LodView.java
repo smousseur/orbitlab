@@ -6,10 +6,12 @@ import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.smousseur.orbitlab.engine.HoverConfig;
+import com.smousseur.orbitlab.engine.scene.atmosphere.Air;
 import com.smousseur.orbitlab.engine.scene.body.lod.BillboardIconView;
 import com.smousseur.orbitlab.engine.scene.body.lod.Model3dAttacher;
 import com.smousseur.orbitlab.engine.scene.body.lod.Model3dView;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
@@ -212,5 +214,10 @@ public final class LodView implements BodyView {
       float sunApparentRadiusRadians) {
     model3dView.setOccluder(
         occluderPositionWorld, occluderRadiusWorld, sunDirectionWorld, sunApparentRadiusRadians);
+  }
+
+  @Override
+  public Optional<Sunlight> wearAir(Air air) {
+    return lastShow3d ? model3dView.wearAir(air) : Optional.empty();
   }
 }
