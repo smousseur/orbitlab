@@ -9,6 +9,7 @@ MaterialDef Earth Surface {
         Texture2D CloudsAndWaterMap -LINEAR
         // Red and green: the slopes to the east and to the north.
         Texture2D ReliefMap -LINEAR
+        // How bright the lights of the ground are at night, as the picture is published.
         Texture2D CitiesMap -LINEAR
 
         // How bright a white surface facing the Sun is drawn: LightningAppState.SUN_BRIGHTNESS.
@@ -17,9 +18,21 @@ MaterialDef Earth Surface {
         // The twilight of every other globe: see FallOffFactor in WrapLighting.j3md.
         Float FallOffFactor : 0.3
 
-        // What is left to see on the night side: the share the other globes are drawn with, their
-        // Ambient, 0.1, under the ambient light of the scene, 0.3.
-        Float NightAmbient : 0.03
+        // What is left to see on the night side. Less than the other globes have, 0.03, their Ambient
+        // under the ambient light of the scene, for the cities to stand out; but not nothing, or the
+        // globe would vanish over the Pacific, which has none. Chosen by eye.
+        Float NightAmbient : 0.018
+
+        // The colour of the brightest city, chosen by eye, as the settings below.
+        Vector3 CityLight : 1.0 0.74 0.42
+        // How much fainter a small town is than a large city: a power of the published picture, in
+        // which they are close.
+        Float CityContrast : 1.4
+        // The sines of the heights of the Sun the cities light up between: all on at 7 degrees under
+        // the horizon, all off at 1 degree over it.
+        Vector2 CityDusk : -0.12 0.02
+        // How much of a city the thickest cloud hides.
+        Float CloudOverCities : 0.85
 
         // The white of the thickest cloud, chosen by eye on pictures of the whole globe.
         Float CloudWhite : 0.88

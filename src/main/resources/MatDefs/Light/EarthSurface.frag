@@ -10,10 +10,15 @@ uniform mat4 g_WorldMatrix;
 
 uniform sampler2D m_GroundMap;
 uniform sampler2D m_CloudsAndWaterMap;
+uniform sampler2D m_CitiesMap;
 
 uniform float m_SunBrightness;
 uniform float m_FallOffFactor;
 uniform float m_NightAmbient;
+uniform vec3 m_CityLight;
+uniform float m_CityContrast;
+uniform vec2 m_CityDusk;
+uniform float m_CloudOverCities;
 uniform float m_CloudWhite;
 uniform float m_CloudHeight;
 uniform float m_CloudShadow;
@@ -49,6 +54,14 @@ float throughTheClouds(vec3 up, float sunCosine) {
     return 1.0 - m_CloudShadow * cloud;
 }
 
+// The lights of the cities, lit by the clock rather than by the dark: the height of the Sun decides
+// alone, for the shadow of the Moon to cross them without lighting them.
+vec3 cityLights(float sunCosine, float cloud) {
+    float night = 1.0 - smoothstep(m_CityDusk.x, m_CityDusk.y, sunCosine);
+    float city = pow(texture2D(m_CitiesMap, texCoord).r, m_CityContrast);
+    return m_CityLight * city * night * (1.0 - m_CloudOverCities * cloud);
+}
+
 void main() {
     vec3 up = normalize(vNormalWorld);
     float sunCosine = dot(up, m_SunDirection);
@@ -65,6 +78,7 @@ void main() {
 
     vec3 unlit = mix(ground, white, cloud) * m_NightAmbient;
     vec3 color = unlit + mix(ground * throughTheClouds(up, sunCosine), white, cloud) * sunlight;
+    color += cityLights(sunCosine, cloud);
 
 #ifdef AIR
     color = airDithered(airOver(g_CameraPosition, vPosWorld, unlit, color));

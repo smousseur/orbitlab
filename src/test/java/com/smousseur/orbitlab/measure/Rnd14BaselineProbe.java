@@ -96,7 +96,8 @@ import org.orekit.utils.Constants;
  * <p>Two environment variables shorten a run: {@code RND14_VIEWS}, a regular expression on the
  * names of the views to take, and {@code RND14_TIMES=no}, to leave the card's times out. A third,
  * {@code RND14_GRID=yes}, adds the Earth and the Moon under the calibration grid of the G key; a
- * fourth, {@code RND14_CLOUDS=yes}, the pictures the place of the clouds' shadow is read from.
+ * fourth, {@code RND14_CLOUDS=yes}, the pictures the place of the clouds' shadow is read from; a
+ * fifth, {@code RND14_NIGHT=yes}, those the light of the cities is read from.
  */
 @EnabledIfSystemProperty(named = "orbitlab.probe", matches = "true")
 class Rnd14BaselineProbe {
@@ -105,6 +106,7 @@ class Rnd14BaselineProbe {
   private static final boolean TIMES = !"no".equals(System.getenv("RND14_TIMES"));
   private static final boolean GRID = "yes".equals(System.getenv("RND14_GRID"));
   private static final boolean CLOUDS = "yes".equals(System.getenv("RND14_CLOUDS"));
+  private static final boolean NIGHT = "yes".equals(System.getenv("RND14_NIGHT"));
 
   private static final int WIDTH = 1280;
   private static final int HEIGHT = 720;
@@ -333,6 +335,27 @@ class Rnd14BaselineProbe {
           }
         }
       }
+      if (NIGHT) {
+        for (int height : List.of(5, 1, -3, -7, -20)) {
+          for (String look : List.of("", "-eteintes")) {
+            above(
+                "villes-caire" + height + look,
+                30.12,
+                31.35,
+                7_100,
+                sinkingTo(height, 30.12, 31.35, launch));
+          }
+        }
+        for (String look : List.of("", "-eteintes", "-sans-voile")) {
+          above("villes-xian" + look, 34.26, 108.92, 7_100, sinkingTo(-40, 34.26, 108.92, launch));
+          above(
+              "villes-dallas" + look, 32.89, -96.79, 7_100, sinkingTo(-40, 32.89, -96.79, launch));
+        }
+        above("nuit-jointure-180", 5, 180, 9_000, sinkingTo(-60, 5, 180, launch));
+        above("nuit-jointure-nord", 66, 180, 7_900, sinkingTo(-15, 66, 180, launch));
+        above("nuit-pole-nord", 88, 0, 8_500, sinkingTo(-22, 88, 0, date(WINTER)));
+        above("nuit-pole-sud", -88, 0, 8_500, sinkingTo(-22, -88, 0, date(SUMMER)));
+      }
       above("antilles-reflet", 14, -62, 7_900, sinkingTo(74, 14, -62, noonAfter(14, -62, launch)));
       above("bahamas-jour", 25, -77, 7_900, sinkingTo(50, 25, -77, noonAfter(25, -77, launch)));
       above("ombre-lune", 25.128, -104.487, 8_100, date("2024-04-08 18:17:13"));
@@ -496,6 +519,11 @@ class Rnd14BaselineProbe {
           part.getMaterial()
               .setFloat("CloudShadow", name.matches("nuages-.*(ombre|gris)") ? 0f : 0.65f);
           part.getMaterial().setFloat("CloudWhite", name.endsWith("-gris") ? 0.44f : 0.88f);
+          part.getMaterial()
+              .setVector3(
+                  "CityLight",
+                  name.endsWith("-eteintes") ? new Vector3f() : new Vector3f(1f, 0.74f, 0.42f));
+          part.getMaterial().setFloat("CloudOverCities", name.endsWith("-sans-voile") ? 0f : 0.85f);
         }
       }
     }

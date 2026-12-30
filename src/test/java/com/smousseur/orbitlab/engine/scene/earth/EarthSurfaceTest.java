@@ -13,6 +13,7 @@ import com.jme3.asset.DesktopAssetManager;
 import com.jme3.asset.StreamAssetInfo;
 import com.jme3.material.MatParam;
 import com.jme3.material.Material;
+import com.jme3.math.Vector2f;
 import com.jme3.renderer.Caps;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Mesh;
@@ -22,10 +23,14 @@ import com.jme3.util.BufferUtils;
 import java.io.ByteArrayInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LogEvent;
@@ -37,6 +42,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** The Earth has its surface, or keeps the one it came with, and the log says which and why. */
 class EarthSurfaceTest {
@@ -104,6 +110,30 @@ class EarthSurfaceTest {
     }
   }
 
+  /** What the shader reads and the material does not know stays at zero, without a word. */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "MatDefs/Light/EarthSurface.frag",
+        "MatDefs/Light/Eclipse.glsllib",
+        "MatDefs/Fx/Air.glsllib"
+      })
+  void theMaterialKnowsAllTheShaderReads(String source) throws IOException {
+    var surface = new Material(new DesktopAssetManager(true), "MatDefs/Light/EarthSurface.j3md");
+    Matcher read = Pattern.compile("uniform \\w+ m_(\\w+);").matcher(textOf(source));
+
+    assertTrue(read.find(), "reads no setting");
+    do {
+      assertNotNull(surface.getMaterialDef().getMaterialParam(read.group(1)), read.group(1));
+    } while (read.find());
+  }
+
+  private static String textOf(String source) throws IOException {
+    try (InputStream in = EarthSurface.class.getResourceAsStream("/" + source)) {
+      return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+    }
+  }
+
   @Test
   void theEarthFadesIntoItsNightAsTheOtherGlobesDo() {
     var surface = new Material(new DesktopAssetManager(true), "MatDefs/Light/EarthSurface.j3md");
@@ -111,6 +141,16 @@ class EarthSurfaceTest {
     assertEquals(
         standIn.<Float>getParamValue("FallOffFactor"),
         surface.<Float>getParamValue("FallOffFactor"));
+  }
+
+  /** All off before the Sun is well up, all on only once it has set, and never the other way. */
+  @Test
+  void theCitiesLightUpWhileTheSunSets() {
+    var surface = new Material(new DesktopAssetManager(true), "MatDefs/Light/EarthSurface.j3md");
+
+    Vector2f dusk = surface.getParamValue("CityDusk");
+    assertTrue(dusk.x < 0f, "all on at " + dusk.x);
+    assertTrue(dusk.y > 0f && dusk.y < surface.<Float>getParamValue("FallOffFactor"), "" + dusk.y);
   }
 
   @Test

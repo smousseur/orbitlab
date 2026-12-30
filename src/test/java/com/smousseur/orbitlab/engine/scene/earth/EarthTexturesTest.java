@@ -180,8 +180,9 @@ class EarthTexturesTest {
     for (double[] city : List.of(place(48.86, 2.35), place(35.7, 139.7), place(-23.55, -46.63))) {
       assertTrue(light(city) > 200, () -> city[0] + ", " + city[1] + ": " + light(city));
     }
+    // Drawn as it is, the faintest glow would be a haze over the oceans and the deserts at night.
     for (double[] dark : List.of(place(0, -150), place(23, 10), place(-4, -64), place(-80, 60))) {
-      assertTrue(light(dark) < 10, () -> dark[0] + ", " + dark[1] + ": " + light(dark));
+      assertEquals(0, light(dark), () -> dark[0] + ", " + dark[1]);
     }
   }
 
