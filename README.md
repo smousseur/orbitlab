@@ -142,6 +142,16 @@ xattr -dr com.apple.quarantine /path/to/Orbitlab.app
 
 ---
 
+## 🌍 Image Credits
+
+The Earth's textures are made by `./gradlew earthTextures` from pictures of the [NASA Earth Observatory](https://earthobservatory.nasa.gov):
+
+- **Ground** (Blue Marble Next Generation, August 2004) and **clouds** (Blue Marble, 2002): Reto Stöckli
+- **City lights** (Black Marble, 2016): Joshua Stevens, using Suomi NPP VIIRS data from Miguel Román, NASA GSFC
+- **Elevation**: Jesse Allen, using GEBCO data from the British Oceanographic Data Centre (BODC)
+
+---
+
 ## 📄 License
 
 OrbitLab is released under the [Apache License 2.0](LICENSE).

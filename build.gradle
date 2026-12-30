@@ -154,6 +154,21 @@ tasks.register('orbitGen', JavaExec) {
     maxHeapSize = '4g'
 }
 
+tasks.register('earthTextures', JavaExec) {
+    group = 'orbitlab'
+    description = "Makes the Earth's textures from the NASA pictures in -PearthOriginals=<folder> into src/main/resources/textures/earth. Names the address of a missing one."
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.smousseur.orbitlab.tools.earthtextures.EarthTexturesMain'
+    maxHeapSize = '4g'
+    doFirst {
+        def originals = findProperty('earthOriginals')
+        if (!originals) {
+            throw new GradleException('earthTextures needs the folder of the NASA pictures: -PearthOriginals=<folder>')
+        }
+        args originals, file('src/main/resources/textures/earth').absolutePath
+    }
+}
+
 tasks.register('datasetPack', JavaExec) {
     group = 'orbitlab'
     description = 'Prepares the dataset release -PdatasetTag=<tag> into build/dataset/<tag> and writes src/main/resources/dataset-manifest.json. Run after orbitGen.'
