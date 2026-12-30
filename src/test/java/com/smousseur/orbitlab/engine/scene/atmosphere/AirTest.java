@@ -31,6 +31,8 @@ import java.util.Arrays;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** The air on a globe and in the sky around it: the same one, under the same light. */
 class AirTest {
@@ -98,8 +100,11 @@ class AirTest {
     assertNull(ground.getMaterial().getParam("AirSunlight"));
   }
 
-  @Test
-  void theGlobeAndItsSkyAreUnderTheSameLight() {
+  /** The Earth's own material, and the one its stand-in wears with every other globe. */
+  @ParameterizedTest
+  @ValueSource(strings = {"MatDefs/Light/EarthSurface.j3md", "MatDefs/Light/WrapLighting.j3md"})
+  void theGlobeAndItsSkyAreUnderTheSameLight(String surface) {
+    ground.setMaterial(new Material(assets, surface));
     globe.onModelLoaded(ground);
     anchor.setLocalTranslation(0f, -6_778f, 0f);
     lightTheGlobe();
@@ -176,9 +181,10 @@ class AirTest {
     }
   }
 
-  @Test
-  void aGlobeWithoutAirIsDrawnByTheShaderItHad() {
-    Material plain = ground.getMaterial();
+  @ParameterizedTest
+  @ValueSource(strings = {"MatDefs/Light/EarthSurface.j3md", "MatDefs/Light/WrapLighting.j3md"})
+  void aGlobeWithoutAirIsDrawnByTheShaderItHad(String surface) {
+    Material plain = new Material(assets, surface);
 
     assertTrue(Air.fits(plain));
     assertFalse(Air.fits(new Material(assets, "Common/MatDefs/Misc/Unshaded.j3md")));

@@ -25,11 +25,13 @@ import com.smousseur.orbitlab.engine.scene.body.CoronaView;
 import com.smousseur.orbitlab.engine.scene.body.EclipseGeometry;
 import com.smousseur.orbitlab.engine.scene.body.LodView;
 import com.smousseur.orbitlab.engine.scene.body.lod.Model3dView;
+import com.smousseur.orbitlab.engine.scene.earth.EarthSurface;
 import com.smousseur.orbitlab.engine.scene.graph.SceneGraph;
 import com.smousseur.orbitlab.engine.scene.hover.HoverSubject;
 import com.smousseur.orbitlab.engine.scene.planet.PlanetPresenter;
 import com.smousseur.orbitlab.engine.view.JmeVectorAdapter;
 import com.smousseur.orbitlab.simulation.ephemeris.service.EphemerisServiceRegistry;
+import com.smousseur.orbitlab.states.fx.LightningAppState;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -60,10 +62,10 @@ public final class PlanetPoseAppState extends BaseAppState {
    * #SUN_CORONA}.
    *
    * <p>The Sun is the only body that gets one: it is also the only one that keeps its GLTF material
-   * rather than being re-materialised with {@code WrapLighting}, which has no {@code Glow}
-   * technique and therefore cannot bloom at all. Setting this explicitly rather than relying on the
-   * asset's own {@code emissiveFactor} is what keeps the bloom from silently disappearing the day
-   * the model is replaced.
+   * rather than being re-materialised with {@code WrapLighting} or {@code EarthSurface}, which have
+   * no {@code Glow} technique and therefore cannot bloom at all. Setting this explicitly rather
+   * than relying on the asset's own {@code emissiveFactor} is what keeps the bloom from silently
+   * disappearing the day the model is replaced.
    *
    * <p><b>Why the components are above 1, and why the largest is on blue.</b> The asset's texture
    * is a deeply saturated orange — measured over {@code material_baseColor.jpg}, the channel
@@ -135,6 +137,7 @@ public final class PlanetPoseAppState extends BaseAppState {
     SceneGraph sceneGraph = context.sceneGraph();
     bodiesNode.attachChild(bucket);
     nearBodiesNode.attachChild(nearBucket);
+    EarthSurface.Card card = EarthSurface.Card.of(app.getRenderer());
 
     for (SolarSystemBody body : SolarSystemBody.values()) {
       String name = body.displayName().toLowerCase(Locale.ROOT);
@@ -192,6 +195,14 @@ public final class PlanetPoseAppState extends BaseAppState {
                   body == SolarSystemBody.SUN
                       ? AssetFactory.get().applyGlow(spatial, SUN_GLOW)
                       : AssetFactory.get().applyLambert(spatial, PLANET_TWILIGHT_FALLOFF))
+          .thenApply(
+              spatial -> {
+                if (body == SolarSystemBody.EARTH) {
+                  EarthSurface.dress(
+                      spatial, app.getAssetManager(), card, LightningAppState.SUN_BRIGHTNESS);
+                }
+                return spatial;
+              })
           .thenApply(
               spatial -> {
                 // After re-materialisation, so the report describes the textures actually bound at

@@ -280,8 +280,8 @@ public class Model3dView {
   }
 
   /**
-   * Pushes the current occulter onto every geometry's material, for the per-fragment eclipse test
-   * in {@code Eclipse.glsllib}. Walks the bucket every call rather than caching materials: the
+   * Pushes the current occulter onto every material that tests for it, for the per-fragment eclipse
+   * test in {@code Eclipse.glsllib}. Walks the bucket every call rather than caching materials: the
    * bucket is empty until the async load completes, so the walk is a no-op until then, and is
    * otherwise a handful of geometries per body.
    *
@@ -315,7 +315,7 @@ public class Model3dView {
         new SceneGraphVisitorAdapter() {
           @Override
           public void visit(Geometry geom) {
-            if (!ringGeometries.contains(geom)) {
+            if (!ringGeometries.contains(geom) && Sunlight.fits(geom.getMaterial())) {
               sunlight.shineOn(geom.getMaterial());
             }
           }

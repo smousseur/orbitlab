@@ -1,0 +1,101 @@
+MaterialDef Earth Surface {
+
+    // The Earth by itself: the other globes and the rockets wear WrapLighting. Given by
+    // EarthSurface.java, but for the settings, which are all here.
+    MaterialParameters {
+        // The four pictures of EarthTextures.java, all with the unwrap of the globe.
+        Texture2D GroundMap
+        // Red: how much of the ground a cloud hides. Green: how much of the place is water.
+        Texture2D CloudsAndWaterMap -LINEAR
+        // Red and green: the slopes to the east and to the north.
+        Texture2D ReliefMap -LINEAR
+        // How they are written, given by EarthSurface.java: the slope of a full value, and the value
+        // of a level ground.
+        Float SlopeRange
+        Float SlopeFlat
+        // How bright the lights of the ground are at night, as the picture is published.
+        Texture2D CitiesMap -LINEAR
+
+        // How bright a white surface facing the Sun is drawn: LightningAppState.SUN_BRIGHTNESS.
+        Float SunBrightness
+
+        // The twilight of every other globe: see FallOffFactor in WrapLighting.j3md.
+        Float FallOffFactor : 0.3
+
+        // What is left to see on the night side. Less than the other globes have, 0.03, their Ambient
+        // under the ambient light of the scene, for the cities to stand out; but not nothing, or the
+        // globe would vanish over the Pacific, which has none. Chosen by eye.
+        Float NightAmbient : 0.018
+
+        // The colour of the brightest city, chosen by eye, as the settings below.
+        Vector3 CityLight : 1.0 0.74 0.42
+        // How much fainter a small town is than a large city: a power of the published picture, in
+        // which they are close.
+        Float CityContrast : 1.4
+        // The sines of the heights of the Sun the cities light up between: all on at 7 degrees under
+        // the horizon, all off at 1 degree over it.
+        Vector2 CityDusk : -0.12 0.02
+        // How much of a city the thickest cloud hides.
+        Float CloudOverCities : 0.85
+
+        // The white of the thickest cloud, chosen by eye on pictures of the whole globe.
+        Float CloudWhite : 0.88
+        // How high over the ground the clouds cast their shadow from, in kilometres. Real ones lie
+        // anywhere up to some fifteen, which the picture does not tell: one height for them all.
+        Float CloudHeight : 8.0
+        // How much of the Sun the thickest cloud takes from the ground in its shadow. Chosen by eye:
+        // the rest is what the sky and the cloud itself send down.
+        Float CloudShadow : 0.65
+
+        // How many times steeper than it is the ground is lit. Chosen by eye: the true slopes, some
+        // 3 degrees in the great ranges at the size of a texel, do not show; at 6 times they look
+        // engraved. The globe itself stays smooth, as the flights know it.
+        Float ReliefGain : 3.0
+        // The sines of the heights of the Sun the slopes appear between: level at 1 degree under the
+        // horizon, whole at 3 degrees over it.
+        Vector2 ReliefDusk : -0.02 0.05
+
+        // How wide the sea spreads the image of the Sun: the square of the roughness of the GGX law.
+        // Chosen by eye, wide and faint.
+        Float GlintWidth : 0.05
+
+        // What may hide the Sun, written by Sunlight.java. The same names as in WrapLighting.j3md:
+        // see Eclipse.glsllib for each. No occulter, a radius of 0, hides nothing.
+        Vector3 OccluderPosition : 0.0 0.0 0.0
+        Float OccluderRadius : 0.0
+        Vector3 SunDirection : 0.0 0.0 1.0
+        Float SunApparentRadius : 0.0
+
+        // The air the ground is seen through, written by Air.java. The same names as in
+        // WrapLighting.j3md and AirSky.j3md: see Air.glsllib for each.
+        Vector3 AirCentre
+        Float AirStretch
+        Vector3 AirRadii
+        Vector4 AirMolecules
+        Vector4 AirHaze
+        Vector3 AirOzone
+        Vector2 AirOzoneLayer
+        Vector3 AirNoonGain
+        Float AirSunBrightness
+        Float AirExposure
+        Int AirSteps
+        Texture2D AirSunlight -LINEAR
+        Texture2D AirBounced -LINEAR
+    }
+
+    Technique {
+        VertexShader   GLSL150: MatDefs/Light/EarthSurface.vert
+        FragmentShader GLSL150: MatDefs/Light/EarthSurface.frag
+
+        WorldParameters {
+            WorldMatrix
+            WorldViewProjectionMatrix
+            CameraPosition
+        }
+
+        Defines {
+            AIR : AirSunlight
+            AIR_STEPS : AirSteps
+        }
+    }
+}

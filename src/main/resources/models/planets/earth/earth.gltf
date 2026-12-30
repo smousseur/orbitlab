@@ -76,8 +76,8 @@
 	"images":[
 		{
 			"mimeType":"image/jpeg",
-			"name":"Material_002_diffuse",
-			"uri":"textures/Material_002_diffuse.jpg"
+			"name":"fallback",
+			"uri":"../../../textures/earth/fallback.jpg"
 		}
 	],
 	"accessors":[

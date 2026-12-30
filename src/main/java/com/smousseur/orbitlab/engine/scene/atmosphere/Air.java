@@ -21,7 +21,7 @@ public final class Air {
    */
   private static final int STEPS = 16;
 
-  /** The parameter that gives a globe its air: WrapLighting draws none without it. */
+  /** The parameter that gives a globe its air: its material draws none without it. */
   private static final String SUNLIGHT = "AirSunlight";
 
   private final AirModel model;

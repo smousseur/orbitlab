@@ -73,6 +73,7 @@ src/
 │   │   │   │                         #   CoronaView — geometric star glow)
 │   │   │   │   └── lod/              # LOD implementations (BillboardIconView, Model3dView)
 │   │   │   ├── calibration/          # Globe calibration aids (graticule, texture painting)
+│   │   │   ├── earth/                # The Earth's own surface and its textures: DDS packed with zstd, read as a stream
 │   │   │   ├── graph/                # SceneGraph and GuiGraph roots
 │   │   │   ├── mesh/                 # Planet mesh conformance and calibration, ring alignment, atmosphere shell
 │   │   │   ├── planet/               # Planet presenter (MVC)
@@ -151,6 +152,7 @@ src/
 │   │   └── timeline/                 # Timeline widget
 │   │       └── components/           # Clock display, scrubber, transport controls, speed stepper
 │   └── tools/                        # Standalone utilities
+│       ├── earthtextures/            # Makes the Earth's textures from NASA pictures (earthTextures task)
 │       ├── ephemerisgen/             # Ephemeris dataset generator
 │       ├── meshprobe/                # Planet mesh probe
 │       ├── missiongrid/              # Flies 77 missions and judges their statistics (missionGrid task)

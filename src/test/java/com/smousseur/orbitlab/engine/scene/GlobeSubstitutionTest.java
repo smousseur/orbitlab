@@ -31,8 +31,8 @@ class GlobeSubstitutionTest {
 
   /**
    * One manager for the class: it caches each asset and hands out clones — independent node and
-   * geometry objects, so a substitution only touches its own copy — and the 8192 × 4096 maps, over
-   * 100 MB of direct memory each, are read once instead of once per test.
+   * geometry objects, so a substitution only touches its own copy — and the maps, over 100 MB of
+   * direct memory for the Moon's, are read once instead of once per test.
    */
   private static final AssetManager ASSETS = new DesktopAssetManager(true);
 
@@ -48,8 +48,8 @@ class GlobeSubstitutionTest {
     assertSame(material, globe.getMaterial());
     Texture texture = AssetFactory.extractDiffuseTexture(globe.getMaterial());
     assertNotNull(texture);
-    assertEquals(8192, texture.getImage().getWidth());
-    assertEquals(4096, texture.getImage().getHeight());
+    assertEquals(2048, texture.getImage().getWidth());
+    assertEquals(1024, texture.getImage().getHeight());
   }
 
   /** What is drawn is what the guard measures, and it still matches the committed Earth frame. */

@@ -2,6 +2,7 @@ package com.smousseur.orbitlab.states.help;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.jme3.app.state.BaseAppState;
@@ -22,6 +23,7 @@ import com.smousseur.orbitlab.ui.HeadlessInterface;
 import com.smousseur.orbitlab.ui.SimulatedPointer;
 import com.smousseur.orbitlab.ui.UiLayers;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -82,6 +84,39 @@ class AboutAppStateTest {
   }
 
   @Test
+  void itCreditsTheAuthorsOfTheEarthsPictures() {
+    String texts =
+        window().descendantMatches(Label.class).stream()
+            .map(Label::getText)
+            .collect(Collectors.joining("\n"));
+
+    for (String credited :
+        List.of(
+            "NASA Earth Observatory",
+            "Reto Stoeckli",
+            "Joshua Stevens",
+            "Miguel Roman",
+            "Jesse Allen",
+            "GEBCO")) {
+      assertTrue(texts.contains(credited), () -> credited + " in " + texts);
+    }
+  }
+
+  /**
+   * A font draws nothing for a character it lacks, and says nothing: a name would lose a letter.
+   */
+  @Test
+  void everyCharacterIsInItsFont() {
+    for (Label label : window().descendantMatches(Label.class)) {
+      for (char character : label.getText().toCharArray()) {
+        assertNotNull(
+            label.getFont().getCharSet().getCharacter(character),
+            () -> character + " in " + label.getText());
+      }
+    }
+  }
+
+  @Test
   void itStandsInTheMiddleOfTheScreenAndStaysThere() {
     assertInTheMiddle();
 
@@ -104,7 +139,7 @@ class AboutAppStateTest {
             .filter(panel -> panel.getSize().x < size.x)
             .toList();
 
-    assertEquals(6, content.size(), "the icon, four lines and the button");
+    assertEquals(10, content.size(), "the icon, eight lines and the button");
     for (Panel panel : content) {
       Vector3f at = panel.getLocalTranslation();
       assertTrue(at.x >= 16f, () -> panel + " left");

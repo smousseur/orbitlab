@@ -18,11 +18,12 @@ import com.smousseur.orbitlab.ui.component.ActionButton.Look;
 import com.smousseur.orbitlab.ui.form.FormStyles;
 import com.smousseur.orbitlab.ui.form.ModalBackdrop;
 import com.smousseur.orbitlab.ui.form.WindowHeader;
+import java.util.List;
 import java.util.Objects;
 
 /**
- * The window that says what the application is: its icon, its name, its version, who wrote it and
- * under which licence.
+ * The window that says what the application is: its icon, its name, its version, who wrote it,
+ * under which licence, and whose pictures the Earth is drawn from.
  *
  * <p>A modal at the depth of the confirmations, centred on the screen, which no gesture moves. Its
  * cross and its button close it; a click beside it does nothing.
@@ -32,13 +33,25 @@ import java.util.Objects;
  */
 public final class AboutDialog implements AutoCloseable {
 
-  private static final float WIDTH = 320f;
+  private static final float WIDTH = 400f;
   private static final float PAD_Y = 22f;
   private static final int ICON_SIDE = 64;
   private static final float LINE = 18f;
   private static final float ICON_GAP = 12f;
   private static final float NAME_GAP = 4f;
+  private static final float CREDITS_GAP = 14f;
   private static final float BUTTON_GAP = 18f;
+
+  /**
+   * Whose pictures the Earth's textures are made from, which NASA asks for. The names are written
+   * without their accents, which the interface's fonts do not hold; the README has them in full.
+   */
+  private static final List<String> EARTH_CREDITS =
+      List.of(
+          "Ground and clouds: Reto Stoeckli",
+          "City lights: Joshua Stevens, Miguel Roman (Suomi NPP)",
+          "Elevation: Jesse Allen, from GEBCO (BODC)");
+
   private static final float HEIGHT =
       WindowHeader.HEIGHT
           + PAD_Y
@@ -47,6 +60,8 @@ public final class AboutDialog implements AutoCloseable {
           + LINE
           + NAME_GAP
           + 3 * LINE
+          + CREDITS_GAP
+          + (1 + EARTH_CREDITS.size()) * LINE
           + BUTTON_GAP
           + ActionButton.HEIGHT
           + PAD_Y;
@@ -89,6 +104,12 @@ public final class AboutDialog implements AutoCloseable {
     line("Author: Smousseur", UiKit.sora(12), FormStyles.TEXT_SECONDARY, y);
     y -= LINE;
     line("Apache License 2.0", UiKit.sora(12), FormStyles.TEXT_SECONDARY, y);
+    y -= LINE + CREDITS_GAP;
+    line("Earth imagery: NASA Earth Observatory", UiKit.sora(12), FormStyles.TEXT_PRIMARY, y);
+    for (String credit : EARTH_CREDITS) {
+      y -= LINE;
+      line(credit, UiKit.sora(12), FormStyles.TEXT_SECONDARY, y);
+    }
     y -= LINE + BUTTON_GAP;
     ActionButton ok = new ActionButton("OK", Look.PRIMARY);
     ok.addClickCommands(source -> onClose.run());
